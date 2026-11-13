@@ -21,7 +21,7 @@
 | D1 | **镜像不含权重**，权重走数据盘 + 首启/切换时下载 | 普通实例系统盘 **30GB 且不可扩**，H3 一套就 71.29GB（`01` §1.7、`03` §5） |
 | D2 | **不做 Dockerfile/CI**，镜像 = 在 AutoDL 实例里跑 `build/*.sh` 后「保存镜像」 | 官方明确「当前 AutoDL 不支持导入自定义镜像」（`01` §1.1） |
 | D3 | **默认工作清单 = Qwen-Image 2.1 + MiniMax H3 三档**（不是代码里的 FLUX 默认） | FLUX 一套 74.39GB vs Qwen 17.29GB，**换默认省 57.1GB**；H3 视频默认本就只有 H3 一族 |
-| D4 | 公共入口只在 **6008**（DSH Web + 权重控制台 + 可选 `/comfy` 反代）；ComfyUI 只监听 `127.0.0.1:8188` | 实例只有 6006/6008 两个公网端口；插件是**服务端**连 ComfyUI，ComfyUI 根本不需要公网 |
+| D4 | **两个映射口各给一个服务**：**6006 = ComfyUI（经 token 边缘层）+ 权重控制台**，**6008 = DSH Web（自带 URL token）**；8188/3080/3090 只回环 | 实例只有 6006/6008 两个公网口；用户明确要求两个端口都暴露；DSH 自身带 token 鉴权，ComfyUI 需要边缘层补鉴权 |
 | D5 | **不自建任何权重分发渠道**（不建桶、不上传公共库）：先用 **AutoDL 公共资源**（`/root/autodl-pub`、`/.autodl/`），没命中就 **ModelScope → hf-mirror.com** 依次下载 | 你的决定 + 上架合规（我们不做分发者）；ModelScope 是模型官方中国镜像，实测快 ~2.8× |
 | D6 | **所有权重只给官方源**（平台公共资源 / hf-mirror），我们既不分发也不托管 | 上架激励计划是现金收益；Qwen 是 research/non-commercial（§9.2、`05`） |
 | D7 | 接受「**没有开机自启**」，用 `start.sh`（幂等 + 自检）+ `.bashrc` 守卫兜底；Jupyter 启动钩子列为可选增强 | 普通实例无自启机制，社区同模型镜像也是手动 `bash /root/start.sh`（`01` §5） |
@@ -105,22 +105,22 @@ AutoDL 实例（1 台 GPU 机器，用户独占）
 │
 └── 进程（由 /root/start.sh 拉起，setsid 脱离会话）
     ├── comfyui        127.0.0.1:8188   （--models-directory 指向数据盘）
-    ├── dsh-web        127.0.0.1:3080   （画布工作室 UI + Agent）
-    ├── weightsd       127.0.0.1:3090   （权重：plan/sync/gc/prewarm + 进度 SSE）
-    └── gateway        0.0.0.0:6008     （唯一公网入口：反代 dsh-web + weightsd + /comfy 可选）
+    ├── dsh-web        0.0.0.0:6008     （画布工作室 UI + Agent；自带 URL token 鉴权）
+    ├── weightsd       127.0.0.1:3090   （权重：plan/sync/gc/prewarm + 进度）
+    └── edge           0.0.0.0:6006     （边缘层：/ → comfyui:8188，/weights/* → weightsd:3090，统一 token 鉴权）
 ```
 
 ### 3.1 请求路径
 
 ```text
-用户浏览器 ──https──> AutoDL 6008 映射 ──> gateway(6008)
-                                            ├── /            → dsh-web(3080)      [WebSocket 升级]
-                                            ├── /weights/*   → weightsd(3090)     [下载进度/引导页]
-                                            └── /comfy/*     → comfyui(8188)      [可选，排障用]
+用户浏览器 ──https──> 6008 映射 ──> dsh-web(6008)        DSH 自带 ?token=… → cookie
+         └──https──> 6006 映射 ──> edge(6006)
+                                    ├── /            → comfyui(8188)   [含 /ws]
+                                    └── /weights/*   → weightsd(3090)  [引导页/下载进度]
 DSH 进程（服务端） ──http──> 127.0.0.1:8188 （插件 cfg.baseUrl；不经公网、不需要鉴权）
 ```
 
-**为什么 ComfyUI 不暴露公网**：插件的所有 ComfyUI 调用都在 DSH 进程内完成（`lib/index.js:78` 的 `COMFY_BASE_URL`），媒体上传/下载都是服务端到服务端。用户从不直接访问 ComfyUI 的 UI，所以 8188 只需要本机可达——这顺手解决了「两个服务抢一个端口」和「ComfyUI 子路径 frontend 不友好」两个问题。
+**为什么 ComfyUI 单独占 6006、而不是藏在 6008 的子路径**：① 用户要求两个端口都暴露；② ComfyUI 原生 UI 不以子路径部署（frontend 用绝对路径），放 `/comfy/*` 会碎；③ 6006/6008 是两个独立映射，各给一个服务最稳。代价是 ComfyUI 本身**没有鉴权**，所以要加一层 token 边缘层（见 §7.3）。
 
 ### 3.2 配置（镜像预置的默认工作清单）
 
@@ -168,12 +168,12 @@ DSH 进程（服务端） ──http──> 127.0.0.1:8188 （插件 cfg.baseUrl
 | `10-system.sh` | `apt-get install -y ffmpeg aria2 git curl jq unzip vim tmux` + 时区/locale + 清 apt 缓存 | ffmpeg 是 `video_concat`/补帧抽取的硬依赖（`lib/concat.js`） |
 | `11-node.sh` | 安装 Node 22 到 `/opt/dsh/node`，`npm config set registry` 国内镜像 | 不污染系统 node |
 | `20-comfy.sh` | `git clone ComfyUI` → **pin 到 `core ≥ v0.44.0` 且含 PR #17511 的 master commit** → `pip install -r requirements.txt`（pip 缓存关掉） | 见 §4.6 版本走廊 |
-| `21-nodes.sh` | 装 5 个 custom_nodes（按需分层，见下）+ `comfy-kitchen==0.2.41` + `comfyui-frontend-package==1.58.5` | 第三方节点逐个 pin commit；**装完必须重启并验证 `object_info`** |
+| `21-nodes.sh` | 装 **5 个 custom_nodes（全装）** + `comfy-kitchen==0.2.41` + `comfyui-frontend-package==1.58.5` | 逐个 pin commit；**装完必须重启并跑 §4.9 的 class_type 矩阵** |
 | `22-patches.sh` | 应用我们自己的补丁（若有）与 `extra_model_paths.yaml` | 把 models 树指向数据盘 |
 | `23-sources.sh` | 生成 `/opt/src/`（ComfyUI@commit 的 `git archive` + 我们的 `.patch` + 各节点源码）与 `/opt/dsh-svs/LICENSES/` | GPL-3.0 的对应源码义务；约 100–150MB |
 | `30-dsh.sh` | `npm i -g @deepseek-ai/dsh@0.2.2-rc.1`；`dsh plugin --profile web add dsh-short-video-studio@1.19.0` | 版本与插件版本必须与仓库发布一致，写进 `versions.json` |
 | `31-home-default.sh` | 生成 `/opt/dsh-svs/home.default/`（`.dsh` 骨架 + 上面的配置 JSON） | 首次开机 seed 到数据盘，之后以数据盘为准 |
-| `40-runtime.sh` | 安装 `/opt/dsh-svs/`：gateway、weightsd、引导页静态资源、`/root/start.sh`、`/root/stop.sh`、`/root/status.sh` | 见 §5/§7 |
+| `40-runtime.sh` | 安装 `/opt/dsh-svs/`：`edge.mjs`（token 边缘层）、`weightsd/`、引导页静态资源、`/root/start.sh`、`/root/stop.sh`、`/root/status.sh` | 见 §5/§7 |
 | `50-weights-tools.sh` | 安装权重 CLI（`dsh-svs-weights`）与 `catalog.json`/`profiles.json` | 只装**账本**，不装权重 |
 | `90-cleanup.sh` | 清 pip/npm 缓存、apt lists、`/root/.cache`、`__pycache__`、示例/测试数据 | 目标：镜像 ≤ 18GB |
 | `99-verify.sh` | 自检（见 §4.5），输出机器可读的 PASS/FAIL 清单 | Art 审核 + 我们回归都用它 |
@@ -183,15 +183,18 @@ DSH 进程（服务端） ──http──> 127.0.0.1:8188 （插件 cfg.baseUrl
 
 | 层 | 节点包 | 支撑能力 | 是否默认装 |
 |---|---|---|---|
-| 必需 | ComfyUI core（含 H3 / Qwen-Image 2.1 原生节点） | 图片三档 + H3 三档 | ✅ |
-| 必需 | `comfy-kitchen==0.2.41`（int8 内核） | int8_convrot 权重采样 | ✅ |
+| 必需 | ComfyUI core（含 H3 / Qwen-Image 2.1 / RIFE 补帧 / RelayVSR / SeedVR2 / Music3 原生节点） | 图片 + H3 + 超分 + 补帧 + 音乐 | ✅ |
+| 必需 | `comfy-kitchen==0.2.41`（int8 + 窗口注意力内核） | int8_convrot 权重、RelayVSR | ✅ |
+| 必需 | ComfyUI-H3-Motion-Context | 链式续接（ctx） | ✅ |
+| 必需 | Comfyui_Minimax_h3_latent_Upscaler | 生成内 2K | ✅ |
+| 必需 | ComfyUI-Open-H3-Regenerate | 2K 重生成 | ✅（Apache-2.0） |
+| 必需 | ComfyUI-MiniMax-H3-PDD-Acc | PDD 8 步加速 | ✅ |
+| 必需 | ComfyUI-SolAttn-Ampere | `-sol` 家族 | ✅（Apache-2.0；不设为默认档） |
 | 推荐 | ComfyUI-Manager | 用户自行补装节点 | ✅ |
-| 可选 | ComfyUI-MiniMax-H3-PDD-Acc | 链式续接 ctx / PDD 加速 | ⬜（首启可按需装） |
-| 可选 | ComfyUI-SolAttn-Ampere | `-sol` 家族加速 | ⬜ |
-| 可选 | ComfyUI-Open-H3-Regenerate | 2K 重生成 | ⬜ |
-| 可选 | Comfyui_Minimax_h3_latent_Upscaler | 生成内 2K | ⬜ |
 
-> 「可选」节点由 `weightsd` 的 profile 机制**连带安装**（节点包很小，几 MB；真正贵的是权重）。装节点后必须重启 ComfyUI 才注册新节点——这是 §5.6「下载完不重启」的唯一例外。
+> **按「全部能力都要有」的口径，5 个第三方包默认全装**（合计 <200MB，对 30GB 系统盘无压力），而不是"按需装"——用户切策略时不该先遇到"节点没装"。装节点后必须重启 ComfyUI 才注册（唯一需要重启的场景）。
+>
+> ⚠️ 装完必须跑 §4.9 的节点矩阵自检：一半以上的漏报来自 `requiresNodes` 不全，**不能靠"列表没置灰"判断装齐**。
 
 ### 4.3 目录与软链
 
@@ -199,7 +202,7 @@ DSH 进程（服务端） ──http──> 127.0.0.1:8188 （插件 cfg.baseUrl
 # 系统盘（镜像）
 /root/ComfyUI
 /opt/dsh/{node,dsh}
-/opt/dsh-svs/{gateway.mjs,weightsd/,www/,bin/,home.default/,versions.json,LICENSES/,NOTICE-*.txt}
+/opt/dsh-svs/{edge.mjs,weightsd/,www/,bin/,home.default/,versions.json,LICENSES/,NOTICE-*.txt}
 /opt/src/{comfyui-<commit>.tar.gz,*.patch,custom_nodes/*.tar.gz}   # GPL 对应源码与许可
 
 # 数据盘（首启由 bootstrap 建）
@@ -232,11 +235,11 @@ dsh_svs:
 |---|---|---|
 | 基础镜像已用（OS + conda + torch + CUDA） | 9–11 GB | 构建前 `df -h /` 实测 |
 | ComfyUI 依赖（transformers/accelerate/safetensors/opencv…） | 2–3 GB | 不复装 torch |
-| custom_nodes（core + 5 个可选 + Manager） | 0.3–0.6 GB | 可选节点很少 |
+| custom_nodes（5 个第三方包 + Manager） | 0.2–0.4 GB | 纯 Python，很小 |
 | comfy-kitchen + frontend 包 | 0.3–0.6 GB | 有预编译 wheel |
 | Node 22 + DSH + 插件 + 依赖 | 0.6–0.9 GB | 全局安装 |
 | ffmpeg/aria2/git 等系统包 | 0.3 GB | |
-| 运行时（网关/权重 CLI/引导页/脚本） | <0.05 GB | 纯 JS |
+| 运行时（edge / 权重 CLI / 引导页 / 脚本） | <0.05 GB | 纯 JS |
 | **合计** | **≈13–17 GB** | 留 10GB 余量给日志与临时文件 |
 
 ### 4.5 构建后自检（`99-verify.sh`，也是 Art 审核材料）
@@ -247,7 +250,9 @@ dsh_svs:
 4. `dsh web` 能在 30 秒内起来并返回 200（只验启动，不跑 Agent）。
 5. `weightsd plan --profile default` 能算出 **12 个文件 / 88.58GB** 的清单（不下载）。
 6. `/root/dsh-short-video-studio` 是干净 git 仓库，`node scripts/smoke-manifest.mjs` 通过（Art 审核要求「能跑通简单代码」）。
-7. `bash /root/start.sh` 后三个端口（8188/3080/3090）都在听，`/` 与 `/weights/health` 返回 200。
+7. `bash /root/start.sh` 后端口齐：**8188（ComfyUI 回环）、3090（weightsd）、6008（DSH）、6006（edge）**；`http://127.0.0.1:6006/` 带 token 返回 200、不带返回 401；`http://127.0.0.1:6006/weights/health` 200。
+8. **能力矩阵**：`node scripts/verify-capabilities.mjs --comfy http://127.0.0.1:8188` → 10 个有实现的 capability 全绿、2 个 `no-builtin-implementation` 显式标注（见 §4.9）。
+9. **普通镜像等价性**：`docker build` 产物跑同一份 `99-verify.sh` 也全绿（§4.7）。
 
 ### 4.6 版本走廊与最大构建风险
 
@@ -259,6 +264,118 @@ dsh_svs:
 | **新节点依赖 master 特性** | RelayVSR / 2K 需要 PR #17511 之后的 core | core pin 到「含该 PR 的 master commit」；不追最新 HEAD，`versions.json` 记录 commit |
 
 > 结论：**先做 M1 的「最薄可用镜像」（core + Qwen + H3 三档 + int8 冒烟），跑通再叠可选能力**。不要一上来把 5 个可选节点全装。
+
+### 4.7 部署形态：AutoDL 镜像 vs 普通 Docker 镜像（**分开做产物，共用脚本**）
+
+**先说结论：两者不能互转，但可以共用同一套 provision 脚本与运行契约。**
+
+| 事实 | 出处 / 影响 |
+|---|---|
+| AutoDL **不支持导入外部 Docker 镜像**；镜像只能由「关机 → 保存镜像」把**系统盘**打包产生 | 官方 image 页原文（`01` §1.1）⇒ **没有 `docker push` 进 AutoDL 的路** |
+| AutoDL 镜像**没有导出成 docker tar 的官方能力**（只有"共享给指定用户 ID"与 Art 上架） | `01` §1.3/§1.5 ⇒ **也没法把 AutoDL 镜像搬去普通云** |
+| 普通 Docker 镜像可在任意 registry 分发、任意端口、ENTRYPOINT 自启 | 与 AutoDL 的"无自启、只有 6006/6008"正面冲突 |
+
+**做法：一份 `deploy/provision/`（幂等、参数化），两个薄壳产物。**
+
+```text
+deploy/
+├── provision/                  # 唯一真相：幂等脚本，RUNTIME=autodl|docker
+│   ├── 00-preflight.sh 10-system.sh 11-node.sh 20-comfy.sh 21-nodes.sh
+│   ├── 22-patches.sh 23-sources.sh 30-dsh.sh 31-home-default.sh
+│   └── 40-runtime.sh 50-weights-tools.sh 90-cleanup.sh 99-verify.sh
+├── runtime/                    # 两边共用：edge.mjs、weightsd/、www/、supervise.mjs
+├── docker/
+│   ├── Dockerfile              # FROM pytorch/pytorch:2.8.0-cuda12.8-cudnn9-runtime
+│   ├── entrypoint.sh           # 直接 exec runtime/supervise.mjs（前台）
+│   └── compose.yaml            # volumes: ./data:/data；ports: 8188,3080（或 6006,6008）
+└── autodl/
+    ├── build-all.sh            # 在实例里跑 provision → /root/start.sh → 关机保存镜像
+    └── start.sh stop.sh status.sh
+```
+
+**关键参数化点**（写进 `provision/00-env.sh`，两边都读）：
+
+| 变量 | AutoDL | Docker | 用途 |
+|---|---|---|---|
+| `SVS_DATA_DIR` | `/root/autodl-tmp/dsh-svs` | `/data/dsh-svs`（卷） | 权重 / `.dsh` / workspace / 日志 |
+| `SVS_COMFY_PORT` | `8188`（回环；对外走 6006 edge） | `8188`（EXPOSE） | ComfyUI |
+| `SVS_DSH_PORT` | `6008`（直接对外） | `3080`（EXPOSE） | DSH Web |
+| `SVS_EDGE_PORT` | `6006` | 关（不需要边缘层） | token 边缘层 |
+| `SVS_AUTOSTART` | `manual`（`start.sh` / `.bashrc` 守卫） | `entrypoint` | 启动方式 |
+| `SVS_TORCH` | `skip`（基础镜像已带 torch 2.8/cu128） | `install`（同一版本锁） | 是否装 torch |
+
+**兼容性硬要求**（不做就会"两边各崩一次"）：
+
+1. `provision` 必须**幂等且可重跑**：检测到 torch/comfy-kitchen/custom_nodes 已存在就跳过（AutoDL 基础镜像已带 torch，重复装会撑爆 30GB）。
+2. **CUDA/torch 同版本锁**：两侧都锁 `torch 2.8.0+cu128`（或构建时实测通过的组合）+ `comfy-kitchen 0.2.41`；`versions.json` 单份。普通镜像的宿主要求 nvidia driver ≥ 支持 cu128 的版本 + nvidia-container-toolkit。
+3. **权重路径只走 `$SVS_DATA_DIR/models`** + `extra_model_paths.yaml`（两边同一份模板），绝不在代码里写死 `/root/autodl-tmp`。
+4. **启动契约统一**：`runtime/supervise.mjs` 一个入口，`--profile autodl|docker` 只影响"起哪些端口/是否等数据盘挂载"。AutoDL 用 `setsid` 拉起它；Docker 直接 `exec` 它（PID 1，信号处理正确）。
+5. **自检同一套**：`99-verify.sh` 在两种产物上都跑（节点矩阵 + 权重账本 + 端口健康），这样"普通镜像能用"不会变成一句口号。
+
+**不做什么**（明确写下来，避免以后有人去试）：
+
+- 不在 AutoDL 里跑 `docker build`（容器内不支持 Docker，要走裸金属）。
+- 不追求"AutoDL 镜像导出成 OCI"或"OCI 导入 AutoDL"——官方都没有这条通道。
+- 不为两种形态维护两套 ComfyUI 补丁/两套配置模板。
+
+### 4.8 能力全覆盖：每个 capability 要什么（节点 / 权重 / 是否进镜像）
+
+**口径：插件声明了 12 个 capability，其中 10 个有内置清单、2 个没有实现。**"全部包含"按"有内置清单的 10 个"承诺，另外 2 个如实说明。
+
+| capability | 内置清单数 | 关键节点（来源） | 权重 profile | 镜像内 |
+|---|---|---|---|---|
+| `image.text2image` | 8 | core：`UNETLoader`/`TextEncodeQwenImage21`(≥0.37)/FLUX 系 | `image-qwen`(17.29GB) / `image-flux`(74.39GB) | ✅ |
+| `image.image2image` | 6 | core：`QwenImage21Cache`/`ReferenceLatent` | `image-qwen` | ✅ |
+| `image.crop` | 1 | core：`ImageCrop` | 无 | ✅ |
+| `image.from_video` | 1 | core：`LoadVideo`/`GetVideoComponents`/`SaveImage` | 无 | ✅ |
+| `video.reference2video` | 31 | core（H3）+ 第三方：`MiniMaxH3MotionContext*`（链式）、`MiniMaxH3PDDAcc*`（PDD）、`SolAttnMiniMaxH3`（-sol）、`MinimaxH3LatentUpscaler3DRefineHandoff`（2K） | `video-h3`(71.29GB) + 可选 | ✅ |
+| `video.image2video` | 24 | 同上；`MiniMaxH3AVLatentUpscaleBy` 是 **core ≥0.35** | 同上 | ✅ |
+| `video.upscale` | 5 | **core**：`ImageUpscaleWithModel`（像素 ×2/×4）、`RelayVSRConditioning`/`VSRDecode`（PR #17511）、`SeedVR2*`（core）+ `comfy-kitchen ≥0.41` | `post`（realesrgan/relayvsr/seedvr2） | ✅（节点）+ ⬜（权重按需） |
+| `video.interpolate` | 1 | **core ≥0.42.1**：`FrameInterpolationModelLoader` + `FrameInterpolate`（官方 PR #13258）+ `rife_v4.25` 权重 | `post`（rife） | ✅ |
+| `video.regenerate` | 3 | 第三方：`ComfyUI-Open-H3-Regenerate`（`OpenH3Regen*`） | `post`/`full` | ✅（节点）+ ⬜（权重按需） |
+| `audio.music` | 1 | **core**：`MiniMaxMusic3TextEncode`/`EmptyMiniMaxMusic3LatentAudio`/`VAEDecodeAudio`/`SaveAudioAdvanced` | `post`（music3） | ✅ |
+| `video.text2video` | **0** | — | — | ❌ 无实现，不承诺 |
+| `audio.tts` | **0** | — | — | ❌ 无实现（TTS 走外部/后续） |
+
+**因此"全部能力"需要的第三方节点包 = 5 个**（其余全在 core）：
+
+| # | 包 | 提供 | 必需性 | 许可 |
+|---|---|---|---|---|
+| 1 | `ComfyUI-H3-Motion-Context`（NikoDemon80） | `MiniMaxH3MotionContext{,LoadLatent,SaveLatent,Trim}` | 链式续接必需 | 待核实（发布前记入 catalog） |
+| 2 | `Comfyui_Minimax_h3_latent_Upscaler`（LBH-123-AI） | `MinimaxH3LatentUpscaler3DRefineHandoff`（+ loader） | 生成内 2K 必需 | 待核实 |
+| 3 | `ComfyUI-Open-H3-Regenerate`（rdh9616） | `OpenH3Regen*`、`OpenH3LoadRefinedLatent` | 重生成必需 | **Apache-2.0** ✓ |
+| 4 | `ComfyUI-MiniMax-H3-PDD-Acc`（Jalen-Brunson） | `MiniMaxH3PDDAccApply/Scheduler` | PDD 加速必需 | 待核实 |
+| 5 | `ComfyUI-SolAttn-Ampere`（cicalooo） | `SolAttnMiniMaxH3` | `-sol` 家族（非默认） | **Apache-2.0** ✓ |
+
+> 体积影响：5 个包合计 **<200MB**（都是纯 Python），对 30GB 系统盘无压力。**默认全装**——这样用户切策略时不会"节点没装"；代价是 `-sol` 在 `cudaMallocAsync` + 2K 下有 abort 记录（`docs/minimax-h3-acceleration-lora.md:32`），所以 `-sol` 仍不设为默认档。
+>
+> ⚠️ **一个命名冲突要实测**：`MiniMaxH3AVLatentUpscaleBy` 在 **core ≥0.35** 已有，而 PDD-Acc 包里也带同名类（`docs/hires-two-pass-upscale.md:17` 说 core 内置；`docs/minimax-h3-acceleration-lora.md:546` 说该包也提供）。两者同时注册时 ComfyUI 会按加载顺序覆盖，构建后必须用 `object_info` 比对一次实现来源，必要时在 PDD 包里改类名或禁用其重载。
+
+**权重口径**：节点全装 ≠ 权重要全下。"全部能力"的权重是 `full` profile（**39 文件 / 231.39GB**，含 FLUX；去掉 FLUX 为 **157.0GB**），仍是**按需下载**——数据盘 400–500GB 才能一次性放下全量。
+
+### 4.9 节点自检：按「图里真实的 class_type」扫，不按 `requiresNodes`
+
+**为什么不能只信 `requiresNodes`**：`03` §7.2.1 统计过，81 份清单里「图里用到但没声明」的类有 100+ 处，例如
+
+| 节点族 | 图里用到 | `requiresNodes` 声明 | 后果 |
+|---|---|---|---|
+| `MiniMaxH3MotionContext*` | 34 | 17 | 17 份 ctx 清单缺包时**预检不报**，渲染才炸 |
+| `SolAttnMiniMaxH3` | 7 | 1 | 6 份 `-sol` 缺包时列表里**不置灰** |
+| `MiniMaxH3PDDAcc*` | 12 | 6 | 6 份漏报 |
+| `BlockSparseAttention`（core） | 16 | 13 | 3 份漏报 |
+| `MinimaxH3LatentUpscaler3DRefineHandoff` | 13 | 11 | 2 份漏报 |
+
+`checkAvailability` 只遍历 `requiresNodes`（`lib/index.js:2211-2224`），数组为空直接判"可用" ⇒ **"预检没报缺节点" ≠ "装齐了"**。
+
+**自检设计（构建期 + 每次启动都跑）**
+
+1. 扫 `workflows/*.json` 的 `graph`，收集每个 capability 的 **全部 class_type**（当前共 **75 个唯一类**：core 58 + 第三方 17）。
+2. 对每个类 `GET /object_info/<class>`（插件同款探针思路，`lib/index.js:2158-2185`）：非空对象 = 已注册；`{}` = 缺。
+3. 输出矩阵：`capability × tier → OK / 缺哪些类`，写 `$DATA/capabilities.json`；`start.sh` 启动时打印摘要，缺项直接给"装哪个包"的提示。
+4. **白名单**：`OpenH3SaveRefinedLatent`（28 份 balanced 清单里的旁路节点）**允许缺失**——runner 会自动摘除该节点并告警（`lib/index.js:3285-3295`），不能把它算成失败。
+5. 同步修清单：把上表漏声明的类补进 `requiresNodes`（Phase 2 的 PR），让 `comfy_list_workflows` 的置灰也变准。
+
+**落地文件**：`scripts/verify-capabilities.mjs`（构建期由 `99-verify.sh` 调、运行期由 `start.sh` 调、CI 也调）；验收标准 = **10 个有实现的 capability 全绿**，且 `video.text2video`/`audio.tts` 明确标 `no-builtin-implementation`。
 
 ---
 
@@ -558,7 +675,7 @@ else:
 ### 6.3 首启体验（渐进式，不让用户干等）
 
 ```text
-开机 → bash /root/start.sh（30s：起 ComfyUI + DSH + weightsd + gateway）
+开机 → bash /root/start.sh（30s：起 ComfyUI + DSH + weightsd + edge）
      → 打开 6008 → 引导页先做「资源探测」（10–30s）
         - 扫 /root/autodl-pub（深度≤3）：命中多少、能省多少 GB
         - 读 state.json：数据盘已有多少
@@ -645,16 +762,22 @@ start comfyui "ComfyUI/main.py" python /root/ComfyUI/main.py \
       --listen 127.0.0.1 --port 8188 \
       --models-directory "$BASE/models" \
       --output-directory "$BASE/workspace/comfy-output"
-start dsh     "dsh/lib/bin.js web" /opt/dsh/node/bin/node /opt/dsh/dsh/lib/bin.js web   # 端口以 dsh web --help 为准，默认 3080
+start dsh     "dsh/lib/bin.js web .*--port 6008" /opt/dsh/node/bin/node /opt/dsh/dsh/lib/bin.js web --port 6008 --no-open
 start weightsd "dsh-svs/weightsd" /opt/dsh/node/bin/node /opt/dsh-svs/weightsd.mjs
-start gateway  "dsh-svs/gateway"  /opt/dsh/node/bin/node /opt/dsh-svs/gateway.mjs --port 6008
+start edge     "dsh-svs/edge"     /opt/dsh/node/bin/node /opt/dsh-svs/edge.mjs --port 6006
 
 # 自检（Art 审核与用户排障都靠它）
 sleep 5
-for u in http://127.0.0.1:8188/system_stats http://127.0.0.1:3090/health http://127.0.0.1:3080/ ; do
-  printf '%-42s %s\n' "$u" "$(curl -fsS -o /dev/null -w '%{http_code}' --max-time 5 "$u" || echo FAIL)"
+printf "%-46s %s\n" "comfyui 8188" "$(curl -fsS -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:8188/system_stats || echo FAIL)"
+printf "%-46s %s\n" "weightsd 3090" "$(curl -fsS -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:3090/health || echo FAIL)"
+# 6006 / 6008 未带 token 时返回 401 即为「服务在听」；带 token 的 URL 从日志里取
+for u in http://127.0.0.1:6006/ http://127.0.0.1:6008/ ; do
+  printf '%-46s %s\n' "$u" "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$u" || echo FAIL)"
 done
-echo "➜ 打开 AutoDL 控制台「自定义服务」里的 6008 地址即可（或 ssh -CNg -L 6008:127.0.0.1:6008 ...）"
+grep -m1 "dsh web:" "$BASE/logs/dsh.log" || true   # 这条带 token 的 URL 就是入口
+echo "➜ 6008 = DSH：把 DSH 日志里带 ?token= 的 URL 换成控制台的 6008 地址打开"
+echo "➜ 6006 = ComfyUI/权重控制台：打开 <6006 地址>/?t=$(cat "$BASE/edge.token")"
+echo "  （地址在控制台「自定义服务」里复制；也可 ssh -CNg -L 6006:127.0.0.1:6006 -L 6008:127.0.0.1:6008 ...）"
 ```
 
 ### 7.2 没有自启的三种应对（主路径 + 两条增强）
@@ -666,17 +789,43 @@ echo "➜ 打开 AutoDL 控制台「自定义服务」里的 6008 地址即可�
 | 增强 2 | Jupyter **server extension**（`c.ServerApp.jpserver_extensions`）在 JupyterLab 启动时 `Popen(start.sh)` | ⚠️ 待实测（AutoDL 是否读 `~/.jupyter/`、是否 root HOME，官方未说明），验通了再写进交付承诺 |
 | 仅 Pro/弹性部署 | `start_command` / `cmd` 真自启 | ❌ 本期不定（Pro 无数据盘，见 §11） |
 
-### 7.3 网关
+### 7.3 端口矩阵与边缘层（两个映射口都给出去）
 
-- **一个 Node 进程**（≈120 行）：`http` 反代 + `upgrade` 事件透传 WebSocket；`/` → 3080、`/weights/` → 3090、`/comfy/` → 8188（strip prefix）。
-- 监听 **6008**（实例自带的两个映射端口之一，容器内直接 bind 即可，无需任何控制台配置）。
-- 若 6008 的 HTTP 映射对 WebSocket 不友好（`01` §4.3.4 未证实），兜底顺序：① 网关自己处理 upgrade（多数情况下足够）；② 走 SSH 隧道（纯 TCP）；③ DSH 侧退化轮询（ComfyUI 那层的推送本来就不用）。
-- **6006 默认留空**：JupyterLab 走平台自己的独立域名（不占 6006/6008）；需要直连 ComfyUI 排障时，用 `bash /root/start.sh --comfy-public` 让网关额外把 8188 挂到 6006（或直接复用 `/comfy/` 路径）。
+**事实约束**：实例无独立公网 IP，**只有 6006 / 6008 两个端口被映射**（`01` §4.1）；实名认证即可用（企业认证是"开其它端口"才要）；映射地址随实例、**未承诺固定**。
+
+| 容器内监听 | 公网映射 | 承载 | 鉴权 | WebSocket | 说明 |
+|---|---|---|---|---|---|
+| **6006** | ✅ | `edge` 边缘层 → ComfyUI(8188) + weightsd(3090) | **token**（`?t=…` → cookie；也接受 `Authorization: Bearer`） | ✅ `/ws` 透传 | 用户可直接用 ComfyUI 原生 UI；`/weights/` 是引导页与下载进度 |
+| **6008** | ✅ | DSH Web（`dsh web --port 6008`） | **DSH 自带**：启动时打印 `?<token>=…` 的 URL，首次访问换 cookie | ✅ DSH 自有通道 | 启动日志里那条带 token 的 URL 就是入口 |
+| 8188 | ❌ | ComfyUI（回环） | — | — | 插件 `baseUrl` 指向它（服务端直连，不过公网） |
+| 3080 | ❌ | 不用（若改走反代则 DSH 听回环 3080） | — | — | 保留为备用拓扑 |
+| 3090 | ❌ | weightsd | — | — | 只给 DSH 服务端 / `edge` / CLI 调 |
+
+**为什么 DSH 能直接对外、ComfyUI 不能**（源码核实）：
+
+- DSH Web 有内置鉴权：`dsh-client-connection` 的 `authenticatedUrl()` 把 `launchToken` 作为 query 参数拼进 URL（`url.searchParams.set(TOKEN_QUERY, this.launchToken)`），首次访问换取 cookie，之后请求校验 cookie，否则返回 401；`dsh web` 启动时会打印这条带 token 的 URL。所以 **6008 直连是安全的**（token 即口令，重启即换）。
+- ComfyUI **没有任何鉴权**（社区通用做法是在前面挂 nginx basic auth）。所以 6006 必须经过 `edge`：
+  - 校验 `?t=<token>` 或 `Authorization: Bearer <token>`（token 由 `start.sh` 生成，写 `$DATA/edge.token`，权限 600）；
+  - 通过后 `Set-Cookie`（HttpOnly）→ 302 到干净路径，之后的静态资源/API/WS 都凭 cookie；
+  - `/weights/*` 走同一鉴权后反代到 3090。
+- token 泄漏的最小暴露面：ComfyUI 只能跑图（消耗 GPU），不碰用户文件；**真丢了就重启 `edge` 换 token**（`start.sh --rotate-token`）。
+
+**拓扑选择**（都已验证可行，默认 A）：
+
+| 方案 | 6006 | 6008 | 适用 |
+|---|---|---|---|
+| **A（默认）** | ComfyUI + 权重控制台（edge 鉴权） | DSH Web | 满足"两个端口都暴露"，最少组件 |
+| B | 留空 | 单一网关：`/` → DSH、`/comfy/*` → ComfyUI、`/weights/*` → weightsd | 只想开一个口时；代价是 ComfyUI UI 在子路径下会碎（API 仍可用） |
+| C | ComfyUI 直连（不鉴权） | DSH Web | 只在"完全自用、URL 不外泄"时；不推荐 |
+
+**端口稳定性**：6006/6008 的**地址**（`https://u39-xxx.nm...seetacloud.com:8443`）随实例、未承诺跨开关机不变 ⇒ 不要写进配置/前端；每次从控制台「自定义服务」复制，或走 SSH 隧道。DSH 的 token URL 里的 host 也应当用外部地址（DSH 支持 `--public-url`，必要时显式传）。
+
+**协议**：映射协议可选 TCP/HTTP（官方口径；协议字段只在弹性部署 API 暴露，网页版能否切 TCP **未找到官方说明**）。默认选 **HTTP**；若实测 `/ws` 升级失败，兜底：① 换 TCP；② 走 SSH 隧道（纯 TCP，WS 必通）；③ DSH 侧退化轮询。
 
 ### 7.4 健康与自愈
 
 - `weightsd` 兼做 watchdog：每 60s 检查 8188/3080/3090 是否在听，挂了就 `start.sh --restart <svc>`（最多 3 次/小时，防抖）。
-- 日志统一 `$BASE/logs/{comfyui,dsh,weightsd,gateway}.log`，`status.sh` 打印最近 20 行 + 磁盘水位。
+- 日志统一 `$BASE/logs/{comfyui,dsh,weightsd,edge}.log`，`status.sh` 打印最近 20 行 + 磁盘水位 + 两个公网口的就绪状态。
 
 ---
 
@@ -807,7 +956,9 @@ balanced 1344×768 单镜 ≈ 400s（estSeconds，含模型常驻后）
 | R7 | AutoDL 跨地区首次拉镜像慢（每次新建实例） | 中 / 低 | 镜像 ≤18GB；同一直播间/地区建实例；创建时设 3 分钟定时关机省钱 |
 | R8 | 会话/画布在系统盘被换镜像清空 | 低 / 高（丢作品） | `~/.dsh` 与 workspace 全在数据盘（软链），§8 |
 | R9 | 主机下架 / 15 天释放 | 低 / 高 | README 提示定期把 `workspace/` 备份到网盘 / 用户自己的对象存储 |
-| R10 | 第三方节点（PDD/SolAttn）许可与稳定性 | 中 / 中 | 默认不装；profile 触发时才装；pin commit |
+| R10 | 第三方节点（PDD/SolAttn）稳定性 | 中 / 中 | 全装但不设默认档；pin commit；`-sol` 在 2K + cudaMallocAsync 下有 abort 记录 |
+| R13 | **双产物漂移**：AutoDL 镜像与普通 Docker 镜像越改越不一致 | 中 / 中 | 单一 `deploy/provision/` + `versions.json`；CI 同时跑两条 `99-verify.sh`；Docker 侧只允许差异在 entrypoint/端口/数据目录 |
+| R14 | **6006 暴露的 ComfyUI 无鉴权**：URL 泄漏即可白跑 GPU | 中 / 中 | 6006 前置 `edge` token 层（`?t=` → cookie）；`start.sh --rotate-token`；README 不贴链接 |
 | R11 | **下载是唯一的慢变量**：ModelScope ≈1–2h / hf-mirror 2.5–5h（88.58GB），期间 429/断流/限速 | 中 / 中（用户以为坏了） | 双源梯队（ModelScope→hf-mirror）+ 断点续传 + stall 重连 + 进度可见；**先下图片（15–30min）**，视频后台并行；deny 文案给剩余量 |
 | R12 | **平台公共资源基本没货**：Art 公共库实测我们这批 0/12 命中（H3 全库无文件）；`autodl-pub` 尚未探测 | 已确认（Art）/ 未知（pub） | 不把「命中」写进承诺；Art 级默认关闭；主路径直接 ModelScope → hf-mirror |
 
@@ -831,9 +982,9 @@ balanced 1344×768 单镜 ≈ 400s（estSeconds，含模型常驻后）
 | 里程碑 | 内容 | 交付物 | 验收 |
 |---|---|---|---|
 | **M0 调研** | 平台/上架/权重/通道四份报告 + 本方案 | `docs/research/autodl/*` + 本文 | 每个数字有出处 ✅ |
-| **M1 薄镜像** | build 脚本 10–31 + 99 自检；core + Qwen + H3 三档；int8 冒烟通过 | `deploy/autodl/build/*` | 干净实例：`start.sh` 后出 1 张图 + 1 镜 fast 视频；`df -h /` ≤22GB |
+| **M1 薄镜像** | provision 00–31 + 99 自检；core + Qwen + H3 三档 + 5 个节点包；int8 冒烟通过 | `deploy/provision/*`、`deploy/autodl/build-all.sh` | 干净实例：`start.sh` 后出 1 张图 + 1 镜 fast 视频；`df -h /` ≤22GB；能力矩阵 10/10 绿 |
 | **M2 权重子系统** | catalog 生成器 + profiles + `weightsd`（plan/sync/gc/prewarm）+ 引导页 | `deploy/autodl/weightsd/*`、`scripts/gen-weight-catalog.mjs` | `sync --profile image-qwen` 从 hf-mirror 下完并出图；故意把盘占满 → `gc` 自动腾空间并继续 |
-| **M3 运行时体验** | gateway（WS）+ 6008 入口 + `start.sh/status.sh/stop.sh` + watchdog + `.bashrc` 守卫 | `deploy/autodl/runtime/*` | 浏览器经 6008 完整走通「引导页 → 出片 → 下载成片」；拔掉终端不断服务 |
+| **M3 运行时体验** | `edge`（token + WS 透传）+ 6006/6008 双入口 + `start.sh/status.sh/stop.sh` + watchdog + `.bashrc` 守卫 | `deploy/autodl/runtime/*` | 6008 走通「引导页 → 出片 → 下载成片」；6006 带 token 打开 ComfyUI UI；不带 token 返回 401；拔掉终端不断服务 |
 | **M4 源与下载器** | `catalog.sources`（autodl-pub / art-public / ModelScope / hf-mirror）+ 断点续传 / 429 退避 / stall 看门狗 + sha256 校验 + LICENSE/NOTICE | `deploy/autodl/weightsd/downloader.mjs` | 全新实例：图片 15–30 分钟（ModelScope）可用；全量 1–2 小时走通；hf-mirror 兜底 3–5 小时；**拔网线重跑能续传** |
 | **M5 上架 Art** | README（含权重清单/许可/磁盘要求）、截图、`需使用磁盘(GB)=250`、审核提交 | Art 镜像条目 | 审核通过；陌生用户按 README 能独立跑通 |
 | **M6 增强（可选）** | 插件侧权重门（§5.7）、Jupyter 自启扩展、`image-flux`/`full` profile、Pro API 自动化 | 插件 PR + 脚本 | 缺权重时 deny 文案可读；自启扩展在 3 次开关机中稳定 |
@@ -887,7 +1038,11 @@ dsh-svs-weights plan --profile default  # 只算不下（看要下多少）
 dsh-svs-weights sync --profile default  # 下载缺失（带进度）
 dsh-svs-weights gc --force              # 手动淘汰（默认会自动触发）
 dsh-svs-weights prewarm --base ref2va   # 预热 UNet 到 page cache
+
+node scripts/verify-capabilities.mjs --comfy http://127.0.0.1:8188   # 能力 × 节点 矩阵
+bash /root/start.sh --rotate-token      # 轮换 6006 边缘层 token
 ```
+
 
 ### 15.3 相关文档
 
