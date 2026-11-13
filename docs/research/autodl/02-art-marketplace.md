@@ -816,3 +816,289 @@ dd if=/root/autodl-tmp/<同尺寸文件> of=/dev/null bs=4M count=512 iflag=dire
 **最终建议（一句话给 Lead）**：**把"license 允许公开"的那部分权重（图像模型/LoRA/VAE 等）放公共模型库并锁定我们自己的 `instance_path`，镜像只带代码与"校验-软链-回退下载"的首启脚本；对 H3 这类 license 不明的权重不进公共库、也不打包镜像，走"用户自备或官方源下载 + 哈希校验"，把 `需使用磁盘(GB)` 写成真实数字。** 并且在方案里显式写一句风险：*公共模型库的条目是"社区用户上传"，我们对第三方上传的同名文件没有控制力，必须锁定自己的路径。*
 
 **本章仍未查实（需实测或问运营）**：公共模型的**单文件/总容量上限**、**存储是否收费**、**`/.autodl` 是本地盘还是网络盘**、**跨地区是否同速**、**模型审核标准与时效**、**`cg down` 通道与速度**、**是否允许"私有"模型条目**（现为纯公开）。
+
+---
+
+## 16. 追加专章：公共模型库的“现状体检”（规模 / 命中率 / 取用 / 接口 / 可信度）
+
+> 抓取日期：**2026-11-13**。本章大部分结论来自**直接打 API 实测**（`[API 实测]`），少量来自文档（`[文档]`）与前端（`[前端]`）。
+> 方法：从 `https://www.autodl.art/assets/index.5a1484c3.js` 反出模型模块 `/api/v1/model/*`（`model.f5910a0c.js`），再匿名调用：
+> - `GET /api/v1/model/list?page_index=<n>&page_size=100`（拉全量 30 页 → 2971 条）
+> - `GET /api/v1/model?name=<name>`（逐条拉详情，拿到 `file_list`：`file_name / file_size / md5`）
+> - 全量 2971 条详情在 **10 并发下 24 秒跑完**（无 401、无 429）。
+
+### 16.0 一句话结论
+
+**能用，但“库里的东西”和“我们需要的东西”几乎不重叠**：全库 2971 个模型条目 / 13,666 个文件 / 28.52 TB，主力是 SD/Flux/LoRA/ControlNet/Wan 这类**通用开源权重**；**我们那批 H3 int8 权重一个都不在**（5 个目标文件名 0/5 命中，`ref2va`/`fl2va`/`convrot` 在 13,666 个文件名里 0 命中）。唯一相关的 `MiniMax-H3-Image` 是个**只有 README、没有文件**的空壳（readme 里声称了一个 15.68GB 文件，`file_list` 为 `[]`）。
+⇒ 公共库能当**“通用基线权重”的第二来源**（Qwen-Image/Wan/Flux 等），**不能当 H3 权重的来源**；而且取用必须**以 md5 为唯一身份**，因为库里存在 **826 个“同名不同内容”的文件名**（其中 >1GB 的有 **392** 个，甚至有**同名同尺寸但 md5 不同**的）。
+
+---
+
+### 16.1 规模与内容（`[API 实测]` 2026-11-13）
+
+**总量**
+
+| 指标 | 数值 | 证据 |
+|---|---|---|
+| 模型条目 | **2,971**（`result_total`） | `GET /api/v1/model/list` |
+| 审核状态 | `pass` 2,964 / `reject` 7（都是 `*/m1` 类复现条目） | 同上 |
+| 可见性 | `visible=true` 2,955 / 隐藏 16 | 同上 |
+| 有文件的条目 | 2,890（**81 个空壳条目 = 2.7%**） | 逐条详情 |
+| 文件记录 | **13,666**（`deleted_at` 全为空） | 逐条详情 `file_list` |
+| 唯一内容（md5） | **8,289**（⇒ 约 39% 文件记录是同一内容的重复上传） | 同上 |
+| 总容量 | **28.52 TB** | `sum(file_size)` |
+| 文件大小中位数 | 302 MB | 同上 |
+| 大文件 | >10GB：**711** 个；>20GB：**177** 个；最大单文件 **44.34GB**（`Flux.1-Dev-SRPO.safetensors`） | 同上 |
+| 单条目文件数 top | `models-collection` 140 个、`basemode` 137、`flux1.dev-some-models-new` 93、`noob_loras` 85 | 同上 |
+| 时间跨度 | 最早 2022-06-30，最新 **2026-11-11**（`MiniMax-H3-Image`） | `created_at/updated_at` |
+| 运营位 | `is_top` **全为 0**；`GET /api/v1/model/home/top` 返回空列表 ⇒ **没有官方置顶/推荐位**，列表默认按 `id` 倒序（最新在前） | 实测 |
+
+**大类目（关键词启发式，按条目/文件计数）**
+
+| 类目 | 条目数 | 文件数 | 备注 |
+|---|---|---|---|
+| LoRA | 424 | 629 | 最大单项（`noob_loras` 单条 1043 万次下载） |
+| Flux 系 | 204 | 532 | 含 fill/kontext/krea/controlnet |
+| SDXL | 170 | — | 多为 `tzwm` 的聚合仓库 |
+| VAE | 188 | — | 小文件、高频依赖 |
+| ControlNet | 143 | 204 | v1.1/SDXL/Flux 三套 |
+| **Wan 视频** | 143 | **395**（`wan2.2` 109 / `wan2.1` 78） | 体积巨大：`Wan_2.1_ComfyUI-repackaged` **499.6GB**、`Wan-Video-ComfyOrg` 293.2GB |
+| Hunyuan video | 17 | 53 | |
+| LTX | 5 | 51 | `ltx-2-19b-distilled` 40.3GB |
+| AnimateDiff | — | 23 | |
+| **ComfyUI 打包** | **83** | **763** | **3.68 TB**；`Qwen-Image_ComfyUI` 377.6GB、`comfyui`(huangyp) 136.2GB |
+| LLM（qwen/llama/glm 等文本模型） | 大量 | — | 以 `pytorch_model.bin`/`gguf`/`awq` 形式散落 |
+
+**下载量 top（`download_count` 是条目级、不是文件级）**
+
+| 下载 | 条目 | 上传者 | 文件 | 总大小 | 更新 |
+|---|---|---|---|---|---|
+| 10,437,772 | `noob_loras` | tzwm | 85 | 18.3GB | 2025-06-12 |
+| 3,754,112 | `StableDiffusion-others` | tzwm | 60 | 34.7GB | 2025-08-13 |
+| 1,643,960 | `ControlNet` | mk | 21 | 23.6GB | 2025-09-14 |
+| 1,039,514 | `ControlNet-v1-1-diff` | tzwm | 28 | 9.4GB | 2024-07-18 |
+| 987,929 | `StableDiffusion-checkpoints` | tzwm | 63 | 284.1GB | 2025-10-05 |
+| 872,835 | `ControlNet-SDXL` | tzwm | 51 | 31.9GB | 2024-10-23 |
+| 792,805 | `Models` | mk | 20 | 54.6GB | 2025-09-14 |
+| 765,633 | `AnimateDiff-Models` | tzwm | 25 | 22.6GB | 2024-05-13 |
+| 700,738 | `IP-Adapter_tzwm` | tzwm | 23 | 10.2GB | 2024-05-05 |
+| 389,713 | `StableDiffusion-VAE` | tzwm | 6 | 2.1GB | 2025-07-12 |
+| 336,736 | `Wan_2.1_ComfyUI-repackaged` | douhuiai | 59 | **499.6GB** | 2026-06-01 |
+| 97,432 | `comfyui` | huangyp | 29 | 136.2GB | 2025-12-25 |
+| 10,186 | `Qwen-Image_ComfyUI` | nahz202 | 32 | **377.6GB** | 2026-02-23 |
+
+> 结论：**头部全是“聚合仓库”（一个人把一类权重打包成一个条目）**，单个模型条目很少能打。对我们的含义：找权重时按**文件名**搜不到（`name` 参数是精确匹配），得先按条目名/描述找“包”，再进 `file_list` 找文件。
+
+---
+
+### 16.2 我们关心的权重：逐字命中结果（`[API 实测]`）
+
+**5 个目标文件名（逐字匹配全部 13,666 条 `file_name`）**
+
+| 目标文件名（逐字） | 命中 | 说明 |
+|---|---|---|
+| `minimax_h3_ref2va_pruned_int8_convrot.safetensors` | **0** | 无 |
+| `minimax_h3_fl2va_pruned_int8_convrot.safetensors` | **0** | 无 |
+| `qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors` | **0（有 README 提及，但无文件）** | 见下 |
+| `qwen_image_2.1_int8_convrot.safetensors` | **0** | 无 |
+| `qwen3vl_8b_int8_convrot.safetensors` | **0** | 无 |
+
+**相关条目 `MiniMax-H3-Image`（唯一含 minimax 的条目）**
+
+| 字段 | 值 |
+|---|---|
+| name / username | `MiniMax-H3-Image` / `cc_ckd` |
+| created / updated | 2026-11-11（**全库最新的一条**，疑似就是为这个需求建的） |
+| review / visible | `pass` / `true` |
+| `source_addr` | `https://huggingface.co/Comfy-Org/MiniMax-H3-Image` |
+| `file_list` | **`[]`（空）** |
+| readme | 声称 `qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors` 15,687,142,551 B、sha256 `35a88d51…f2c6`，并给了 `cg down MiniMax-H3-Image/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors -t <目录>` |
+| stars / download_count / coins | 0 / 0 / 0 |
+
+⇒ **`[API 实测]` 该条目的 readme 与 file_list 不一致：readme 宣布了文件，条目里没有任何文件。** 这是本章最重要的可信度证据：**README 是作者自述，不能当“文件存在”的证据**。
+
+**关键词在全库文件名的命中次数**
+
+| 关键词 | 命中文件 | 说明 |
+|---|---|---|
+| `ref2va` / `fl2va` / `convrot` | **0 / 0 / 0** | H3 两组 int8 变体完全没有 |
+| `minimax` | **0** | 文件名里一次都没有 |
+| `h3` | 2 | `llama2-13B-bimo-epoch3_step5000.zip`、`pinkcherryMMH3_05Alpha.safetensors`（都是无关的 SD 系/LLM） |
+| `qwen3vl` | **1** | `qwen3vl_4b_fp8_scaled.safetensors` 4.88GB（`comfy_org_krea_2` / tzwm） |
+| `nvfp4` / `awq` | 6 / 6 | 都是别家量化 |
+| `int8` | 1 | 非目标 |
+| `wan2.x` | 395 | Wan 视频权重充足（30.5GB/26.6GB 级别） |
+| `flux` | 532 | 充足 |
+| `lora` | 629 | 充足 |
+| `controlnet` | 204 | 充足 |
+
+**Qwen-Image 系列在库里的实际货（`file_list` 去重，取最大体积）**
+
+| 大小 | 文件名 | 所在条目 / 上传者 | md5 前 8 |
+|---|---|---|---|
+| 38.05GB | `qwen_image_bf16.safetensors` | `Qwen-Image` / zealman | a202fcfa |
+| 38.05GB | `qwen_image_edit_2511_bf16.safetensors` | `qw-edit` / ark_art | a065ec8e |
+| 38.05GB | `qwen_image_2512_bf16.safetensors` | `qwen-edit` / zz97293267 | 6517774a |
+| 19.03GB | `qwen_image_fp8_e4m3fn_scaled.safetensors` | `Qwen-Image_ComfyUI` / nahz202 | a6ce145d |
+| 19.03GB | `qwen_image_2512_fp8_e4m3fn_scaled.safetensors` | `Qwen-Image_ComfyUI` | bbf95fc5 |
+| 19.03GB | `qwen_image_edit_2509_fp8_e4m3fn.safetensors` | `Qwen-Image_ComfyUI` | e5e6953e |
+| 2.11GB | `qwen_image_{canny,depth,inpaint}_diffsynth_controlnet.safetensors` | `qw-edit` | — |
+| 0.24GB | `qwen_image_vae.safetensors` | 多处（3 个不同 md5） | 7c368007 |
+
+⇒ **图像侧可以靠公共库**（`qwen_image_bf16/fp8`、VAE、ControlNet 都在），**我们自研的 int8_convrot 量化版不在**。
+
+---
+
+### 16.3 取用方式与 `/.autodl` 路径规则
+
+**① 三种官方取用姿势（`[前端]` 模型详情页文件 Tab 原文）**
+
+`[前端]` `model-file.df18de15.js` 对每个文件给三行：
+1. **网页点击下载** → `POST /api/v1/model/file/before_download`（body：`{md5, name}`）换回 `{host, token}`，然后 `window.open("{host}/api/v1/file/{token}/download")`；
+2. **客户端下载**：`pip install codewithgpu` + `cg down <username>/<model>/<file_name>`；
+3. **Python**：`import codewithgpu as cg` + `cg.model.download("<username>/<model>/<file_name>")`。
+
+**② 软链还是拷贝？官方姿势=软链**
+
+`[文档]` `app_model/` 全篇教的是 `ln -s /.autodl/... <ComfyUI 目录>/<文件名>`；`[前端]` 实例内的“公共模型搜索”组件（`model-search.0503c671.js`）直接生成 `ln -s ${instance_path} ${目标目录}/${file_name}`。
+⇒ **“软链即用”是官方设计意图**；但没有官方性能口径（见 §15.3 的实测方案）。
+
+**③ `/.autodl/<hash>` 的路径规则（可计算，不必等登录）**
+
+`[文档]` 给出的 6 个真实示例全部符合同一条规则：
+```
+/.autodl/23/73/8c/23738c26b548113ea2d392abd91d3fd0
+          ^^ ^^ ^^ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+          md5[0:2]/md5[2:4]/md5[4:6]/<md5 全 32 位小写 hex>
+```
+（`23 73 8c …` 正是 32 位 md5 `23738c26…` 的前三段；`e3/a1/73/e3a17307…`、`94/57/42/945742dc…`、`6f/5b/e3/6f5be396…`、`9c/46/6d/9c466ddc…`、`25/bc/60/25bc6053…` 同样吻合。）
+`[API 实测]` `file_list[].md5` 就是 32 位小写 hex ⇒ **我们可以直接从 md5 推出实例内绝对路径**：
+
+```python
+def instance_path(md5):  # md5 为 32 位小写 hex
+    return f"/.autodl/{md5[0:2]}/{md5[2:4]}/{md5[4:6]}/{md5}"
+```
+
+⚠️ 注意：`instance_path` 字段本身**只在登录态接口**里出现（`POST /api/v1/application/model/public_file/list`，匿名 401）；匿名只能拿到 md5，所以上面这个推导函数是我们的取用基础。
+
+**④ 同一文件多个上传怎么区分**
+
+`[API 实测]`
+- **内容身份 = md5**（8,289 个唯一 md5 对 13,666 条记录；`md5 → file_size` 一对一无冲突）。
+- **条目身份 = `username/model`**；**文件 = 条目内 `file_name`**。
+- 同一 md5 被最多 **80** 个条目重复引用（`ca5f3faa…`），其次 58、35；**22.7%（1,880/8,289）的 md5 出现在 ≥2 个条目里**。
+- `download_count`、`stars`、`coins` 都是**条目级**，文件级没有下载计数 ⇒ 选“哪一份”时只能看条目热度。
+
+**⑤ CLI 的下载通道（`[API 实测]` + 二进制逆向）**
+
+- `[API 实测]` `pip download codewithgpu` → **0.2.8 版，36KB 纯 wrapper**；真正干活的是它下载的原生二进制：
+  `https://autodl-public.ks3-cn-beijing.ksyuncs.com/tool/cg-linux`（macOS：`cg-mac`，Windows：`cg-win.exe`；实测 **9.1MB 静态 ELF**）。
+- `[API 实测]` `strings cg-linux` 可见关键字符串：
+  - `https://www.codewithgpu.com/api/v1/cg_tool/model_uuid`（解析条目）
+  - `http://%s:%d/api/v1/agent/cg_tool/file_download` + `/tmp_progress`（**实例内本地 agent 通道**，优先走它）
+  - `ERR: failed to download [%s] from agent, try downloading directly` → agent 不可用才回退直连
+  - `%s/api/v1/file/%s/download`（直连下载 URL，与网页同构）
+  - `calculate md5:: the calculation file MD5 failed`（上传时算 md5）
+- `[API 实测]` 匿名直调 `cg_tool/model_uuid` / `model/file/before_download` 均返回 `AuthorizeFailed`（401）⇒ **脱离登录态的纯匿名 API 下载不可行**；实际可用路径只有：① 实例内 agent（`cg down` 在实例里天然可用）、② 登录后的网页/令牌、③ `/.autodl` 软链（**根本不用下**）。
+- **速度口径：未找到官方说明**（见 §15.3 的 `dd` 实测建议）。
+
+---
+
+### 16.4 元数据可信度（这是选“第二来源”时最该看的一节）
+
+**① 每条目公开字段（匿名可见）**
+
+`[API 实测]` 列表/详情字段：
+`id, name, username, nickname, avatar, user_github, describe, readme, source_addr, tags, stars, coins, download_count, collected, is_new, is_top, issue_num, review_status, visible, created_at, updated_at, publisher_uid, uid, basic_image_size, file_list[]`
+`file_list[]` 子字段：**`file_name, file_size, md5, model_id, created_at, deleted_at`**
+
+**没有**：license 字段、sha256 字段、per-file 下载数、reference_count（引用次数只在登录态 `public_file/list` 里）。
+
+**② 元数据完整度（2,971 条统计）**
+
+| 字段 | 非空条目 | 占比 |
+|---|---|---|
+| `readme` | 2,885 | **97%** |
+| `source_addr`（来源仓库） | 1,231 | 41% |
+| `describe`（描述） | 1,210 | 41% |
+| readme 里含 `license/许可证` | **43** | 1.4% |
+| readme 里含 `sha256` | **2** | 0.07% |
+| readme 里含 `cg down` 用法 | 59 | 2% |
+
+**③ 有没有校验入口？** `[API 实测]`/`[前端]` **没有**：平台不提供“校验文件完整性”的按钮或接口，也不把 sha256 纳入元数据。md5 只用于**内部寻址/去重**（上传时 CLI 会算 md5：「calculate md5:: the calculation file MD5 failed」）。
+⇒ 我们能拿到的唯一强校验量就是 **`md5` + `file_size`**（二者在库内自洽：`md5 → file_size` 无冲突）。
+
+**④ 同名不同内容：很普遍，别按名字取**
+
+`[API 实测]`
+- **826 个文件名**存在多种 md5；**>1GB 的文件里有 392 个**属于此类。
+- 最危险的形态是**同名 + 同尺寸 + 不同 md5**：
+
+| 文件名 | 记录 | md5 种数 | 大小 | 例子 |
+|---|---|---|---|---|
+| `flux1-fill-dev.safetensors` | 9 | **3 种**（fbccb320 / 0df4679e / …） | 全部 **22.17GB** | `ark_art/flux1`(fbccb320) vs `nahz202/FLUX-Tools-ControlNet`(0df4679e) |
+| `wan2.1_i2v_480p_14B_bf16.safetensors` | 3 | **2 种**（8b5dbce4 / e8d565ba） | 全部 **30.54GB** | `jodie/wan`+`nahz202/Wan-Video-ComfyOrg`(同 md5) vs `tzwm/Wan_2.1_ComfyUI_repackaged`(另一 md5) |
+| `config.json` | 214 | 167 种 | 0–2MB | 小文件重名更严重（但通常不重要） |
+
+⇒ **只比名字、甚至只比大小都不够，必须比 md5。**
+
+**⑤ README ≠ 文件（最直接的坑）**
+
+`MiniMax-H3-Image`（16.2）就是活例子：readme 有文件名、大小、sha256、`cg down` 命令，`file_list` 是空的。
+⇒ 探测逻辑必须**以 `file_list` 为准**，readme 只当“作者意图/来源声明”看。
+
+---
+
+### 16.5 接口清单（给 `weightsd` 探测用）
+
+| 用途 | 方法/路径 | 参数 | 返回 | 匿名 | 备注 |
+|---|---|---|---|---|---|
+| 全量列表 | `GET /api/v1/model/list` | `page_index`, `page_size`（实测 **1000 可用**）、`name`（**精确匹配、大小写不敏感**） | `{list[条目], result_total, max_page}` | ✅ | 默认 **id 倒序**；`tag_name`/`sort`/`order_by` 等参数**无效**（传了也返回全量） |
+| 条目详情 | `GET /api/v1/model?name=<name>` | `name`（精确） | 条目全字段 + **`file_list[]`（md5/size）** | ✅ | 我们真正需要的接口 |
+| 置顶/推荐 | `GET /api/v1/model/home/top` | `page_index`, `page_size` | 空列表（当前 `is_top` 全 0） | ✅ | 目前无运营推荐 |
+| 搜索（POST） | `POST /api/v1/model/index` | 前端传 `{model_name, tag_name, page_index, page_size}` | 实测 `RequestParameterIsWrong` | ❌ | 参数形态未逆出，**别用**，用 `list?name=` 代替 |
+| 下载换链 | `POST /api/v1/model/file/before_download` | `{md5, name}` | `{host, token}` → `{host}/api/v1/file/{token}/download` | ❌ 401 | 需登录态 |
+| 公共文件池 | `POST /api/v1/application/model/public_file/list` | 分页 | 含 **`instance_path`**、`reference_count` | ❌ 401 | 登录后才有路径/引用数 |
+| 容量/配额 | `GET /api/v1/application/model/public_file/capacity` | — | 未知（401） | ❌ 401 | **容量上限问题必须登录才能查** |
+| 镜像域名 | `https://www.codewithgpu.com/api/v1/...` | 同路径 | **同数据**（`id 3313` 一致） | 同上 | 可做 fallback |
+
+**频率限制**：`[API 实测]` 10 并发 × 2,971 次详情请求 **24 秒全部成功，0 次 429/403**；未发现明确限流。仍建议 `weightsd` 自限 **5–10 QPS + 本地缓存**（条目 + file_list 缓存 6–24h，因为库更新很慢：最新条目 2026-11-11，绝大多数条目月级不动）。
+
+---
+
+### 16.6 作为“第二优先级来源”的判断与用法
+
+**可行性判断**
+
+| 权重 | 公共库有吗 | 能否作为来源 |
+|---|---|---|
+| Qwen-Image（bf16/fp8）、Qwen-Image-Edit、VAE、ControlNet | ✅ 有（19–38GB） | ✅ 可用（强校验 md5） |
+| Wan 2.1/2.2、Hunyuan、LTX、AnimateDiff | ✅ 有（充足） | ✅ 可用 |
+| Flux / SDXL / SD3 / LoRA / ControlNet | ✅ 有（最丰富） | ✅ 可用 |
+| **MiniMax H3（ref2va/fl2va int8_convrot）** | ❌ 0/5 命中；唯一相关条目是空壳 | ❌ **不可用，必须自备** |
+| **我们自研的 int8/nvfp4 量化版** | ❌ 全库无 | ❌ 只能自己上传或自建 |
+
+**建议的 sources 排序（`weightsd` 决策顺序）**
+
+1. **我们自己的权威副本**：`md5` 固定、能上传就上传到公共库（拿到稳定条目），并把 `username/model/file` + md5 **写死进镜像/配置**——不依赖“搜名字”。
+2. **公共库命中**（本文件 §16.5 的匿名接口探测）：`file_name` + `file_size` + `md5` 三者全对才算命中。
+3. **官方源下载**（HuggingFace / Comfy-Org / MiniMax 官方，我们没权再分发的那批）：首启脚本下载 + **sha256 校验**（我们自己的清单里保存 sha256，不能依赖公共库的 readme）。
+4. **自建私有 OSS**（最后兜底，或给付费用户做加速）：可鉴权、可撤销、可 pin 版本。
+
+**校验策略（建议直接照此实现）**
+
+- **身份键**：`md5`（32 位小写 hex）。绝不按文件名、绝不按“大小相同”认定同一份（§16.4 的 392 个反例）。
+- **软链前**：`test -f /.autodl/<md5 前2>/<2:4>/<4:6>/<md5>` —— **路径由 md5 唯一决定，路径存在即内容正确**，不需要额外校验（这是只读挂载带来的天然好处）。
+- **落本地后**：`md5sum` 一次（20GB ≈ 30–60s），成功后写 marker 文件（`<name>.md5.ok`），避免每次开机重算。
+- **从网络下载的**：先下到临时文件 → `md5sum`/`sha256sum` 与我们清单比对 → `mv` 到目标路径（原子替换），失败重试一次再回退下一来源。
+- **命中即 `ln -s` 还是 `cp`**：**默认 `ln -s`**（零拷贝、省数据盘）；只有两种情况必须 `cp`/`rsync` 到 `/root/autodl-tmp`：① §15.3 实测吞吐 <500MB/s（冷加载拖垮首帧时延）② 需要 `mmap` 随机读且挂载点不支持（实测 `dd iflag=direct` 会报错时）。`cp` 后用 md5 复核一次。
+
+**要规避的坑（按踩坑概率排序）**
+
+1. **README 说有 ≠ 真有**（`MiniMax-H3-Image` 空壳）→ 以 `file_list` 为准。
+2. **同名同尺寸不同内容**（`flux1-fill-dev` / `wan2.1_i2v_480p` 各 2–3 种 md5 且尺寸一致）→ 必须比 md5。
+3. **条目会消失**：16 个 `visible=false`、7 个 `reject`、81 个空壳；条目下架后 `cg down` 与详情都失效 → 我们的清单里必须**自带 md5 + sha256 + 备用来源**，不能只有“某个条目名”。
+4. **重复条目极多**（1,880 个 md5 被 ≥2 条目引用）→ 选“下载量高 + 更新新 + md5 正确”的那条，并记录备选条目。
+5. **匿名只读探测拿不到**：`instance_path`、`reference_count`、`capacity`、下载换链 → `weightsd` 要么接受“自己按 md5 推路径”，要么带登录态。
+6. **license 不在元数据里**（只有 43/2971 在 readme 提到 license）→ 每个权重必须我们自己对 license 负责（§15.5）。
+

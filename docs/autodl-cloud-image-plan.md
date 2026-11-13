@@ -22,7 +22,7 @@
 | D2 | **不做 Dockerfile/CI**，镜像 = 在 AutoDL 实例里跑 `build/*.sh` 后「保存镜像」 | 官方明确「当前 AutoDL 不支持导入自定义镜像」（`01` §1.1） |
 | D3 | **默认工作清单 = Qwen-Image 2.1 + MiniMax H3 三档**（不是代码里的 FLUX 默认） | FLUX 一套 74.39GB vs Qwen 17.29GB，**换默认省 57.1GB**；H3 视频默认本就只有 H3 一族 |
 | D4 | 公共入口只在 **6008**（DSH Web + 权重控制台 + 可选 `/comfy` 反代）；ComfyUI 只监听 `127.0.0.1:8188` | 实例只有 6006/6008 两个公网端口；插件是**服务端**连 ComfyUI，ComfyUI 根本不需要公网 |
-| D5 | **不自建任何权重分发渠道**（不建桶、不上传公共库）：先用 **AutoDL 公共资源**（`/root/autodl-pub`、`/.autodl/`），没命中就用 **hf-mirror.com** | 你的决定 + 上架合规（我们不做分发者）；代价是首启变慢，见 §6.1 |
+| D5 | **不自建任何权重分发渠道**（不建桶、不上传公共库）：先用 **AutoDL 公共资源**（`/root/autodl-pub`、`/.autodl/`），没命中就 **ModelScope → hf-mirror.com** 依次下载 | 你的决定 + 上架合规（我们不做分发者）；ModelScope 是模型官方中国镜像，实测快 ~2.8× |
 | D6 | **所有权重只给官方源**（平台公共资源 / hf-mirror），我们既不分发也不托管 | 上架激励计划是现金收益；Qwen 是 research/non-commercial（§9.2、`05`） |
 | D7 | 接受「**没有开机自启**」，用 `start.sh`（幂等 + 自检）+ `.bashrc` 守卫兜底；Jupyter 启动钩子列为可选增强 | 普通实例无自启机制，社区同模型镜像也是手动 `bash /root/start.sh`（`01` §5） |
 | D8 | 定位 = **个人/科研自用镜像**，不承诺「给客户一个网址」 | 自定义服务协议：仅科研、仅本人、不得转发链接（`01` §4.2、`02` §11） |
@@ -290,6 +290,10 @@ dsh_svs:
                    "notice": "NOTICE-minimax-h3.txt" },
       "sources": [
         { "kind": "autodl-pub", "file": "minimax_h3_ref2va_pruned_int8_convrot.safetensors", "priority": 10 },
+        { "kind": "modelscope", "repo": "Comfy-Org/MiniMax-H3",
+          "path": "diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "url": "https://www.modelscope.cn/api/v1/models/Comfy-Org/MiniMax-H3/repo?Revision=master&FilePath=diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "priority": 40 },
         { "kind": "hf-mirror",  "url": "https://hf-mirror.com/Comfy-Org/MiniMax-H3/resolve/main/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors", "priority": 50 }
       ],
       "usedBy": [
@@ -391,9 +395,10 @@ for file in D:
 | 优先级 | 通道 | 何时用 | 校验 |
 |---|---|---|---|
 | 10 | `/root/autodl-pub`（平台公共数据/公共模型，只读） | 首启扫一次（深度 ≤3、超时 20s），**文件名命中**才用 | sha256 必须等于 catalog；不符跳过并告警 |
-| 20 | Art 公共模型库 `/.autodl/<hash>`（**他人上传**） | 仅当用户显式填了路径，或命中镜像内置的 `known-art-public.json`（我们**不自己上传**） | 同样强校验；不符一律丢弃（防同名不同物） |
-| 50 | **hf-mirror.com（默认主通道）** | 前两级没命中 | 同上；**逐文件 `curl -L -C -` 断点续传**（已实测 206） |
-| 80 | `source /etc/network_turbo` + 直连 huggingface.co | hf-mirror 持续 429/超时时 | 官方只代理 github/hf 域名，且「不承诺稳定」 |
+| 20 | Art 公共模型库 `/.autodl/<md5 分段>`（**他人上传**） | **实测我们这批 0/5 命中**（§5.9），所以只是「机会性探测」：有 md5 才能探（路径 = `/.autodl/{md5[0:2]}/{md5[2:4]}/{md5[4:6]}/{md5}`） | 身份键只认 **md5 + size + 路径存在**；README 声称不算数 |
+| 40 | **ModelScope（默认主下载通道）** | 前两级没命中；**12 个默认文件全部覆盖**（见 §15.1） | 同名文件 sha256 与 HF **逐字节一致**（已抽查 3 个）；认 Range |
+| 50 | hf-mirror.com（第二下载通道） | ModelScope 缺文件 / 速率差 / 429 时 | `curl -L -C -` 断点续传（实测 206）；会 429 需退避 |
+| 80 | `source /etc/network_turbo` + 直连 huggingface.co | 两条镜像都不可用时 | 官方只代理 github/hf 域名，且「不承诺稳定」 |
 | 90 | 用户自己用网盘 / AutoPanel 上传 | 全都不通（人工兜底） | 用户行为，不是我们的渠道 |
 
 **hf-mirror 的实测要点（写进下载器注释）**
@@ -402,6 +407,14 @@ for file in D:
 - 但 **`hf` CLI 的 Xet 通道不能续传**（中断后 `.incomplete` 为 0 字节）⇒ 下载器**按文件走 curl/aria2，不用 `hf` CLI**。
 - **会限流**：连续请求实测返回 **429**（`content-length: 317` 的短包）⇒ 必须指数退避（1s→2s→4s…上限 60s）+ 降并发（单文件 ≤8 连接、同时 ≤3 个文件）。
 - `HF_HUB_ENABLE_HF_TRANSFER` 已废弃（改 `HF_XET_HIGH_PERFORMANCE`），但既然不用 `hf` CLI，这条只作备注。
+
+**ModelScope 的实测要点**
+
+- URL 形态：`https://www.modelscope.cn/api/v1/models/<repo>/repo?Revision=master&FilePath=<path>`；`Revision` 必须写 **`master`**（写 `main` 会 404）。
+- 302 到 `cdn-lfs-cn-1.modelscope.cn` 的签名地址，**实测支持 Range**（`206`、`accept-ranges: bytes`）⇒ 同样用 `curl -L -C -` 续传。
+- **sha256 与 HF 逐字节一致**（抽查 `minimax_h3_audio_vae_fp32` = `8e505d95…`，两站相同）⇒ catalog 里**只存一份 sha256**，两个源共用。
+- 文件列表 API：`/api/v1/models/<repo>/repo/files?Revision=master&Root=<dir>`（**只返回单层**，要递归逐层走；返回 `Sha256` + `Size`，可直接用来建账）。
+- 不需登录即可下载公共仓库；大文件仍是普通 HTTP（无秒传），所以**并发/续传策略与 hf-mirror 同一套**。
 
 ### 5.5 磁盘自治理（不足就淘汰旧权重）
 
@@ -476,6 +489,29 @@ else:
   ⑥ 完成 → 横幅消失 → 用户直接点「生成」，一次成功
 ```
 
+
+### 5.9 Art 公共模型库现状（2026-11-13 匿名 API 实测）
+
+> 底稿：[`research/autodl/02-art-marketplace.md`](research/autodl/02-art-marketplace.md) §16。
+
+| 指标 | 实测值 |
+|---|---|
+| 条目 / 文件 / 总容量 | **2,971 条 / 13,666 个文件 / 28.52 TB**（唯一 md5 **8,289** —— 约 39% 是重复） |
+| 空壳条目 | **81 条**（有 README、`file_list` 为空） |
+| 我们默认清单的命中 | **0 / 12**：H3 全库**一个文件都没有**（`ref2va` / `fl2va` / `convrot` 在 13,666 个文件名里 0 命中）；`qwen_image_2.1_int8_convrot`、`qwen3vl_8b_int8_convrot` 也 0 命中 |
+| 唯一「相关」条目 | `MiniMax-H3-Image`（`cc_ckd`，2026-11-11）**README 里声称**有 `qwen3vl_32b_minimax_h3_nvfp4_awq`（含 size + sha256），但 `file_list` 是 `[]` |
+| 图像侧可用性 | 旧 Qwen-Image（`qwen_image_bf16` 38GB / `fp8_e4m3fn_scaled` 19GB）、Wan 395 文件、Hunyuan 53、LTX 51 —— **但不是我们 Qwen-Image 2.1 的 int8 版本** |
+
+**取用规则（可直接实现）**
+
+- 路径 = `/.autodl/{md5[0:2]}/{md5[2:4]}/{md5[4:6]}/{md5}`（32 位小写 hex），**由 md5 唯一决定** ⇒ 匿名就能探测，不需要登录、也不需要条目 id。
+- 但文件列表 API 要**先有 md5**：我们手上只有 HF 的 sha256，**没有 md5** ⇒ 第一版做不到「按 md5 探测」（除非在构建机或首次下载后补算 md5 写回 catalog）。所以 Art 这一级**默认关闭**，只在用户手填路径时启用。
+- 元数据可信度差：`source_addr` 只有 41% 非空、readme 97% 但仅 2 条含 sha256、43 条提 license；**平台没有校验入口**。同名不同内容极普遍（826 个文件名有多种 md5；`flux1-fill-dev` 3 种 md5 全是 22.17GB、`wan2.1_i2v_480p_14B_bf16` 2 种 md5 全是 30.54GB）⇒ **只比名字/大小都不够，必须 md5**。
+- 需登录的接口：`before_download`、`public_file/list`（才有 `instance_path`/`reference_count`）、`capacity` ——我们的 `weightsd` **不依赖它们**。
+
+**结论**：Art 公共模型库**不能作为默认来源**（我们这批没有）；保留为「用户手填路径」的机会性通道，并在 README 写明「若自行使用公共库条目，请自担同名不同物风险」。**真正可用的梯队是：`/root/autodl-pub`（待首启探测）→ ModelScope → hf-mirror。**
+
+
 ---
 
 ## 6. 权重怎么最快拿到、最快加载
@@ -485,25 +521,25 @@ else:
 | 通道 | 典型速度 | 是否我们的渠道 | 用在哪 |
 |---|---|---|---|
 | **`/root/autodl-pub`**（平台公共数据/模型，只读） | 官方标「慢」（量级 20–50MB/s） | ❌ 平台 | **第一优先**：命中就 cp 到数据盘，**0 下载** |
-| **Art 公共模型库 `/.autodl/`** | 未公布（待实测） | ❌ 他人上传 | 第二优先；**只认 sha256 匹配**，不符即丢 |
+| **Art 公共模型库 `/.autodl/`** | 未公布（待实测） | ❌ 他人上传 | **实测我们这批 0 命中**（§5.9）；仅用户手填路径时用，身份键 md5 |
 | **hf-mirror.com** | 9.4MiB/s 聚合（64 并发）/ 单流 2.7MiB/s（实测） | ❌ 第三方镜像 | **默认主通道**（会 429，需退避） |
 | `source /etc/network_turbo` + 直连 HF | 官方未公布带宽 | ❌ 平台 | 兜底（仅 github/hf 域名，不承诺稳定） |
-| ModelScope | 26.2MiB/s（实测） | ❌ 官方中国镜像 | 可选加速（见下方说明） |
+| **ModelScope** | 26.2MiB/s（实测，非 AutoDL 机器） | ❌ 模型官方中国镜像 | **默认主下载通道**（快 hf-mirror ~2.8×；认 Range；会 404 若 `Revision=main`） |
 | 网盘 / AutoPanel | 5–20MB/s（官方） | ❌ 用户自己 | 用户人工兜底 |
 | `/root/autodl-fs`（20GB 免费，网络盘） | 「IO 一般」 | ❌ 用户空间 | 用户**自己**跨实例缓存小件（CLIP/VAE/LoRA），不做 models 目录 |
 | 直连 huggingface.co | **不通**（25s 超时 0 字节） | — | 别指望 |
 
-> **关于 ModelScope**：它是模型官方（通义/社区）在中国大陆的镜像，**不是我们的分发渠道**。实测比 hf-mirror 快约 2.8 倍，且认 Range 可续传。要不要把它加进 `sources`（排在 hf-mirror 之前）请你定；本文按你的指示**默认只用 hf-mirror**，ModelScope 标为"可选增强"。
+> **为什么 ModelScope 排第二**：它托管的是同一批文件（`Comfy-Org/MiniMax-H3`、`Comfy-Org/Qwen-Image-2.1`、`lightx2v/Minimax-h3-Turbo` 三个仓库都在），sha256 与 HF 完全一致，且速度约为 hf-mirror 的 2.8 倍。它**不是我们的分发渠道**（第三方/官方镜像），符合"不做渠道"的约束。
 
-**首启时间预算**（只有两条路：公共资源命中 / hf-mirror）
+**首启时间预算**（三条路：公共资源命中 / ModelScope / hf-mirror）
 
-| profile | 体积 | 公共资源命中（cp 到数据盘） | hf-mirror 9.4MB/s | hf-mirror 波动 5MB/s |
-|---|---|---|---|---|
-| `image-qwen` | 17.29GB | ≈5–15 min | ≈31 min | ≈58 min |
-| **`default`** | **88.58GB** | ≈25–75 min | **≈2.6 h** | **≈4.9 h** |
-| `full` | 231.39GB | ≈1.2–3.9 h | ≈6.8 h | ≈12.9 h |
+| profile | 体积 | 公共资源命中（cp 到数据盘） | **ModelScope 26.2MiB/s** | hf-mirror 9.4MB/s | hf-mirror 波动 5MB/s |
+|---|---|---|---|---|---|
+| `image-qwen` | 17.29GB | ≈5–15 min | **≈13 min** | ≈31 min | ≈58 min |
+| **`default`** | **88.58GB** | ≈25–75 min | **≈65 min** | ≈2.6 h | ≈4.9 h |
+| `full` | 231.39GB | ≈1.2–3.9 h | ≈2.8 h | ≈6.8 h | ≈12.9 h |
 
-> 现实预期：单流只有 2.7MiB/s，多文件并发能否把聚合拉满**未实测**。所以给用户的承诺按 **「图片 30–90 分钟、默认全量 3–5 小时」** 说，比按 9.4MB/s 算更安全。
+> 现实预期：26.2MiB/s 是**实测的聚合值**，且是在非 AutoDL 机器上；AutoDL 实例到 ModelScope 的实际速率必须实测（§13 第 8 条）。给用户的承诺按 **「图片 15–30 分钟、默认全量 1–2 小时（ModelScope）；hf-mirror 兜底 3–5 小时」** 说。
 
 ### 6.2 「快」的四层手段（按收益排序）
 
@@ -527,10 +563,10 @@ else:
         - 扫 /root/autodl-pub（深度≤3）：命中多少、能省多少 GB
         - 读 state.json：数据盘已有多少
      → 第一步（必选，阻塞出图）：image-qwen 17.29GB
-        公共资源命中 → 5–15 min；否则 hf-mirror → 30–60 min
+        公共资源命中 → 5–15 min；ModelScope → ≈13 min；hf-mirror → 30–60 min
         完成后立刻能用：角色卡 / 场景卡 / 分镜图（流程 STEP 1–5 只需图片）
      → 第二步（后台，不阻塞）：video-h3 71.29GB
-        hf-mirror → 2.5–5 h，正好与"写简报 / 大纲 / 镜头表 / 分镜"并行
+        ModelScope → ≈1–1.5 h；hf-mirror 兜底 → 2.5–5 h，正好与"写简报 / 大纲 / 镜头表 / 分镜"并行
      → 首次点「生成视频」时：
         就绪 → 直接跑；没就绪 → deny + 「还差 43GB / 约 2 小时（后台下载中 62%）」
      → 全部就绪后自动 prewarm（只预热当前 base 的 UNet，≈21GB，见下）→ 进 Studio
@@ -772,8 +808,8 @@ balanced 1344×768 单镜 ≈ 400s（estSeconds，含模型常驻后）
 | R8 | 会话/画布在系统盘被换镜像清空 | 低 / 高（丢作品） | `~/.dsh` 与 workspace 全在数据盘（软链），§8 |
 | R9 | 主机下架 / 15 天释放 | 低 / 高 | README 提示定期把 `workspace/` 备份到网盘 / 用户自己的对象存储 |
 | R10 | 第三方节点（PDD/SolAttn）许可与稳定性 | 中 / 中 | 默认不装；profile 触发时才装；pin commit |
-| R11 | **下载是唯一的慢变量**：hf-mirror 2.5–5h（88.58GB），期间 429/断流/限速 | 高 / 中（用户以为坏了） | 断点续传 + stall 重连 + 进度可见；**引导页先下图片（30–90min）**，视频后台并行；deny 文案给剩余量与预计时间 |
-| R12 | **平台公共资源命中率未知**（`autodl-pub` 是否有 H3/Qwen、Art 公共库条目是否可靠） | 中 / 中 | 首启探测 + 命中率上报；命中不是承诺；一律 sha256 强校验，不符就回退 hf-mirror |
+| R11 | **下载是唯一的慢变量**：ModelScope ≈1–2h / hf-mirror 2.5–5h（88.58GB），期间 429/断流/限速 | 中 / 中（用户以为坏了） | 双源梯队（ModelScope→hf-mirror）+ 断点续传 + stall 重连 + 进度可见；**先下图片（15–30min）**，视频后台并行；deny 文案给剩余量 |
+| R12 | **平台公共资源基本没货**：Art 公共库实测我们这批 0/12 命中（H3 全库无文件）；`autodl-pub` 尚未探测 | 已确认（Art）/ 未知（pub） | 不把「命中」写进承诺；Art 级默认关闭；主路径直接 ModelScope → hf-mirror |
 
 ---
 
@@ -786,7 +822,7 @@ balanced 1344×768 单镜 ≈ 400s（estSeconds，含模型常驻后）
 5. 关机→开机→复制 6008 地址 → **地址是否变化**；浏览器 F12 看 WS 是否 101。
 6. `mount | grep autodl` + `dd` 测 `/.autodl` 顺序/随机读 → 决定「软链 vs 拷到数据盘」。
 7. int8 冒烟（Qwen 出 1 张 512×512；H3 出 1 镜 56 帧 fast）→ 决定 §12 的 R1 走向。
-8. 用真实文件测 hf-mirror：单流 vs 3 文件并发 vs 8 连接的聚合速度、429 触发阈值、`curl -L -C -` 续传是否真的接上；再 `ls /root/autodl-pub` 看有没有 H3/Qwen 命中。
+8. 在 AutoDL 实例上分别测 **ModelScope** 与 **hf-mirror**：单流 / 3 文件并发 / 8 连接的聚合速度、429 触发阈值、`curl -L -C -` 续传是否真的接上；再 `ls /root/autodl-pub` 看有没有 H3/Qwen 命中。
 
 ---
 
@@ -798,13 +834,13 @@ balanced 1344×768 单镜 ≈ 400s（estSeconds，含模型常驻后）
 | **M1 薄镜像** | build 脚本 10–31 + 99 自检；core + Qwen + H3 三档；int8 冒烟通过 | `deploy/autodl/build/*` | 干净实例：`start.sh` 后出 1 张图 + 1 镜 fast 视频；`df -h /` ≤22GB |
 | **M2 权重子系统** | catalog 生成器 + profiles + `weightsd`（plan/sync/gc/prewarm）+ 引导页 | `deploy/autodl/weightsd/*`、`scripts/gen-weight-catalog.mjs` | `sync --profile image-qwen` 从 hf-mirror 下完并出图；故意把盘占满 → `gc` 自动腾空间并继续 |
 | **M3 运行时体验** | gateway（WS）+ 6008 入口 + `start.sh/status.sh/stop.sh` + watchdog + `.bashrc` 守卫 | `deploy/autodl/runtime/*` | 浏览器经 6008 完整走通「引导页 → 出片 → 下载成片」；拔掉终端不断服务 |
-| **M4 源与下载器** | `catalog.sources`（autodl-pub / art-public / hf-mirror）+ 断点续传 / 429 退避 / stall 看门狗 + sha256 校验 + LICENSE/NOTICE | `deploy/autodl/weightsd/downloader.mjs` | 全新实例：公共资源命中时 ≤60 分钟可出图；未命中时图片 30–90 分钟、全量 2.5–5 小时走通；**拔网线重跑能续传** |
+| **M4 源与下载器** | `catalog.sources`（autodl-pub / art-public / ModelScope / hf-mirror）+ 断点续传 / 429 退避 / stall 看门狗 + sha256 校验 + LICENSE/NOTICE | `deploy/autodl/weightsd/downloader.mjs` | 全新实例：图片 15–30 分钟（ModelScope）可用；全量 1–2 小时走通；hf-mirror 兜底 3–5 小时；**拔网线重跑能续传** |
 | **M5 上架 Art** | README（含权重清单/许可/磁盘要求）、截图、`需使用磁盘(GB)=250`、审核提交 | Art 镜像条目 | 审核通过；陌生用户按 README 能独立跑通 |
 | **M6 增强（可选）** | 插件侧权重门（§5.7）、Jupyter 自启扩展、`image-flux`/`full` profile、Pro API 自动化 | 插件 PR + 脚本 | 缺权重时 deny 文案可读；自启扩展在 3 次开关机中稳定 |
 
 **端到端验收（Definition of Done）**
 
-1. 新用户：租实例（数据盘 200GB，卡 ≥32GB）→ 选镜像 → 开机 → `bash /root/start.sh` → 打开 6008 → 引导页选 `default`：① 图片权重就绪（30–90 分钟）后出 1 张角色卡；② 视频权重在后台下完（2.5–5 小时）后出 1 镜 balanced 1344×768 带声音视频 → 拼成片。**全程不碰命令行之外的配置**；中途关掉浏览器/断网后重开能续。
+1. 新用户：租实例（数据盘 200GB，卡 ≥32GB）→ 选镜像 → 开机 → `bash /root/start.sh` → 打开 6008 → 引导页选 `default`：① 图片权重就绪（15–30 分钟）后出 1 张角色卡；② 视频权重后台下完（1–2 小时）后出 1 镜 balanced 1344×768 带声音视频 → 拼成片。**全程不碰命令行之外的配置**；中途关掉浏览器/断网后重开能续。
 2. 磁盘压力：人为把数据盘填到只剩 10GB → 切 profile → 自动淘汰旧权重并下载成功，不崩。
 3. 换清单：设置页切到 `image-flux` → 自动下载 74.39GB（或提示磁盘不足并给方案）。
 4. 升级：保存新镜像 → 换镜像 → 数据盘权重与会话仍在，`start.sh` 直接可用。
@@ -816,22 +852,28 @@ balanced 1344×768 单镜 ≈ 400s（estSeconds，含模型常驻后）
 
 ### 15.1 默认清单的权重（`default` profile，12 个文件 / 88.58GB）
 
-| # | 文件 | 目录 | 体积(GB) | 来源 |
-|---|---|---|---|---|
-| 1 | `qwen_image_2.1_int8_convrot.safetensors` | diffusion_models | 7.26 | Comfy-Org/Qwen-Image-2.1 |
-| 2 | `qwen3vl_8b_int8_convrot.safetensors` | text_encoders | 9.35 | 同上 |
-| 3 | `qwen_image_2.1_vae_bf16.safetensors` | vae | 0.68 | 同上 |
-| 4 | `minimax_h3_ref2va_pruned_int8_convrot.safetensors` | diffusion_models | 20.97 | Comfy-Org/MiniMax-H3 |
-| 5 | `minimax_h3_fl2va_pruned_int8_convrot.safetensors` | diffusion_models | 20.97 | 同上 |
-| 6 | `qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors` | text_encoders | 15.69 | 同上 |
-| 7 | `minimax_h3_video_vae_fp16.safetensors` | vae | 5.21 | 同上 |
-| 8 | `minimax_h3_audio_vae_fp32.safetensors` | vae | 0.61 | 同上 |
-| 9 | `minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors` | loras | 1.96 | 同上 |
-| 10 | `minimax_h3_ref2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors` | loras | 1.96 | 同上 |
-| 11 | `minimax_h3_fl2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors` | loras | 1.96 | 同上 |
-| 12 | `minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors` | loras | 1.96 | 同上 |
+> 2026-11-13 实测核对：**12 个文件在 ModelScope 上全部存在，且 sha256 与 HF 逐字节一致**。上游仓库是**三个**（不是两个）：`Comfy-Org/Qwen-Image-2.1`、`Comfy-Org/MiniMax-H3`、`lightx2v/Minimax-h3-Turbo`。
 
-> **一个已知缺口**：i2v `fast` 档在当前清单里引用 `minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy.safetensors`，上游三个候选仓库**都没有同名文件**（`03` §4.2）。两条路：① 从现网机器导出该文件（记 sha256）放我们的桶——**推荐**（不动清单）；② 改清单指向 `..._v1.0_768p...`，但 shift 12/3→6/3 是结构性改动，需重跑 A/B。
+| # | 文件 | 目录 | 体积(GB) | 上游仓库 | sha256（前 16） | ModelScope |
+|---|---|---|---|---|---|---|
+| 1 | `qwen_image_2.1_int8_convrot.safetensors` | diffusion_models | 7.26 | `Comfy-Org/Qwen-Image-2.1` | `cb74113cb03faecd` | ✅ |
+| 2 | `qwen3vl_8b_int8_convrot.safetensors` | text_encoders | 9.35 | 同上 | `8bfd0f6e12abf2d2` | ✅ |
+| 3 | `qwen_image_2.1_vae_bf16.safetensors` | vae | 0.68 | 同上 | `bb21f7473051e1ac` | ✅ |
+| 4 | `minimax_h3_ref2va_pruned_int8_convrot.safetensors` | diffusion_models | 20.97 | `Comfy-Org/MiniMax-H3` | `9255f52b6677845a` | ✅ |
+| 5 | `minimax_h3_fl2va_pruned_int8_convrot.safetensors` | diffusion_models | 20.97 | 同上 | `e889202c41dafb67` | ✅ |
+| 6 | `qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors` | text_encoders | 15.69 | 同上 | `35a88d51044231fe` | ✅ |
+| 7 | `minimax_h3_video_vae_fp16.safetensors` | vae | 5.21 | 同上 | `7c1f131492e7edda` | ✅ |
+| 8 | `minimax_h3_audio_vae_fp32.safetensors` | vae | 0.61 | 同上 | `8e505d95dd1561d4` | ✅ |
+| 9 | `minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors` | loras | 1.96 | 同上 | `5b9ab5ade15d0775` | ✅ |
+| 10 | `minimax_h3_ref2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors` | loras | 1.96 | **`lightx2v/Minimax-h3-Turbo`** | `6a56f41ab4229c9d` | ✅ |
+| 11 | `minimax_h3_fl2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors` | loras | 1.96 | `Comfy-Org/MiniMax-H3` | `c396a9a06f58399e` | ✅ |
+| 12 | `minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors` | loras | 1.96 | 同上 | `2339acdf19bfe123` | ✅ |
+
+> **一个已知缺口（会影响默认清单）**：i2v `fast` 档引用 `minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy.safetensors`，**HF、ModelScope、Kijai 三个仓库都没有这个 `_comfy` 变体**（只有非 comfy 的 `minimax_h3_fl2v_turbo_4step_v0.1.safetensors`，1.38GB，键名不兼容）。
+> 在"零权重 + 不做渠道"下有三条路：
+> ① **默认 profile 不安装 i2v-fast**（仍可用 ref2v-fast + i2v balanced/quality），catalog 里把该文件标 `unavailable` 并给明确提示——**本期推荐**，零改代码；
+> ② 改 `minimax-h3-i2v-fast` 清单指向 `..._v1.0_768p_comfyui_bf16`（ModelScope/HF 都有），但 shift/steps 是结构性配对，必须重跑 A/B 才能改默认；
+> ③ 用户自己提供该文件（`assetOverrides` / 放到 models 目录），镜像给校验与提示。
 
 ### 15.2 常用命令
 
