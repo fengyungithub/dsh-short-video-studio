@@ -22,14 +22,14 @@
 | D2 | **不做 Dockerfile/CI**，镜像 = 在 AutoDL 实例里跑 `build/*.sh` 后「保存镜像」 | 官方明确「当前 AutoDL 不支持导入自定义镜像」（`01` §1.1） |
 | D3 | **默认工作清单 = Qwen-Image 2.1 + MiniMax H3 三档**（不是代码里的 FLUX 默认） | FLUX 一套 74.39GB vs Qwen 17.29GB，**换默认省 57.1GB**；H3 视频默认本就只有 H3 一族 |
 | D4 | 公共入口只在 **6008**（DSH Web + 权重控制台 + 可选 `/comfy` 反代）；ComfyUI 只监听 `127.0.0.1:8188` | 实例只有 6006/6008 两个公网端口；插件是**服务端**连 ComfyUI，ComfyUI 根本不需要公网 |
-| D5 | 权重分发主通道 = **自建 OSS/S3 桶 + aria2 并发**；次选 **Art 公共模型库软链**；官方源（Comfy-Org/HF）作兜底 | OSS 量级 30–100MB/s vs 网盘 5–20MB/s、hf-mirror 9.4MB/s（`04` §2） |
-| D6 | **权重按 license 分级**：可再分发 → 我们可以托管；不可 → 用户同意协议后从官方源下载 | H3 社区许可允许有条件再分发；**Qwen-Image 2.1 是 research/non-commercial**（§9.2） |
+| D5 | **不自建任何权重分发渠道**（不建桶、不上传公共库）：先用 **AutoDL 公共资源**（`/root/autodl-pub`、`/.autodl/`），没命中就用 **hf-mirror.com** | 你的决定 + 上架合规（我们不做分发者）；代价是首启变慢，见 §6.1 |
+| D6 | **所有权重只给官方源**（平台公共资源 / hf-mirror），我们既不分发也不托管 | 上架激励计划是现金收益；Qwen 是 research/non-commercial（§9.2、`05`） |
 | D7 | 接受「**没有开机自启**」，用 `start.sh`（幂等 + 自检）+ `.bashrc` 守卫兜底；Jupyter 启动钩子列为可选增强 | 普通实例无自启机制，社区同模型镜像也是手动 `bash /root/start.sh`（`01` §5） |
 | D8 | 定位 = **个人/科研自用镜像**，不承诺「给客户一个网址」 | 自定义服务协议：仅科研、仅本人、不得转发链接（`01` §4.2、`02` §11） |
 
 **三条必须让用户知道的期望差**
 
-1. 首次开机**不是秒开**：默认 88.58GB 权重，走 OSS 并发约 **15–50 分钟**，走 hf-mirror 要 **2.6 小时**。→ 用「先下载小 profile 出图 / 后台继续下」的渐进式体验兜住（§6.3）。
+1. 首次开机**不是秒开**：默认 88.58GB 权重。**命中平台公共资源**时可以省掉下载（5–75 分钟拷盘）；否则走 hf-mirror 要 **2.6–4.9 小时**。→ 用「先下图片（30–90 分钟）出卡 / 视频权重后台并行下」的渐进式体验兜住（§6.3）。
 2. **24GB 卡只能跑 fast 档**（832×480）。1344×768 建议 ≥32GB（实测峰值 31.3GB），2K 建议 48GB，全部能力要 80GB（`03` §6.2）。
 3. 数据盘**默认只给 50GB**，装不下默认清单。镜像 README 第一句就要写「租机时把数据盘开到 **200GB**」。
 
@@ -50,6 +50,7 @@
 
 - 不做多租户 SaaS、不做按任务计费的对外 API（自定义服务协议不允许，见 §9.1）。
 - 不把权重打进镜像（体积 + license 双重原因）。
+- **不自建权重分发渠道**（不建对象存储桶、不往 Art 公共模型库上传、不做镜像仓库）——只消费平台公共资源与公开镜像站。
 - 不在本期实现「镜像内 Docker-in-Docker」（AutoDL 容器内不支持 Docker）。
 - 不改插件的工具面与清单契约（本期只**新增**权重子系统和部署资产，不改 `comfy_render` 等工具语义）。
 
@@ -75,7 +76,7 @@
 | 无卡模式 | 0.5 核 / 2GB / 0.1 元每小时；同账号同时 1 个；**会释放 GPU** | 可用来「纯下载」，但之后可能抢不回卡 |
 | 计费 | 按量开机计费、关机停；关机不预留 GPU；包年包月预留 | 出片完就关机；数据盘缩容到 50GB 以下不再收费 |
 | 网络 | 同地区共享带宽 **3–10Gbps**、不限流量 | 从公网拉几十 GB 可行；学术加速 `source /etc/network_turbo` 只覆盖 github/hf 域名 |
-| 作品归档 | 关机 15 天释放（数据不可恢复）；主机可能下架 | 权重/产出都要有外部副本（OSS / 网盘 / 本地） |
+| 作品归档 | 关机 15 天释放（数据不可恢复）；主机可能下架 | 产出要有外部副本（网盘 / 用户自己的对象存储 / 本地） |
 | Art 上架 | 页头 `+` → 选你账号下已保存的镜像 → 填 GitHub 地址/README/「需使用磁盘(GB)」→ 审核；**审核标准 = `/root` 有对应 Git 仓库且能跑通简单代码** | 镜像里必须有 `git clone` 的仓库 + 一个 smoke 脚本 |
 | Art 公共模型库 | 上传的模型挂到**所有用户**实例的 `/.autodl/` 只读路径，`ln -s` 即用；无 license 字段、按 md5 去重 | 可做「零下载」通道，但要对同名第三方文件保持警惕 |
 | 激励 | 镜像 0.05 元/小时（原创代码 +0.01、原创算法 +0.02）；应用 0.1 元/小时；满 100 元可提现；6 个月不更新取消资格 | 上架是产品分发与运营动作，不是收入模型 |
@@ -283,12 +284,13 @@ dsh_svs:
     "minimax_h3_ref2va_pruned_int8_convrot.safetensors": {
       "dir": "diffusion_models",
       "bytes": 20964000000,                      // 精确值构建时从上游 API/本地文件取
-      "sha256": "…",
-      "license": { "id": "minimax-h3-community-1.0", "redistributable": true, "acceptRequired": false,
+      "sha256": "9255f52b6677845ad238f20dfaafa94727053694127ab7f255c048f0f9365779",
+      //  ↑ 构建时从 HF LFS 元数据取（API 的 lfs.sha256），用于"任何来源都必须能校验"
+      "license": { "id": "minimax-h3-community-1.0", "acceptRequired": true,
                    "notice": "NOTICE-minimax-h3.txt" },
       "sources": [
-        { "kind": "oss",       "url": "https://<bucket>.oss-cn-xxx.aliyuncs.com/h3/minimax_h3_ref2va_pruned_int8_convrot.safetensors", "priority": 10 },
-        { "kind": "hf",        "repo": "Comfy-Org/MiniMax-H3", "path": "diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors", "priority": 50 }
+        { "kind": "autodl-pub", "file": "minimax_h3_ref2va_pruned_int8_convrot.safetensors", "priority": 10 },
+        { "kind": "hf-mirror",  "url": "https://hf-mirror.com/Comfy-Org/MiniMax-H3/resolve/main/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors", "priority": 50 }
       ],
       "usedBy": [
         { "workflow": "minimax-h3-ref2v-fast", "capability": "video.reference2video", "tier": "fast" },
@@ -365,28 +367,41 @@ dsh_svs:
 ### 5.4 下载器
 
 ```text
-for each file in D (并发 3，文件内分片 8):
-    源序 = sources.sort(priority)
-    若 license.acceptRequired 且用户未接受 → 停下，抛 LICENSE_GATE（引导页弹窗）
-    下到 downloads/<file>.part（同卷）
-    aria2c -x8 -s8 -k1M --continue=true --max-tries=3 <url>
-    ├─ 失败 → 下一个源（记录最后一次错误）
-    └─ 成功 → 校验 size + sha256 → mv 到 models/<dir>/<file> → 写 state
-结束后：刷新 ComfyUI 的模型下拉缓存（GET /object_info 一次即可，见 §5.6）
+同时下载的文件数 ≤3；单文件连接数 ≤8
+for file in D:
+    若 license.acceptRequired 且用户未接受 → 抛 LICENSE_GATE（引导页弹窗）
+    for src in sources.sorted(priority):
+        ├─ autodl-pub / art-public 命中 →
+        │     校验 size + sha256；通过则 cp 到 models/<dir>/（或 ln -s，视 §6.2 吞吐实测）
+        └─ hf-mirror →
+             curl -L -C - --retry 5 --retry-delay 5 --max-time 600 \
+                  -o downloads/<file>.part <url>
+             每 120s 字节数没增长 → 判定 stalled → 杀掉重连（最多 5 次，退避）
+             遇 429 → 指数退避 + 降并发，再试同一源
+    每个源都失败 → 记 lastError，继续下一个文件（不阻塞整批）
+    校验 size + sha256 → mv（同卷 rename）到 models/<dir>/<file> → 写 state
+结束后：GET /object_info 刷新一次（见 §5.6）
 ```
 
 **选源优先级**
 
-| 优先级 | 通道 | 适用 | 说明 |
-|---|---|---|---|
-| 10 | 自建 OSS/S3（HTTPS 直链 + Range） | **仅限许可允许我们再分发的权重**（Qwen 家族不进，见 §9.2） | 量级 30–100MB/s；可版本化、可校验、可撤换 |
-| 20 | Art 公共模型库 `/.autodl/...` | 已上传且挂载吞吐实测达标者 | **零下载**：直接 `ln -s`；吞吐未达阈值则退化为 `cp`（§6.2） |
-| 30 | `/root/autodl-pub` | 平台已有的公共数据 | 先 `ls` 查，命中就 `cp` 到数据盘 |
-| 50 | ModelScope | 开源权重（H3/Qwen 上游） | 实测 26.2MiB/s，认 Range 可续传 |
-| 60 | `hf-mirror.com` + `HF_ENDPOINT` | 只有 HF 有的仓库 | 9.4MiB/s（64 并发）；**中途断不可续** |
-| 90 | 网盘（AutoPanel） | 人工兜底 | 5–20MB/s，固定落到 `/root/autodl-tmp` |
+> **分发政策（已定）**：镜像零权重；**我们不自建分发渠道**（不建 OSS 桶、不往 Art 公共模型库上传、不做镜像仓库）。
+> 权重只从**平台公共资源**取，没命中就用 **hf-mirror.com**。`catalog.sources` 里**不出现任何我们控制的存储**。
 
-> `04` §2.2 的两个坑写进脚本注释：① `HF_HUB_ENABLE_HF_TRANSFER` 已废弃（用 `HF_XET_HIGH_PERFORMANCE`）；② 必须 `--local-dir`，否则 snapshots 是软链、拷机即断。
+| 优先级 | 通道 | 何时用 | 校验 |
+|---|---|---|---|
+| 10 | `/root/autodl-pub`（平台公共数据/公共模型，只读） | 首启扫一次（深度 ≤3、超时 20s），**文件名命中**才用 | sha256 必须等于 catalog；不符跳过并告警 |
+| 20 | Art 公共模型库 `/.autodl/<hash>`（**他人上传**） | 仅当用户显式填了路径，或命中镜像内置的 `known-art-public.json`（我们**不自己上传**） | 同样强校验；不符一律丢弃（防同名不同物） |
+| 50 | **hf-mirror.com（默认主通道）** | 前两级没命中 | 同上；**逐文件 `curl -L -C -` 断点续传**（已实测 206） |
+| 80 | `source /etc/network_turbo` + 直连 huggingface.co | hf-mirror 持续 429/超时时 | 官方只代理 github/hf 域名，且「不承诺稳定」 |
+| 90 | 用户自己用网盘 / AutoPanel 上传 | 全都不通（人工兜底） | 用户行为，不是我们的渠道 |
+
+**hf-mirror 的实测要点（写进下载器注释）**
+
+- `https://hf-mirror.com/<repo>/resolve/main/<path>` 会 302 到 xet CAS，**实测支持 Range**（`curl -L -C -` 可续传；`206 Partial Content`）。
+- 但 **`hf` CLI 的 Xet 通道不能续传**（中断后 `.incomplete` 为 0 字节）⇒ 下载器**按文件走 curl/aria2，不用 `hf` CLI**。
+- **会限流**：连续请求实测返回 **429**（`content-length: 317` 的短包）⇒ 必须指数退避（1s→2s→4s…上限 60s）+ 降并发（单文件 ≤8 连接、同时 ≤3 个文件）。
+- `HF_HUB_ENABLE_HF_TRANSFER` 已废弃（改 `HF_XET_HIGH_PERFORMANCE`），但既然不用 `hf` CLI，这条只作备注。
 
 ### 5.5 磁盘自治理（不足就淘汰旧权重）
 
@@ -467,49 +482,61 @@ else:
 
 ### 6.1 通道对比（`04` §2 的结论版）
 
-| 通道 | 典型速度 | 成本 | 持久 | 能当 models 目录 | 用在哪 |
-|---|---|---|---|---|---|
-| **自建 OSS/S3 + aria2** | 30–100MB/s（量级） | 存储+流量自付 | ✅ | 落盘后 | **主发布通道** |
-| **Art 公共模型库软链** | 未公布（待实测） | 无计费证据 | ✅（平台侧） | ✅（只读挂载，需实测吞吐） | 可再分发权重的**零下载**通道 |
-| ModelScope | 26.2MiB/s（实测） | 免费 | ❌ | 落盘后 | 开源权重首选 |
-| hf-mirror | 9.4MiB/s（64 并发） | 免费 | ❌ | 落盘后 | 只有 HF 有的仓库 |
-| 网盘 AutoPanel | 5–20MB/s（官方） | 会员/权益包 | ❌（落数据盘） | ❌ 不是挂载 | 人工兜底 |
-| `/root/autodl-pub` | 官方标「慢」 | 免费 | ✅ | ❌（只读） | 命中即 cp |
-| `/root/autodl-fs` | 「IO 一般」 | 20GB 免费 | ✅ 跨实例 | ⚠️ 不做 models | 配置/备份 |
-| 直连 huggingface.co | **不通**（25s 超时 0 字节） | — | — | — | 别指望 |
+| 通道 | 典型速度 | 是否我们的渠道 | 用在哪 |
+|---|---|---|---|
+| **`/root/autodl-pub`**（平台公共数据/模型，只读） | 官方标「慢」（量级 20–50MB/s） | ❌ 平台 | **第一优先**：命中就 cp 到数据盘，**0 下载** |
+| **Art 公共模型库 `/.autodl/`** | 未公布（待实测） | ❌ 他人上传 | 第二优先；**只认 sha256 匹配**，不符即丢 |
+| **hf-mirror.com** | 9.4MiB/s 聚合（64 并发）/ 单流 2.7MiB/s（实测） | ❌ 第三方镜像 | **默认主通道**（会 429，需退避） |
+| `source /etc/network_turbo` + 直连 HF | 官方未公布带宽 | ❌ 平台 | 兜底（仅 github/hf 域名，不承诺稳定） |
+| ModelScope | 26.2MiB/s（实测） | ❌ 官方中国镜像 | 可选加速（见下方说明） |
+| 网盘 / AutoPanel | 5–20MB/s（官方） | ❌ 用户自己 | 用户人工兜底 |
+| `/root/autodl-fs`（20GB 免费，网络盘） | 「IO 一般」 | ❌ 用户空间 | 用户**自己**跨实例缓存小件（CLIP/VAE/LoRA），不做 models 目录 |
+| 直连 huggingface.co | **不通**（25s 超时 0 字节） | — | 别指望 |
 
-**首启时间预算**（按上面速度算，含 20% 余量）
+> **关于 ModelScope**：它是模型官方（通义/社区）在中国大陆的镜像，**不是我们的分发渠道**。实测比 hf-mirror 快约 2.8 倍，且认 Range 可续传。要不要把它加进 `sources`（排在 hf-mirror 之前）请你定；本文按你的指示**默认只用 hf-mirror**，ModelScope 标为"可选增强"。
 
-| profile | 体积 | OSS 100MB/s | OSS 30MB/s | ModelScope 26MB/s | 网盘 10MB/s | hf-mirror 9.4MB/s |
-|---|---|---|---|---|---|---|
-| `image-qwen` | 17.29GB | ≈4 min | ≈12 min | ≈13 min | ≈35 min | ≈37 min |
-| **`default`** | **88.58GB** | ≈18 min | ≈60 min | ≈68 min | ≈3 h | ≈3.1 h |
-| `full` | 231.39GB | ≈46 min | ≈2.6 h | ≈3 h | ≈7.7 h | ≈8.2 h |
+**首启时间预算**（只有两条路：公共资源命中 / hf-mirror）
+
+| profile | 体积 | 公共资源命中（cp 到数据盘） | hf-mirror 9.4MB/s | hf-mirror 波动 5MB/s |
+|---|---|---|---|---|
+| `image-qwen` | 17.29GB | ≈5–15 min | ≈31 min | ≈58 min |
+| **`default`** | **88.58GB** | ≈25–75 min | **≈2.6 h** | **≈4.9 h** |
+| `full` | 231.39GB | ≈1.2–3.9 h | ≈6.8 h | ≈12.9 h |
+
+> 现实预期：单流只有 2.7MiB/s，多文件并发能否把聚合拉满**未实测**。所以给用户的承诺按 **「图片 30–90 分钟、默认全量 3–5 小时」** 说，比按 9.4MB/s 算更安全。
 
 ### 6.2 「快」的四层手段（按收益排序）
 
-1. **选对通道**（§6.1）：88.58GB 从 OSS 18 分钟 vs hf-mirror 3 小时，**差 10 倍**。这是最大杠杆。
-2. **公共模型库软链（零下载）**：`ln -s /.autodl/<hash>` 即用。但**必须先实测挂载吞吐**（`04` §3：网络盘随机读会放大延迟）：
+1. **命中平台公共资源就是 0 下载**（§6.1 第一优先级）：能省掉 2.6–4.9 小时。但 `autodl-pub` 里有什么**不由我们控制**，所以它是"抽奖"，不能写进交付承诺——首启只做探测与上报。
+2. **把 hf-mirror 的工程做到位**：多文件并发（≤3）+ 单文件 ≤8 连接 + `curl -L -C -` 断点续传（已实测 206）+ 429 指数退避 + stall 看门狗 + 完成后 sha256 校验；**不用 `hf` CLI**（Xet 通道断点归零）。
+3. **公共模型库软链（零下载）**：`ln -s /.autodl/<hash>` 即用——但那是**别人上传**的文件，必须 sha256 匹配；且**必须先实测挂载吞吐**（`04` §3：网络盘随机读会放大延迟）：
    ```bash
    mount | grep -i autodl                 # 看 /.autodl 是不是 fuse/网络挂载
    dd if=/.autodl/<hash> of=/dev/null bs=8M count=256 iflag=direct   # 顺序读
    dd if=/.autodl/<hash> of=/dev/null bs=4k count=100000 iflag=direct # 随机读（更接近 mmap 换页）
    ```
    判定：顺序读 ≥1GB/s → 直接软链；<200MB/s → **`cp` 到数据盘再用**（一次性成本换稳定出片）。
-3. **落盘后加载 ≈1–2GB/s**（21GB 换 base 实测 10–20s），所以「下到本地盘」永远比「每次远程读」强。
-4. **不重复加载**：ComfyUI 的模型缓存按**对象身份**命中（`04` §4.1，源码核实），同一 base 连续出片是 0 加载成本。⇒ 流程建议「按 base 分组出镜」（§5.6）。
+4. **落盘后加载 ≈1–2GB/s**（21GB 换 base 实测 10–20s），所以「下到本地盘」永远比「每次远程读」强。
+5. **不重复加载**：ComfyUI 的模型缓存按**对象身份**命中（`04` §4.1，源码核实），同一 base 连续出片是 0 加载成本。⇒ 流程建议「按 base 分组出镜」（§5.6）。
 
 ### 6.3 首启体验（渐进式，不让用户干等）
 
 ```text
 开机 → bash /root/start.sh（30s：起 ComfyUI + DSH + weightsd + gateway）
-     → 打开 6008 → 引导页（三选一）
-        ┌ ①「先出图」  image-qwen   17.29GB  ≈4–13 min   ← 默认高亮（能立刻出角色卡/场景卡）
-        ├ ②「要出片」  default      88.58GB  ≈18–60 min  ← 推荐
-        └ ③「我已有」  跳过（若检测到 data 盘已有权重）
-     → 下载完成后自动 prewarm（只预热当前 base 的 UNet，≈21GB，见下）
-     → 进 Studio
+     → 打开 6008 → 引导页先做「资源探测」（10–30s）
+        - 扫 /root/autodl-pub（深度≤3）：命中多少、能省多少 GB
+        - 读 state.json：数据盘已有多少
+     → 第一步（必选，阻塞出图）：image-qwen 17.29GB
+        公共资源命中 → 5–15 min；否则 hf-mirror → 30–60 min
+        完成后立刻能用：角色卡 / 场景卡 / 分镜图（流程 STEP 1–5 只需图片）
+     → 第二步（后台，不阻塞）：video-h3 71.29GB
+        hf-mirror → 2.5–5 h，正好与"写简报 / 大纲 / 镜头表 / 分镜"并行
+     → 首次点「生成视频」时：
+        就绪 → 直接跑；没就绪 → deny + 「还差 43GB / 约 2 小时（后台下载中 62%）」
+     → 全部就绪后自动 prewarm（只预热当前 base 的 UNet，≈21GB，见下）→ 进 Studio
 ```
+
+> **这不是妥协，而是和流程对齐**：`story-short-generator` 的 STEP 1–5（简报 → 大纲 → 角色卡 → 场景卡 → 镜头表 → 分镜）**只出图片**，视频要到 STEP 6 才第一次跑。也就是说视频权重的 2.5–5 小时下载窗口，天然被"人写剧本、Agent 生成卡片"这段时间覆盖掉了。产品上要做的是**把这个并行讲清楚**，而不是假装能秒开。
 
 **预热（page cache）的现实边界**：单卡实例内存通常 **32GB/GPU**（`01` §6.1），而 UNet 20.97GB + CLIP 15.69GB = 36.66GB **装不下**。所以：
 
@@ -655,36 +682,37 @@ echo "➜ 打开 AutoDL 控制台「自定义服务」里的 6008 地址即可�
 
 | 权重 | 许可 | 可否随镜像/公共库分发 | 必须做什么 |
 |---|---|---|---|
-| **MiniMax H3**（`Comfy-Org/MiniMax-H3`，非 gated） | **MiniMax H3 Community License**（2026-08-02） | ✅ 可再分发，但**地域受限**（排除 EU/UK/KR/US） | 随附协议副本 + `NOTICE`（原文固定措辞）；修改过的文件要显著标注；商用 UI 显示「MiniMax H3」；年收入 >2000 万美元需单独授权；遵守 AUP |
-| **Qwen-Image 2.1**（`Comfy-Org/Qwen-Image-2.1`） | **Qwen Research License**（`license_name: qwen-research`，2026-09-20） | ⚠️ 许可上**可再分发但仅限非商用**；但本镜像参与激励计划（现金收益）⇒ **我们不做分发者**，只给官方源 | 首次下载前弹许可确认；README/引导页显著提示「仅研究/评估，非商用」；商用另取许可或换模型 |
+| **MiniMax H3**（`Comfy-Org/MiniMax-H3`，非 gated） | **MiniMax H3 Community License**（2026-08-02） | 法律上可再分发（条件见 §III），但**我们选择不分发**（只给官方源）⇒ §III 的随附义务不在我们身上 | 仍需：README/Studio 显示「Powered by MiniMax H3」；首次下载给协议链接；商用年收入 >2000 万美元须向 MiniMax 取授权（届时是我们的事） |
+| **Qwen-Image 2.1**（`Comfy-Org/Qwen-Image-2.1`） | **Qwen Research License**（`license_name: qwen-research`，2026-09-20） | ⚠️ **仅非商用**；我们不分发，但镜像是「默认指向它」且参与激励（现金）⇒ 仍有「诱导非商用模型商用」的剩余风险 | 首次下载弹许可确认；README/引导页显著提示「仅研究/评估，非商用」；商用另取许可或切 `image-commercial` profile |
 | FLUX 2 dev（代码默认图片实现） | FLUX dev 系通常非商用（以实际许可为准） | ⚠️ 同上风险 | 我们不默认分发；`image-flux` profile 需用户自选 |
-| PDD / Pika / SolAttn / SeedVR2 / RelayVSR / RIFE / Music3 | 第三方，各自许可 | ⚠️ 仅在我们确认可再分发的范围内发布 | 逐个记录 license 到 catalog；不明者**只给官方源** |
+| PDD / Pika / SolAttn / SeedVR2 / RelayVSR / RIFE / Music3 | 第三方，各自许可 | 我们不分发（同政策） | 逐个记录 license 到 catalog，只给官方源/hf-mirror；不明者不纳入默认 profile |
 
 **落地要求**：
 
-1. catalog 每项有 `license` 字段；`redistributable=false` 的**只给官方源**，且 `acceptRequired=true`。
+1. catalog 每项有 `license` + `sha256`；**我们不做出分发者**，所以统一 `ourDistribution=false`，`sources` 只允许 `autodl-pub` / `art-public`（他人上传）/ `hf-mirror`；`acceptRequired` 按许可要求设置（Qwen、H3 都是 true）。
 2. 首次下载不可再分发权重前弹**许可确认**（原文链接 + 勾选），并把用户接受记录写进 `state.json`（时间戳）。
 3. 数据盘落 `LICENSES/` 与 `NOTICE-*.txt`（H3 与 Qwen 原文各一份），README 里写明出处与限制。
 4. **地域提示**：H3 许可排除 EU/UK/KR/US，README 里明确「本镜像面向中国大陆实例使用」，引导页做一次「确认不在排除地域」的勾选。
-5. **分发者身份要收敛**：本镜像参与激励计划（按运行时长拿现金），因此**凡许可只允许"非商业再分发"的权重（Qwen 家族），一律不进我们的 OSS / 公共模型库**，只给官方源、由用户自己确认下载——把"分发者"的身份留给用户。
+5. **我们不做出分发者**：本镜像参与激励计划（现金收益），因此**任何权重都不经我们的存储**（不建桶、不上传公共库、不进镜像）；catalog 里只有 `autodl-pub` / `art-public`（他人上传，强校验）/ `hf-mirror` 三类源。用户是「从官方源下载」的行为主体。
 
 ### 9.3 上架与激励计划的风险（摘要）
 
 > 完整评估见 [`research/autodl/05-legal-risk.md`](research/autodl/05-legal-risk.md)（含许可原文摘录、风险矩阵、上线前 checklist、要书面问平台的 6 个问题）。
 
-**结论：有风险，可控——前提是三条硬约束不破**：① 镜像零权重；② 受限权重（Qwen 家族）不经我们的通道分发；③ GPL-3.0 组件（ComfyUI / Manager）的**对应源码与许可随镜像提供**（`/opt/src/` + `LICENSES/`）。
+**结论：有风险，可控——前提是三条硬约束不破**：① 镜像零权重；② **我们不自建任何分发渠道**（权重只从平台公共资源 / hf-mirror 取）；③ GPL-3.0 组件（ComfyUI / Manager）的**对应源码与许可随镜像提供**（`/opt/src/` + `LICENSES/`）。
 
 | 风险 | 等级 | 一句话 | 关键动作 |
 |---|---|---|---|
-| Qwen 研究许可 × 激励现金收益 | 🔴 高 | 非商用许可 + 我们是"以商业目的运行"的镜像发布者 | 不托管 Qwen 权重、只给官方源、首次下载许可确认、README 非商用提示 |
-| H3 社区许可地域排除 | 🔴 高 | 排除 EU/UK/KR/US，技术上无法阻止海外拉取 | README/引导页地域声明 + 使用确认；不主动推向海外 |
-| GPL-3.0 分发义务 | 🟠 中 | 分发 ComfyUI 二进制须给"对应源码"、不得附加限制 | `/opt/src/`（`git archive` + 补丁）、`LICENSES/`、README 写源码位置 |
-| 平台"授权担保 + 单方下架 + 追回奖励" | 🟠 中 | **审核通过 ≠ 合规**；审核不校验许可 | 留档来源清单与许可；README 写清"镜像不含权重" |
+| Qwen 研究许可 × 激励现金收益 | 🟠 中（政策后降级） | 我们不分发权重；剩余是"默认指向非商用模型 + 现金收益" | 首次下载许可确认、README 非商用提示、可切 `image-commercial` profile |
+| H3 社区许可地域排除 | 🟡 中低（政策后降级） | 我们不分发 ⇒ §V.4 不针对我们；剩用户侧义务 | README/引导页地域声明 + 使用确认；不主动推向海外 |
+| GPL-3.0 分发义务 | 🟠 中 | **不受政策影响**：分发 ComfyUI 二进制须给"对应源码"、不得附加限制 | `/opt/src/`（`git archive` + 补丁）、`LICENSES/`、README 写源码位置 |
+| 平台"授权担保 + 单方下架 + 追回奖励" | 🟠 中 | **审核通过 ≠ 合规**；审核不校验许可 | 留档来源清单与许可；README 写清"镜像不含权重、不自建渠道" |
 | 自定义服务「仅科研、仅本人、不得转发」 | 🟠 中 | 文档若教用户对外分享即违规 | README 明确 6008 仅本人使用 |
+| 下载慢 / hf-mirror 429 / 断流 | 🟠 中 | 88.58GB 要 2.6–4.9h | 断点续传 + 退避 + 先图后视频并行（§6.3） |
 | 激励税务 / 主体 | 🟢 低金额 | 现金奖励需申报或开票 | 统一发布主体；向平台书面确认结算与代扣 |
 | 「自发布自消费 / 刷时长」 | 🟢 明确违规 | 激励规则二.5 | 不做任何挂机/刷时长设计 |
 
-**上架前必须逐项打勾**（详见 `05` §4）：镜像内无 `*.safetensors`；39 个权重全部有 license 字段；Qwen 家族 0 个在我们可托管的通道；`/opt/src/` 与 `LICENSES/` 就位；README 含地域/非商用/自用定位；Studio 显示 "Powered by MiniMax H3"；许可确认落 `state.json`；发布主体与提现账户一致。
+**上架前必须逐项打勾**（详见 `05` §4）：镜像内无 `*.safetensors`；39 个权重全部有 `license` + `sha256`；`catalog.sources` 里没有任何我们要维护的存储；`/opt/src/` 与 `LICENSES/` 就位；README 含地域/非商用/自用定位/权重来源；Studio 显示 "Powered by MiniMax H3"；许可确认落 `state.json`；发布主体与提现账户一致。
 
 ### 9.4 其它
 
@@ -714,7 +742,7 @@ balanced 1344×768 单镜 ≈ 400s（estSeconds，含模型常驻后）
 （24GB 卡只能 fast 档；48GB 卡可跑 2K 与超分）
 ```
 
-> 结论：**数据盘与镜像几乎不花钱，成本全在卡时**；所以「让 GPU 少等权重」就是省钱——首启下载走 OSS、按 base 分组出镜、出完就关机。
+> 结论：**数据盘与镜像几乎不花钱，成本全在卡时**；所以「让 GPU 少等权重」就是省钱——下载时先关 GPU（或选择无卡模式，注意抢卡风险）、按 base 分组出镜、出完就关机。
 
 ---
 
@@ -742,8 +770,10 @@ balanced 1344×768 单镜 ≈ 400s（estSeconds，含模型常驻后）
 | R6 | Qwen-Image 2.1 是研究许可，商用用户踩线 | 中 / 中 | README + 引导页显式提示；商用建议换有商用许可的模型；不把它打进镜像 |
 | R7 | AutoDL 跨地区首次拉镜像慢（每次新建实例） | 中 / 低 | 镜像 ≤18GB；同一直播间/地区建实例；创建时设 3 分钟定时关机省钱 |
 | R8 | 会话/画布在系统盘被换镜像清空 | 低 / 高（丢作品） | `~/.dsh` 与 workspace 全在数据盘（软链），§8 |
-| R9 | 主机下架 / 15 天释放 | 低 / 高 | README 提示定期把 `workspace/` 备份到网盘/OSS |
+| R9 | 主机下架 / 15 天释放 | 低 / 高 | README 提示定期把 `workspace/` 备份到网盘 / 用户自己的对象存储 |
 | R10 | 第三方节点（PDD/SolAttn）许可与稳定性 | 中 / 中 | 默认不装；profile 触发时才装；pin commit |
+| R11 | **下载是唯一的慢变量**：hf-mirror 2.5–5h（88.58GB），期间 429/断流/限速 | 高 / 中（用户以为坏了） | 断点续传 + stall 重连 + 进度可见；**引导页先下图片（30–90min）**，视频后台并行；deny 文案给剩余量与预计时间 |
+| R12 | **平台公共资源命中率未知**（`autodl-pub` 是否有 H3/Qwen、Art 公共库条目是否可靠） | 中 / 中 | 首启探测 + 命中率上报；命中不是承诺；一律 sha256 强校验，不符就回退 hf-mirror |
 
 ---
 
@@ -756,7 +786,7 @@ balanced 1344×768 单镜 ≈ 400s（estSeconds，含模型常驻后）
 5. 关机→开机→复制 6008 地址 → **地址是否变化**；浏览器 F12 看 WS 是否 101。
 6. `mount | grep autodl` + `dd` 测 `/.autodl` 顺序/随机读 → 决定「软链 vs 拷到数据盘」。
 7. int8 冒烟（Qwen 出 1 张 512×512；H3 出 1 镜 56 帧 fast）→ 决定 §12 的 R1 走向。
-8. `curl -o /dev/null -w '%{speed_download}' <OSS url>` → 实测我们桶的速度，替换 §6.1 的量级估计。
+8. 用真实文件测 hf-mirror：单流 vs 3 文件并发 vs 8 连接的聚合速度、429 触发阈值、`curl -L -C -` 续传是否真的接上；再 `ls /root/autodl-pub` 看有没有 H3/Qwen 命中。
 
 ---
 
@@ -766,15 +796,15 @@ balanced 1344×768 单镜 ≈ 400s（estSeconds，含模型常驻后）
 |---|---|---|---|
 | **M0 调研** | 平台/上架/权重/通道四份报告 + 本方案 | `docs/research/autodl/*` + 本文 | 每个数字有出处 ✅ |
 | **M1 薄镜像** | build 脚本 10–31 + 99 自检；core + Qwen + H3 三档；int8 冒烟通过 | `deploy/autodl/build/*` | 干净实例：`start.sh` 后出 1 张图 + 1 镜 fast 视频；`df -h /` ≤22GB |
-| **M2 权重子系统** | catalog 生成器 + profiles + `weightsd`（plan/sync/gc/prewarm）+ 引导页 | `deploy/autodl/weightsd/*`、`scripts/gen-weight-catalog.mjs` | `sync --profile image-qwen` 从 OSS 下完并出图；故意把盘占满 → `gc` 自动腾空间并继续 |
+| **M2 权重子系统** | catalog 生成器 + profiles + `weightsd`（plan/sync/gc/prewarm）+ 引导页 | `deploy/autodl/weightsd/*`、`scripts/gen-weight-catalog.mjs` | `sync --profile image-qwen` 从 hf-mirror 下完并出图；故意把盘占满 → `gc` 自动腾空间并继续 |
 | **M3 运行时体验** | gateway（WS）+ 6008 入口 + `start.sh/status.sh/stop.sh` + watchdog + `.bashrc` 守卫 | `deploy/autodl/runtime/*` | 浏览器经 6008 完整走通「引导页 → 出片 → 下载成片」；拔掉终端不断服务 |
-| **M4 发布通道** | OSS 桶 + `catalog.sources` 指向 + LICENSE/NOTICE + 可选公共模型库 | `weights/` 发布脚本、`NOTICE-*` | 换一台全新实例 20 分钟内进入 Studio（OSS 通道） |
+| **M4 源与下载器** | `catalog.sources`（autodl-pub / art-public / hf-mirror）+ 断点续传 / 429 退避 / stall 看门狗 + sha256 校验 + LICENSE/NOTICE | `deploy/autodl/weightsd/downloader.mjs` | 全新实例：公共资源命中时 ≤60 分钟可出图；未命中时图片 30–90 分钟、全量 2.5–5 小时走通；**拔网线重跑能续传** |
 | **M5 上架 Art** | README（含权重清单/许可/磁盘要求）、截图、`需使用磁盘(GB)=250`、审核提交 | Art 镜像条目 | 审核通过；陌生用户按 README 能独立跑通 |
 | **M6 增强（可选）** | 插件侧权重门（§5.7）、Jupyter 自启扩展、`image-flux`/`full` profile、Pro API 自动化 | 插件 PR + 脚本 | 缺权重时 deny 文案可读；自启扩展在 3 次开关机中稳定 |
 
 **端到端验收（Definition of Done）**
 
-1. 新用户：租实例（数据盘 200GB，卡 ≥32GB）→ 选镜像 → 开机 → `bash /root/start.sh` → 打开 6008 → 引导页选 `default` → 下载完成后进 Studio → 出 1 张角色卡 + 1 镜 balanced 1344×768 带声音视频 → 拼成片。**全程不碰命令行之外的配置**。
+1. 新用户：租实例（数据盘 200GB，卡 ≥32GB）→ 选镜像 → 开机 → `bash /root/start.sh` → 打开 6008 → 引导页选 `default`：① 图片权重就绪（30–90 分钟）后出 1 张角色卡；② 视频权重在后台下完（2.5–5 小时）后出 1 镜 balanced 1344×768 带声音视频 → 拼成片。**全程不碰命令行之外的配置**；中途关掉浏览器/断网后重开能续。
 2. 磁盘压力：人为把数据盘填到只剩 10GB → 切 profile → 自动淘汰旧权重并下载成功，不崩。
 3. 换清单：设置页切到 `image-flux` → 自动下载 74.39GB（或提示磁盘不足并给方案）。
 4. 升级：保存新镜像 → 换镜像 → 数据盘权重与会话仍在，`start.sh` 直接可用。
