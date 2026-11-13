@@ -7,7 +7,8 @@
 > [`research/autodl/01-platform-constraints.md`](research/autodl/01-platform-constraints.md)（平台硬约束）·
 > [`research/autodl/02-art-marketplace.md`](research/autodl/02-art-marketplace.md)（Art 上架/公共模型/API）·
 > [`research/autodl/03-project-weight-inventory.md`](research/autodl/03-project-weight-inventory.md)（项目权重清单）·
-> [`research/autodl/04-weight-delivery.md`](research/autodl/04-weight-delivery.md)（获取通道与加载速度）
+> [`research/autodl/04-weight-delivery.md`](research/autodl/04-weight-delivery.md)（获取通道与加载速度）·
+> [`research/autodl/05-legal-risk.md`](research/autodl/05-legal-risk.md)（上架与激励计划的法律风险）
 
 ---
 
@@ -168,6 +169,7 @@ DSH 进程（服务端） ──http──> 127.0.0.1:8188 （插件 cfg.baseUrl
 | `20-comfy.sh` | `git clone ComfyUI` → **pin 到 `core ≥ v0.44.0` 且含 PR #17511 的 master commit** → `pip install -r requirements.txt`（pip 缓存关掉） | 见 §4.6 版本走廊 |
 | `21-nodes.sh` | 装 5 个 custom_nodes（按需分层，见下）+ `comfy-kitchen==0.2.41` + `comfyui-frontend-package==1.58.5` | 第三方节点逐个 pin commit；**装完必须重启并验证 `object_info`** |
 | `22-patches.sh` | 应用我们自己的补丁（若有）与 `extra_model_paths.yaml` | 把 models 树指向数据盘 |
+| `23-sources.sh` | 生成 `/opt/src/`（ComfyUI@commit 的 `git archive` + 我们的 `.patch` + 各节点源码）与 `/opt/dsh-svs/LICENSES/` | GPL-3.0 的对应源码义务；约 100–150MB |
 | `30-dsh.sh` | `npm i -g @deepseek-ai/dsh@0.2.2-rc.1`；`dsh plugin --profile web add dsh-short-video-studio@1.19.0` | 版本与插件版本必须与仓库发布一致，写进 `versions.json` |
 | `31-home-default.sh` | 生成 `/opt/dsh-svs/home.default/`（`.dsh` 骨架 + 上面的配置 JSON） | 首次开机 seed 到数据盘，之后以数据盘为准 |
 | `40-runtime.sh` | 安装 `/opt/dsh-svs/`：gateway、weightsd、引导页静态资源、`/root/start.sh`、`/root/stop.sh`、`/root/status.sh` | 见 §5/§7 |
@@ -196,7 +198,8 @@ DSH 进程（服务端） ──http──> 127.0.0.1:8188 （插件 cfg.baseUrl
 # 系统盘（镜像）
 /root/ComfyUI
 /opt/dsh/{node,dsh}
-/opt/dsh-svs/{gateway.mjs,weightsd/,www/,bin/,home.default/,versions.json}
+/opt/dsh-svs/{gateway.mjs,weightsd/,www/,bin/,home.default/,versions.json,LICENSES/,NOTICE-*.txt}
+/opt/src/{comfyui-<commit>.tar.gz,*.patch,custom_nodes/*.tar.gz}   # GPL 对应源码与许可
 
 # 数据盘（首启由 bootstrap 建）
 /root/autodl-tmp/dsh-svs/{models,home,workspace,downloads,logs,weights}
@@ -376,7 +379,7 @@ for each file in D (并发 3，文件内分片 8):
 
 | 优先级 | 通道 | 适用 | 说明 |
 |---|---|---|---|
-| 10 | 自建 OSS/S3（HTTPS 直链 + Range） | 我们有权分发的全部权重 | 量级 30–100MB/s；可版本化、可校验、可撤换 |
+| 10 | 自建 OSS/S3（HTTPS 直链 + Range） | **仅限许可允许我们再分发的权重**（Qwen 家族不进，见 §9.2） | 量级 30–100MB/s；可版本化、可校验、可撤换 |
 | 20 | Art 公共模型库 `/.autodl/...` | 已上传且挂载吞吐实测达标者 | **零下载**：直接 `ln -s`；吞吐未达阈值则退化为 `cp`（§6.2） |
 | 30 | `/root/autodl-pub` | 平台已有的公共数据 | 先 `ls` 查，命中就 `cp` 到数据盘 |
 | 50 | ModelScope | 开源权重（H3/Qwen 上游） | 实测 26.2MiB/s，认 Range 可续传 |
@@ -653,7 +656,7 @@ echo "➜ 打开 AutoDL 控制台「自定义服务」里的 6008 地址即可�
 | 权重 | 许可 | 可否随镜像/公共库分发 | 必须做什么 |
 |---|---|---|---|
 | **MiniMax H3**（`Comfy-Org/MiniMax-H3`，非 gated） | **MiniMax H3 Community License**（2026-08-02） | ✅ 可再分发，但**地域受限**（排除 EU/UK/KR/US） | 随附协议副本 + `NOTICE`（原文固定措辞）；修改过的文件要显著标注；商用 UI 显示「MiniMax H3」；年收入 >2000 万美元需单独授权；遵守 AUP |
-| **Qwen-Image 2.1**（`Comfy-Org/Qwen-Image-2.1`） | **Qwen Research License**（`license_name: qwen-research`，2026-09-20） | ✅ 可再分发，**但仅限非商业** | 随附协议 + `NOTICE`（原文固定措辞）；不得商用；不得用 "Qwen" 做主名称 |
+| **Qwen-Image 2.1**（`Comfy-Org/Qwen-Image-2.1`） | **Qwen Research License**（`license_name: qwen-research`，2026-09-20） | ⚠️ 许可上**可再分发但仅限非商用**；但本镜像参与激励计划（现金收益）⇒ **我们不做分发者**，只给官方源 | 首次下载前弹许可确认；README/引导页显著提示「仅研究/评估，非商用」；商用另取许可或换模型 |
 | FLUX 2 dev（代码默认图片实现） | FLUX dev 系通常非商用（以实际许可为准） | ⚠️ 同上风险 | 我们不默认分发；`image-flux` profile 需用户自选 |
 | PDD / Pika / SolAttn / SeedVR2 / RelayVSR / RIFE / Music3 | 第三方，各自许可 | ⚠️ 仅在我们确认可再分发的范围内发布 | 逐个记录 license 到 catalog；不明者**只给官方源** |
 
@@ -662,9 +665,28 @@ echo "➜ 打开 AutoDL 控制台「自定义服务」里的 6008 地址即可�
 1. catalog 每项有 `license` 字段；`redistributable=false` 的**只给官方源**，且 `acceptRequired=true`。
 2. 首次下载不可再分发权重前弹**许可确认**（原文链接 + 勾选），并把用户接受记录写进 `state.json`（时间戳）。
 3. 数据盘落 `LICENSES/` 与 `NOTICE-*.txt`（H3 与 Qwen 原文各一份），README 里写明出处与限制。
-4. **地域提示**：H3 许可排除 EU/UK/KR/US，README 里明确「本镜像面向中国大陆实例使用」。
+4. **地域提示**：H3 许可排除 EU/UK/KR/US，README 里明确「本镜像面向中国大陆实例使用」，引导页做一次「确认不在排除地域」的勾选。
+5. **分发者身份要收敛**：本镜像参与激励计划（按运行时长拿现金），因此**凡许可只允许"非商业再分发"的权重（Qwen 家族），一律不进我们的 OSS / 公共模型库**，只给官方源、由用户自己确认下载——把"分发者"的身份留给用户。
 
-### 9.3 其它
+### 9.3 上架与激励计划的风险（摘要）
+
+> 完整评估见 [`research/autodl/05-legal-risk.md`](research/autodl/05-legal-risk.md)（含许可原文摘录、风险矩阵、上线前 checklist、要书面问平台的 6 个问题）。
+
+**结论：有风险，可控——前提是三条硬约束不破**：① 镜像零权重；② 受限权重（Qwen 家族）不经我们的通道分发；③ GPL-3.0 组件（ComfyUI / Manager）的**对应源码与许可随镜像提供**（`/opt/src/` + `LICENSES/`）。
+
+| 风险 | 等级 | 一句话 | 关键动作 |
+|---|---|---|---|
+| Qwen 研究许可 × 激励现金收益 | 🔴 高 | 非商用许可 + 我们是"以商业目的运行"的镜像发布者 | 不托管 Qwen 权重、只给官方源、首次下载许可确认、README 非商用提示 |
+| H3 社区许可地域排除 | 🔴 高 | 排除 EU/UK/KR/US，技术上无法阻止海外拉取 | README/引导页地域声明 + 使用确认；不主动推向海外 |
+| GPL-3.0 分发义务 | 🟠 中 | 分发 ComfyUI 二进制须给"对应源码"、不得附加限制 | `/opt/src/`（`git archive` + 补丁）、`LICENSES/`、README 写源码位置 |
+| 平台"授权担保 + 单方下架 + 追回奖励" | 🟠 中 | **审核通过 ≠ 合规**；审核不校验许可 | 留档来源清单与许可；README 写清"镜像不含权重" |
+| 自定义服务「仅科研、仅本人、不得转发」 | 🟠 中 | 文档若教用户对外分享即违规 | README 明确 6008 仅本人使用 |
+| 激励税务 / 主体 | 🟢 低金额 | 现金奖励需申报或开票 | 统一发布主体；向平台书面确认结算与代扣 |
+| 「自发布自消费 / 刷时长」 | 🟢 明确违规 | 激励规则二.5 | 不做任何挂机/刷时长设计 |
+
+**上架前必须逐项打勾**（详见 `05` §4）：镜像内无 `*.safetensors`；39 个权重全部有 license 字段；Qwen 家族 0 个在我们可托管的通道；`/opt/src/` 与 `LICENSES/` 就位；README 含地域/非商用/自用定位；Studio 显示 "Powered by MiniMax H3"；许可确认落 `state.json`；发布主体与提现账户一致。
+
+### 9.4 其它
 
 - **API Key 不落镜像**：DSH 的 LLM Key 由用户在 Studio 里填，存 `~/.dsh`（数据盘），构建脚本断言镜像里没有 `sk-` 字符串。
 - **内容合规**：镜像 README 引用模型 AUP（禁违法内容/侵权/冒用真人）；生成物建议加 AI 标识（H3 许可也鼓励）。
@@ -733,7 +755,7 @@ balanced 1344×768 单镜 ≈ 400s（estSeconds，含模型常驻后）
 4. `df -h /`（装完环境后）→ 真实系统盘占用；保存镜像后在镜像列表看 `image_size` → 压缩比。
 5. 关机→开机→复制 6008 地址 → **地址是否变化**；浏览器 F12 看 WS 是否 101。
 6. `mount | grep autodl` + `dd` 测 `/.autodl` 顺序/随机读 → 决定「软链 vs 拷到数据盘」。
-7. int8 冒烟（Qwen 出 1 张 512×512；H3 出 1 镜 56 帧 fast）→ 决定 R1 走向。
+7. int8 冒烟（Qwen 出 1 张 512×512；H3 出 1 镜 56 帧 fast）→ 决定 §12 的 R1 走向。
 8. `curl -o /dev/null -w '%{speed_download}' <OSS url>` → 实测我们桶的速度，替换 §6.1 的量级估计。
 
 ---
