@@ -25,9 +25,10 @@ export SVS_NODE_DIR="${SVS_NODE_DIR:-/opt/dsh/node}"
 export SVS_SRC_DIR="${SVS_SRC_DIR:-/opt/src}"
 
 # ---- 端口（AutoDL：6006 对外 ComfyUI/权重控制台，6008 对外 DSH；内部 8188/3090）----
-export SVS_COMFY_PORT="${SVS_COMFY_PORT:-8188}"
-export SVS_DSH_PORT="${SVS_DSH_PORT:-6008}"
-export SVS_EDGE_PORT="${SVS_EDGE_PORT:-6006}"
+# 2026-11-16 用户指定拓扑：6006=DSH（无 token），6008=ComfyUI（无鉴权）；DSH 内部 8080
+export SVS_COMFY_PORT="${SVS_COMFY_PORT:-6008}"        # 对外 ComfyUI（0.0.0.0）
+export SVS_DSH_FRONT_PORT="${SVS_DSH_FRONT_PORT:-6006}" # 对外 DSH（0.0.0.0，dsh-front 透明换 cookie）
+export SVS_DSH_PORT="${SVS_DSH_PORT:-8080}"             # DSH 内部（127.0.0.1）
 export SVS_WEIGHTS_PORT="${SVS_WEIGHTS_PORT:-3090}"
 
 # ---- 版本锁（改这里 = 改镜像版本）----

@@ -431,6 +431,29 @@ H3 真实 int8_convrot 采样 4 步成功（更强证据）
 | `minimax-h3-ref2v-balanced` 832×480 / 56 帧 / 8 步 | **81.2s** → [assets/h3-balanced-smoke.mp4](assets/h3-balanced-smoke.mp4)（并落 draft latent，说明旁路节点正常） |
 | `minimax-h3-ref2v-fast` 832×480 / 56 帧 / 4 步 | 87.2s → [assets/h3-fast-smoke.mp4](assets/h3-fast-smoke.mp4) |
 
+---
+
+## 16. 拓扑切换：6006=DSH（无 token）/ 6008=ComfyUI（无鉴权）（2026-11-16）
+
+用户要求互换端口、两边都不要 token、都 `0.0.0.0`。
+
+**关键事实**：DSH **没有**关闭浏览器鉴权的开关（源码 `dsh-client-connection` 的 `BrowserAuth` 强制 `?token=` → 签名 cookie；401 是设计）。所以「浏览器无 token」只能用**透明代做交换**：
+
+```text
+浏览器 ──► 0.0.0.0:6006  dsh-front.mjs ──► 127.0.0.1:8080  dsh web
+                │  启动时用 launch token 请求 /?token=… 拿到 Set-Cookie
+                └─ 之后每个请求自动带该 cookie；上游 401 时重新交换并重试一次
+浏览器 ──► 0.0.0.0:6008  ComfyUI（--listen 0.0.0.0，无鉴权）
+```
+
+| 容器端口 | 服务 | 外部地址（实测形态） |
+|---|---|---|
+| 6006 | `dsh-front` → DSH | `https://u<sn>-<uuid>.westd.seetacloud.com:8443/`（**无 token**） |
+| 6008 | ComfyUI | `https://uu<sn>-<uuid>.westd.seetacloud.com:8443/`（**无鉴权**） |
+
+- 新增 `deploy/runtime/dsh-front.mjs`；`start.sh` 先起 DSH(8080)，从 `dsh.log` 抓 launch token 写 `dsh.token`，再起 `dsh-front(6006)`；ComfyUI 改 `--listen 0.0.0.0 --port 6008`。
+- 风险提示：这两个端口现在是**完全开放**的（任何拿到 URL 的人都能用你的 GPU / 画布）；平台协议要求「仅本人使用、不得转发」，请勿外传。
+
 ## 10. 复现命令
 
 ```bash
