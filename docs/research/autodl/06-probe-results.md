@@ -469,7 +469,13 @@ H3 真实 int8_convrot 采样 4 步成功（更强证据）
 >
 > 最终外网实测（不带任何 token/cookie）：`/` → **200**；`POST /api/directoryPicker/list` → **200**（返回 `/root` 目录）；`WS /api/remote.mux` → **101**；静态资源 **200**。
 >
-> 早前"重新连接中"的根因是**同时跑了多个 DSH**（日志 `EADDRINUSE 8080`），token 文件与真正监听的进程不一致 ⇒ `/connect`/WS 401。`start.sh` 已加 `flock` + 启动前清理残留 `dsh web`。ComfyUI(6008) 需 GPU 才能验证（2GB 无卡会 OOM）。
+> **三个已修的真实故障**：
+> 1. **多个 DSH 并存**（`EADDRINUSE 8080`）→ token 文件与监听进程不一致 ⇒ 401。修：`start.sh` 加 `flock` + 启动前清理残留 `dsh web`。
+> 2. **v1/v2 cookie 同名互挤**（浏览器带 v1 调 `/api` 必 401）→ 修：front 服务端持有两个 cookie、按路径注入、`Set-Cookie` 不下发。
+> 3. **Origin 校验 403**：DSH `isTrustedApiRequest` 要求 `Origin` 的 host 等于 Host（127.0.0.1:8080），浏览器发外域 Origin ⇒ 403。修：front 对上游**剥掉 `Origin`/`Referer`**、`Sec-Fetch-Site` 强制 `same-origin`。
+> 4. **WS 凭证单次占用**：`/connect` 每凭证只允许一条 WS（`ownsSocket` → 409）。修：**每次 WS 升级现调 `/connect` 换新凭证**（HTTP API 用缓存的 v2）。
+>
+> 修完后外网（带浏览器同款 `Origin`/`Referer`、无任何 token/cookie）：`/` 200、`POST /api/directoryPicker/list` 200（返回 `/root`）、`WS /api/remote.mux` 101、连续两条 WS 均 101。ComfyUI(6008) 需 GPU 才能验证（2GB 无卡会 OOM）。
 
 ## 10. 复现命令
 

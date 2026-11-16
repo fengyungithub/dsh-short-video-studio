@@ -30,6 +30,10 @@ async function exchangeV2() {
   const r = await fetch(`http://${UP}/connect?token=${encodeURIComponent(tok())}`, { redirect: 'manual' })
   const c = setCookieOf(r); if (!c) throw new Error('v2 exchange ' + r.status); v2 = c
 }
+async function freshV2() {
+  const r = await fetch(`http://${UP}/connect?token=${encodeURIComponent(tok())}`, { redirect: 'manual' })
+  const c = setCookieOf(r); if (!c) throw new Error('freshV2 ' + r.status); return c
+}
 async function ensure(which, tries = 120) {
   for (let i = 0; i < tries; i++) { try { await (which === 'v2' ? exchangeV2() : exchangeV1()); return } catch { await sleep(1000) } }
 }
@@ -41,6 +45,9 @@ const isApi = (path) => path.startsWith('/api/') || path === '/api'
 
 function proxy(req, res, path, retried = false) {
   const headers = { ...req.headers, host: `${UH}:${UPORT}`, cookie: cookieFor(path) }
+  // DSH 的 isTrustedApiRequest 要求 Origin 必须等于 Host；外域 Origin 会 403 ⇒ 一律剥掉
+  delete headers.origin; delete headers.referer
+  headers['sec-fetch-site'] = 'same-origin'
   const up = request({ host: UH, port: Number(UPORT), path, method: req.method, headers }, (ur) => {
     if (ur.statusCode === 401 && !retried) {
       const which = isApi(path) ? 'v2' : 'v1'
@@ -61,17 +68,20 @@ const server = createServer((req, res) => {
   proxy(req, res, req.url || '/')
 })
 
-function wsProxy(req, socket, head, retried = false) {
+async function wsProxy(req, socket, head, retried = false) {
   const url = new URL(req.url || '/', 'http://x')
-  const cookie = cookieFor(url.pathname)
+  let cookie
+  try { cookie = await freshV2() } catch { cookie = v2 }
   const conn = connect(Number(UPORT), UH, () => {
-    const lines = [`GET ${req.url} HTTP/1.1`, ...Object.entries({ ...req.headers, host: `${UH}:${UPORT}`, cookie }).map(([k, v]) => `${k}: ${v}`)]
+    const h = { ...req.headers, host: `${UH}:${UPORT}`, cookie }
+    delete h.origin; delete h.referer; h['sec-fetch-site'] = 'same-origin'
+    const lines = [`GET ${req.url} HTTP/1.1`, ...Object.entries(h).map(([k, v]) => `${k}: ${v}`)]
     conn.write(lines.join('\r\n') + '\r\n\r\n')
     if (head?.length) conn.write(head)
     conn.once('data', (chunk) => {
-      if (!retried && /^HTTP\/1\.[01] 401/.test(chunk.toString('latin1'))) {
+      if (!retried && /^HTTP\/1\.[01] (401|409)/.test(chunk.toString('latin1'))) {
         conn.destroy()
-        ensure('v2', 5).then(() => wsProxy(req, socket, head, true)).catch(() => socket.destroy())
+        wsProxy(req, socket, head, true).catch(() => socket.destroy())
         return
       }
       socket.write(chunk)
