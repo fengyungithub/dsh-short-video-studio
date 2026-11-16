@@ -21,6 +21,7 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _internals } from '../lib/index.js'
 import { validateManifest, buildGraphFromManifest, UPSCALE_SIZINGS, UPSCALE_CHUNKINGS } from '../lib/manifest.js'
+import { REFINE_SIZINGS, REFINE_CHUNKINGS } from '../lib/refine.js'
 import {
   probeMp4, snapToAlign, planUpscale, planUpscaleChunks, chunkRanges, sliceUpscaleGraph,
   chunkFramesForBudget, PIXEL_FRAME_WARN, PIXEL_FRAME_CHUNK,
@@ -38,105 +39,90 @@ const reg = I.getRegistry()
 const X2 = 'video-upscale-x2'
 const X4 = 'video-upscale-x4'
 
-console.log('\n[1] 清单契约：尺寸来源是声明的，尺寸跟着输入走；分块归属也是声明的')
+console.log('\n[1] 清单契约：统一到 video.refine（sizing/redraw/chunking 三轴），尺寸仍跟着输入走')
 for (const [id, factor] of [[X2, 2], [X4, 4]]) {
   const m = reg.byId[id]
   ok(`${id} 已注册`, Boolean(m))
   if (!m) continue
-  eq(`${id} capability=video.upscale`, m.capability, 'video.upscale')
+  eq(`${id} capability=video.refine`, m.capability, 'video.refine')
   eq(`${id} tier=quality`, m.tier, 'quality')
-  eq(`${id} 尺寸来源 = factor`, m.upscale.sizing, 'factor')
-  eq(`${id} 倍率 = ${factor}`, m.upscale.factor, factor)
-  eq(`${id} 分块归属 = caller（逐帧独立 ⇒ 可被 runner 切）`, m.upscale.chunking, 'caller')
+  eq(`${id} 尺寸来源 = factor`, m.refine.output.sizing, 'factor')
+  eq(`${id} 倍率 = ${factor}`, m.refine.output.factor, factor)
+  eq(`${id} 缺省目标 = 源×${factor}`, m.refine.output.default.factor, factor)
+  eq(`${id} 不重画（redraw=false）`, m.refine.redraw, false)
+  eq(`${id} 分块归属 = caller（逐帧独立 ⇒ 可被 runner 切）`, m.refine.chunking, 'caller')
+  eq(`${id} 有裁剪注入点（cover 可用）`, m.refine.output.crop, 'graph')
   ok(`${id} 不声明 resolutionLock（尺寸不属于图结构）`, m.resolutionLock === undefined)
   ok(`${id} 无 modes（没有采样器/档位参数，不该假装有）`, m.modes === undefined, JSON.stringify(m.modes))
   ok(`${id} estSeconds 是实测正数`, Number.isFinite(m.estSeconds) && m.estSeconds > 0, String(m.estSeconds))
   eq(`${id} 资产槽 1 个（只能换同倍率权重）`, Object.keys(m.assets).length, 1)
   const slot = Object.keys(m.assets)[0]
   ok(`${id} 资产槽名带倍率（防换错权重）`, slot.endsWith('x' + factor), slot)
-  ok(`${id} requiresNodes 覆盖像素链路`,
-    ['LoadVideo', 'GetVideoComponents', 'UpscaleModelLoader', 'ImageUpscaleWithModel', 'ImageScale', 'CreateVideo', 'SaveVideo']
+  ok(`${id} requiresNodes 覆盖像素链路（含 ImageCrop）`,
+    ['LoadVideo', 'GetVideoComponents', 'UpscaleModelLoader', 'ImageUpscaleWithModel', 'ImageScale', 'ImageCrop', 'CreateVideo', 'SaveVideo']
       .every((n) => m.requiresNodes.includes(n)), JSON.stringify(m.requiresNodes))
-  // 图结构：7 节点、无采样器、音轨从 GetVideoComponents 直达 CreateVideo（从不经过模型）
+  // 图结构：8 节点（原 7 + ImageCrop），无采样器，音轨从 GetVideoComponents 直达 CreateVideo
   const g = m.graph
-  eq(`${id} 图 7 个节点`, Object.keys(g).length, 7)
+  eq(`${id} 图 8 个节点（多出的 8 号是 ImageCrop）`, Object.keys(g).length, 8)
+  eq(`${id} 8 号是 ImageCrop`, g['8']?.class_type, 'ImageCrop')
   ok(`${id} 不含任何采样器/潜空间节点`,
     !Object.values(g).some((n) => /Sampler|Latent|Guider|Sigma|Noise/i.test(n.class_type)),
     Object.values(g).map((n) => n.class_type).join(','))
-  eq(`${id} 放大链 2→4→5→6→7`,
-    JSON.stringify([g['4'].inputs.image, g['5'].inputs.image, g['6'].inputs.images, g['7'].inputs.video]),
-    JSON.stringify([['2', 0], ['4', 0], ['5', 0], ['6', 0]]))
+  eq(`${id} 放大链 2→4→5→8→6→7`,
+    JSON.stringify([g['4'].inputs.image, g['5'].inputs.image, g['8'].inputs.image, g['6'].inputs.images, g['7'].inputs.video]),
+    JSON.stringify([['2', 0], ['4', 0], ['5', 0], ['8', 0], ['6', 0]]))
   eq(`${id} 音轨直连（源 → CreateVideo，不经过放大）`,
     JSON.stringify(g['6'].inputs.audio), JSON.stringify(['2', 1]))
   eq(`${id} fps 取源片`, JSON.stringify(g['6'].inputs.fps), JSON.stringify(['2', 2]))
   eq(`${id} 输出 mp4`, g['7'].inputs.format, 'mp4')
 }
 
-console.log('\n[2] 校验：超分清单必须声明尺寸来源，不得混用 resolutionLock；两个枚举 fail-closed')
+console.log('\n[2] 校验：refine 清单 fail-closed（sizing/对齐/crop 注入点/双向互斥）')
 {
   const base = JSON.parse(JSON.stringify(reg.byId[X2]))
-  const dropFactor = JSON.parse(JSON.stringify(base)); delete dropFactor.upscale
-  ok('缺 upscale 的超分清单被判非法', validateManifest(dropFactor, 't').ok === false)
-  ok('…错误信息点名 upscale.factor',
-    validateManifest(dropFactor, 't').errors.some((e) => e.includes('upscale.factor')))
+  const dropBlock = JSON.parse(JSON.stringify(base)); delete dropBlock.refine
+  ok('缺 refine 块的清单被判非法', validateManifest(dropBlock, 't').ok === false)
+  ok('…错误信息点名 refine 块', validateManifest(dropBlock, 't').errors.some((e) => e.includes('refine 块')))
 
-  const badFactor = JSON.parse(JSON.stringify(base)); badFactor.upscale.factor = 0
+  const badFactor = JSON.parse(JSON.stringify(base)); badFactor.refine.output.factor = 0
   ok('factor=0 被判非法', validateManifest(badFactor, 't').ok === false)
 
-  const badAlign = JSON.parse(JSON.stringify(base)); badAlign.upscale.align = 0
+  const badAlign = JSON.parse(JSON.stringify(base)); badAlign.refine.output.align = 0
   ok('align=0 被判非法', validateManifest(badAlign, 't').ok === false)
+
+  const badAlignDiv = JSON.parse(JSON.stringify(base)); badAlignDiv.refine.output.align = 48
+  ok('align=48（不整除 32）被判非法', validateManifest(badAlignDiv, 't').ok === false)
 
   const mixed = JSON.parse(JSON.stringify(base))
   mixed.resolutionLock = { graph: [1344, 768], scale: 2 }
-  ok('超分清单带 resolutionLock 被判非法', validateManifest(mixed, 't').ok === false)
-  ok('…错误信息说明尺寸跟着输入走',
-    validateManifest(mixed, 't').errors.some((e) => e.includes('跟着输入视频走')))
+  ok('refine 清单带 resolutionLock 被判非法', validateManifest(mixed, 't').ok === false)
+  ok('…错误信息说明尺寸由 target 驱动',
+    validateManifest(mixed, 't').errors.some((e) => e.includes('target')))
+
+  const oldBlock = JSON.parse(JSON.stringify(base)); oldBlock.upscale = { sizing: 'factor', factor: 2 }
+  ok('video.refine 清单又带旧 upscale 块 ⇒ 非法（双向互斥）', validateManifest(oldBlock, 't').ok === false)
 
   ok('自造清单 capability 不在词汇表 ⇒ 非法',
     validateManifest({ ...base, id: 'x', capability: 'video.magic' }, 't').ok === false)
 
-  // 两个枚举：写错必须被拒（静默忽略 ⇒ 交付尺寸与预期不符，正是这套契约最在意的错）
-  eq('sizing 词汇表只有两种形态', UPSCALE_SIZINGS.join(','), 'factor,short-side')
-  eq('chunking 词汇表只有两种归属', UPSCALE_CHUNKINGS.join(','), 'caller,internal')
-  const badSizing = JSON.parse(JSON.stringify(base)); badSizing.upscale.sizing = 'shortside'
+  eq('sizing 词汇表三种形态', REFINE_SIZINGS.join(','), 'factor,target,grid')
+  eq('chunking 词汇表两种归属', REFINE_CHUNKINGS.join(','), 'caller,internal')
+  const badSizing = JSON.parse(JSON.stringify(base)); badSizing.refine.output.sizing = 'shortside'
   ok('sizing 拼错被判非法', validateManifest(badSizing, 't').ok === false)
-  ok('…错误信息点名词汇表',
-    validateManifest(badSizing, 't').errors.some((e) => e.includes('upscale.sizing') && e.includes('short-side')))
-  const badChunking = JSON.parse(JSON.stringify(base)); badChunking.upscale.chunking = 'model'
+  const badChunking = JSON.parse(JSON.stringify(base)); badChunking.refine.chunking = 'model'
   ok('chunking 拼错被判非法', validateManifest(badChunking, 't').ok === false)
-  ok('…错误信息点名词汇表',
-    validateManifest(badChunking, 't').errors.some((e) => e.includes('upscale.chunking') && e.includes('caller')))
-  ok('显式写 sizing="factor" + chunking="caller" 仍然合法（自文档化的产物清单）',
-    validateManifest(base, 't').ok === true, validateManifest(base, 't').errors.join('; '))
 
-  // short-side 形态的四条硬约束
-  const shortSide = JSON.parse(JSON.stringify(base))
-  delete shortSide.upscale.factor
-  shortSide.upscale = { sizing: 'short-side', shortSide: 1080, align: 32, note: '扩散恢复类：目标短边驱动' }
-  shortSide.params.out_short_side = { inject: 'scalar', to: { node: '3', field: 'resolution' } }
-  ok('short-side + out_short_side 注入点 ⇒ 合法',
-    validateManifest(shortSide, 't').ok === true, validateManifest(shortSide, 't').errors.join('; '))
+  // crop='graph' 但没有 crop_* 注入点 ⇒ 非法（cover 会静默不生效）
+  const noCropParams = JSON.parse(JSON.stringify(base))
+  for (const k of ['crop_x', 'crop_y', 'crop_w', 'crop_h']) delete noCropParams.params[k]
+  ok('crop="graph" 缺 crop_* 注入点 ⇒ 非法', validateManifest(noCropParams, 't').ok === false)
 
-  const noInject = JSON.parse(JSON.stringify(shortSide)); delete noInject.params.out_short_side
-  ok('short-side 缺 out_short_side ⇒ 非法（尺寸落不到模型上）',
-    validateManifest(noInject, 't').ok === false)
-  ok('…错误信息点名 out_short_side',
-    validateManifest(noInject, 't').errors.some((e) => e.includes('out_short_side')))
+  // 注入目标不存在 ⇒ 非法（否则渲染期才抛）
+  const dangling = JSON.parse(JSON.stringify(base))
+  dangling.params.out_width = { inject: 'scalar', to: { node: '99', field: 'width' } }
+  ok('注入目标节点不存在 ⇒ 非法', validateManifest(dangling, 't').ok === false)
 
-  const withFactor = JSON.parse(JSON.stringify(shortSide)); withFactor.upscale.factor = 2
-  ok('short-side 又声明 factor ⇒ 非法（倍率是推导的，写死会与实际交付不符）',
-    validateManifest(withFactor, 't').ok === false)
-  ok('…错误信息点名 factor',
-    validateManifest(withFactor, 't').errors.some((e) => e.includes('factor')))
-
-  const noShort = JSON.parse(JSON.stringify(shortSide)); delete noShort.upscale.shortSide
-  ok('short-side 缺 shortSide ⇒ 非法', validateManifest(noShort, 't').ok === false)
-  const zeroShort = JSON.parse(JSON.stringify(shortSide)); zeroShort.upscale.shortSide = 0
-  ok('shortSide=0 ⇒ 非法', validateManifest(zeroShort, 't').ok === false)
-  const badCap = JSON.parse(JSON.stringify(shortSide)); badCap.upscale.maxEdge = -1
-  ok('maxEdge=-1 ⇒ 非法（0 才表示不限）', validateManifest(badCap, 't').ok === false)
-  const goodCap = JSON.parse(JSON.stringify(shortSide)); goodCap.upscale.maxEdge = 2048
-  ok('maxEdge=2048 ⇒ 合法', validateManifest(goodCap, 't').ok === true, validateManifest(goodCap, 't').errors.join('; '))
+  ok('合法 refine 清单本身通过', validateManifest(base, 't').ok === true, validateManifest(base, 't').errors.join('; '))
 }
 
 console.log('\n[3] 尺寸规划：自然尺寸 = 源 × factor；target_width 收敛并对齐 32')
@@ -219,8 +205,7 @@ console.log('\n[4] 尺寸规划（short-side）：交付由目标短边推出，
   // 短边最终要靠 params.out_short_side 落到模型上 —— 这里直接验那条注入链。
   // （图结构与短边无关，借用 x2 的图只为拿一个可注入的数字字段；真实现该字段是 SeedVR2 的 resolution。）
   const synth = JSON.parse(JSON.stringify(reg.byId[X2]))
-  delete synth.upscale.factor
-  synth.upscale = { sizing: 'short-side', shortSide: 1080, align: 32 }
+  synth.refine.output = { sizing: 'target', shortSideOnly: true, default: { shortSide: 1080 }, align: 32, crop: 'none' }
   synth.params.out_short_side = { inject: 'scalar', to: { node: '5', field: 'width' } }
   ok('合成短边清单合法（校验器口径）',
     validateManifest(synth, 't').ok === true, validateManifest(synth, 't').errors.join('; '))
@@ -239,7 +224,7 @@ console.log('\n[4] 尺寸规划（short-side）：交付由目标短边推出，
   const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'upscale-shortside-probe.json')
   const fx = JSON.parse(readFileSync(FIXTURE, 'utf8'))
   ok('探针夹具通过校验', validateManifest(fx, 'fixture').ok === true, validateManifest(fx, 'fixture').errors.join('; '))
-  eq('探针夹具是 short-side + internal', `${fx.upscale.sizing}/${fx.upscale.chunking}`, 'short-side/internal')
+  eq('探针夹具是 target(shortSideOnly) + internal', `${fx.refine.output.sizing}/${fx.refine.chunking}`, 'target/internal')
   ok('探针夹具是 internal（不进档位解析）', fx.internal === true)
   ok('探针夹具声明了 out_short_side（短边才落得到图上）', Boolean(fx.params.out_short_side))
   const fxg = buildGraphFromManifest(fx, { mode: null, source_video: 'in.mp4', out_width: 999, out_short_side: 1088, out_height: 1888, prefix: 'x/y' })
@@ -417,7 +402,7 @@ console.log('\n[8] 容器解析：自造最小 mp4 读出宽高/帧数/时长/�
 
 console.log('\n[9] 注册表集成：能力可见、隐式默认仍是 x2、贵的实现必须显式选')
 {
-  const cands = reg.byCapability['video.upscale'] || []
+  const cands = reg.byCapability['video.refine'] || []
   eq('能力下有 5 份实现（x2 / x4 / SeedVR2 / RelayVSR ×2 / ×4）', cands.length, 5)
   const quality = cands.filter((m) => m.tier === 'quality' && !m.internal)
   const first = I.sortTierCandidates(quality)[0]
@@ -432,11 +417,11 @@ console.log('\n[9] 注册表集成：能力可见、隐式默认仍是 x2、贵�
   const sv = reg.byId['video-upscale-seedvr2-3b']
   ok('SeedVR2 清单已注册', Boolean(sv))
   if (sv) {
-    eq('SeedVR2 capability 相同（同一个工具、同一个能力）', sv.capability, 'video.upscale')
+    eq('SeedVR2 capability 相同（同一个工具、同一个能力）', sv.capability, 'video.refine')
     eq('SeedVR2 tier=quality', sv.tier, 'quality')
-    eq('SeedVR2 尺寸来源仍是 factor', sv.upscale.sizing, 'factor')
-    eq('SeedVR2 默认倍率 2', sv.upscale.factor, 2)
-    eq('SeedVR2 分块归属 = internal（自带跨帧时间窗）', sv.upscale.chunking, 'internal')
+    eq('SeedVR2 尺寸来源 = target（图内先重采样再让模型工作）', sv.refine.output.sizing, 'target')
+    eq('SeedVR2 缺省目标仍是源×2（与迁移前一致）', sv.refine.output.default.factor, 2)
+    eq('SeedVR2 分块归属 = internal（自带跨帧时间窗）', sv.refine.chunking, 'internal')
     ok('SeedVR2 priority<0（比像素链路贵，不做隐式默认）', sv.priority < 0, String(sv.priority))
     ok('SeedVR2 仍然不声明 resolutionLock', sv.resolutionLock === undefined)
     // 三个资产槽之外还要看**图**：它必须**进采样器**（这是与 U3 的本质差别）
@@ -455,12 +440,12 @@ console.log('\n[9] 注册表集成：能力可见、隐式默认仍是 x2、贵�
       ['UNETLoader', 'VAELoader', 'SeedVR2Preprocess', 'SeedVR2Conditioning', 'KSampler', 'VAEDecodeTiled', 'SeedVR2PostProcessing']
         .every((n) => sv.requiresNodes.includes(n)), JSON.stringify(sv.requiresNodes))
     // chunking=internal 的真实效果：像素-帧超线也不自动切（只告警）
-    const bigChunk = planUpscaleChunks({ frames: 400, deliveryW: 4032, deliveryH: 2304, chunking: sv.upscale.chunking })
+    const bigChunk = planUpscaleChunks({ frames: 400, deliveryW: 4032, deliveryH: 2304, chunking: sv.refine.chunking })
     eq('SeedVR2 超像素-帧线也不自动分块', bigChunk.frameLimit, 0)
     ok('…但会如实告警', bigChunk.warnings.length > 0, JSON.stringify(bigChunk.warnings))
     // 编译出来的图：交付尺寸注入到节点 3，且通用切口接得上
     const cg = buildGraphFromManifest(sv, { mode: null, source_video: 'in.mp4', out_width: 2688, out_height: 1536, prefix: 'x/y' })
-    eq('编译图 13 节点', Object.keys(cg).length, 13)
+    eq('编译图 14 节点（13 + ImageCrop）', Object.keys(cg).length, 14)
     eq('交付尺寸注入节点 3', `${cg['3'].inputs.width}×${cg['3'].inputs.height}`, '2688×1536')
     const cs = sliceUpscaleGraph(cg, { start: 0, frames: 56, fps: 24 })
     eq('种 SeedVR2 图也能被切片（帧入口是 ImageScale）',
@@ -476,11 +461,11 @@ console.log('\n[9] 注册表集成：能力可见、隐式默认仍是 x2、贵�
     const rv = reg.byId[id]
     ok(`${id} 已注册`, Boolean(rv))
     if (!rv) continue
-    eq(`${id} capability=video.upscale（同一个工具）`, rv.capability, 'video.upscale')
+    eq(`${id} capability=video.refine（同一个工具）`, rv.capability, 'video.refine')
     eq(`${id} tier=quality`, rv.tier, 'quality')
-    eq(`${id} 尺寸来源 = factor`, rv.upscale.sizing, 'factor')
-    eq(`${id} 倍率 = ${f}（由 checkpoint 决定）`, rv.upscale.factor, f)
-    eq(`${id} 分块归属 = internal（自带因果窗口 + KV cache）`, rv.upscale.chunking, 'internal')
+    eq(`${id} 尺寸来源 = factor`, rv.refine.output.sizing, 'factor')
+    eq(`${id} 倍率 = ${f}（由 checkpoint 决定）`, rv.refine.output.factor, f)
+    eq(`${id} 分块归属 = internal（自带因果窗口 + KV cache）`, rv.refine.chunking, 'internal')
     ok(`${id} priority<0（不做隐式默认）`, rv.priority < 0, String(rv.priority))
     ok(`${id} 不声明 resolutionLock`, rv.resolutionLock === undefined)
     const g = rv.graph
@@ -502,12 +487,12 @@ console.log('\n[9] 注册表集成：能力可见、隐式默认仍是 x2、贵�
       ['UNETLoader', 'VAELoader', 'RelayVSRConditioning', 'KSampler', 'VSRDecode', 'ImageScale']
         .every((n) => rv.requiresNodes.includes(n)), JSON.stringify(rv.requiresNodes))
     // chunking=internal 的真实效果：像素-帧超线也不自动切（只告警）
-    const big = planUpscaleChunks({ frames: 900, deliveryW: 1344 * f, deliveryH: 768 * f, chunking: rv.upscale.chunking })
+    const big = planUpscaleChunks({ frames: 900, deliveryW: 1344 * f, deliveryH: 768 * f, chunking: rv.refine.chunking })
     eq(`${id} 超像素-帧线也不自动分块`, big.frameLimit, 0)
     ok(`${id} …但会如实告警`, big.warnings.length > 0, JSON.stringify(big.warnings))
     // 编译出来的图：交付尺寸注入到 ImageScale（节点 8），16 号节点前的图 10 节点
     const cg = buildGraphFromManifest(rv, { mode: null, source_video: 'in.mp4', out_width: 2688, out_height: 1536, prefix: 'x/y' })
-    eq(`${id} 编译图 10 节点`, Object.keys(cg).length, 10)
+    eq(`${id} 编译图 11 节点（10 + ImageCrop）`, Object.keys(cg).length, 11)
     eq(`${id} 交付尺寸注入节点 8`, `${cg['8'].inputs.width}×${cg['8'].inputs.height}`, '2688×1536')
     eq(`${id} ImageScale 收敛 VSRDecode 的输出`, JSON.stringify(cg['8'].inputs.image), JSON.stringify(['7', 0]))
   }

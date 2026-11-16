@@ -1,18 +1,32 @@
 {
   "id": "video-upscale-seedvr2-3b",
   "displayName": "视频超分 · SeedVR2 3B（扩散式恢复 / 放大）",
-  "capability": "video.upscale",
+  "capability": "video.refine",
   "tier": "quality",
   "group": "video-upscale",
   "priority": -20,
   "note": "SeedVR2 = 一步扩散式视频恢复（ICLR 2026，字节 Seed），ComfyUI **原生支持**（PR #14424），不需要任何自定义节点包；权重走资产槽 $assets.seedvr2_dit / $assets.seedvr2_vae。与像素链路的三处关键差别：①**进采样器**（一步 KSampler，denoise=1 全量恢复）⇒ 工具口径不是「不经过模型」；②**自带跨帧语义**（VAE temporal tiling + 多帧 restoration）⇒ 声明 chunking=\"internal\"，外层不自动切；③**target_width 真正驱动模型**——图里先把输入重采样到交付尺寸再恢复，不会「渲染大了再缩」。音轨照旧不进模型（GetVideoComponents.audio → CreateVideo.audio）。长片建议按分镜做；要更长可改用图内的 SeedVR2TemporalChunk/Merge（本清单未接，先跑通基线）。**实测（124 帧 · 1344×768 → 2688×1536）**：483.4s；同源同交付下像素链路 video-upscale-x2 只要 69.0s（**7.0×**）。画质（同一把自校准尺子）：有效宽 2654（×1.975）> U3 的 2218（×1.65），1:1 眼判也确实更实（砖墙/伞布/霓虹边缘）；**但平坦区注入了可见细颗粒**（平坦区锐度 311 = 输入的 4.6×，与 4032 那格被判「过锐/振铃」的 362 同档），平坦区闪烁比 1.045（U3 是 0.958）⇒ 是「细节更多但会加颗粒」的一档，不是无代价的升级。",
   "description": "视频超分/恢复 · SeedVR2 3B（扩散式，一步推理）。输入是**画布上已存在的视频**：先把帧重采样到交付尺寸，再由 SeedVR2 在该尺寸上做一步扩散恢复（比逐帧 CNN 更吃细节，但慢得多、显存也高）。音轨原样带回（不经过模型）；交付尺寸 = 源尺寸 × 2（可用 target_width 改，且**会真正驱动模型**，按 32 对齐）。显存由实现自己管（chunking=internal），`chunk_frames=` 会被警告。权重走资产槽可替换。**比 video-upscale-x2 慢且重**，只在需要「恢复/重塑细节」时选它。",
-  "upscale": {
-    "sizing": "factor",
+  "refine": {
+    "input": {
+      "accepts": [
+        "video"
+      ]
+    },
+    "redraw": false,
+    "prompt": {
+      "required": false
+    },
     "chunking": "internal",
-    "factor": 2,
-    "align": 32,
-    "note": "交付尺寸 = 源尺寸 × 2（缺省），可用 target_width 收敛到任意宽度（按 32 对齐）。**与像素链路不同的关键点**：图里第 3 个节点先把帧重采样到交付尺寸，SeedVR2 在该尺寸上做恢复 ⇒ target_width 是**真驱动**（不会先渲染到某个倍率再降采样丢掉高频）；但也因此**代价随交付像素量上升**（不像逐帧 CNN 那样近似线性——它是 DiT 前向 + VAE 编解码）。`sizing=\"factor\"` 在这里的含义是「默认倍率 2」，倍率不再写死在权重里（SeedVR2 接受任意尺寸）。`chunking=\"internal\"`：模型自带跨帧时间窗与 VAE temporal tiling ⇒ runner 不自动分块，显存交给它自己（`tile_size` / `temporal_size` / `overlap` 在图里）。**比例永远跟源片**（H3 族 1.75:1 ⇒ 4032 宽 = 4032×2304）。"
+    "output": {
+      "sizing": "target",
+      "default": {
+        "factor": 2
+      },
+      "align": 32,
+      "crop": "graph",
+      "note": "交付尺寸 = 源尺寸 × 2（缺省），可用 target_width 收敛到任意宽度（按 32 对齐）。**与像素链路不同的关键点**：图里第 3 个节点先把帧重采样到交付尺寸，SeedVR2 在该尺寸上做恢复 ⇒ target_width 是**真驱动**（不会先渲染到某个倍率再降采样丢掉高频）；但也因此**代价随交付像素量上升**（不像逐帧 CNN 那样近似线性——它是 DiT 前向 + VAE 编解码）。`sizing=\"factor\"` 在这里的含义是「默认倍率 2」，倍率不再写死在权重里（SeedVR2 接受任意尺寸）。`chunking=\"internal\"`：模型自带跨帧时间窗与 VAE temporal tiling ⇒ runner 不自动分块，显存交给它自己（`tile_size` / `temporal_size` / `overlap` 在图里）。**比例永远跟源片**（H3 族 1.75:1 ⇒ 4032 宽 = 4032×2304）。"
+    }
   },
   "assets": {
     "seedvr2_dit": {
@@ -50,6 +64,34 @@
         "field": "height"
       }
     },
+    "crop_x": {
+      "inject": "scalar",
+      "to": {
+        "node": "14",
+        "field": "x"
+      }
+    },
+    "crop_y": {
+      "inject": "scalar",
+      "to": {
+        "node": "14",
+        "field": "y"
+      }
+    },
+    "crop_w": {
+      "inject": "scalar",
+      "to": {
+        "node": "14",
+        "field": "width"
+      }
+    },
+    "crop_h": {
+      "inject": "scalar",
+      "to": {
+        "node": "14",
+        "field": "height"
+      }
+    },
     "prefix": {
       "inject": "scalar",
       "to": {
@@ -70,6 +112,7 @@
     "KSampler",
     "VAEDecodeTiled",
     "SeedVR2PostProcessing",
+    "ImageCrop",
     "CreateVideo",
     "SaveVideo"
   ],
@@ -219,7 +262,7 @@
       "class_type": "CreateVideo",
       "inputs": {
         "images": [
-          "11",
+          "14",
           0
         ],
         "fps": [
@@ -242,6 +285,19 @@
         "filename_prefix": "${prefix}",
         "format": "mp4",
         "codec": "h264"
+      }
+    },
+    "14": {
+      "class_type": "ImageCrop",
+      "inputs": {
+        "image": [
+          "11",
+          0
+        ],
+        "width": 32,
+        "height": 32,
+        "x": 0,
+        "y": 0
       }
     }
   },
