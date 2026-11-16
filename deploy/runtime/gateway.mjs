@@ -55,11 +55,13 @@ async function freshV2() {
 async function ensure(which, tries = 120) {
   for (let i = 0; i < tries; i++) { try { await (which === 'v2' ? exchangeV2() : exchangeV1()); return } catch { await sleep(1000) } }
 }
-await ensure('v1'); await ensure('v2')
-console.log('[gateway] dsh cookies ready')
+// 先监听、cookie 懒加载：DSH 重启换 token 时也不会阻塞启动
+ensure('v1'); ensure('v2')
+console.log('[gateway] listening (cookies warming up)')
 
 const dshCookie = (path) => (isApi(path) ? v2 : v1)
-function dshProxy(req, res, path, retried = false) {
+async function dshProxy(req, res, path, retried = false) {
+  if (!dshCookie(path)) { await ensure(isApi(path) ? 'v2' : 'v1', 3) }
   const headers = cleanHeaders(req, `${DH}:${DP}`); headers.cookie = dshCookie(path)
   const up = request({ host: DH, port: Number(DP), path, method: req.method, headers }, (ur) => {
     if (ur.statusCode === 401 && !retried) {

@@ -516,6 +516,8 @@ H3 真实 int8_convrot 采样 4 步成功（更强证据）
 | | `/healthz` | `{"ok":true,"service":"comfyui","upstream":"127.0.0.1:8188"}` |
 
 > 无卡模式起不了真 ComfyUI（2GB OOM），6008 的真实链路等开卡后复测（`/system_stats`、`/object_info`）。
+>
+> **网关必须"先监听、cookie 懒加载"**：早期版本在启动时 `await ensure(v1/v2)`，当 `dsh.token` 与当前 DSH 进程不一致（DSH 重启过）时会阻塞 120s 且不监听，外部表现为 **404**（nginx 找不到上游）。已改为先 `listen`，cookie 在请求时懒加载 + 401 自动重换。
 
 ## 10. 复现命令
 
