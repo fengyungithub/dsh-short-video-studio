@@ -347,9 +347,9 @@ planRefine({
 
 **为什么插在 `CreateVideo.images` 上游是安全的**：5 份 preserve 图都是「单一图像末端 → CreateVideo.images」（x2/x4: `5→6`；seedvr2: `11→12`；relayvsr: `8→9`），而 `[2,0]` 另有消费者（`4`/`3`/`5+7`）——只改 CreateVideo 那一条边，不会触发 `sliceUpscaleGraph` 的按引用改线（它按 `[2,0]`/`[2,1]` 找消费者），「接不上就抛错」的守卫仍由原消费者满足。
 
-**P0 验收点**：
-1. `OpenH3RegenFinish` 的 `crop` 是否接受 `none`/自定义值（决定 `grid` 能否统一走注入）；
-2. `ImageCrop` 的 x/y 越界是 clamp 还是报错、是否要求 `width/height` 必填（决定模板默认值与 cover 注入的边界处理）。
+**P0 验收点（2026-11-16 已用 `/object_info` 验证）**：
+1. `OpenH3RegenFinish.crop` 枚举 = `["auto (1088 -> 1080, 2176 -> 2160)", "none"]` ⇒ **接受 `none`**，`grid` 可以统一走注入的 `ImageCrop`；`auto` 只覆盖现有两个网格，新目标必须走注入。
+2. `ImageCrop` 输入 = `image/width/height/x/y`（int、step 1、无对齐要求），**没有全画面默认值**（默认 512×512）⇒ 必须每次注入四个数值；越界是切片截断（不报错）⇒ 矩形要由 `planRefine` 保证落在界内。
 
 ### 3.4 1080p 代价账（供交付卡报价）
 
