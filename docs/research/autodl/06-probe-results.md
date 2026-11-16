@@ -454,6 +454,19 @@ H3 真实 int8_convrot 采样 4 步成功（更强证据）
 - 新增 `deploy/runtime/dsh-front.mjs`；`start.sh` 先起 DSH(8080)，从 `dsh.log` 抓 launch token 写 `dsh.token`，再起 `dsh-front(6006)`；ComfyUI 改 `--listen 0.0.0.0 --port 6008`。
 - 风险提示：这两个端口现在是**完全开放**的（任何拿到 URL 的人都能用你的 GPU / 画布）；平台协议要求「仅本人使用、不得转发」，请勿外传。
 
+**2026-11-16 22:1x 实测（无卡模式，只起 DSH）**：
+
+| 检查 | 结果 |
+|---|---|
+| `https://u…:8443/`（外网，无 token） | 302 → `/?token=…` → 303 → **200**（`<title>DeepSeek Harness`） |
+| 静态资源 `/assets/index-*.js` | 200（text/javascript） |
+| `GET /connect`（无 token） | front 自动补 token → 302 `./api/remote.mux` + v2 cookie |
+| `WS /api/remote.mux`（带 cookie） | **101 Switching Protocols**（外网 nginx 映射支持 WS） |
+| 刷新（已有 v2 cookie 再开 `/`） | 302 → token → 303 → **200**（多一次跳转，可接受） |
+| `/healthz` | 200 |
+
+> 细节：DSH 的 index 用 v1 cookie、`/api`/WS 用 v2 cookie，**同名**（`dsh-auth-…`），所以浏览器持有 v2 时再开首页会多一轮 token 跳转；SPA 本身只加载一次，不影响使用。ComfyUI(6008) 需 GPU 才能验证（2GB 无卡会 OOM）。
+
 ## 10. 复现命令
 
 ```bash
