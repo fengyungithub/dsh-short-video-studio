@@ -305,6 +305,63 @@ INFO 无内置清单：video.text2video, audio.tts
 | `dsh plugin` 需要 pnpm | `spawn pnpm ENOENT` | 先 `npm i -g pnpm` |
 | `pkill -f` 自伤 | 命令把自己杀了 | 用 `[b]uild-all` 之类的括号技巧或按 PID |
 
+---
+
+## 14. First light：H3 fast 真机出片（2026-11-16 20:06–20:15）
+
+开卡后实例：**RTX PRO 6000 Blackwell 96GB**、driver 580.95.05、cgroup **22 核 / 110 GiB**、torch 2.12.1+cu130 `cuda_available=True`。
+
+### 14.1 零下载权重 + 一次成功
+
+- 从 `/.autodl-model/data/Comfy-Org/MiniMax-H3/` **软链** 5 个核心文件（2 UNet + CLIP + 2 VAE，63.45GB，0 下载）。
+- 只下载了 **`minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors`（1.96GB）**：直连 ModelScope ≈10MB/s，约 3 分钟（**不要走学术加速代理**，会掉到 2.3MB/s）。
+- 用插件 manifest 编译图（`buildGraphFromManifest` + scalar 注入），提交 ComfyUI `/prompt`：
+
+| 指标 | 实测 |
+|---|---|
+| 配置 | `minimax-h3-ref2v-fast`，832×480，56 帧，24fps，4 步 |
+| **耗时** | **87.2s**（`Prompt executed in 85.09s`） |
+| 产物 | `svs-smoke_00001_.mp4` 1.3MB；**h264 832×480 2.33s + aac 音频 2.325s** |
+| 模型加载 | 20GB UNet 从 `/.autodl-model` 读到显存（日志 `Model storage policy ...`），LoRA 正常挂载（16 节点含 1 个 Lora 节点） |
+
+产物：[`assets/h3-fast-smoke.mp4`](assets/h3-fast-smoke.mp4)。
+
+### 14.2 R1（int8）最终判定：通过
+
+```text
+int8_attention_available: True
+quantize_int8_rowwise → int8 int8；mm_int8(int8,int8) → int32 ✅
+H3 真实 int8_convrot 采样 4 步成功（更强证据）
+```
+
+> 之前 `mm_int8(bf16,bf16)` 报 AssertionError 是**用法错误**（它要 int8 输入），不是内核问题。
+
+### 14.3 能力矩阵（活体探测）
+
+`verify-capabilities.mjs --comfy http://127.0.0.1:8188`：
+
+| 结果 | capability |
+|---|---|
+| ✅ 8 个 | audio.music / image.crop / image.from_video / image.image2image / image.text2image / video.interpolate / video.regenerate / video.upscale |
+| ❌ 2 个 | video.reference2video / video.image2video —— 只缺 `MinimaxH3LatentUpscaler3DRefineHandoff`（**-2k 变体**用） |
+
+原因：上游 `Comfyui_Minimax_h3_latent_Upscaler`（HEAD `f34cadb`）只提供 `MinimaxH3LatentUpscaler3D` / `...Node2D`，**没有 `...3DRefineHandoff`**。该节点只被 `priority<0` 的 `-2k` 变体引用，**默认三档不受影响**（fast 已实测出片）。
+
+### 14.4 开机自启：`/etc/autodl.sh` 实测**不会执行**
+
+- 关机 → 开卡 → 开机后，`/root/autostart-marker.log` **仍是 1 行**（只有我们手动调用那次）。
+- 结论：`/init/bin/customer.cmd.sh → /etc/autodl.sh` 这条链路**不会在开机时被触发**（或触发条件未知）。自启主路径改为 **`/root/.bashrc` 幂等守卫**（已写入实例：`pgrep -f dsh-svs/edge` 不存在则 `setsid svs-start`），并保留 README 的「开机后跑 `bash /root/start.sh`」。
+
+### 14.5 端口与体积
+
+| 项 | 实测 |
+|---|---|
+| 8188（ComfyUI） | 200 |
+| 6006（edge） | **401**（无 token）→ 带上 `?t=` 后 200 |
+| 6008（DSH） | **401**（无 token）→ 日志里带 `?token=` 的 URL 可用 |
+| 可写层占用 | **5.4GB**（miniconda 7.0G / dsh 1.2G / ComfyUI 135M / src 38M / runtime 37M + LoRA 1.9G + 产物） |
+| 预计镜像 | 基础层 ~14G + 增量 ~5G ⇒ **~19GB**（待保存后看 `image_size` 确认） |
+
 ## 10. 复现命令
 
 ```bash

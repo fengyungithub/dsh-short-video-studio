@@ -390,6 +390,8 @@ deploy/
 
 **落地文件**：`deploy/runtime/verify-capabilities.mjs`（已随 `40-runtime.sh` 装到 `/opt/dsh-svs/bin/`；构建期由 `99-verify.sh` 调、运行期可加 `--comfy` 再探、CI 也调）。验收标准 = **有清单的 capability 全绿**（1.19.0 为 10/10），无清单的显式标 `no-builtin`。
 
+> **2026-11-16 活体探测结果**（96GB 卡）：**8/10 绿**；`video.reference2video` / `video.image2video` 只缺 `MinimaxH3LatentUpscaler3DRefineHandoff`（**仅 `-2k` 变体用**，上游节点包 HEAD 只提供 `MinimaxH3LatentUpscaler3D`）。默认三档不受影响（fast 已真机出片）。这是**已知缺口**，不阻塞 M1。
+
 ---
 
 ## 5. 权重子系统（本方案的核心）
@@ -816,9 +818,10 @@ if [ -e "/init/boot/common.sh" ]; then source /init/boot/common.sh; fi
 
 | 方案 | 做法 | 状态 |
 |---|---|---|
-| **主路径（候选）** | 镜像里放 `/etc/autodl.sh`：`nohup setsid /root/start.sh >> /root/autodl-tmp/dsh-svs/logs/boot.log 2>&1 &` | ⚠️ **待一次"关机→开机"验证**：marker 新增即成立；不新增则退回下一行 |
+| ~~候选~~（**已验证不成立**） | 镜像里放 `/etc/autodl.sh` | ❌ **2026-11-16 实测：关机→开卡→开机后 marker 未新增 ⇒ 开机不会执行** |
+| **主路径** | `/root/.bashrc` 幂等守卫（`pgrep -f dsh-svs/edge` 不存在则 `setsid /opt/dsh-svs/bin/svs-start`） | ✅ 已实现（开任意终端/SSH 即拉起；不改平台文件） |
 | 兜底 1 | README/JupyterLab 首页写「先跑 `bash /root/start.sh`」；`status.sh` 看健康 | ✅ 必做（不依赖任何钩子） |
-| 兜底 2 | `.bashrc` 末尾幂等守卫（`pgrep` 命中即跳过）——开任意终端就起 | ✅ 本期（低风险） |
+
 | 不采用 | 改 `/init/jupyter/jupyter_config.py` 加 server extension | ❌ 改平台文件、升级镜像会被覆盖，收益不如 `/etc/autodl.sh` |
 | 仅 Pro/弹性部署 | `start_command` / `cmd` 真自启 | ❌ 本期不定（Pro 无数据盘，见 §11） |
 
@@ -1037,7 +1040,7 @@ balanced 1344×768 单镜 ≈ 400s（estSeconds，含模型常驻后）
 | 里程碑 | 内容 | 交付物 | 验收 |
 |---|---|---|---|
 | **M0 调研** | 平台/上架/权重/通道四份报告 + 本方案 | `docs/research/autodl/*` + 本文 | 每个数字有出处 ✅ |
-| **M1 薄镜像** | provision 00–40 + 99 自检；core + Qwen + H3 三档 + 5 个节点包；int8 冒烟通过 | `deploy/provision/*`（已就位）、`deploy/runtime/*`、`deploy/docker/*` | **环境 13/13 PASS（2026-11-16 已达成）**；剩下：开卡后出 1 张图 + 1 镜 fast、能力矩阵 10/10、`image_size` ≤22GB |
+| **M1 薄镜像** | provision 00–40 + 99 自检；core + Qwen + H3 三档 + 5 个节点包 | `deploy/provision/*`、`deploy/runtime/*`、`deploy/docker/*`、`deploy/smoke/*` | ✅ **环境 13/13 PASS**；✅ **H3 fast 真机出片 87.2s（832×480/56f/带声音）**；✅ int8 内核验证通过；剩下：保存镜像看 `image_size`、6006/6008 外部可达性、能力矩阵补 `-2k` 节点（非默认档） |
 | **M2 权重子系统** | catalog 生成器 + profiles + `weightsd`（plan/sync/gc/prewarm）+ 引导页 | `deploy/autodl/weightsd/*`、`scripts/gen-weight-catalog.mjs` | `sync --profile image-qwen` 从 hf-mirror 下完并出图；故意把盘占满 → `gc` 自动腾空间并继续 |
 | **M3 运行时体验** | `edge`（token + WS 透传）+ 6006/6008 双入口 + `start.sh/status.sh/stop.sh` + watchdog + `.bashrc` 守卫 | `deploy/autodl/runtime/*` | 6008 走通「引导页 → 出片 → 下载成片」；6006 带 token 打开 ComfyUI UI；不带 token 返回 401；拔掉终端不断服务 |
 | **M4 源与下载器** | `catalog.sources`（autodl-pub / art-public / ModelScope / hf-mirror）+ 断点续传 / 429 退避 / stall 看门狗 + sha256 校验 + LICENSE/NOTICE | `deploy/autodl/weightsd/downloader.mjs` | 全新实例：图片 15–30 分钟（ModelScope）可用；全量 1–2 小时走通；hf-mirror 兜底 3–5 小时；**拔网线重跑能续传** |

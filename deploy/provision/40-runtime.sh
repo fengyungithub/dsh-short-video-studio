@@ -20,7 +20,10 @@ cat > /root/status.sh <<'SH'
 exec /opt/dsh-svs/bin/svs-status
 SH
 chmod +x /root/start.sh /root/status.sh
-# 官方开机钩子候选（实测 /init/bin/customer.cmd.sh 会执行它；待重启验证）
+# .bashrc 幂等守卫（2026-11-16 实测 /etc/autodl.sh 开机不会被执行 ⇒ 用登录钩子兜底）
+GUARD='# dsh-svs autostart guard (idempotent)\nif [ -x /opt/dsh-svs/bin/svs-start ] && ! pgrep -f "dsh-svs/edge" >/dev/null 2>&1; then nohup setsid /opt/dsh-svs/bin/svs-start >>/root/autodl-tmp/dsh-svs/logs/boot.log 2>&1 & fi'
+grep -q 'dsh-svs autostart guard' /root/.bashrc 2>/dev/null || printf "\n$GUARD\n" >> /root/.bashrc
+# 官方钩子位置也写一份（当前实测不会被执行；留着不影响）
 cat > /etc/autodl.sh <<'SH'
 #!/bin/bash
 # 由 dsh-short-video-studio 镜像安装：开机拉起工作台（幂等）
