@@ -148,6 +148,81 @@ echo "[probe] $(date -Is) autodl.sh executed" >> /root/autodl-tmp/autostart-mark
 - 手动 `bash /init/bin/customer.cmd.sh` → marker **已写入**（钩子链路成立）。
 - **还需要一次"关机 → 开机"**：若 marker 新增一行，则 `/etc/autodl.sh` 就是官方自启点，方案 §7.2 可直接从"手动 start.sh"升级为"真自启"；若不执行，退回 `.bashrc` 守卫 + 手动 `start.sh`。
 
+---
+
+## 11. 补充探针：容器实例 Pro（westd，2026-11-16 17:30）
+
+用户提供第二台实例 `ssh -p 34043 root@connect.westd.seetacloud.com`（**容器实例 Pro**，hostname `autodl-pro-7948539d2f01`，宁夏中卫**电信**线路，无卡模式）。这是本轮**最有价值的发现来源**。
+
+### 11.1 实例形态差异（Pro vs 普通）
+
+| 项 | 普通（westb） | **Pro（westd）** |
+|---|---|---|
+| 系统盘 | overlay 30G | overlay 30G（可扩到 500G，付费） |
+| **数据盘** | `/dev/md0 50G` on `/root/autodl-tmp` | **没有**（`/root/autodl-tmp` 只是系统盘上的目录） |
+| 公共数据 | `/autodl-pub`（数据集，fuse） | `/autodl-pub` + **`/.autodl-model`（14TB 模型库！）** |
+| 驱动 | 无（无卡） | `595.71.05`（`/proc/driver/nvidia/version`），但 `/dev/nvidia*` 不存在 |
+| torch | 2.12.1+cu130 | 2.12.1+cu130，`cuda.is_available()=False` |
+| cgroup | 0.5 核 / 2GiB | **0.5 核 / 2GiB**（Pro 也可以无卡开机） |
+
+### 11.2 `/.autodl-model`：14TB 平台公共模型库（本次最大发现）
+
+```text
+/dev/md0 on /.autodl-model type xfs (ro,...)          # 14T，已用 8.4T
+AutoFS:cgpublic2 on /.autodl-model/data type fuse.autofs (ro)
+```
+
+- **按 HF 组织分目录**：`Comfy-Org` 614G、`Abiray` 522G、`Lightricks` 487G、`MiniMax` 465G、`Wan-AI` 359G、`black-forest-labs` 345G、`Qwen` 308G、`Kijai` 292G、`lightx2v` 272G、`users` 2.3G…
+- **读速**：`dd bs=1M count=32 iflag=direct` = **319 MB/s**（网络盘，但远好于公网下载）。
+- **覆盖我们的默认 12 个文件：5 个**（且文件名与 ComfyUI 完全一致）：
+
+| 文件 | 库内路径 | 大小 |
+|---|---|---|
+| `minimax_h3_ref2va_pruned_int8_convrot.safetensors` | `Comfy-Org/MiniMax-H3/diffusion_models/` | 20G |
+| `minimax_h3_fl2va_pruned_int8_convrot.safetensors` | 同上 | 20G |
+| `qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors` | `Comfy-Org/MiniMax-H3/text_encoders/` | 15G |
+| `minimax_h3_video_vae_fp16.safetensors` | `Comfy-Org/MiniMax-H3/vae/` | 4.9G |
+| `minimax_h3_audio_vae_fp32.safetensors` | 同上 | 578M |
+
+- **缺**：Qwen-Image 2.1 的 Comfy 重打包版（3 个，17.29GB；库里只有 `Qwen/Qwen-Image-2.1` 的 **diffusers 目录式**，以及旧版 `Comfy-Org/Qwen-Image_ComfyUI`）与 H3 的 4 个 turbo LoRA（7.84GB；库里 `Kijai/MiniMax-H3-experimental/loras/` 只有 rank256 的 ref LoRA，`lightx2v` 只有 Wan2.2 蒸馏模型）。
+- 额外可用的：H3 `w4a8_mixed`（12.5G/11.7G）、`int8_convrot` 视频 VAE（3.1G）、GGUF（Abiray）、`ComfyUI-MiniMax-H3-Turbo.zip`（**是节点包，不是权重**）。
+
+### 11.3 网络（westd 电信 vs westb 联通）
+
+| 通道 | westb（联通） | **westd（电信）** |
+|---|---|---|
+| ModelScope 4×16MB | 9.4–11.4 MiB/s | **16.17 MiB/s** |
+| hf-mirror 4×16MB | 0.56 MiB/s | **2.57 MiB/s** |
+| 直连 HF（network_turbo） | 0.77 MB/s | 未测 |
+
+⇒ **线路差异明显**；ModelScope 仍是唯一可用主通道，hf-mirror 即使"好一点"也只有 2.5MiB/s。
+
+### 11.4 开机钩子复现（第二实例）
+
+- `/etc/autodl.sh` 在 Pro 上**同样默认不存在**；创建后 `bash /init/bin/customer.cmd.sh` 立即执行（marker 落盘）。
+- ⇒ 钩子链路在两个产品线上一致，**只剩"开机是否自动跑"未验证**（需要一次关机→开机）。
+
+### 11.5 🔑 R1 的 CPU 侧判定：`comfy-kitchen 0.2.41` 签名正确
+
+在 Pro 实例（Python 3.12.3 / torch 2.12.1+cu130）上 `pip install comfy-kitchen==0.2.41` **成功**，且：
+
+```text
+int8_linear(x, weight, weight_scale, bias=None, out_dtype=None, convrot=False,
+            convrot_groupsize=256, input_act=None, **input_act_weight**=None,
+            input_act_eps=0.0, residual=None, residual_scale=None)
+```
+
+**`input_act_weight` 参数存在** ⇒ `workflows-catalog.md` 里记录的那个报错（`int8_linear() got an unexpected keyword argument 'input_act_weight'`）**不会发生**。
+还剩 GPU 侧验证：`int8_attention_is_available(torch.device("cuda"))`、`mm_int8` 小张量、真实采样（需要开卡）。
+
+### 11.6 对方案的修正（Pro 模型库改变了权重策略）
+
+1. **新增来源层「平台模型库 `/.autodl-model`」（Pro）→ 优先级最高**：命中即 `ln -s` 进 ComfyUI `models/`，**零下载**。
+2. **镜像要自适应**：启动时若 `/.autodl-model/data/Comfy-Org/MiniMax-H3` 存在 → 软链这 5 个文件；否则从 ModelScope 下载。**同一镜像同时服务普通/Pro**。
+3. **仍需下载的只剩 25.13GB**：Qwen-Image 2.1（17.29）+ H3 LoRA（7.84）。首启时间从"88.58GB"降到"25.13GB"：无卡 0.5 核 ≈ 26–30min，开卡后预计 5–10min。
+4. **Pro 没有数据盘**：权重要么软链到模型库（推荐），要么占系统盘（30G→需扩容）。**Pro 不适合"把 88GB 权重拷到本地"**。
+5. **模型库是网络盘（319MB/s）**：首次加载 21GB UNet ≈ 66s（本地盘 10s）；依靠 page cache 第二次约 0。要么接受，要么把常用文件 `cp` 到系统盘（空间换速度）。
+
 ## 10. 复现命令
 
 ```bash
