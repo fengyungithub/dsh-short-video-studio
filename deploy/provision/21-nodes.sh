@@ -27,7 +27,7 @@ PY
   if [ -f "$dst/requirements.txt" ]; then
     svs_log "  节点依赖: $name/requirements.txt"
     grep -viE '^(torch|torchvision)[[:space:]]*$' "$dst/requirements.txt" > /tmp/svs-node-req.txt || true
-    [ -s /tmp/svs-node-req.txt ] && $SVS_PIP install -q --no-cache-dir -r /tmp/svs-node-req.txt || true
+    [ -s /tmp/svs-node-req.txt ] && env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY $SVS_PIP install -q --no-cache-dir -r /tmp/svs-node-req.txt || true
   fi
 done
 svs_log "节点安装完成（重启 ComfyUI 后才注册）"

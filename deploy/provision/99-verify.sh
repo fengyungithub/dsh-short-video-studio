@@ -15,13 +15,14 @@ assert "input_act_weight" in sig.parameters, "int8_linear 缺 input_act_weight"
 print("  comfy-kitchen int8_linear OK")
 PY
 svs_log "2) ComfyUI 与节点"
-[ -d "$SVS_COMFY_DIR" ] && ok "ComfyUI 存在 $(git -C "$SVS_COMFY_DIR" rev-parse --short HEAD)" || no "ComfyUI 缺失"
+[ -d "$SVS_COMFY_DIR" ] && ok "ComfyUI 存在 $(cat "$SVS_COMFY_DIR/.svs-commit" 2>/dev/null | cut -c1-12)" || no "ComfyUI 缺失"
 for url in "${SVS_NODES[@]}"; do
   n="$(basename "$url")"; [ -d "$SVS_COMFY_DIR/custom_nodes/$n" ] && ok "节点 $n" || no "节点缺失 $n"
 done
 svs_log "3) 静态能力矩阵（不依赖 ComfyUI 起服务）"
 WF_ROOT="$SVS_REPO_DIR"
 [ -d "$WF_ROOT/workflows" ] || WF_ROOT="$SVS_NODE_DIR/lib/node_modules/dsh-short-video-studio"
+[ -d "$WF_ROOT/workflows" ] || WF_ROOT="/root/.dsh/profiles/web/node_modules/dsh-short-video-studio"
 if [ -d "$WF_ROOT/workflows" ]; then
   "$SVS_NODE_DIR/bin/node" "$SVS_STACK_DIR/bin/verify-capabilities.mjs" --repo "$WF_ROOT" --static && ok "能力矩阵（静态，$WF_ROOT）" || no "能力矩阵（静态）"
 else

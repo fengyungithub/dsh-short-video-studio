@@ -31,7 +31,8 @@ export SVS_EDGE_PORT="${SVS_EDGE_PORT:-6006}"
 export SVS_WEIGHTS_PORT="${SVS_WEIGHTS_PORT:-3090}"
 
 # ---- 版本锁（改这里 = 改镜像版本）----
-export SVS_COMFY_REF="${SVS_COMFY_REF:-63e5bf594339f676b4b15e072529873e3448409e}"   # 含 PR #17511（RelayVSR）
+export SVS_COMFY_TAG="${SVS_COMFY_TAG:-v0.45.4}"   # 实测含 RelayVSR/FrameInterpolate/Music3/Qwen2.1/H3
+export SVS_COMFY_REF="${SVS_COMFY_REF:-}"            # 可选：指定 SHA 覆盖 tag
 export SVS_KITCHEN_VER="0.2.41"
 export SVS_NODE_VER="${SVS_NODE_VER:-22.19.0}"
 export SVS_DSH_VER="${SVS_DSH_VER:-0.2.2-rc.1}"
@@ -47,6 +48,17 @@ export SVS_NODES=(
   "https://github.com/Jalen-Brunson/ComfyUI-MiniMax-H3-PDD-Acc"
   "https://github.com/cicalooo/ComfyUI-SolAttn-Ampere"
 )
+
+# 学术加速（AutoDL 的 /etc/network_turbo）：默认开启（GitHub 直连很慢），SVS_NET_TURBO=0 可关
+if [ "${SVS_NET_TURBO:-1}" = "1" ] && [ -f /etc/network_turbo ]; then
+  set +e; . /etc/network_turbo >/dev/null 2>&1; set -e
+  # 直连更快的域名不走代理（ModelScope / 阿里云 pip / npmmirror）
+  export no_proxy="${no_proxy:+$no_proxy,}modelscope.cn,aliyuncs.com,aliyun.com,mirrors.aliyun.com,mirrors.tuna.tsinghua.edu.cn,pypi.tuna.tsinghua.edu.cn,npmmirror.com,registry.npmmirror.com,localhost,127.0.0.1"
+fi
+
+# 让 npm/npx 的 `#!/usr/bin/env node` 能找到我们装的 Node
+export PATH="$SVS_NODE_DIR/bin:$PATH"
+export LANG=C LC_ALL=C
 
 svs_log()  { printf '\n[%s] %s\n' "$(date +%H:%M:%S)" "$*"; }
 svs_die()  { printf '\n[FATAL] %s\n' "$*" >&2; exit 1; }

@@ -5,8 +5,14 @@ set -euo pipefail
 svs_need_root
 mkdir -p "$SVS_SRC_DIR" "$SVS_STACK_DIR/LICENSES"
 cd "$SVS_SRC_DIR"
-sha="$(git -C "$SVS_COMFY_DIR" rev-parse HEAD)"
-[ -f "comfyui-$sha.tar.gz" ] || git -C "$SVS_COMFY_DIR" archive --format=tar.gz -o "$SVS_SRC_DIR/comfyui-$sha.tar.gz" HEAD
+sha="$(cat "$SVS_COMFY_DIR/.svs-commit" 2>/dev/null || git -C "$SVS_COMFY_DIR" rev-parse HEAD)"
+if [ ! -f "comfyui-$sha.tar.gz" ]; then
+  if [ -d "$SVS_COMFY_DIR/.git" ]; then
+    git -C "$SVS_COMFY_DIR" archive --format=tar.gz -o "$SVS_SRC_DIR/comfyui-$sha.tar.gz" HEAD
+  else
+    tar -czf "$SVS_SRC_DIR/comfyui-$sha.tar.gz" -C "$SVS_COMFY_DIR" --exclude=.svs-commit .
+  fi
+fi
 cp "$SVS_COMFY_DIR/LICENSE" "$SVS_STACK_DIR/LICENSES/ComfyUI-GPL-3.0.txt"
 # 第三方节点源码 + 许可
 for url in "${SVS_NODES[@]}"; do

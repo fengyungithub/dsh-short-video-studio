@@ -13,6 +13,9 @@ curl -fsSL -o node.tar.xz "https://npmmirror.com/mirrors/node/v${SVS_NODE_VER}/n
 tar -xf node.tar.xz
 rm -rf "$SVS_NODE_DIR"; mv "node-v${SVS_NODE_VER}-linux-x64" "$SVS_NODE_DIR"
 rm -f node.tar.xz
+export PATH="$SVS_NODE_DIR/bin:$PATH"
 "$SVS_NODE_DIR/bin/node" -v
-"$SVS_NODE_DIR/bin/npm" config set registry https://registry.npmmirror.com
+"$SVS_NODE_DIR/bin/npm" config set registry https://registry.npmmirror.com --location=global
+echo "npm registry = $("$SVS_NODE_DIR/bin/npm" config get registry)"
+"$SVS_NODE_DIR/bin/npm" --version
 svs_log "node installed: $SVS_NODE_DIR/bin/node -v"

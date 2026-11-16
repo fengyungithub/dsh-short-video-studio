@@ -47,7 +47,10 @@ esac
 [ -f "$TOKEN_FILE" ] || { "$SVS_PY" -c "import secrets;open('$TOKEN_FILE','w').write(secrets.token_urlsafe(24))"; chmod 600 "$TOKEN_FILE"; }
 
 export PATH="$SVS_NODE_DIR/bin:$PATH"
-start comfyui  "ComfyUI/main.py" "$SVS_PY" "$SVS_COMFY_DIR/main.py" \
+# 无卡模式（无 CUDA）时 ComfyUI 必须显式 --cpu，否则 torch.cuda 初始化直接抛错
+CUDA_OK=$("$SVS_PY" -c "import torch;print(1 if torch.cuda.is_available() else 0)" 2>/dev/null || echo 0)
+COMFY_CPU_FLAG=""; [ "$CUDA_OK" = "0" ] && { COMFY_CPU_FLAG="--cpu"; echo "[info] 未检测到 CUDA，ComfyUI 以 --cpu 启动"; }
+start comfyui  "ComfyUI/main.py" "$SVS_PY" "$SVS_COMFY_DIR/main.py" $COMFY_CPU_FLAG \
   --listen 127.0.0.1 --port "$SVS_COMFY_PORT" \
   --extra-model-paths-config "$SVS_COMFY_DIR/extra_model_paths.yaml" \
   --output-directory "$SVS_DATA_DIR/workspace/comfy-output"

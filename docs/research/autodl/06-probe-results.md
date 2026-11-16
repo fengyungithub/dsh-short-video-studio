@@ -259,6 +259,52 @@ int8_linear(x, weight, weight_scale, bias=None, out_dtype=None, convrot=False,
 - `10-system.sh`：ffmpeg/aria2c/jq 已存在则跳过 apt；apt 也去代理。
 - `00-env.sh`：默认 `source /etc/network_turbo`（`SVS_NET_TURBO=0` 可关），并把 `modelscope.cn / aliyun.com / mirrors.* / npmmirror.com` 加进 `no_proxy`。
 
+---
+
+## 13. M1 首次构建结果（2026-11-16 19:27–19:40，Pro 无卡实例）
+
+### 13.1 环境构建：13/13 PASS
+
+`99-verify.sh` 输出（全部通过）：
+
+| 检查 | 结果 |
+|---|---|
+| torch 2.12.1+cu130 / comfy-kitchen / `int8_linear` 含 `input_act_weight` | ✅ |
+| ComfyUI `2aa4d535a76e`（v0.45.4） | ✅ |
+| 5 个第三方节点目录（ctx / 2K / OpenH3 / PDD / SolAttn） | ✅ ×5 |
+| dsh 0.2.2-rc.1 + home 模板 | ✅ |
+| runtime 文件（svs-start / edge.mjs / /root/start.sh / /etc/autodl.sh） | ✅ |
+
+### 13.2 静态能力矩阵：npm 1.19.0 = 10/10 全绿
+
+用 `verify-capabilities.mjs --repo <插件安装目录> --static`：
+
+```
+OK audio.music / image.crop / image.from_video / image.image2image / image.text2image
+OK video.image2video / video.interpolate / video.reference2video / video.regenerate / video.upscale
+INFO 无内置清单：video.text2video, audio.tts
+```
+
+> 注意版本差异：**npm 上的 1.19.0 仍是 10 个能力（含 upscale/regenerate）**；仓库分支（refine 契约）是 **9 个能力（upscale+regenerate 合并为 video.refine）**。镜像装的是 1.19.0，所以验收口径以"10/10"为准；等 refine 版本发布再切 9/9。
+
+### 13.3 关键限制：2GB 无卡内存跑不了 ComfyUI
+
+- `start.sh` 已自动检测 CUDA 并加 `--cpu`（日志 `Device: cpu`，启动成功）。
+- 但 ComfyUI 在导入 torch/transformers/节点后 **被 OOM killer 杀掉**（cgroup `memory.max=2GiB`；dsh/edge 也一起被挤掉，6006/6008 无监听）。
+- 结论：**无卡模式只适合装环境 + 静态校验**；起服务、能力探测、int8 冒烟都必须开卡（1 卡 = 8 核/32G 起）。
+
+### 13.4 构建期踩到的坑（已修进脚本）
+
+| 坑 | 现象 | 修法 |
+|---|---|---|
+| codeload 不走学术加速 | 60KB/s | 改 `git clone --branch v0.45.4`（19s/65MB） |
+| pip 走代理 | 卡在下载前 | `env -u http_proxy` 直连阿里源 |
+| pip 回溯 scipy | 0.5 核解析 3–5 分钟 | constraints 钉 `scipy==1.18.1` |
+| 模板 media 包太大 | 下载数百 MB | 默认跳过 `comfyui-workflow-templates*`（`SVS_SKIP_TEMPLATES=0` 可开） |
+| npm 走 npmjs + 代理 MITM | `SELF_SIGNED_CERT_IN_CHAIN` | registry 改 npmmirror + 去代理 |
+| `dsh plugin` 需要 pnpm | `spawn pnpm ENOENT` | 先 `npm i -g pnpm` |
+| `pkill -f` 自伤 | 命令把自己杀了 | 用 `[b]uild-all` 之类的括号技巧或按 PID |
+
 ## 10. 复现命令
 
 ```bash

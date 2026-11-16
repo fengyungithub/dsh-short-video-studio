@@ -334,7 +334,7 @@ deploy/
 
 ### 4.8 能力全覆盖：每个 capability 要什么（节点 / 权重 / 是否进镜像）
 
-**口径：插件声明了 12 个 capability，当前分支有内置清单的 9 个**（refine 契约合并后，`video.upscale`/`video.regenerate` 已并入 **`video.refine`**，旧工具名保留为别名）。「全部包含」按**有清单的 9 个**承诺，其余（`video.text2video`/`audio.tts`/旧别名）如实说明。
+**口径**：插件声明 12 个 capability，实际有清单的数量**随插件版本变化**——**npm 1.19.0 = 10 个**（含 `video.upscale` / `video.regenerate`）；仓库 refine 分支 = **9 个**（两者并入 `video.refine`）。**镜像装的是 1.19.0，验收按 10/10**；refine 版本发布后切 9/9。其余（`video.text2video`/`audio.tts`）无内置清单，如实说明。
 
 | capability | 内置清单数 | 关键节点（来源） | 权重 profile | 镜像内 |
 |---|---|---|---|---|
@@ -388,7 +388,7 @@ deploy/
 4. **白名单**：`OpenH3SaveRefinedLatent`（28 份 balanced 清单里的旁路节点）**允许缺失**——runner 会自动摘除该节点并告警（`lib/index.js:3285-3295`），不能把它算成失败。
 5. 同步修清单：把上表漏声明的类补进 `requiresNodes`（Phase 2 的 PR），让 `comfy_list_workflows` 的置灰也变准。
 
-**落地文件**：`deploy/runtime/verify-capabilities.mjs`（已随 `40-runtime.sh` 装到 `/opt/dsh-svs/bin/`；构建期由 `99-verify.sh` 调、运行期可加 `--comfy` 再探、CI 也调）。验收标准 = **9 个有清单的 capability 全绿**，无清单的显式标 `no-builtin`。
+**落地文件**：`deploy/runtime/verify-capabilities.mjs`（已随 `40-runtime.sh` 装到 `/opt/dsh-svs/bin/`；构建期由 `99-verify.sh` 调、运行期可加 `--comfy` 再探、CI 也调）。验收标准 = **有清单的 capability 全绿**（1.19.0 为 10/10），无清单的显式标 `no-builtin`。
 
 ---
 
@@ -1037,7 +1037,7 @@ balanced 1344×768 单镜 ≈ 400s（estSeconds，含模型常驻后）
 | 里程碑 | 内容 | 交付物 | 验收 |
 |---|---|---|---|
 | **M0 调研** | 平台/上架/权重/通道四份报告 + 本方案 | `docs/research/autodl/*` + 本文 | 每个数字有出处 ✅ |
-| **M1 薄镜像** | provision 00–40 + 99 自检；core + Qwen + H3 三档 + 5 个节点包；int8 冒烟通过 | `deploy/provision/*`（已就位）、`deploy/runtime/*`、`deploy/docker/*` | 干净实例：`start.sh` 后出 1 张图 + 1 镜 fast 视频；保存后 `image_size` ≤22GB；能力矩阵 **9/9 绿** |
+| **M1 薄镜像** | provision 00–40 + 99 自检；core + Qwen + H3 三档 + 5 个节点包；int8 冒烟通过 | `deploy/provision/*`（已就位）、`deploy/runtime/*`、`deploy/docker/*` | **环境 13/13 PASS（2026-11-16 已达成）**；剩下：开卡后出 1 张图 + 1 镜 fast、能力矩阵 10/10、`image_size` ≤22GB |
 | **M2 权重子系统** | catalog 生成器 + profiles + `weightsd`（plan/sync/gc/prewarm）+ 引导页 | `deploy/autodl/weightsd/*`、`scripts/gen-weight-catalog.mjs` | `sync --profile image-qwen` 从 hf-mirror 下完并出图；故意把盘占满 → `gc` 自动腾空间并继续 |
 | **M3 运行时体验** | `edge`（token + WS 透传）+ 6006/6008 双入口 + `start.sh/status.sh/stop.sh` + watchdog + `.bashrc` 守卫 | `deploy/autodl/runtime/*` | 6008 走通「引导页 → 出片 → 下载成片」；6006 带 token 打开 ComfyUI UI；不带 token 返回 401；拔掉终端不断服务 |
 | **M4 源与下载器** | `catalog.sources`（autodl-pub / art-public / ModelScope / hf-mirror）+ 断点续传 / 429 退避 / stall 看门狗 + sha256 校验 + LICENSE/NOTICE | `deploy/autodl/weightsd/downloader.mjs` | 全新实例：图片 15–30 分钟（ModelScope）可用；全量 1–2 小时走通；hf-mirror 兜底 3–5 小时；**拔网线重跑能续传** |
