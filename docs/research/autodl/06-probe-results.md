@@ -362,6 +362,66 @@ H3 真实 int8_convrot 采样 4 步成功（更强证据）
 | 可写层占用 | **5.4GB**（miniconda 7.0G / dsh 1.2G / ComfyUI 135M / src 38M / runtime 37M + LoRA 1.9G + 产物） |
 | 预计镜像 | 基础层 ~14G + 增量 ~5G ⇒ **~19GB**（待保存后看 `image_size` 确认） |
 
+---
+
+## 15. 公共模型库实测：13/13 零下载（Pro 实例，2026-11-16 21:5x）
+
+用登录态 API `https://www.autodl.art/api/v1/application/model/file/search`（用户 token，仅本地 `/tmp` 保存、不入库）逐个搜索并落到实例上验证：
+
+### 15.1 `/.autodl` 是本地库的软链
+
+```text
+/.autodl -> ../../.autodl-model/data     （Pro 实例；14TB 模型库，只读）
+```
+
+库里同时有两种路径：
+
+- **仓库结构**：`Comfy-Org/MiniMax-H3/diffusion_models/...`（H3 核心 5 件都在）
+- **md5 分桶**：`7c/40/26/<md5>`（用户上传；Qwen-Image 2.1 三件套、H3 各 LoRA 都在）
+
+### 15.2 我们默认清单 + 之前"无源"的 i2v-fast LoRA：**13/13 命中**
+
+| 文件 | 库内路径 | 大小 |
+|---|---|---|
+| H3 `ref2va_pruned_int8_convrot` / `fl2va_pruned_int8_convrot` | `Comfy-Org/MiniMax-H3/diffusion_models/…` | 20.97GB ×2 |
+| H3 `qwen3vl_32b_minimax_h3_nvfp4_awq` | `Comfy-Org/MiniMax-H3/text_encoders/…` | 15.69GB |
+| H3 `video_vae_fp16` / `audio_vae_fp32` | `Comfy-Org/MiniMax-H3/vae/…` | 5.21 / 0.61GB |
+| Qwen `qwen_image_2.1_int8_convrot` | `7c/40/26/7c4026516e59abf14c6d2eea96f5b64d` | 7.26GB |
+| Qwen `qwen3vl_8b_int8_convrot` | `6f/32/f9/6f32f9794879cea9e29830e9262c019c` | 9.35GB |
+| Qwen `qwen_image_2.1_vae_bf16` | `e9/91/c8/e991c8302f76ed7491244e0a5f0b64db` | 0.68GB |
+| H3 `ref2v_turbo_4step` / `ref2v_turbo_8step_768p` | `07/a6/21/…` / `77/0c/18/…` | 1.96GB ×2 |
+| H3 `fl2v_turbo_4step_768p` / `fl2v_turbo_8step` | `4b/60/01/…` / `34/96/d1/…` | 1.96GB ×2 |
+| **H3 `fl2v_lightx2v_turbo_4step_v0.1_comfy`（此前判定无公开源）** | `22/c2/5d/22c25df01d04672b4cce0a80add3a64a` | 1.96GB |
+
+⇒ **默认 profile 在 Pro/应用实例上 = 0 下载**（`06` 之前按 ModelScope 估的 25.13GB/88.58GB 都不需要）。
+
+### 15.3 已固化为启动步骤
+
+- `deploy/runtime/link-from-library.py`：按上表软链（幂等；库不存在自动跳过）。
+- `start.sh` 启动前自动执行 → 日志 `[library] lib=/.autodl linked=0 skipped=13 missing=0`。
+- 普通实例没有 `/.autodl`（只有 `/root/autodl-pub` 数据集）⇒ 自动回落到 ModelScope 下载。
+
+### 15.4 外部端口（实测与容器端口不同）
+
+| 项 | 实测 |
+|---|---|
+| 用户给的 `https://<host>:6006/` | **connection refused**（6006 是容器内端口） |
+| 真实外部端口 | **`https://<host>:8443/`**（`nc` 只有 8443 open） |
+| 无 token | 401 |
+| `?t=<edge.token>` | 302 + `Set-Cookie` |
+| 带 cookie 再访问 | **200** |
+| `/healthz` | `{"ok":true,"comfy":"127.0.0.1:8188","weights":"127.0.0.1:3090"}` |
+
+> 6008（DSH）有独立的映射地址，需要从控制台「自定义服务」复制（8444–8450 均 closed，不能靠猜）。
+
+### 15.5 出图/出片复测（GPU 恢复后）
+
+| 任务 | 结果 |
+|---|---|
+| `qwen-image-21-t2i-fast` 1024×1024 / 20 步 | **33.1s** → [assets/qwen21-t2i-smoke.png](assets/qwen21-t2i-smoke.png) |
+| `minimax-h3-ref2v-balanced` 832×480 / 56 帧 / 8 步 | **81.2s** → [assets/h3-balanced-smoke.mp4](assets/h3-balanced-smoke.mp4)（并落 draft latent，说明旁路节点正常） |
+| `minimax-h3-ref2v-fast` 832×480 / 56 帧 / 4 步 | 87.2s → [assets/h3-fast-smoke.mp4](assets/h3-fast-smoke.mp4) |
+
 ## 10. 复现命令
 
 ```bash

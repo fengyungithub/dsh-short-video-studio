@@ -44,6 +44,11 @@ case "${1:-}" in
   --restart) shift; pkill -f "$1" 2>/dev/null; sleep 1; exec "$0";;
 esac
 
+# 平台公共模型库可用时优先软链（零下载；普通实例无此挂载会自动跳过）
+if [ -x "$SVS_PY" ] && [ -f "$SVS_STACK_DIR/bin/link-from-library.py" ]; then
+  "$SVS_PY" "$SVS_STACK_DIR/bin/link-from-library.py" >>"$LOGS/library.log" 2>&1 || true
+fi
+
 [ -f "$TOKEN_FILE" ] || { "$SVS_PY" -c "import secrets;open('$TOKEN_FILE','w').write(secrets.token_urlsafe(24))"; chmod 600 "$TOKEN_FILE"; }
 
 export PATH="$SVS_NODE_DIR/bin:$PATH"

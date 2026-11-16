@@ -526,7 +526,7 @@ for file in D:
 
 | 优先级 | 通道 | 何时用 | 校验 |
 |---|---|---|---|
-| 5 | **`/.autodl-model/data`（平台模型库，Pro 实例）** | **2026-11-16 实测：14TB / 8.4T 已用，读 319MB/s；命中即 `ln -s`，零下载**。覆盖默认 12 个里的 **5 个**（H3 核心：2 UNet + CLIP + 2 VAE，`06` §11.2） | 路径与 ComfyUI 文件名完全一致；命中后按外链记录（不占空间、不淘汰） |
+| 5 | **`/.autodl` = `/.autodl-model/data`（平台模型库，Pro/应用实例）** | **2026-11-16 实测：14TB，读 319MB/s；默认清单 + i2v-fast LoRA 共 13/13 命中 ⇒ 0 下载**（`06` §15）。库内有仓库结构与 md5 分桶两种路径 | `link-from-library.py` 启动时软链；不占空间、不淘汰；普通实例无此挂载则回落 ModelScope |
 | 10 | `/root/autodl-pub`（平台公共数据） | 首启扫一次（深度 ≤3、超时 20s），**文件名命中**才用。**实测只有 CV/NLP 数据集，AI 权重 0 命中**（`06` §5.1） | sha256 必须等于 catalog；不符跳过并告警 |
 | 20 | Art 公共模型库 `/.autodl/...` | **实测普通容器实例根本没有这个挂载**（`/.autodl` 不存在，`06` §5.2）⇒ **关闭**，仅当用户手工填了路径才尝试 | 身份键 md5 + size + 路径存在 |
 | 40 | **ModelScope（默认主通道）** | **12/12 覆盖、sha256 与 HF 一致**；0.5 核下 4 并发实测 **9.4–11.4 MiB/s**（`06` §6） | 认 Range；`Revision=master`；并发 4–8 |
@@ -677,7 +677,7 @@ else:
 
 > **结论（重要）**：① **不要在无卡模式下载大权重**——0.5 核下 TLS 是瓶颈；② 开卡后（8 核/GPU）必须复测，按 CPU 瓶颈推算可到 30–80MB/s；③ **hf-mirror 在本实例基本不可用**，别再把它当兜底写进承诺。
 
-**Pro 场景（有 `/.autodl-model`）**：H3 核心 5 件（63.45GB）**零下载**，只需下载 **25.13GB**（Qwen-Image 2.1 17.29 + H3 LoRA 7.84）⇒ 无卡 0.5 核 **≈26–30 min**、开卡后 **5–10 min**。这是目前最快的首启路径，代价是 Pro 更贵、且**没有数据盘**（权重只能软链模型库或占系统盘）。
+**Pro/应用场景（有 `/.autodl`）**：**13/13 全部零下载**（H3 核心 63.45GB + Qwen 2.1 17.29GB + 5 个 LoRA 9.8GB），首启只需 `start.sh` 的一次软链（秒级）。普通实例没有这个挂载，仍按 ModelScope 下载（`image-qwen` ≈28min / `default` ≈2.4h，0.5 核）。
 
 ### 6.2 「快」的四层手段（按收益排序）
 
@@ -986,7 +986,7 @@ balanced 1344×768 单镜 ≈ 400s（estSeconds，含模型常驻后）
 | # | 风险 | 概率/影响 | 缓解 |
 |---|---|---|---|
 | R1 | int8 内核与 AutoDL 的 torch 2.12.1+cu130 不匹配（§4.6） | **低-中**（CPU 侧已验：`int8_linear` 签名含 `input_act_weight`）/ 高 | 只剩 GPU 侧：`int8_attention_is_available(cuda)` + 小张量 + 真实采样 |
-| R17 | **`/.autodl-model` 只在 Pro、且无官方文档**；覆盖不全（缺 Qwen 2.1 / H3 LoRA） | 已确认（Pro）/ 未知（普通） | 镜像自适应（有则链、无则下）；不写「必然零下载」的承诺 |
+| R17 | **`/.autodl` 只在 Pro/应用实例**（普通实例无挂载）；条目由用户上传、可能下架/改名 | 已确认（Pro 13/13）/ 普通实例需下载 | 启动自适应（有则链、无则下）；按 md5/仓库路径双候选；不写「必然零下载」的承诺 |
 | R18 | **Pro 没有数据盘**：权重只能软链模型库或占系统盘 | 已确认 | Pro profile 只装 25GB 增量；需要大权重时提示改用普通实例 |
 | R2 | 6008 的 HTTP 映射不支持 WebSocket | 中 / 中 | 网关优先透传；SSH 隧道兜底；DSH 侧可退化轮询 |
 | R3 | 无自启导致「打开 6008 是空白的」 | 高 / 低（体验摩擦） | `.bashrc` 守卫 + Jupyter 首页 README + `status.sh`；Jupyter 扩展待实测 |
@@ -1040,7 +1040,7 @@ balanced 1344×768 单镜 ≈ 400s（estSeconds，含模型常驻后）
 | 里程碑 | 内容 | 交付物 | 验收 |
 |---|---|---|---|
 | **M0 调研** | 平台/上架/权重/通道四份报告 + 本方案 | `docs/research/autodl/*` + 本文 | 每个数字有出处 ✅ |
-| **M1 薄镜像** | provision 00–40 + 99 自检；core + Qwen + H3 三档 + 5 个节点包 | `deploy/provision/*`、`deploy/runtime/*`、`deploy/docker/*`、`deploy/smoke/*` | ✅ **环境 13/13 PASS**；✅ **H3 fast 真机出片 87.2s（832×480/56f/带声音）**；✅ int8 内核验证通过；剩下：保存镜像看 `image_size`、6006/6008 外部可达性、能力矩阵补 `-2k` 节点（非默认档） |
+| **M1 薄镜像** | provision 00–40 + 99 自检；core + Qwen + H3 三档 + 5 个节点包 | `deploy/provision/*`、`deploy/runtime/*`、`deploy/docker/*`、`deploy/smoke/*` | ✅ 环境 13/13 PASS；✅ H3 fast 87.2s / H3 balanced 81.2s / **Qwen-Image 2.1 33.1s**；✅ 13/13 零下载软链；✅ 外部 8443（401→302→200）；剩下：保存镜像看 `image_size` + 新实例复测 |
 | **M2 权重子系统** | catalog 生成器 + profiles + `weightsd`（plan/sync/gc/prewarm）+ 引导页 | `deploy/autodl/weightsd/*`、`scripts/gen-weight-catalog.mjs` | `sync --profile image-qwen` 从 hf-mirror 下完并出图；故意把盘占满 → `gc` 自动腾空间并继续 |
 | **M3 运行时体验** | `edge`（token + WS 透传）+ 6006/6008 双入口 + `start.sh/status.sh/stop.sh` + watchdog + `.bashrc` 守卫 | `deploy/autodl/runtime/*` | 6008 走通「引导页 → 出片 → 下载成片」；6006 带 token 打开 ComfyUI UI；不带 token 返回 401；拔掉终端不断服务 |
 | **M4 源与下载器** | `catalog.sources`（autodl-pub / art-public / ModelScope / hf-mirror）+ 断点续传 / 429 退避 / stall 看门狗 + sha256 校验 + LICENSE/NOTICE | `deploy/autodl/weightsd/downloader.mjs` | 全新实例：图片 15–30 分钟（ModelScope）可用；全量 1–2 小时走通；hf-mirror 兜底 3–5 小时；**拔网线重跑能续传** |

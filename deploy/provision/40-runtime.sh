@@ -9,6 +9,7 @@ cp "$HERE/../runtime/start.sh"     "$SVS_STACK_DIR/bin/svs-start"
 cp "$HERE/../runtime/status.sh"    "$SVS_STACK_DIR/bin/svs-status"
 cp "$HERE/../runtime/edge.mjs"     "$SVS_STACK_DIR/edge.mjs"
 cp "$HERE/../runtime/verify-capabilities.mjs" "$SVS_STACK_DIR/bin/verify-capabilities.mjs"
+cp "$HERE/../runtime/link-from-library.py" "$SVS_STACK_DIR/bin/link-from-library.py"
 chmod +x "$SVS_STACK_DIR/bin/"*
 # /root 入口（README 里让人跑这个）
 cat > /root/start.sh <<'SH'
