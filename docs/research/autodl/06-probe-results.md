@@ -465,7 +465,11 @@ H3 真实 int8_convrot 采样 4 步成功（更强证据）
 | 刷新（已有 v2 cookie 再开 `/`） | 302 → token → 303 → **200**（多一次跳转，可接受） |
 | `/healthz` | 200 |
 
-> 细节：DSH 的 index 用 v1 cookie、`/api`/WS 用 v2 cookie，**同名**（`dsh-auth-…`），所以浏览器持有 v2 时再开首页会多一轮 token 跳转；SPA 本身只加载一次，不影响使用。ComfyUI(6008) 需 GPU 才能验证（2GB 无卡会 OOM）。
+> **最终设计（浏览器完全不持有 DSH cookie）**：front 启动时在服务端换好 **v1（首页）与 v2（/api、WS）** 两个 cookie，按路径注入，`Set-Cookie` 一律不发给浏览器；`/connect` 直接回 302 `/api/remote.mux`。这样绕开了 DSH「v1/v2 同名 cookie 互挤」的问题（实测：浏览器带 v1 调 `/api/directoryPicker/list` 会 401）。
+>
+> 最终外网实测（不带任何 token/cookie）：`/` → **200**；`POST /api/directoryPicker/list` → **200**（返回 `/root` 目录）；`WS /api/remote.mux` → **101**；静态资源 **200**。
+>
+> 早前"重新连接中"的根因是**同时跑了多个 DSH**（日志 `EADDRINUSE 8080`），token 文件与真正监听的进程不一致 ⇒ `/connect`/WS 401。`start.sh` 已加 `flock` + 启动前清理残留 `dsh web`。ComfyUI(6008) 需 GPU 才能验证（2GB 无卡会 OOM）。
 
 ## 10. 复现命令
 
