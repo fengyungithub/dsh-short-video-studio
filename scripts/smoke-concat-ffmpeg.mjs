@@ -13,7 +13,7 @@ import { mkdtempSync, writeFileSync, chmodSync, existsSync, readFileSync, rmSync
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { ffmpegConcat } from '../lib/concat.js'
+import { ffmpegConcat, ffmpegConform } from '../lib/concat.js'
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)))
 let passed = 0
@@ -40,6 +40,16 @@ exit 0
   const r = await ffmpegConcat([a, b], out, stub)
   ok(r && r.reencoded === false, '显式传 bin 时走 stream copy 路径')
   ok(existsSync(out) && readFileSync(out, 'utf8') === 'stub-output', '产物由传入的 bin 生成')
+
+  // conform（D5）：同样是「保比例铺满 + 居中裁」，且必须走调用方探测到的 bin
+  const outC = join(dir, 'out-conform.mp4')
+  await ffmpegConform(stub, a, outC, { w: 1080, h: 1920 })
+  ok(existsSync(outC), 'ffmpegConform 用传入 bin 生成产物')
+  const concatSrc = readFileSync(join(root, 'lib/concat.js'), 'utf8')
+  ok(/force_original_aspect_ratio=increase,crop=\$\{bw\}:\$\{bh\}/.test(concatSrc), 'conform 用「铺满+居中裁」而不是拉伸')
+  const libSrc = readFileSync(join(root, 'lib/index.js'), 'utf8')
+  ok(/await ffmpegConform\(ffmpegBin/.test(libSrc), 'runConcat 把 ffmpegBin 传给 ffmpegConform')
+  ok(/conform: \{ type: 'string'/.test(libSrc), 'video_concat 暴露 conform 参数')
 
   // 调用点文本断言：runConcat 必须把探测到的 bin 传下去
   const lib = readFileSync(join(root, 'lib/index.js'), 'utf8')
