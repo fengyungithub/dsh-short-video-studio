@@ -18,3 +18,7 @@ canvas/
 # 实验运行产物（工作区/假 ComfyUI trace）
 experiment/runs/
 experiment-out/
+
+# 实验中下载/生成的图片与视频（体积大、可重新生成，不作为源码入库）
+experiment/sol-h3-samples/
+comparison/
