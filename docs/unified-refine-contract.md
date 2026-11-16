@@ -1,6 +1,6 @@
 # 统一精修契约 `video.refine`：超分 / 重生成一条调用面 + 1080p 目标分辨率（设计提案 v1.0）
 
-> 状态：**待拍板**（本文只做设计，不含实现改动）
+> 状态：**已拍板 v1.1**（2026-11-16；D1–D6 六项决策见 §0.1，尚未实施）
 > 关联：[`docs/video-upscale.md`](video-upscale.md)、[`docs/video-regenerate.md`](video-regenerate.md)、[`docs/unified-tier-tool-design.md`](unified-tier-tool-design.md)、[`docs/tier-strategy-design.md`](tier-strategy-design.md)
 > 证据：源码审计 [`docs/analysis/refine-contract-source-audit.md`](analysis/refine-contract-source-audit.md)（425 行，逐条 `file:line`）、社区调研 [`docs/analysis/refine-1080p-community-research.md`](analysis/refine-1080p-community-research.md)（381 行，带链接与可信度分级）
 
@@ -17,6 +17,17 @@
 | 兼容 | — | 旧**工具与能力**保留（参数表/output schema 不变）；用户自建**旧清单块**读兼容（归一化）；内置 8 份清单与对应断言 **P0 一次性迁移**；旧 `params` 键双写一个 minor 版本 |
 
 **一句话**：不是把两个工具合并成一个名字，而是把「尺寸从哪来」从**实现细节**提升为**契约的一等公民**（`sizing`），再让 `target`（人类语言）→ `sizing`（实现能力）→ `delivery`（交付事实）这条链在**一个纯函数**里闭合；1080p 不过是目标表里的一行，但要精确到 `1920×1080` 需要显式 `fit=cover` 换一次裁切。
+
+### 0.1 决策记录（2026-11-16 拍板）
+
+| # | 决策 | 结论 |
+|---|---|---|
+| D1 | 能力/工具命名 | **`video.refine` + `video_refine`**；旧 `video_upscale` / `video_regenerate` 保留参数表与 output schema 一个 minor 版本 |
+| D2 | 1080p 交付口径 | **默认 `keep`（1920×1088 / 1088×1920）**，精确 `1920×1080 / 1080×1920` 用显式 `fit=cover`（裁 8 px） |
+| D3 | 缺省策略 | **不自动跨类**：选超分工作流就只超分、选重画工作流才重画；缺省落到 `preserve`，重画必须显式 `strategy=regenerate`（或配置指向重画清单） |
+| D4 | 重画产物审查 | **不进逐镜自检门**；产物打 `needsReview=true`，交付卡强制提示抽帧核对（身份/口型/构图/画面文字） |
+| D5 | 混尺寸拼接 | **警告 + 新增 `video_concat(conform:'1080p')`**：只警告不阻断，成片阶段统一裁一次 |
+| D6 | 红果送审档 | **不内置**；交付前由外部脚本处理（1080×1920 conform、24→25/30 fps、码率/音频/时长校验），见 §5.7 |
 
 ---
 
@@ -85,7 +96,7 @@ video_refine({
   video_node,                  // 必填：画布上的视频节点
   target,                      // '720p'|'1080p'|'1440p'|'2k'|'4k' | '1920x1080' | {width,height} | '2x'|'4x' | 省略=实现默认
   fit,                         // 'keep'（默认）| 'cover'   ← 只影响「是否裁到精确框」
-  strategy,                    // 'preserve'（默认，绝不重画）| 'regenerate'（会重画）| 'auto'（只在 preserve 池里挑）
+  strategy,                    // 'preserve'（默认，绝不重画）| 'regenerate'（会重画）| 'auto'（只在 preserve 池里挑；D3：不自动跨类）
   tier,                        // 缺省 quality
   prompt,                      // regenerate 用；缺省沿用源节点记录的 prompt
   handoff,                     // regenerate 用：'auto'|'latent'|'video'
@@ -322,7 +333,7 @@ planRefine({
 1. 平台不查分辨率：抖音开放文档只写下限 720p；「1080×1920」是 9:16 的算术，不是规则（C 级，需人工复核）。
 2. 1920×1088 只多 0.74% 像素，客户端自会缩放；**零裁切、零重采样**。
 3. 「渲更大再降采样到 1080」只有削高频的代价，没有收益。
-4. 若逐镜 cover，源比例不一致时会有取景漂移；**成片阶段裁一次**更稳（P2 提案：`video_concat(conform:'1080p')`，见 §9 D5）。
+4. 若逐镜 cover，源比例不一致时会有取景漂移；**成片阶段裁一次**更稳（D5 已拍板：`video_concat(conform:'1080p')`，P2 实施）。
 
 ### 3.3 1080p 能力的关键修复：交付尺寸必须可注入
 
@@ -407,7 +418,7 @@ resolveRefineManifest(req) = {
 }
 ```
 
-**为什么 `auto` 绝不自动落到 `redraw=true`**：重画会改身份/口型/构图，这是**创作决策**，不是性能决策。自动换过去等于替用户做了「接受重画」的决定——违反本仓库「不静默换语义」的原则。
+**D3 拍板口径**：**选超分工作流就只超分、选重画工作流才重画**——`redraw` 由清单声明，调用面不自动跨类。重画会改身份/口型/构图，这是**创作决策**，不是性能决策；自动换过去等于替用户做了「接受重画」的决定，违反「不静默换语义」的原则。
 
 ### 4.4 `comfy_list_workflows` 的展示改造
 
@@ -495,6 +506,26 @@ P0 同时改两个**生成器**（否则下次重跑就被抹掉）：`scripts/m
 
 ⇒ 加一张别名表（照抄仓里 `ASSET_OVERRIDE_ALIASES` 的先例 `:1888-1893`）：`oldId → newId`、`oldGroup → newGroup`；解析 pin、读 `assetOverrides`、读历史 `params.workflow` 时先过别名表。别名表保留到 P3（大版本）再删。
 
+
+### 5.7 平台交付（外挂，不入核心契约）——以红果为例（D6 拍板）
+
+**契约只负责"把画面做到目标尺寸"**；平台送审规范（分辨率精确性、帧率、码率、音频、时长、水印、备案）属**交付包装**，由外部脚本处理，避免把某家平台的规则写进能力层。
+
+红果送审版的外部处理清单（公开口径为 C 级，送审前以创作者平台/合同为准）：
+
+| 项 | 目标 | 做法 |
+|---|---|---|
+| 分辨率 | **1080×1920**（9:16） | 成片 `scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920`（只裁不移位）；逐镜做则用 `fit=cover` |
+| 帧率 | **≥25 fps**（我们的源是 24 fps） | `-vf fps=25`（或 30）；**不要**用 48/60 补帧交平台（体积翻倍、收益为零） |
+| 码率 | **≥4 Mbps**（建议 8–12） | x264 `-b:v 10M -maxrate 12M -bufsize 24M`；别为体积压到 4 Mbps 以下 |
+| 音频 | AAC **48 kHz**、立体声 | `-c:a aac -ar 48000 -ac 2`；H3 原音轨直接符合 |
+| 时长 | 单集 **60–120 s** | 我们默认 90 s；成片 `ffprobe` 校验 |
+| 洁净度 | 无水印、无黑边、无第三方 logo | `ffprobe` + 抽帧目检 |
+| 字幕 | 简体、白字黑描边（内嵌） | 画布 `subtitles=burned-in`；要"无字幕母版"另出一条 |
+| 体积 | 1080p 90 s 约 **100–300 MB** | 超出飞书 20 MiB 自动送达上限 ⇒ 走画布/网盘取件 |
+
+建议落成 `scripts/deliver-check.mjs`（ffprobe 校验 + 报告"能否送审"）与 `scripts/deliver-conform.mjs`（conform + 重定时 + 音轨），两者**不进核心 runner**。
+
 ---
 
 ## 6. 验证计划
@@ -545,7 +576,7 @@ P0 同时改两个**生成器**（否则下次重跑就被抹掉）：`scripts/m
 | R2 | 给 5 份 preserve 清单插 `ImageCrop` 会撞 `smoke-upscale.mjs:463`（13 节点）/`:510`（10 节点）断言；`sliceUpscaleGraph` 的切口是按引用接的 | 测试红 / 切口仍要能接上 | 只改 `CreateVideo.images` 那一条边；P0 一次做完图变更并同步断言；`grid` 图只在验证 `crop:"none"` 后才动 |
 | R3 | `keep` 的 32 对齐带来 ≤0.9% 各向异性 | 几何微变 | warnings 如实报告；`align.longEdge='exact'` 可选（D2） |
 | R4 | 逐镜 `cover` 在混比例项目里取景漂移 | 构图跳变 | 成片阶段 conform（P2）；或项目统一 `fit` |
-| R5 | 混实现混尺寸拼接（concat 只校验 fps） | 成片异常 | concat 增加**尺寸警告**（不拦截，D5）；交付卡要求整片同一 `target`+`fit` |
+| R5 | 混实现混尺寸拼接（concat 只校验 fps） | 成片异常 | concat 增加**尺寸警告** + `conform:'1080p'`（D5 已拍板）；交付卡要求整片同一 `target`+`fit` |
 | R6 | SeedVR2 对 768p AIGC 有过锐/过度生成风险（官方 limitation） | 观感异常 | 真机 A/B 眼判；必要时降档或用 ×2 |
 | R7 | `estSeconds` 口径不一致（x4 241 s < x2 262 s；RelayVSR 25 s 可疑） | 报价失真 | 上线前重测并统一口径（同一片段、同条件） |
 | R8 | `params` 键名是对外契约（UI/门/链式续接/测试/技能） | 改名即破坏 | 只增不改 + 双写一个版本（§5.2） |
@@ -563,7 +594,7 @@ P0 同时改两个**生成器**（否则下次重跑就被抹掉）：`scripts/m
 |---|---|---|
 | **P0 契约层** | `lib/refine-targets.js`（目标表唯一来源）+ `planRefine()`（含 `natural`）+ 校验器 9 条 + 8 份清单迁移（含 ImageCrop / `crop_*` 注入点）+ **两个生成器改造** + id/group **别名表** + Schema 补 + 旧测试断言改写 | `smoke-refine.mjs` 纯函数全绿；`smoke-manifest` 新规则 + 旧能力归一化；重跑生成器 `git diff` 为空 |
 | **P1 调用面** | `video_refine` 工具 + `resolveRefineManifest` + **产物 probe 回写（含 preserve）** + `comfy_render` 分支 + 门名单收敛（`POST_CAPABILITIES` 常量）+ 旧工具保持原样 + 设置页「双口径」显示 | `smoke-tools`/`smoke-shot-gate`/`smoke-config-gate` 全绿；`video_refine` 的 exact 与产物一致 |
-| **P2 1080p 真机** | `e2e-refine-1080p.mjs` 四臂 + `settings.delivery` 消费 + concat 尺寸警告 + 文档/技能改写 | A/B/C/D 判据全过；交付卡能给出实测耗时 |
+| **P2 1080p 真机** | `e2e-refine-1080p.mjs` 四臂 + `settings.delivery` 消费 + concat 尺寸警告/`conform` + **外挂交付脚本 `deliver-check` / `deliver-conform`（D6）** + 文档/技能改写 | A/B/C/D 判据全过；交付卡能给出实测耗时；红果规格一次校验通过 |
 | **P3 清理** | 删旧能力/旧块/旧键/别名表（大版本）+ 设置页完整改造（目标可选列 + 实现能力列） | 全仓无旧键读取残留；`grep` 校验 |
 
 ---
@@ -572,13 +603,16 @@ P0 同时改两个**生成器**（否则下次重跑就被抹掉）：`scripts/m
 
 **先验两件事（决定 §3.3 走哪条）**：① `OpenH3RegenFinish.crop` 是否接受 `"none"`/自定义值；② `ImageCrop` 的越界语义与必填字段。两件都在 P0 用一张 5 帧小图 + 一张 124 帧片段各跑一次即可定论（≈2 分钟 GPU）。
 
-| # | 决策 | 选项 | 我的推荐 |
-|---|---|---|---|
-| **D1** | 能力/工具命名 | (a) `video.refine` + `video_refine`（旧工具别名期）<br>(b) 沿用 `video.upscale` 当总名（`regenerate` 变成它的 strategy） | **(a)**：`upscale` 一词会误导（会重画的不叫超分）；`refine` 中性，且与「精修」的产品语义一致 |
-| **D2** | 1080p 交付口径 | (a) 默认 `keep`=1920×1088，`cover` 显式精确<br>(b) 默认就精确 1920×1080（必须裁切）<br>(c) `align.longEdge='exact'`：长边严格保比例（1904×1088），零畸变但跨实现尺寸可能不一致 | **(a)**：零裁切零重采样、平台不查分辨率、社区一致做法；精确框留给硬要求 |
-| **D3** | 缺省 `strategy` | (a) `preserve`（绝不自动重画）<br>(b) `auto`（目标可达就自动选，可能落到重画） | **(a)**：重画是创作决策，不能让机器替用户决定 |
-| **D4** | 重生成产物是否纳入逐镜自检门 | (a) 不进门，但写 `needsReview=true` + 交付卡强制提示抽帧核对<br>(b) 进门（必须 `canvas_record_check` 才能继续） | **(a)**：它是后处理、不是镜头；但把「必须看片」做成显式字段而不是靠纪律 |
-| **D5** | `video_concat` 遇到混尺寸 | (a) 警告 + 列出各段尺寸<br>(b) 直接拒绝<br>(c) 新增 `conform:'1080p'` 成片时统一裁一次 | **(a)+(c)**：(a) 立即加，`conform` 作为 P2 增强 |
+| # | 决策 | 拍板结论（2026-11-16） |
+|---|---|---|
+| **D1** | 能力/工具命名 | ✅ **`video.refine` + `video_refine`**；旧工具保留参数与 output schema 一个 minor 版本。备选（沿用 `upscale` 作总名 / 只给旧工具加参数）不采用 |
+| **D2** | 1080p 交付口径 | ✅ **默认 `keep` = 1920×1088 / 1088×1920**；精确 `1920×1080 / 1080×1920` 用显式 `fit=cover`（裁 8 px，0.74%）。不采用「默认就裁」与「长边严格保比例」 |
+| **D3** | 缺省策略 | ✅ **按实现决定**：超分工作流只做保内容放大，重画工作流才重画；缺省 `preserve`，**绝不自动从超分池切到重画池** |
+| **D4** | 重画产物审查 | ✅ **不进逐镜自检门**；写 `needsReview=true` + 交付卡强制提示，抽帧核对（身份/口型/构图/画面文字） |
+| **D5** | 混尺寸拼接 | ✅ **警告 + `conform:'1080p'`**：concat 只警告并列各段尺寸；成片阶段可统一 conform（只裁不移位） |
+| **D6** | 红果送审档 | ✅ **不内置**；外部脚本负责 `1080×1920` conform、`24→25/30 fps`、码率 ≥4 Mbps、AAC 48 kHz、单集 60–120 s（§5.7） |
+
+> D6 的后果：`settings.delivery` 的枚举**不加** `hongguo` 之类的平台值——平台差异属交付包装，不属精修契约。
 
 ---
 
