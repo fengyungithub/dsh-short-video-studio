@@ -18,6 +18,7 @@ import {
   geometryFor, aspectDrift, orientationOf,
 } from '../lib/refine-targets.js'
 import { normalizeRefineBlock, planRefine, supportsRequest, REFINE_SIZINGS } from '../lib/refine.js'
+import { validateManifest } from '../lib/manifest.js'
 
 let pass = 0
 let fail = 0
@@ -278,6 +279,54 @@ console.log('\n[10] 端到端计划：竖屏 9:16 项目（红果口径）')
   eq('竖 cover 裁切 x=4', plan.crop.x, 4)
   eq('竖 cover 帧数分块计划存在', Boolean(plan.chunkPlan), true)
   ok('chunkPlan 按交付尺寸算像素-帧', plan.chunkPlan.pixelFrames > 0, JSON.stringify(plan.chunkPlan))
+}
+
+console.log('\n[11] 清单校验：video.refine 块的 fail-closed 规则')
+{
+  const graph = {
+    1: { class_type: 'LoadVideo', inputs: { file: 'a.mp4' } },
+    2: { class_type: 'CLIPTextEncode', inputs: { text: 'x' } },
+    3: { class_type: 'LoadLatent', inputs: { latent_file: 'x.latent' } },
+    5: { class_type: 'ImageScale', inputs: { width: 32, height: 32 } },
+    6: { class_type: 'ImageCrop', inputs: { width: 32, height: 32, x: 0, y: 0 } },
+    7: { class_type: 'SaveVideo', inputs: { filename_prefix: 'p' } },
+  }
+  const params = {
+    source_video: { inject: 'scalar', to: { node: '1', field: 'file' } },
+    prompt: { inject: 'scalar', to: { node: '2', field: 'text' } },
+    latent_file: { inject: 'scalar', to: { node: '3', field: 'latent_file' } },
+    out_width: { inject: 'scalar', to: { node: '5', field: 'width' } },
+    out_height: { inject: 'scalar', to: { node: '5', field: 'height' } },
+    crop_x: { inject: 'scalar', to: { node: '6', field: 'x' } },
+    crop_y: { inject: 'scalar', to: { node: '6', field: 'y' } },
+    crop_w: { inject: 'scalar', to: { node: '6', field: 'width' } },
+    crop_h: { inject: 'scalar', to: { node: '6', field: 'height' } },
+    prefix: { inject: 'scalar', to: { node: '7', field: 'filename_prefix' } },
+  }
+  const base = (cap, refine) => ({ id: 'probe-refine', capability: cap, tier: 'quality', graph, params, ...(refine ? { refine } : {}) })
+  const factorRefine = { redraw: false, prompt: { required: false }, chunking: 'caller', output: { sizing: 'factor', factor: 2, align: 32, crop: 'graph', default: { factor: 2 } } }
+  const gridRefine = { redraw: true, prompt: { required: true }, chunking: 'internal', input: { accepts: ['video'] }, output: { sizing: 'grid', align: 32, crop: 'graph', default: { grid: '1080p' }, grids: { '1080p': { graph: [1920, 1088], delivery: [1920, 1080] } } }, temporal: { fps: 24, minFrames: 121, maxFrames: 362 } }
+  const v = (m) => validateManifest(m)
+  const errs = (m) => v(m).errors.join(' | ')
+
+  ok('合法 factor refine 清单通过', v(base('video.refine', factorRefine)).ok, errs(base('video.refine', factorRefine)))
+  ok('合法 grid refine 清单通过', v(base('video.refine', gridRefine)).ok, errs(base('video.refine', gridRefine)))
+  ok('缺 refine 块 ⇒ 拒', !v({ ...base('video.refine'), refine: undefined }).ok)
+  ok('refine 块放到 video.upscale ⇒ 拒', !v(base('video.upscale', factorRefine)).ok)
+  ok('video.refine 声明旧 upscale 块 ⇒ 拒', !v({ ...base('video.refine', factorRefine), upscale: { sizing: 'factor', factor: 2 } }).ok)
+  ok('sizing=factor 缺 factor ⇒ 拒', !v(base('video.refine', { ...factorRefine, output: { sizing: 'factor', align: 32 } })).ok)
+  ok('sizing=grid 无 grids ⇒ 拒', !v(base('video.refine', { ...gridRefine, output: { sizing: 'grid', align: 32 } })).ok)
+  ok('grid graph 非 32 对齐 ⇒ 拒', !v(base('video.refine', { ...gridRefine, output: { ...gridRefine.output, grids: { '1080p': { graph: [1920, 1080], delivery: [1920, 1080] } } } })).ok)
+  ok('delivery > graph ⇒ 拒', !v(base('video.refine', { ...gridRefine, output: { ...gridRefine.output, grids: { '1080p': { graph: [1920, 1088], delivery: [1920, 1090] } } } })).ok)
+  ok('default 同时含两键 ⇒ 拒', !v(base('video.refine', { ...factorRefine, output: { ...factorRefine.output, default: { factor: 2, shortSide: 1080 } } })).ok)
+  ok('align 48（不整除 32）⇒ 拒', !v(base('video.refine', { ...factorRefine, output: { ...factorRefine.output, align: 48 } })).ok)
+  ok('crop=graph 缺 crop_* 注入点 ⇒ 拒', !v({ ...base('video.refine', factorRefine), params: { ...params, crop_x: undefined, crop_y: undefined, crop_w: undefined, crop_h: undefined } }).ok)
+  ok('prompt.required 缺 prompt 注入点 ⇒ 拒', !v({ ...base('video.refine', gridRefine), params: { ...params, prompt: undefined } }).ok)
+  ok('latent 入口缺 latent_file ⇒ 拒', !v({ ...base('video.refine', { ...factorRefine, input: { accepts: ['latent'] } }), params: { ...params, latent_file: undefined } }).ok)
+  ok('to.node 不在 graph 里 ⇒ 拒', !v({ ...base('video.refine', factorRefine), params: { ...params, out_width: { inject: 'scalar', to: { node: '99', field: 'width' } } } }).ok)
+  ok('未知 sizing ⇒ 拒', !v(base('video.refine', { ...factorRefine, output: { ...factorRefine.output, sizing: 'magic' } })).ok)
+  ok('旧 video.upscale 清单仍可校验（回归）', v({ id: 'legacy-x2', capability: 'video.upscale', tier: 'quality', graph, params: { source_video: params.source_video, out_width: params.out_width, out_height: params.out_height }, upscale: { sizing: 'factor', factor: 2, align: 32, chunking: 'caller' } }).ok)
+  ok('旧 video.regenerate 清单仍可校验（回归）', v({ id: 'legacy-regen', capability: 'video.regenerate', tier: 'quality', graph, params: { source_video: params.source_video, prompt: params.prompt, width: params.out_width, height: params.out_height, prefix: params.prefix }, regenerate: { targets: { '1080p': { graph: [1920, 1088], delivery: [1920, 1080] } }, default: '1080p', inputFps: 24, minFrames: 121, maxFrames: 362, requiresPrompt: true } }).ok)
 }
 
 console.log(`\n结果：${pass} 通过 / ${fail} 失败`)
