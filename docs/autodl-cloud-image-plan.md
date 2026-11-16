@@ -261,7 +261,7 @@ dsh_svs:
 5. `weightsd plan --profile default` 能算出 **12 个文件 / 88.58GB** 的清单（不下载）。
 6. `/root/dsh-short-video-studio` 是干净 git 仓库，`node scripts/smoke-manifest.mjs` 通过（Art 审核要求「能跑通简单代码」）。
 7. `bash /root/start.sh` 后端口齐：**8188（ComfyUI 回环）、3090（weightsd）、6008（DSH）、6006（edge）**；`http://127.0.0.1:6006/` 带 token 返回 200、不带返回 401；`http://127.0.0.1:6006/weights/health` 200。
-8. **能力矩阵**：`node scripts/verify-capabilities.mjs --comfy http://127.0.0.1:8188` → 10 个有实现的 capability 全绿、2 个 `no-builtin-implementation` 显式标注（见 §4.9）。
+8. **能力矩阵**：`node /opt/dsh-svs/bin/verify-capabilities.mjs --repo /root/dsh-short-video-studio` → **9 个有清单的 capability 全绿**，无清单的显式标 `no-builtin`（见 §4.9）。
 9. **普通镜像等价性**：`docker build` 产物跑同一份 `99-verify.sh` 也全绿（§4.7）。
 10. **体积**：`du -shx /` 不能作为镜像体积（overlay 只算可写层）——**保存镜像后在控制台读 `image_size`**，目标 ≤22GB（`06` §2）。
 
@@ -332,7 +332,7 @@ deploy/
 
 ### 4.8 能力全覆盖：每个 capability 要什么（节点 / 权重 / 是否进镜像）
 
-**口径：插件声明了 12 个 capability，其中 10 个有内置清单、2 个没有实现。**"全部包含"按"有内置清单的 10 个"承诺，另外 2 个如实说明。
+**口径：插件声明了 12 个 capability，当前分支有内置清单的 9 个**（refine 契约合并后，`video.upscale`/`video.regenerate` 已并入 **`video.refine`**，旧工具名保留为别名）。「全部包含」按**有清单的 9 个**承诺，其余（`video.text2video`/`audio.tts`/旧别名）如实说明。
 
 | capability | 内置清单数 | 关键节点（来源） | 权重 profile | 镜像内 |
 |---|---|---|---|---|
@@ -342,9 +342,8 @@ deploy/
 | `image.from_video` | 1 | core：`LoadVideo`/`GetVideoComponents`/`SaveImage` | 无 | ✅ |
 | `video.reference2video` | 31 | core（H3）+ 第三方：`MiniMaxH3MotionContext*`（链式）、`MiniMaxH3PDDAcc*`（PDD）、`SolAttnMiniMaxH3`（-sol）、`MinimaxH3LatentUpscaler3DRefineHandoff`（2K） | `video-h3`(71.29GB) + 可选 | ✅ |
 | `video.image2video` | 24 | 同上；`MiniMaxH3AVLatentUpscaleBy` 是 **core ≥0.35** | 同上 | ✅ |
-| `video.upscale` | 5 | **core**：`ImageUpscaleWithModel`（像素 ×2/×4）、`RelayVSRConditioning`/`VSRDecode`（PR #17511）、`SeedVR2*`（core）+ `comfy-kitchen ≥0.41` | `post`（realesrgan/relayvsr/seedvr2） | ✅（节点）+ ⬜（权重按需） |
+| `video.refine` | 8 | **core**（`ImageUpscaleWithModel`/`RelayVSR`/`SeedVR2`/`ImageCrop`/`LatentUpscaleModelLoader`）+ 第三方 **`ComfyUI-Open-H3-Regenerate`**（`OpenH3Regen*`）+ **`Comfyui_Minimax_h3_latent_Upscaler`** | `post`（realesrgan/relayvsr/seedvr2/open-h3/upscaler） | ✅（节点）+ ⬜（权重按需） |
 | `video.interpolate` | 1 | **core ≥0.42.1**：`FrameInterpolationModelLoader` + `FrameInterpolate`（官方 PR #13258）+ `rife_v4.25` 权重 | `post`（rife） | ✅ |
-| `video.regenerate` | 3 | 第三方：`ComfyUI-Open-H3-Regenerate`（`OpenH3Regen*`） | `post`/`full` | ✅（节点）+ ⬜（权重按需） |
 | `audio.music` | 1 | **core**：`MiniMaxMusic3TextEncode`/`EmptyMiniMaxMusic3LatentAudio`/`VAEDecodeAudio`/`SaveAudioAdvanced` | `post`（music3） | ✅ |
 | `video.text2video` | **0** | — | — | ❌ 无实现，不承诺 |
 | `audio.tts` | **0** | — | — | ❌ 无实现（TTS 走外部/后续） |
@@ -387,7 +386,7 @@ deploy/
 4. **白名单**：`OpenH3SaveRefinedLatent`（28 份 balanced 清单里的旁路节点）**允许缺失**——runner 会自动摘除该节点并告警（`lib/index.js:3285-3295`），不能把它算成失败。
 5. 同步修清单：把上表漏声明的类补进 `requiresNodes`（Phase 2 的 PR），让 `comfy_list_workflows` 的置灰也变准。
 
-**落地文件**：`scripts/verify-capabilities.mjs`（构建期由 `99-verify.sh` 调、运行期由 `start.sh` 调、CI 也调）；验收标准 = **10 个有实现的 capability 全绿**，且 `video.text2video`/`audio.tts` 明确标 `no-builtin-implementation`。
+**落地文件**：`deploy/runtime/verify-capabilities.mjs`（已随 `40-runtime.sh` 装到 `/opt/dsh-svs/bin/`；构建期由 `99-verify.sh` 调、运行期可加 `--comfy` 再探、CI 也调）。验收标准 = **9 个有清单的 capability 全绿**，无清单的显式标 `no-builtin`。
 
 ---
 
@@ -1036,7 +1035,7 @@ balanced 1344×768 单镜 ≈ 400s（estSeconds，含模型常驻后）
 | 里程碑 | 内容 | 交付物 | 验收 |
 |---|---|---|---|
 | **M0 调研** | 平台/上架/权重/通道四份报告 + 本方案 | `docs/research/autodl/*` + 本文 | 每个数字有出处 ✅ |
-| **M1 薄镜像** | provision 00–31 + 99 自检；core + Qwen + H3 三档 + 5 个节点包；int8 冒烟通过 | `deploy/provision/*`、`deploy/autodl/build-all.sh` | 干净实例：`start.sh` 后出 1 张图 + 1 镜 fast 视频；`df -h /` ≤22GB；能力矩阵 10/10 绿 |
+| **M1 薄镜像** | provision 00–40 + 99 自检；core + Qwen + H3 三档 + 5 个节点包；int8 冒烟通过 | `deploy/provision/*`（已就位）、`deploy/runtime/*`、`deploy/docker/*` | 干净实例：`start.sh` 后出 1 张图 + 1 镜 fast 视频；保存后 `image_size` ≤22GB；能力矩阵 **9/9 绿** |
 | **M2 权重子系统** | catalog 生成器 + profiles + `weightsd`（plan/sync/gc/prewarm）+ 引导页 | `deploy/autodl/weightsd/*`、`scripts/gen-weight-catalog.mjs` | `sync --profile image-qwen` 从 hf-mirror 下完并出图；故意把盘占满 → `gc` 自动腾空间并继续 |
 | **M3 运行时体验** | `edge`（token + WS 透传）+ 6006/6008 双入口 + `start.sh/status.sh/stop.sh` + watchdog + `.bashrc` 守卫 | `deploy/autodl/runtime/*` | 6008 走通「引导页 → 出片 → 下载成片」；6006 带 token 打开 ComfyUI UI；不带 token 返回 401；拔掉终端不断服务 |
 | **M4 源与下载器** | `catalog.sources`（autodl-pub / art-public / ModelScope / hf-mirror）+ 断点续传 / 429 退避 / stall 看门狗 + sha256 校验 + LICENSE/NOTICE | `deploy/autodl/weightsd/downloader.mjs` | 全新实例：图片 15–30 分钟（ModelScope）可用；全量 1–2 小时走通；hf-mirror 兜底 3–5 小时；**拔网线重跑能续传** |
