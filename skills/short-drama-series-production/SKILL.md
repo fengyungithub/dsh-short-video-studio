@@ -80,7 +80,7 @@ series-writer 剧本（文件）
 | 片段审查节奏 | `batch` | 量产默认全部渲完一次确认；口型/一致性不过关仍**当场**弹单镜处置卡 |
 | 声线方案 | **`existing`**（阶段 C 一次性建立） | 有对白角色在阶段 C 做一次试镜 / 复用 `voice:`，全季复用；`text-only` 仅作降级，交付清单必须记「跨集音色无保证」。写进 `state.voicePlan`（画布配置卡）与系列圣经 / 集制作包 ⑥ |
 | 每集场景数 | **1–2 个物理场景** | 上游「每集 3–5 场」必须压缩：同一物理场景的多次换景算 1 场；**跨场景每个边界要 1 个转场镜**（占 1 镜预算） |
-| 交付画质 | **先原生，样片后定** | 原生 768×1344；要 1080×1920 只能**逐镜超分**（9:16 不支持生成内放大），+≈78 min/集；要 **2K 纹理/小字**可走**逐镜重生成**（`regen2k`，9:16 交付 **1440×2560**，+≈150 min/集，**会重画内容**、要求每镜 ≥124 帧 24fps）；**48fps 只能逐镜补帧**（成片不补），+≈3 min/集，见 §9 |
+| 交付画质 | **先原生，样片后定** | 原生 768×1344；**1080×1920 交付**用 `video_refine(target='1080p', fit='cover')`（keep 是 1088×1920，数值达标但非标准框），+≈78 min/集；要 **2K 纹理/小字**走 `video_refine(strategy='regenerate', target='2k')`（1440×2560，+≈150 min/集，**会重画内容**、要求每镜 ≥124 帧 24fps）；另有 `regen1080`（1080×1920，≈+88 min/集）与 1440p/4k 网格；**48fps 只能逐镜补帧**（成片不补），+≈3 min/集，见 §9 |
 | 视觉风格 | `cinematic-live-action` | 真人写实最适合国内竖屏短剧；由用户最终确认（7 选 1，见 story skill） |
 
 **开场必须用 `canvas_set_state` 一次写全**（主会话与每集会话各写一次；下面是**示例**，实际值按 S-STEP 0 结果填）：
@@ -92,7 +92,7 @@ duration=90 秒（默认；按包 ① 目标 80–110s 调整）
 audioMode=dialogue-led
 mode=balanced
 imageTier=balanced
-delivery=native          # native / upscale1080 / upscale2k / upscale4k / regen2k / fps48
+delivery=native          # native / upscale1080 / upscale2k / upscale4k / regen1080 / regen2k / fps48
 characterCardVariant=single
 voicePlan=existing       # existing（阶段 C 建）/ audition / text-only（降级）
 subtitles=none
@@ -123,7 +123,7 @@ groupOrder=[主会话] 或 [story skill 的十个分组（含 voice auditions）
 | 片段审查 `reviewMode` | `batch` / `per-shot` | per-shot 每镜一张卡，人力 ×N |
 | 逐镜自检门 `shotGate` | `verdict`（默认，每镜必须记录 pass）/ `frames`（只抽帧）/ `off`（关闭） | 关闭 = 坏镜头晚发现、返工成串；量产建议保持 `verdict` |
 | 声线方案 `voicePlan` | `existing`（复用/缺的补建，推荐）/ `audition`（全部重新试镜）/ `text-only` | text-only 无音色锚点，交付记风险；audition = 新季换声/重做声线 |
-| 交付画质 `delivery` | `native` / `upscale1080` / `upscale2k` / `upscale4k` / `regen2k` / `fps48` | 超分 ≈+78 min/集（1080）；**重生成 `regen2k` ≈+150 min/集（1440×2560，会重画内容）**；补帧 48fps ≈+3 min/集；**整季同一路线，不混**（尺寸/观感必须一致） |
+| 交付画质 `delivery` | `native` / `upscale1080` / `upscale2k` / `upscale4k` / `regen1080` / `regen2k` / `fps48` | 精修 1080 ≈+78 min/集（keep 1088×1920 / cover 1080×1920）；**重生成 `regen1080` ≈+88 min/集（1080×1920）**、`regen2k` ≈+150 min/集（1440×2560），都会重画内容；补帧 48fps ≈+3 min/集；**整季同一 `target`+`fit`**（尺寸/观感必须一致） |
 | 视觉风格 | `cinematic-live-action` / 其余 6 套 | 改 = 全部卡片与片段作废 |
 | 语言 / 出海 | 中文 / English（出海） | 英文台词+字幕未实测，先 1 镜验证 |
 
@@ -132,14 +132,14 @@ groupOrder=[主会话] 或 [story skill 的十个分组（含 voice auditions）
 | 套餐 | 内容 | 适合 |
 |---|---|---|
 | **A · 原生量产（推荐）** | 9:16 / 90s / dialogue-led / `balanced` / `balanced` / `single` / `batch` / `verdict` / 字幕 `none` / 声线 `existing` / 交付 `native` / `cinematic-live-action` / 中文 | 先跑通整季；后续要更大尺寸再逐镜超分（不断链） |
-| **B · 1080 精修** | 同 A，`delivery=upscale1080`（逐镜超分，+≈78 min/集） | 平台要 1080×1920 交付 |
+| **B · 1080 精修** | 同 A，`delivery=upscale1080`（逐镜 `video_refine(target='1080p', fit='cover')`，+≈78 min/集） | 平台要标准 1080×1920 交付（`fit=cover` 裁 8 px；keep 则 1088×1920） |
 | **C · 高画质** | 同 A，`tier=quality`（≈2.4× 成本，80 集约 223 GPU 小时） | 样片集 / 预算充足的重点集 |
-| **D · 2K 重生成** | 同 A，`delivery=regen2k`（逐镜重生成到 1440×2560，+≈150 min/集，≈3.2× 原生） | 平台/投放要 2K 竖屏，且画面要有纹理/小字/材质细节；**接受重画内容**、镜头表每镜 ≥124 帧 |
+| **D · 2K 重生成** | 同 A，`delivery=regen2k`（逐镜重生成到 1440×2560，+≈150 min/集，≈3.2× 原生）；要 1080×1920 且愿重画可选 `regen1080`（≈+88 min/集） | 平台/投放要 2K 竖屏，且画面要有纹理/小字/材质细节；**接受重画内容**、镜头表每镜 ≥124 帧 |
 
 **微调入口**：选中套餐后，下面四组仍可改单项（改任意一项 → 回本卡重选，并按「切换成本」处理已产集）：
 
 1. **画面 / 时长**：`9:16`（推荐）/ `16:9` / `1:1`；`90s`（推荐）/ `80s` / `100s` / `110s` / 自定义。
-2. **画质 / 成本**：视频 `tier` = `balanced`（推荐）/ `quality` / `fast`；图片 `imageTier` = `balanced`（推荐）/ `quality` / `fast`；交付 `delivery` = `native`（推荐）/ `upscale1080` / `upscale2k` / `upscale4k` / **`regen2k`（逐镜重生成，+≈150 min/集，会重画内容）** / `fps48`（逐镜补帧，+≈3 min/集）；字幕 `subtitles` = `none`（推荐）/ `burned-in`；BGM `bgmMode` = `none`（默认）/ `in-model`（H3 逐镜自带，本期）。
+2. **画质 / 成本**：视频 `tier` = `balanced`（推荐）/ `quality` / `fast`；图片 `imageTier` = `balanced`（推荐）/ `quality` / `fast`；交付 `delivery` = `native`（推荐）/ `upscale1080` / `upscale2k` / `upscale4k` / **`regen1080`（逐镜重生成，约 +88 min/集）** / **`regen2k`（逐镜重生成，+≈150 min/集）** / `fps48`（逐镜补帧，+≈3 min/集）；字幕 `subtitles` = `none`（推荐）/ `burned-in`；BGM `bgmMode` = `none`（默认）/ `in-model`（H3 逐镜自带，本期）。
 3. **资产 / 声音**：角色卡 `characterCardVariant` = `single`（推荐）/ `three`（仅 balanced/quality）；声线 `voicePlan` = `existing`（推荐，阶段 C 复用/缺的补建）/ `audition`（强制每个说话角色重新试镜）/ `text-only`（降级）。
 4. **审查 / 自检 / 风格**：`reviewMode` = `batch`（推荐）/ `per-shot`；**逐镜自检门 `shotGate` = `verdict`（推荐，默认）/ `frames` / `off`**；视觉风格 7 选 1；语言中文 / English（出海，先 1 镜验证）。
 
@@ -218,7 +218,7 @@ groupOrder=[主会话] 或 [story skill 的十个分组（含 voice auditions）
               "mode": "domestic",
               "aspectRatio": "9:16", "style": "cinematic-live-action",
               "audioMode": "dialogue-led", "tier": "balanced", "imageTier": "balanced",
-              "subtitles": "none", "delivery": "native|upscale1080|regen2k|fps48",
+              "subtitles": "none", "delivery": "native|upscale1080|regen1080|regen2k|fps48",
               "characterCardVariant": "single", "reviewMode": "batch", "shotGate": "verdict",
               "voicePlan": "audition|existing|text-only", "bgmMode": "none|in-model", "packageContract": "episode-package/v1", "assetMode": "library" },
   "assets": {
@@ -345,7 +345,7 @@ groupOrder=[主会话] 或 [story skill 的十个分组（含 voice auditions）
 1. **一致性基线**：抽 5 帧（首/中/末 + 两个说话窗）对照角色卡与场景卡，记录漂移项。
 2. **声线基线（听核矩阵，不要只抽 1 句）**：每个说话角色抽 **3 种镜**各 1 句，人工听核「是否同一人 / 有无环境音 / 有无幻听」：① 近景对白镜（口型最易看清）、② 全景/群戏对白镜（声像与混响最容易飘）、③ **续接镜**（继承上一镜 1 秒音频，最容易出现音色突变）。任一处不一致 → 回阶段 C 换 `voice:`（换声线要连锁重渲该角色全部对白镜 + 下游续接镜，宁可在样片集发现）。成本 ≈ +5 min，换掉全季最大的未测项。
 3. **字幕开关复核**：确认成片**画面内没有任何字幕 / 烧录文字**（负向尾句是兜底，主机制是「不写声明」）。
-4. **交付画质对照**：原生 768×1344 与「超分到 1080×1920」各做 1 镜；若考虑 `regen2k`，**再加 1 镜「2K 重生成」对照（1440×2560）**，给出耗时与「是否重画/身份口型是否漂」的眼判结论；`delivery=fps48` 时再加 1 镜 48fps 对照（补帧前后抽同时间点 1 帧，看双影 / 字幕边缘）。
+4. **交付画质对照**：原生 768×1344 与「`video_refine(target='1080p', fit='cover')` → 1080×1920」各做 1 镜；若考虑 `regen2k`，**再加 1 镜「2K 重生成」对照（1440×2560）**，另可加 1 镜 `regen1080` 对照（1080×1920，会重画），给出耗时与「是否重画/身份口型是否漂」的眼判结论；`delivery=fps48` 时再加 1 镜 48fps 对照（补帧前后抽同时间点 1 帧，看双影 / 字幕边缘）。
 5. **可选三视图对照**：用户要试 `three` 时，只在本集挑 1–2 镜用 `ref_variant='three'` 对照（竖屏未实测，通过了再讨论整季切换；切换 = 已产集重渲）。
 6. **门 G-SAMPLE**：`ask_user_question` 列「成片 + 漂移项 + 声线基线 + 超分/帧率对照」，选项：**按 balanced 原生量产（推荐）** / 整季升 quality（更平滑、2.4× 成本，锐度实测不及 balanced，见 story skill 实测表）/ 整季逐镜超分到 1080 / **整季 2K 重生成（+≈150 min/集，会重画内容）** / **整季逐镜补到 48fps** / 放开 three 视图（需重渲本集）/ 先修资产或剧本再量产。
 
@@ -403,14 +403,15 @@ groupOrder=[主会话] 或 [story skill 的十个分组（含 voice auditions）
 | 片段 `balanced` 768×1344 | ≈166s/镜 | ≈50 min |
 | 转场镜（≤1 个，i2v） | ≈177s | ≈3 min |
 | 重渲（经验系数 1.3–1.5） | — | +15–25 min |
-| 逐镜超分到 1080×1920（可选） | ≈262s/镜 | +78 min |
-| **逐镜重生成到 2K 1440×2560（`regen2k`，可选）** | ≈541s/镜（124 帧） | **+150 min**（18 镜×541s≈162 min；受「每镜 ≥124 帧」约束后按 17 镜≈153 min，取 ≈150） |
+| 逐镜精修到 1080×1920（可选；keep 1088×1920 / cover 精确 1080×1920） | ≈262s/镜 | +78 min |
+| **逐镜重生成到 1080×1920（`regen1080`，可选）** | ≈310s/镜（按像素量折算，未实测） | **+88 min**（17 镜×310s≈88 min；受「每镜 ≥124 帧」约束） |
+| **逐镜重生成到 2K 1440×2560（`regen2k`，可选）** | ≈541s/镜（124 帧，实测） | **+150 min**（18 镜×541s≈162 min；受「每镜 ≥124 帧」约束后按 17 镜≈153 min，取 ≈150） |
 | 逐镜补帧到 48fps（可选，成片不补） | ≈10.5s/镜 | **+3 min** |
 | 抽帧自检 / 拼接 / 导出 | 秒–分钟级 | ≈2 min |
 | **单集合计** | | **≈70 min（原生）/ ≈150 min（超分）/ ≈220 min（2K 重生成）** |
 | 整季 80 集 | | **≈93 GPU 小时（原生）≈ 4 天满负荷；超分版 ≈8 天；2K 重生成 ≈293 GPU 小时 ≈ 12 天** |
 
-> `regen2k` 的两条硬约束：① **每镜源片 121–362 帧（5.04–15 s）且 24fps**——选它时镜头表**每镜至少 124 帧**（建议统一 124），短镜要合并/拉长，否则该镜会被工具直接拒；**90s 集因此镜头数最多 17（17×5.17≈88s）**，要保留 18 镜就把目标时长提到 ≥93s 或把两镜合并；② 交付 **1440×2560（9:16）**，**不要与超分/原生混**（尺寸口径不同），整季统一。
+> `regen2k` 的两条硬约束：① **每镜源片 121–362 帧（5.04–15 s）且 24fps**——选它时镜头表**每镜至少 124 帧**（建议统一 124），短镜要合并/拉长，否则该镜会被工具直接拒；**90s 集因此镜头数最多 17（17×5.17≈88s）**，要保留 18 镜就把目标时长提到 ≥93s 或把两镜合并；② 交付 **1080×1920（regen1080）或 1440×2560（regen2k）**，**整季同一 `target`+`fit`**；1080 档可与精修路线对齐（精修用 `fit='cover'` 也是 1080×1920）。
 
 卡片一次性：角色 5–8 人 × 2 版（+ 状态卡）+ 场景 10–20 + 道具 3–8 ≈ 30–50 张 × 6s ≈ **3–5 min**（`balanced` 默认；改用 `quality` 则 ≈ 25–40 min）。
 声线一次性：每个说话角色 1 条试镜（balanced ≈166s）+ 人工听核；5–8 个角色 ≈ **15–25 min**，全季复用。`text-only` 省这一步，但跨集音色无保证。
@@ -418,7 +419,7 @@ groupOrder=[主会话] 或 [story skill 的十个分组（含 voice auditions）
 ### 9.2 三道闸门
 
 1. **样片闸**：EP01 未过 G-SAMPLE 不进第 2 集。
-2. **档位闸**：整季同一档（`balanced`）；**不要混档**（链内首遍尺寸必须一致，混档会打断续接链且拼接后清晰度跳变）。用户要「更好看」先分清：要更大尺寸 → 超分（不重画、不断链）；**要更实的纹理/小字 → 2K 重生成（会重画内容、须逐镜抽帧核对）**；要更顺 → **逐镜补 48fps**（后处理、不改尺寸、不断链）；要更好画面 → 改档重渲（断链、连锁下游）。**`regen2k` 与超分/原生整季不混**（交付尺寸 1440×2560 vs 1080×1920/768×1344）。**整季必须同一帧率**：混帧率拼接会被 `video_concat` 拒绝。
+2. **档位闸**：整季同一档（`balanced`）；**不要混档**（链内首遍尺寸必须一致，混档会打断续接链且拼接后清晰度跳变）。用户要「更好看」先分清：要更大尺寸 → 超分（不重画、不断链）；**要更实的纹理/小字 → 2K 重生成（会重画内容、须逐镜抽帧核对）**；要更顺 → **逐镜补 48fps**（后处理、不改尺寸、不断链）；要更好画面 → 改档重渲（断链、连锁下游）。**整季同一 `target`+`fit`**（交付尺寸必须一致：`regen2k` 1440×2560 / `regen1080`·精修 cover 1080×1920 / 原生 768×1344 三档不混）。**整季必须同一帧率**：混帧率拼接会被 `video_concat` 拒绝。
 3. **规模闸**：≥20 集的项目，先出「集数 × 档位 × 是否超分」预算表让用户确认；跑批期间每 5 集报一次成本偏差。
 
 ### 9.3 省钱顺序（不许跳）
@@ -475,7 +476,7 @@ T = 目标时长（80–110s，默认 90s）
 - BGM：`bgmMode=in-model` → 写「BGM 已随片（H3 自带），无独立轨；硬切可能换曲」；`none` → 写「无 BGM」；`separate`（下一期）→ 写「独立 BGM 素材 + 配乐点单（情绪/入点/duck/曲风），插件无混音/贴轨，需后期」。
 - **集间关系**：写「本集与上一集为**硬切衔接（非续接）**」；若有共用场景，写「场景卡 / 光位基线 / 地标位置与 EPxxx 一致」。
 - 终检清单（沿用 story skill 的终检项）+ 本集成本（GPU 分钟 / 重渲镜数）
-- **`regen2k` 路线额外落两行**：逐镜重生成记录（镜号 → 画布节点 id → `handoff=latent|video`）+ **抽帧核对留痕**（身份/口型/构图/画面文字；`canvas_record_check` 结论），以及「本集交付尺寸 1440×2560、与超分/原生未混」
+- **`regen*` 路线额外落两行**：逐镜重生成记录（镜号 → 画布节点 id → `handoff=latent|video`，产物 `needsReview=true`）+ **抽帧核对留痕**（身份/口型/构图/画面文字；`canvas_record_check` 结论），以及「本集交付尺寸（`regen1080` 1080×1920 / `regen2k` 1440×2560）、整季同一 target+fit」
 - **字幕核验**：`字幕核验：<总帧数> 帧 / <命中> 例`（来自逐镜 notes；没有这一行 = 交付包不合格）
 - 人工听核项：对白清晰度、音效同步、有无幻听人声
 
@@ -483,7 +484,7 @@ T = 目标时长（80–110s，默认 90s）
 
 **整季交付**（主会话 `series delivery` 组）：集清单（集号 → 成片路径 → 时长）、未落地项（BGM 贴轨 / `text-only` 音色风险 / 待重渲）、总成本、资产台账快照。
 
-**渠道**：ask 前插件会自动把画布未送达产物发到飞书（媒体直接发、文本节点转 PDF），**不要手动调 send_file**；单文件超 20 MiB（超分版与 **2K 重生成版（1440×2560 常见 30 MiB）**常见）会失败并记在节点 `params.deliveryError`，改用更小 `target_width` 或提示用户到画布取。
+**渠道**：ask 前插件会自动把画布未送达产物发到飞书（媒体直接发、文本节点转 PDF），**不要手动调 send_file**；单文件超 20 MiB（超分版与 **2K 重生成版（1440×2560 常见 30 MiB）**常见）会失败并记在节点 `params.deliveryError`，改用更小 `target`（如 1080p）或提示用户到画布取。
 
 ---
 

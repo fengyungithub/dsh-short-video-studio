@@ -123,6 +123,17 @@ console.log('# 工具面')
   ok(Boolean(blocked.error), 'canvas_write_node 拒绝直接写配置卡')
 }
 
+// v1.1：配置卡的「交付画质」必须带人类可读标签（含 keep/cover 与 regen1080），且集制作包 schema 同步
+{
+  const md = renderConfigMarkdown(normalizeSettings({ aspectRatio: '9:16', delivery: 'upscale1080' }))
+  ok(/upscale1080 — 1080 精修/.test(md), '配置卡交付画质带人类可读标签（keep 1088 / cover 1080）')
+  const md2 = renderConfigMarkdown(normalizeSettings({ delivery: 'regen1080' }))
+  ok(/regen1080 — 1080 重生成/.test(md2), '配置卡含 regen1080 路线（会重画）')
+  const schema = JSON.parse(readFileSync(new URL('../schemas/episode-package.schema.json', import.meta.url), 'utf8'))
+  const en = schema.properties.params.properties.deliveryQuality.enum || []
+  ok(en.includes('regen1080') && en.includes('fps48'), '集制作包 schema 枚举含 regen1080 / fps48')
+}
+
 rmSync(root, { recursive: true, force: true })
 rmSync(HOME, { recursive: true, force: true })
 console.log(`\n全部通过（${passed} 项）`)

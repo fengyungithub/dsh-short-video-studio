@@ -50,7 +50,7 @@
 | 审查节奏 `batch` | 圣经 + `canvas_set_state.reviewMode` | 读回校验 |
 | 逐镜自检门 `verdict`（默认开启） | 圣经 + `canvas_set_state.shotGate` | 读回校验；缺省按 `verdict` |
 | 字幕 `none` | 圣经 + 集制作包 ⑥ / `state.subtitles` | 读回校验 |
-| 交付画质 `delivery` | 圣经 + 集制作包 ⑥ / `state.delivery`（native / upscale1080 / upscale2k / upscale4k / **regen2k**） | 校验；整季同一路线（`regen2k` = 逐镜重生成 1440×2560，会重画内容；本集镜头表每镜须 ≥124 帧 24fps） |
+| 交付画质 `delivery` | 圣经 + 集制作包 ⑥ / `state.delivery`（native / upscale1080 / upscale2k / upscale4k / **regen1080** / **regen2k**） | 校验；整季同一 `target`+`fit`（`upscale1080` 逐镜 `video_refine(target='1080p', fit='cover')` = 1080×1920；`regen1080` = 逐镜重生成 1080×1920；`regen2k` = 1440×2560；重生成类会重画内容、本集镜头表每镜须 ≥124 帧 24fps） |
 | 风格 / 声线方案 / assetMode | 圣经 + ⑥ / `state.style` / `state.voicePlan` | 读回校验 |
 | BGM 模式 `bgmMode` | 圣经 + ⑥ / `state.bgmMode`（none / in-model） | 读回校验；`in-model` 要求镜头表 `BGM` 子字段逐镜写清 |
 | 节点数（主线/总） | `canvas_list_nodes()` | **只展示、不是参数**；动态 |

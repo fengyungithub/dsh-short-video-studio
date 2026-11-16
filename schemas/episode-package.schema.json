@@ -625,7 +625,9 @@
             "upscale1080",
             "upscale2k",
             "upscale4k",
-            "regen2k"
+            "regen1080",
+            "regen2k",
+            "fps48"
           ]
         },
         "reviewMode": {

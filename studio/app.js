@@ -281,7 +281,7 @@ import { markdownToHtml } from './markdown.js'
     { key: 'audioMode', label: '音频模式', type: 'select', options: [['silent', 'silent（静音）'], ['dialogue-led', 'dialogue-led（对白）'], ['narration-led', 'narration-led（旁白）']] },
     { key: 'mode', label: '视频档位', type: 'select', options: [['fast', 'fast'], ['balanced', 'balanced'], ['quality', 'quality']] },
     { key: 'imageTier', label: '图片档位', type: 'select', options: [['fast', 'fast'], ['balanced', 'balanced'], ['quality', 'quality']] },
-    { key: 'delivery', label: '交付画质', type: 'select', options: [['native', '原生'], ['upscale1080', '1080 超分'], ['upscale2k', '2K 超分'], ['upscale4k', '4K 超分'], ['regen2k', '2K 重生成'], ['fps48', '48fps 补帧']] },
+    { key: 'delivery', label: '交付画质', type: 'select', options: [['native', '原生'], ['upscale1080', '1080 精修（keep 1088 / cover 1080）'], ['upscale2k', '1440p 精修'], ['upscale4k', '4K 精修'], ['regen1080', '1080 重生成（会重画）'], ['regen2k', '2K 重生成（会重画）'], ['fps48', '48fps 补帧']] },
     { key: 'characterCardVariant', label: '角色卡版本', type: 'select', options: [['single', '单视图'], ['three', '三视图（fast 档不可用）']] },
     { key: 'voicePlan', label: '声线方案', type: 'select', options: [['existing', 'existing（复用/补建）'], ['audition', 'audition（重新试镜）'], ['text-only', 'text-only（无锚点）']] },
     { key: 'subtitles', label: '画面内字幕', type: 'select', options: [['none', '无'], ['burned-in', '画面内烧字']] },

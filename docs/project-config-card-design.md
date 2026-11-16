@@ -90,7 +90,7 @@ flowchart TB
     // —— 画质 / 成本 ——
     "mode": "balanced",            // 视频档位（已有）
     "imageTier": "balanced",       // 图片档位（新增）
-    "delivery": "native",          // native | upscale1080 | upscale2k | upscale4k | regen2k | fps48（新增）
+    "delivery": "native",          // native | upscale1080 | upscale2k | upscale4k | regen1080 | regen2k | fps48（regen1080 为 v1.1 新增）
 
     // —— 资产 / 声音 / 字幕 ——
     "characterCardVariant": "single",
