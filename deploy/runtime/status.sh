@@ -14,5 +14,8 @@ done
 echo "== 磁盘 =="
 df -h / /root/autodl-tmp 2>/dev/null | grep -v Filesystem | head -4
 [ -d "$SVS_DATA_DIR/models" ] && du -sh "$SVS_DATA_DIR/models" 2>/dev/null
+echo "== 入口（外部地址请从控制台「自定义服务」复制；token 每次启动会变）=="
+echo "  6006 ComfyUI : <控制台6006地址>/?t=$(cat "$SVS_DATA_DIR/edge.token" 2>/dev/null)"
+echo "  6008 DSH     : $(grep -h "dsh web:" "$SVS_DATA_DIR/logs/dsh.log" 2>/dev/null | tail -1 | sed 's#http://127.0.0.1:6008#<控制台6008地址>#')"
 echo "== 日志尾部 =="
 for f in comfyui dsh edge; do [ -f "$SVS_DATA_DIR/logs/$f.log" ] && { echo "--- $f"; tail -5 "$SVS_DATA_DIR/logs/$f.log"; }; done

@@ -412,7 +412,16 @@ H3 真实 int8_convrot 采样 4 步成功（更强证据）
 | 带 cookie 再访问 | **200** |
 | `/healthz` | `{"ok":true,"comfy":"127.0.0.1:8188","weights":"127.0.0.1:3090"}` |
 
-> 6008（DSH）有独立的映射地址，需要从控制台「自定义服务」复制（8444–8450 均 closed，不能靠猜）。
+**6006 与 6008 是「同一端口、不同主机名」**（实测 2026-11-16）：
+
+| 服务 | 外部地址 | 无 token | 带 token | 带 cookie |
+|---|---|---|---|---|
+| 6006 ComfyUI | `https://u1282418-….westd.seetacloud.com:8443/` | 401 | `?t=<edge.token>` → 302 | 200 |
+| 6008 DSH | `https://**uu**1282418-….westd.seetacloud.com:8443/`（**双 u**） | 401 | `?token=<launch token>` → 303 | 200 |
+
+> **DSH token 每次启动都会变**（launch token），必须从 `logs/dsh.log` 最后一条 `dsh web:` 取；`status.sh` 现在直接打印「<控制台地址> + 当前 token」模板。edge token 相对稳定（存在 `edge.token`，可 `--rotate-token` 轮换）。
+>
+> 多人共享同一实例的链接违反《实例自定义服务补充协议》（仅科研、仅本人、不得转发）；外网用户的正确姿势是**各自租实例、各自取 token**。
 
 ### 15.5 出图/出片复测（GPU 恢复后）
 

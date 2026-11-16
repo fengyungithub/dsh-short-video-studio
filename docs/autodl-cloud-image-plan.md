@@ -856,7 +856,12 @@ if [ -e "/init/boot/common.sh" ]; then source /init/boot/common.sh; fi
 | B | 留空 | 单一网关：`/` → DSH、`/comfy/*` → ComfyUI、`/weights/*` → weightsd | 只想开一个口时；代价是 ComfyUI UI 在子路径下会碎（API 仍可用） |
 | C | ComfyUI 直连（不鉴权） | DSH Web | 只在"完全自用、URL 不外泄"时；不推荐 |
 
-**端口稳定性**：6006/6008 的**地址**（`https://u39-xxx.nm...seetacloud.com:8443`）随实例、未承诺跨开关机不变 ⇒ 不要写进配置/前端；每次从控制台「自定义服务」复制，或走 SSH 隧道。DSH 的 token URL 里的 host 也应当用外部地址（DSH 支持 `--public-url`，必要时显式传）。
+**端口稳定性与外部地址形态**：6006/6008 的**地址**随实例、未承诺跨开关机不变 ⇒ 不要写进配置/前端；每次从控制台「自定义服务」复制，或走 SSH 隧道。实测（2026-11-16）：
+
+- **6006 = `https://u<sn>-<uuid>.westd.seetacloud.com:8443/`**（`?t=<edge.token>` → cookie）
+- **6008 = `https://uu<sn>-<uuid>.westd.seetacloud.com:8443/`**（**双 u 主机名**；`?token=<launch token>` → cookie）
+- 两者**外部端口都是 8443**，容器内才是 6006/6008；不要按容器端口拼外部 URL。
+- **DSH launch token 每次启动都变** ⇒ 必须从 `logs/dsh.log` 最后一条取；`status.sh` 会打印现成模板。edge token 稳定、可 `--rotate-token`。
 
 **协议**：映射协议可选 TCP/HTTP（官方口径；协议字段只在弹性部署 API 暴露，网页版能否切 TCP **未找到官方说明**）。默认选 **HTTP**；若实测 `/ws` 升级失败，兜底：① 换 TCP；② 走 SSH 隧道（纯 TCP，WS 必通）；③ DSH 侧退化轮询。
 
