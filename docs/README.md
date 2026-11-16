@@ -31,8 +31,11 @@
 - [`upscale-latency-optimization-research.md`](upscale-latency-optimization-research.md) — 提分辨率路线调研（历史测量）
 - [`2k-acceleration-variants-analysis.md`](2k-acceleration-variants-analysis.md) · [`2k-pdd-ab-verdict.md`](2k-pdd-ab-verdict.md) — 2K 加速变体与 PDD A/B
 - [`fps-interpolation.md`](fps-interpolation.md) — 补帧数据与结论
+- [`research/h3-lora-training-guide.md`](research/h3-lora-training-guide.md) — **训自己的 H3 LoRA**：工具链选型（SimpleTuner / Fizgig / AI-Toolkit / DiffSynth）、块图与配方模板、数据 SOP、后处理与上线验收
+- [`research/h3-style-lora/README.md`](research/h3-style-lora/README.md) — **风格 LoRA × 加速 LoRA 多 LoRA 叠加**：社区盘点（HF 41 条 / Civitai 18 条）、叠加可行性证据、C-lite+B2 落地方案与「int8_convrot 归零诊断」验证计划
 
 ## 生产流程与 skill
+- [`multi-agent-production-plan.md`](multi-agent-production-plan.md) — **哪些制作环节能上多 agent**：P0/P1/P2 分级、画布写租约、信任模型与红线、落地路线图（配 [`analysis/multi-agent/`](analysis/multi-agent/) 三份事实底稿）
 - [`series-production-flow.md`](series-production-flow.md) — 短剧系列制片总控流程
 - [`short-drama-series-integration-research.md`](short-drama-series-integration-research.md) — 短剧系列化集成研究
 - [`short-drama-skills-structure-report.md`](short-drama-skills-structure-report.md) — 短剧 skill 结构
@@ -42,6 +45,10 @@
 ## 选型 / 对标 / 其它
 - [`i2v-vs-ref2v-and-model-comparison.md`](i2v-vs-ref2v-and-model-comparison.md) — i2v 与 ref2v 的概念差别、跨模型选型
 - [`video-workflow-comparison.md`](video-workflow-comparison.md) · [`toonflow-comparison.md`](toonflow-comparison.md) — 工作流与同类产品对照
+- [`research/singularity-h3-ab.md`](research/singularity-h3-ab.md) — **Singularity vs 官方 base 单镜 A/B 实测**（4 臂 × 2 seed，含加速件兼容、显存/耗时、客观画质与音频指标）
+- [`research/singularity-h3-assessment.md`](research/singularity-h3-assessment.md) — **Minimax-h3_Singularity**（H3 融合微调全量 checkpoint）评估：文件矩阵、宣称改进、与加速件/风格 LoRA 的关系、接入与验证清单
+- [`research/sol-h3-api-platform-plan.md`](research/sol-h3-api-platform-plan.md) — **Sol-H3 双 API 封装 + 阿里云函数计算 GPU 部署方案**：ComfyUI 兼容门面 + 通用视频 API、blackwell.1 选型、权重/NAS/保活、成本与风险
+- [`autodl-cloud-image-plan.md`](autodl-cloud-image-plan.md) — **AutoDL 云镜像方案**：DSH + 本插件 + ComfyUI 装进一台 AutoDL 实例（30GB 系统盘的镜像分层、88–231GB 权重的按清单动态下载与 LRU 淘汰、首启/预热/端口编排、许可与上架）；底稿在 [`research/autodl/`](research/autodl/)
 - [`ref2va-shot-continuity-research.md`](ref2va-shot-continuity-research.md) · [`right-sidebar-canvas-research.md`](right-sidebar-canvas-research.md) · [`architecture-review.md`](architecture-review.md) — 研究 / 设计评审
 - [`workflows-catalog.md`](workflows-catalog.md) — 内置工作流清单明细
 - [`open-issues.md`](open-issues.md) — 已查证但暂不实施的问题
