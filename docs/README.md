@@ -8,13 +8,14 @@
 - [`workflow-contract.md`](workflow-contract.md) — 清单（manifest）契约、注入原语、资产槽
 - [`tier-strategy-design.md`](tier-strategy-design.md) — 档位 / 策略 / 解析语义
 - [`unified-tier-tool-design.md`](unified-tier-tool-design.md) — 统一档位与工具面的设计定稿
+- [`unified-refine-contract.md`](unified-refine-contract.md) — **统一精修契约 `video.refine` + 1080p 目标分辨率（已拍板 v1.1）**：sizing/redraw/chunking 三轴、keep/cover 口径、7 项决策、迁移与验收
 - [`USAGE-ROUTING.md`](USAGE-ROUTING.md) — 三个内置 skill 的触发边界与重叠
 - [`channel-delivery.md`](channel-delivery.md) — 飞书 / TUI 交付
 - [`prompt-bank.md`](prompt-bank.md) — 分档提示词库
 
 ## 能力实现
-- [`video-upscale.md`](video-upscale.md) — 视频超分（像素 U3 / SeedVR2 / RelayVSR），尺寸与分块契约
-- [`video-regenerate.md`](video-regenerate.md) — Open-H3 Regenerate（目标网格、latent 交接、A/B）
+- [`video-upscale.md`](video-upscale.md) — 视频超分（像素 U3 / SeedVR2 / RelayVSR），尺寸与分块契约；**已并入 `video.refine`（preserve）**
+- [`video-regenerate.md`](video-regenerate.md) — Open-H3 Regenerate（目标网格、latent 交接、A/B；**已并入 `video.refine`**）
 - [`video-interpolate.md`](video-interpolate.md) — RIFE 补帧（D2 尾部补齐、非整数倍）
 - [`hires-two-pass-upscale.md`](hires-two-pass-upscale.md) — 生成内两阶段放大
 - [`learned-latent-upscale-2k.md`](learned-latent-upscale-2k.md) — 学习式 3D latent ×2
