@@ -403,8 +403,11 @@ console.log('\n[8] 容器解析：自造最小 mp4 读出宽高/帧数/时长/�
 console.log('\n[9] 注册表集成：能力可见、隐式默认仍是 x2、贵的实现必须显式选')
 {
   const cands = reg.byCapability['video.refine'] || []
-  eq('能力下有 5 份实现（x2 / x4 / SeedVR2 / RelayVSR ×2 / ×4）', cands.length, 5)
-  const quality = cands.filter((m) => m.tier === 'quality' && !m.internal)
+  const preserve = cands.filter((m) => m.refine && m.refine.redraw === false)
+  eq('能力下 preserve 类有 5 份实现（x2 / x4 / SeedVR2 / RelayVSR ×2 / ×4）', preserve.length, 5)
+  eq('同能力下还有 3 份 regenerate 类（同一契约，另一类尺寸语义）',
+    cands.filter((m) => m.refine && m.refine.redraw === true).length, 3)
+  const quality = preserve.filter((m) => m.tier === 'quality' && !m.internal)
   const first = I.sortTierCandidates(quality)[0]
   eq('quality 隐式首选 x2（priority 最高）', first.id, X2)
   ok('x4 priority<0（不会被隐式选中）', reg.byId[X4].priority < 0, String(reg.byId[X4].priority))
