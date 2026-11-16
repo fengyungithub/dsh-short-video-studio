@@ -17,6 +17,12 @@ SVS_WEIGHTS_PORT="${SVS_WEIGHTS_PORT:-3090}"
 LOGS="$SVS_DATA_DIR/logs"
 DSH_TOKEN_FILE="$SVS_DATA_DIR/dsh.token"
 
+# 防并发启动（.bashrc 守卫 + 手动可能同时触发）
+if command -v flock >/dev/null 2>&1; then
+  exec 9>/tmp/svs-start.lock
+  flock -n 9 || { echo "[skip] 另一个 start.sh 正在运行"; exit 0; }
+fi
+
 mkdir -p "$LOGS" "$SVS_DATA_DIR"/{models,workspace/comfy-output,downloads,home}
 [ -e /root/.dsh ] || { mkdir -p "$SVS_DATA_DIR/home"; [ -d "$SVS_STACK_DIR/home.default/.dsh" ] && cp -a "$SVS_STACK_DIR/home.default/.dsh" "$SVS_DATA_DIR/home/.dsh" || mkdir -p "$SVS_DATA_DIR/home/.dsh"; }
 [ -L /root/.dsh ] || ln -sfn "$SVS_DATA_DIR/home/.dsh" /root/.dsh
@@ -39,6 +45,10 @@ if [ -x "$SVS_PY" ] && [ -f "$SVS_STACK_DIR/bin/link-from-library.py" ]; then
 fi
 
 export PATH="$SVS_NODE_DIR/bin:$PATH"
+# 清掉残留的 DSH（旧端口 6008/旧 token 会导致 6006 连不上）
+for p in $(pgrep -f "dsh web" 2>/dev/null); do kill "$p" 2>/dev/null; done
+sleep 1
+
 # 无卡模式（无 CUDA）时 ComfyUI 必须显式 --cpu
 CUDA_OK=$("$SVS_PY" -c "import torch;print(1 if torch.cuda.is_available() else 0)" 2>/dev/null || echo 0)
 COMFY_CPU_FLAG=""; [ "$CUDA_OK" = "0" ] && { COMFY_CPU_FLAG="--cpu"; echo "[info] 未检测到 CUDA，ComfyUI 以 --cpu 启动"; }
