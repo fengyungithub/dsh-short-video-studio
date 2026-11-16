@@ -40,13 +40,33 @@
             2560,
             1440
           ]
+        },
+        "1440p": {
+          "graph": [
+            2560,
+            1472
+          ],
+          "delivery": [
+            2560,
+            1440
+          ]
+        },
+        "4k": {
+          "graph": [
+            3840,
+            2208
+          ],
+          "delivery": [
+            3840,
+            2160
+          ]
         }
       },
       "default": {
         "grid": "2k"
       },
       "align": 32,
-      "crop": "builtin",
+      "crop": "graph",
       "note": "4K 需要两次放大（经 2K）⇒ 不是这一份图能表达的，另加清单。graph 是图内渲染网格（32 对齐：1080p 实际 1088 行），delivery 是裁切后的交付尺寸；竖屏由 runner 自动翻转宽高。"
     },
     "temporal": {
@@ -177,6 +197,34 @@
       "inject": "scalar",
       "to": {
         "node": "6",
+        "field": "height"
+      }
+    },
+    "crop_x": {
+      "inject": "scalar",
+      "to": {
+        "node": "24",
+        "field": "x"
+      }
+    },
+    "crop_y": {
+      "inject": "scalar",
+      "to": {
+        "node": "24",
+        "field": "y"
+      }
+    },
+    "crop_w": {
+      "inject": "scalar",
+      "to": {
+        "node": "24",
+        "field": "width"
+      }
+    },
+    "crop_h": {
+      "inject": "scalar",
+      "to": {
+        "node": "24",
         "field": "height"
       }
     }
@@ -408,14 +456,14 @@
       "class_type": "OpenH3RegenFinish",
       "inputs": {
         "images": [
-          "18",
+          "24",
           0
         ],
         "frame_count": [
           "3",
           1
         ],
-        "crop": "auto (1088 -> 1080, 2176 -> 2160)",
+        "crop": "none",
         "audio": [
           "2",
           1
@@ -458,6 +506,19 @@
       "class_type": "VAELoader",
       "inputs": {
         "vae_name": "$assets.audio_vae"
+      }
+    },
+    "24": {
+      "class_type": "ImageCrop",
+      "inputs": {
+        "image": [
+          "18",
+          0
+        ],
+        "width": 1920,
+        "height": 1080,
+        "x": 0,
+        "y": 4
       }
     }
   },

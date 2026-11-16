@@ -40,13 +40,33 @@
             2560,
             1440
           ]
+        },
+        "1440p": {
+          "graph": [
+            2560,
+            1472
+          ],
+          "delivery": [
+            2560,
+            1440
+          ]
+        },
+        "4k": {
+          "graph": [
+            3840,
+            2208
+          ],
+          "delivery": [
+            3840,
+            2160
+          ]
         }
       },
       "default": {
         "grid": "2k"
       },
       "align": 32,
-      "crop": "builtin",
+      "crop": "graph",
       "note": "B 方案（latent 交接）：入口是上游 OpenH3SaveRefinedLatent 存下的 H3 原生 latent（含音频 latent + 音轨波形 + 帧数），因此没有 h264 解码与 VAE 重编码。内部清单（不进档位矩阵），先用于 A/B 验证。"
     },
     "temporal": {
@@ -156,6 +176,34 @@
       "inject": "scalar",
       "to": {
         "node": "3",
+        "field": "height"
+      }
+    },
+    "crop_x": {
+      "inject": "scalar",
+      "to": {
+        "node": "19",
+        "field": "x"
+      }
+    },
+    "crop_y": {
+      "inject": "scalar",
+      "to": {
+        "node": "19",
+        "field": "y"
+      }
+    },
+    "crop_w": {
+      "inject": "scalar",
+      "to": {
+        "node": "19",
+        "field": "width"
+      }
+    },
+    "crop_h": {
+      "inject": "scalar",
+      "to": {
+        "node": "19",
         "field": "height"
       }
     }
@@ -342,14 +390,14 @@
       "class_type": "OpenH3RegenFinish",
       "inputs": {
         "images": [
-          "15",
+          "19",
           0
         ],
         "frame_count": [
           "1",
           1
         ],
-        "crop": "auto (1088 -> 1080, 2176 -> 2160)",
+        "crop": "none",
         "audio": [
           "1",
           2
@@ -380,6 +428,19 @@
         "filename_prefix": null,
         "format": "mp4",
         "codec": "h264"
+      }
+    },
+    "19": {
+      "class_type": "ImageCrop",
+      "inputs": {
+        "image": [
+          "15",
+          0
+        ],
+        "width": 1920,
+        "height": 1080,
+        "x": 0,
+        "y": 4
       }
     }
   },

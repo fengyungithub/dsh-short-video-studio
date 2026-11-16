@@ -56,7 +56,7 @@ ok('帧数区间 = 121–362', m?.refine?.temporal?.minFrames === 121 && m?.refi
   `${m?.refine?.temporal?.minFrames}–${m?.refine?.temporal?.maxFrames}`)
 eq('requiresPrompt=true', m?.refine?.prompt?.required, true)
 eq('会重画内容（redraw=true）', m?.refine?.redraw, true)
-eq('网格交付由图内裁切（crop=builtin）', m?.refine?.output?.crop, 'builtin')
+eq('网格交付由注入的 ImageCrop 裁切（crop=graph）', m?.refine?.output?.crop, 'graph')
 ok('1080p 图内网格 1920×1088（32 对齐，比交付多 8 行）', JSON.stringify(m?.refine?.output?.grids?.['1080p']?.graph) === '[1920,1088]')
 ok('1080p 交付 1920×1080（裁回标准分辨率）', JSON.stringify(m?.refine?.output?.grids?.['1080p']?.delivery) === '[1920,1080]')
 for (const p of ['source_video', 'prompt', 'out_width', 'out_height', 'seed', 'prefix', 'audio_mode']) {
@@ -125,10 +125,11 @@ console.log('\n[4] 图编译：注入点都落到正确节点，没有残留哨�
     seed: 42,
     audio_mode: 'draft audio (AUDIO input)',
     steps: 3, start_sigma: 0.8,
+    crop_x: 0, crop_y: 4, crop_w: 1920, crop_h: 1080,
     prefix: 'canvas/abc',
   }
   const g = buildGraphFromManifest(m, job)
-  eq('节点数 23', Object.keys(g).length, 23)
+  eq('节点数 24（23 + 注入的 ImageCrop）', Object.keys(g).length, 24)
   eq('LoadVideo.file = 上传后的源片', g['1'].inputs.file, 'draft.mp4')
   eq('提示词落到 CLIPTextEncode.text', g['11'].inputs.text, 'A fox trots through snow.')
   eq('图内目标宽 2560（不是交付尺寸推导）', g['6'].inputs.width, 2560)
@@ -148,7 +149,11 @@ console.log('\n[4] 图编译：注入点都落到正确节点，没有残留哨�
   ok('帧数接线 PrepareDraft.frame_count → Finish', JSON.stringify(g['19'].inputs.frame_count) === '["3",1]')
   ok('Finish 吃源音轨（按保留帧数裁剪）', JSON.stringify(g['19'].inputs.audio) === '["2",1]')
   ok('CreateVideo 用 Finish 裁好的音轨', JSON.stringify(g['20'].inputs.audio) === '["19",1]')
-  ok('取景/裁剪尺寸来自图内网格（Finish 裁 1088→1080）', /1088 -> 1080/.test(g['19'].inputs.crop), g['19'].inputs.crop)
+  eq('Finish 不再自己裁（crop=none）', g['19'].inputs.crop, 'none')
+  eq('裁切交给注入的 24 号 ImageCrop', g['24']?.class_type, 'ImageCrop')
+  ok('ImageCrop 拿到注入的交付矩形（0,4,1920,1080）',
+    g['24'].inputs.x === 0 && g['24'].inputs.y === 4 && g['24'].inputs.width === 1920 && g['24'].inputs.height === 1080,
+    JSON.stringify({ x: g['24'].inputs.x, y: g['24'].inputs.y, w: g['24'].inputs.width, h: g['24'].inputs.height }))
   // 无残留哨兵：$assets / ${} / null
   let sentinel = []
   const walk = (v, path) => {
