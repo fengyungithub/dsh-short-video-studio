@@ -8,7 +8,8 @@
 > [`research/autodl/02-art-marketplace.md`](research/autodl/02-art-marketplace.md)（Art 上架/公共模型/API）·
 > [`research/autodl/03-project-weight-inventory.md`](research/autodl/03-project-weight-inventory.md)（项目权重清单）·
 > [`research/autodl/04-weight-delivery.md`](research/autodl/04-weight-delivery.md)（获取通道与加载速度）·
-> [`research/autodl/05-legal-risk.md`](research/autodl/05-legal-risk.md)（上架与激励计划的法律风险）
+> [`research/autodl/05-legal-risk.md`](research/autodl/05-legal-risk.md)（上架与激励计划的法律风险）·
+> [`research/autodl/06-probe-results.md`](research/autodl/06-probe-results.md)（**2026-11-16 实地探针结果**：基础镜像/自启钩子/公共资源/网络实测）
 
 ---
 
@@ -29,7 +30,7 @@
 
 **三条必须让用户知道的期望差**
 
-1. 首次开机**不是秒开**：默认 88.58GB 权重。**命中平台公共资源**时可以省掉下载（5–75 分钟拷盘）；否则走 hf-mirror 要 **2.6–4.9 小时**。→ 用「先下图片（30–90 分钟）出卡 / 视频权重后台并行下」的渐进式体验兜住（§6.3）。
+1. 首次开机**不是秒开**：默认 88.58GB 权重。实测 **ModelScope 10MiB/s（无卡 0.5 核）⇒ ≈2.4 小时**；**开卡后（8 核）预计 20–50 分钟**；hf-mirror 实测只有 0.5MiB/s（不可用）。→ 先下图片（≈28 分钟）出卡，视频权重后台并行（§6.3）；**大权重别在无卡模式下**。
 2. **24GB 卡只能跑 fast 档**（832×480）。1344×768 建议 ≥32GB（实测峰值 31.3GB），2K 建议 48GB，全部能力要 80GB（`03` §6.2）。
 3. 数据盘**默认只给 50GB**，装不下默认清单。镜像 README 第一句就要写「租机时把数据盘开到 **200GB**」。
 
@@ -71,7 +72,10 @@
 | 公共数据 | `/root/autodl-pub` 只读、网络盘「慢」 | 先 `ls` 查有没有我们要的权重，命中就拷到数据盘 |
 | 公网端口 | 只有 **6006 / 6008** 被映射；**实名认证即可**用；开其它端口要企业认证 | 统一入口放 6008；ComfyUI 不暴露 |
 | 端口地址 | 形如 `https://u39-xxx.nmb2.seetacloud.com:8443`，**未承诺固定** | 地址当易失配置，不要硬编码 |
-| 开机自启 | **没有**：systemd / rc.local / supervisor / cron 都不成立；API 的 `start_command` 只有 Pro/弹性部署有 | 交付物必须带幂等 `start.sh` |
+| 开机自启 | 官方文档层面**没有**；但实测平台带 `/init/bin/customer.cmd.sh` → 会执行 **`/etc/autodl.sh`**（默认不存在，创建后手动调用可生效） | 交付物仍必须带幂等 `start.sh`；`/etc/autodl.sh` 作为真自启候选（待重启验证） |
+| 基础镜像（实测） | **miniconda3 / Ubuntu 22.04.5 / Python 3.12.3 / torch 2.12.1+cu130**；`python`/`pip` 不在 PATH；无 node/ffmpeg/aria2 | 不重装 torch；调用用 `/root/miniconda3/bin/python`；node/ffmpeg/aria2 自己装 |
+| 无卡模式（实测） | cgroup **0.5 核 / 2GiB**；`nproc`/`free` 显示的是宿主（192 核/386GB），**不能用它判断规格** | 无卡只装环境/探测；**不要用它下大权重**（TLS 是 CPU 瓶颈） |
+| 平台公共数据（实测） | `/root/autodl-pub` → `/autodl-pub/data`（fuse 只读），**只有 CV/NLP 数据集**；`/.autodl`（Art 库）**不存在** | 两级公共资源都不可依赖；主来源 ModelScope |
 | 管理 API | **普通实例无 API**；Pro 有（含 `start_command`、`image/save`）、弹性部署有（企业） | 「一键起机器跑片」只能走 Pro（但 Pro 无数据盘，见 §11） |
 | 无卡模式 | 0.5 核 / 2GB / 0.1 元每小时；同账号同时 1 个；**会释放 GPU** | 可用来「纯下载」，但之后可能抢不回卡 |
 | 计费 | 按量开机计费、关机停；关机不预留 GPU；包年包月预留 | 出片完就关机；数据盘缩容到 50GB 以下不再收费 |
@@ -152,22 +156,23 @@ DSH 进程（服务端） ──http──> 127.0.0.1:8188 （插件 cfg.baseUrl
 
 | 层 | 选择 | 理由 |
 |---|---|---|
-| 基础镜像 | AutoDL 官方 **PyTorch 2.8 / Python 3.12 / Ubuntu 22.04 / CUDA 12.8** 一类镜像（以租用页实际列表为准） | 系统盘里已经有 torch + CUDA 运行时（推算约 9–11GB 已用），我们只在其上叠 ComfyUI 依赖，能压在 30GB 内 |
-| Python | 用基础镜像自带 conda 环境（**不再装第二个 Python**） | 每多一个 Python+torch 就是 +8GB，直接撞 30GB 墙（见 §4.6 风险） |
+| 基础镜像 | AutoDL 官方 **miniconda3** 镜像：**Ubuntu 22.04.5 + Python 3.12.3 + torch 2.12.1+cu130（CUDA 13.0）**（2026-11-16 实测，见 `06` §3） | 已带 torch/CUDA（约 14GB：miniconda 5.7G + /opt/nvidia 1.3G + /usr 7.2G）⇒ **绝不重装 torch**，只叠 ComfyUI 依赖 |
+| Python | 基础镜像自带 conda base（**`python`/`pip` 不在 PATH**，必须 `/root/miniconda3/bin/python` 或先 `source /root/miniconda3/etc/profile.d/conda.sh`） | 实测 `command -v python` = not found；每多装一个 Python+torch 就是 +8GB（见 §4.6 风险） |
 | Node | Node 22 LTS（`nodesource` 或官方 tarball 装到 `/opt/dsh/node`） | 本插件 `engines.node` 要求 Node ^22.19 或 ≥24 |
 | 反代 | 自写 ~120 行 Node 反代（复用已装 Node，零额外依赖、能透传 WebSocket） | 比装 nginx/caddy 省 100MB+，且启动方式与其它服务统一 |
 | 进程管理 | 不用 supervisor/pm2：`start.sh` + `setsid` + 自写 watchdog 循环 | 容器里本来就没有 init，多装一个守护进程只增加「第一下谁拉起来」的层数 |
 
 ### 4.2 镜像内容（构建脚本）
 
-> 归属 `deploy/autodl/build/`，全部幂等、可重跑；每个脚本结束都要打印「本步新增占用」。
+> 归属 `deploy/provision/`，全部幂等、可重跑；每个脚本结束打印「本步新增占用」。
+> **`00-env.sh` 必做**：`source /root/miniconda3/etc/profile.d/conda.sh && conda activate base`（实测 `python` 不在 PATH），并导出 `SVS_PY=/root/miniconda3/bin/python`、`SVS_PIP="$SVS_PY -m pip"`。
 
 | 脚本 | 做什么 | 关键点 |
 |---|---|---|
 | `00-preflight.sh` | 检查实例形态、`df -h /`、`nvidia-smi`、`ps -p 1`、记录基线已用量 | 顺便采集 §11「待实测」里的平台事实（PID1、rc.local、jupyter 启动命令） |
-| `10-system.sh` | `apt-get install -y ffmpeg aria2 git curl jq unzip vim tmux` + 时区/locale + 清 apt 缓存 | ffmpeg 是 `video_concat`/补帧抽取的硬依赖（`lib/concat.js`） |
+| `10-system.sh` | `apt-get install -y ffmpeg aria2 git curl jq unzip vim tmux` + 时区/locale + 清 apt 缓存 | **实测基础镜像没有 ffmpeg/aria2**；ffmpeg 是 `video_concat`/补帧抽取的硬依赖（`lib/concat.js`） |
 | `11-node.sh` | 安装 Node 22 到 `/opt/dsh/node`，`npm config set registry` 国内镜像 | 不污染系统 node |
-| `20-comfy.sh` | `git clone ComfyUI` → **pin 到 `core ≥ v0.44.0` 且含 PR #17511 的 master commit** → `pip install -r requirements.txt`（pip 缓存关掉） | 见 §4.6 版本走廊 |
+| `20-comfy.sh` | `git clone ComfyUI` → **pin 到含 PR #17511 的 master commit** → `/root/miniconda3/bin/python -m pip install -r requirements.txt`（pip 缓存关掉） | **不装 torch**（基础镜像已带 2.12.1+cu130）；见 §4.6 |
 | `21-nodes.sh` | 装 **5 个 custom_nodes（全装）** + `comfy-kitchen==0.2.41` + `comfyui-frontend-package==1.58.5` | 逐个 pin commit；**装完必须重启并跑 §4.9 的 class_type 矩阵** |
 | `22-patches.sh` | 应用我们自己的补丁（若有）与 `extra_model_paths.yaml` | 把 models 树指向数据盘 |
 | `23-sources.sh` | 生成 `/opt/src/`（ComfyUI@commit 的 `git archive` + 我们的 `.patch` + 各节点源码）与 `/opt/dsh-svs/LICENSES/` | GPL-3.0 的对应源码义务；约 100–150MB |
@@ -229,18 +234,21 @@ dsh_svs:
 
 > 为什么不全用软链：自定义节点里有几个目录（`pdd_acc`、`latent_upscale_models`、`frame_interpolation`）是**节点自己注册的 folder name**，`extra_model_paths` 用同名 key 更稳；`base_path` 一个变量就能整体换盘。
 
-### 4.4 体积预算（目标 ≤18GB，硬上限 30GB）
+### 4.4 体积预算（实测基线：目标 ≤22GB，硬上限 30GB）
 
-| 项 | 估算 | 备注 |
+> ⚠️ **`df -h /` 不能用来量镜像**：实测 overlay 的 `Used` 只反映可写层（52M），镜像层不计。体积验收必须"保存镜像 → 控制台看 `image_size`"（`06` §2）。
+
+| 项 | 实测/估算 | 备注 |
 |---|---|---|
-| 基础镜像已用（OS + conda + torch + CUDA） | 9–11 GB | 构建前 `df -h /` 实测 |
-| ComfyUI 依赖（transformers/accelerate/safetensors/opencv…） | 2–3 GB | 不复装 torch |
-| custom_nodes（5 个第三方包 + Manager） | 0.2–0.4 GB | 纯 Python，很小 |
-| comfy-kitchen + frontend 包 | 0.3–0.6 GB | 有预编译 wheel |
+| 基础镜像（OS + miniconda3 + torch 2.12.1+cu130 + /opt/nvidia） | **≈14.2 GB** | 实测 `miniconda3 5.7G + /opt/nvidia 1.3G + /usr 7.2G`（`06` §2/§3） |
+| ComfyUI 依赖（transformers/accelerate/safetensors/opencv…） | 2–3 GB | **不复装 torch** |
+| custom_nodes（5 个第三方包 + Manager） | 0.2–0.4 GB | 纯 Python |
+| comfy-kitchen + frontend 包 | 0.3–0.6 GB | 预编译 wheel |
 | Node 22 + DSH + 插件 + 依赖 | 0.6–0.9 GB | 全局安装 |
 | ffmpeg/aria2/git 等系统包 | 0.3 GB | |
+| `/opt/src` + `LICENSES`（GPL 义务） | 0.1–0.2 GB | 源码 tarball |
 | 运行时（edge / 权重 CLI / 引导页 / 脚本） | <0.05 GB | 纯 JS |
-| **合计** | **≈13–17 GB** | 留 10GB 余量给日志与临时文件 |
+| **合计** | **≈18–22 GB** | 余量只剩 8–12GB，**必须清 pip/conda 缓存**；超 30GB 就保存不了镜像 |
 
 ### 4.5 构建后自检（`99-verify.sh`，也是 Art 审核材料）
 
@@ -253,17 +261,19 @@ dsh_svs:
 7. `bash /root/start.sh` 后端口齐：**8188（ComfyUI 回环）、3090（weightsd）、6008（DSH）、6006（edge）**；`http://127.0.0.1:6006/` 带 token 返回 200、不带返回 401；`http://127.0.0.1:6006/weights/health` 200。
 8. **能力矩阵**：`node scripts/verify-capabilities.mjs --comfy http://127.0.0.1:8188` → 10 个有实现的 capability 全绿、2 个 `no-builtin-implementation` 显式标注（见 §4.9）。
 9. **普通镜像等价性**：`docker build` 产物跑同一份 `99-verify.sh` 也全绿（§4.7）。
+10. **体积**：`du -shx /` 不能作为镜像体积（overlay 只算可写层）——**保存镜像后在控制台读 `image_size`**，目标 ≤22GB（`06` §2）。
 
 ### 4.6 版本走廊与最大构建风险
 
-`03` §7.1 记录本机实测环境是 **torch 2.15.0.dev+cu132 / Python 3.14 / comfy-kitchen ≥0.2.41 / comfyui-frontend 1.58.5**，而 AutoDL 基础镜像给的是 **torch 2.8.0+cu128 / Python 3.12**。两件事必须先在实例里验证，否则镜像做出来也跑不了 int8：
+`03` §7.1 记录本机实测环境是 **torch 2.15.0.dev+cu132 / Python 3.14 / comfy-kitchen ≥0.2.41 / comfyui-frontend 1.58.5**；**2026-11-16 实测 AutoDL 基础镜像是 torch 2.12.1+cu130 / Python 3.12.3**（`06` §3）——比原假设的 2.8+cu128 近得多，R1 风险从「高」降为「中」，但 int8 内核仍必须冒烟：
 
 | 风险 | 现象 | 处理 |
 |---|---|---|
 | **int8 内核版本错配** | 首个采样步报 `int8_linear() got an unexpected keyword argument 'input_act_weight'`（`docs/workflows-catalog.md` 已记录同一坑） | 在 AutoDL 上试 `comfy-kitchen` 版本阶梯（0.2.41 → 最新）与 torch 2.8/2.9；仍不行则**降级权重形态**：`minimax_h3_*_pruned_fp8_scaled`（19.52GB/个，需 fp8 支持）或 bf16（37.46GB，体积/速度代价大） |
 | **新节点依赖 master 特性** | RelayVSR / 2K 需要 PR #17511 之后的 core | core pin 到「含该 PR 的 master commit」；不追最新 HEAD，`versions.json` 记录 commit |
 
-> 结论：**先做 M1 的「最薄可用镜像」（core + Qwen + H3 三档 + int8 冒烟），跑通再叠可选能力**。不要一上来把 5 个可选节点全装。
+> 结论：**先做 M1 的「最薄可用镜像」（core + Qwen + H3 三档 + 5 个节点 + int8 冒烟），跑通再叠可选能力**。
+> 实测环境：AutoDL = torch 2.12.1+cu130 / py3.12.3，本机 = 2.15dev+cu132 / py3.14 ⇒ **版本差已缩小，但 int8 内核必须冒烟**（`06` §8）。
 
 ### 4.7 部署形态：AutoDL 镜像 vs 普通 Docker 镜像（**分开做产物，共用脚本**）
 
@@ -511,12 +521,12 @@ for file in D:
 
 | 优先级 | 通道 | 何时用 | 校验 |
 |---|---|---|---|
-| 10 | `/root/autodl-pub`（平台公共数据/公共模型，只读） | 首启扫一次（深度 ≤3、超时 20s），**文件名命中**才用 | sha256 必须等于 catalog；不符跳过并告警 |
-| 20 | Art 公共模型库 `/.autodl/<md5 分段>`（**他人上传**） | **实测我们这批 0/5 命中**（§5.9），所以只是「机会性探测」：有 md5 才能探（路径 = `/.autodl/{md5[0:2]}/{md5[2:4]}/{md5[4:6]}/{md5}`） | 身份键只认 **md5 + size + 路径存在**；README 声称不算数 |
-| 40 | **ModelScope（默认主下载通道）** | 前两级没命中；**12 个默认文件全部覆盖**（见 §15.1） | 同名文件 sha256 与 HF **逐字节一致**（已抽查 3 个）；认 Range |
-| 50 | hf-mirror.com（第二下载通道） | ModelScope 缺文件 / 速率差 / 429 时 | `curl -L -C -` 断点续传（实测 206）；会 429 需退避 |
-| 80 | `source /etc/network_turbo` + 直连 huggingface.co | 两条镜像都不可用时 | 官方只代理 github/hf 域名，且「不承诺稳定」 |
-| 90 | 用户自己用网盘 / AutoPanel 上传 | 全都不通（人工兜底） | 用户行为，不是我们的渠道 |
+| 10 | `/root/autodl-pub`（平台公共数据） | 首启扫一次（深度 ≤3、超时 20s），**文件名命中**才用。**实测只有 CV/NLP 数据集，AI 权重 0 命中**（`06` §5.1） | sha256 必须等于 catalog；不符跳过并告警 |
+| 20 | Art 公共模型库 `/.autodl/...` | **实测普通容器实例根本没有这个挂载**（`/.autodl` 不存在，`06` §5.2）⇒ **关闭**，仅当用户手工填了路径才尝试 | 身份键 md5 + size + 路径存在 |
+| 40 | **ModelScope（默认主通道）** | **12/12 覆盖、sha256 与 HF 一致**；0.5 核下 4 并发实测 **9.4–11.4 MiB/s**（`06` §6） | 认 Range；`Revision=master`；并发 4–8 |
+| 50 | hf-mirror.com | 仅在 ModelScope 缺文件时尝试。**实测 0.24–0.56 MiB/s（基本不可用）** | 会 429；`curl -L -C -` 可续传但意义有限 |
+| 80 | `source /etc/network_turbo` + 直连 HF | 两条都不可用时。**实测 0.77 MB/s**（走 `10.37.1.23:12798` 代理） | 只代理 github/hf 域名，不承诺稳定 |
+| 90 | 用户自己用网盘 / AutoPanel / `cg` | 全都不通（人工兜底）；`cg` CLI 实测可用但库里没有我们的文件 | 用户行为，不是我们的渠道 |
 
 **hf-mirror 的实测要点（写进下载器注释）**
 
@@ -610,6 +620,8 @@ else:
 ### 5.9 Art 公共模型库现状（2026-11-13 匿名 API 实测）
 
 > 底稿：[`research/autodl/02-art-marketplace.md`](research/autodl/02-art-marketplace.md) §16。
+>
+> **2026-11-16 实地复核（`06` §5.2）**：普通容器实例里 **`/.autodl` 根本不存在**（Art 的挂载只给「应用实例」）⇒ 这一级对我们是**关闭**状态；`/root/autodl-pub` 也实测只有数据集。
 
 | 指标 | 实测值 |
 |---|---|
@@ -637,26 +649,26 @@ else:
 
 | 通道 | 典型速度 | 是否我们的渠道 | 用在哪 |
 |---|---|---|---|
-| **`/root/autodl-pub`**（平台公共数据/模型，只读） | 官方标「慢」（量级 20–50MB/s） | ❌ 平台 | **第一优先**：命中就 cp 到数据盘，**0 下载** |
-| **Art 公共模型库 `/.autodl/`** | 未公布（待实测） | ❌ 他人上传 | **实测我们这批 0 命中**（§5.9）；仅用户手填路径时用，身份键 md5 |
-| **hf-mirror.com** | 9.4MiB/s 聚合（64 并发）/ 单流 2.7MiB/s（实测） | ❌ 第三方镜像 | **默认主通道**（会 429，需退避） |
-| `source /etc/network_turbo` + 直连 HF | 官方未公布带宽 | ❌ 平台 | 兜底（仅 github/hf 域名，不承诺稳定） |
-| **ModelScope** | 26.2MiB/s（实测，非 AutoDL 机器） | ❌ 模型官方中国镜像 | **默认主下载通道**（快 hf-mirror ~2.8×；认 Range；会 404 若 `Revision=main`） |
+| **`/root/autodl-pub`**（平台公共数据） | fuse 网络盘；**实测只有数据集** | ❌ 平台 | 机会性探测（AI 权重 0 命中） |
+| **Art 公共模型库 `/.autodl/`** | 普通实例**未挂载**（实测不存在） | ❌ 他人上传 | 关闭（仅用户手填路径） |
+| **hf-mirror.com** | **0.24–0.56 MiB/s（本机实测，基本不可用）** | ❌ 第三方镜像 | 最后尝试（会 429） |
+| `source /etc/network_turbo` + 直连 HF | **0.77 MB/s（实测）** | ❌ 平台 | 兜底（仅 github/hf 域名） |
+| **ModelScope** | **9.4–11.4 MiB/s（0.5 核 4 并发实测）**；开卡后待测（预计更高） | ❌ 模型官方中国镜像 | **默认主下载通道**（认 Range；`Revision=master`） |
 | 网盘 / AutoPanel | 5–20MB/s（官方） | ❌ 用户自己 | 用户人工兜底 |
 | `/root/autodl-fs`（20GB 免费，网络盘） | 「IO 一般」 | ❌ 用户空间 | 用户**自己**跨实例缓存小件（CLIP/VAE/LoRA），不做 models 目录 |
 | 直连 huggingface.co | **不通**（25s 超时 0 字节） | — | 别指望 |
 
-> **为什么 ModelScope 排第二**：它托管的是同一批文件（`Comfy-Org/MiniMax-H3`、`Comfy-Org/Qwen-Image-2.1`、`lightx2v/Minimax-h3-Turbo` 三个仓库都在），sha256 与 HF 完全一致，且速度约为 hf-mirror 的 2.8 倍。它**不是我们的分发渠道**（第三方/官方镜像），符合"不做渠道"的约束。
+> **为什么 ModelScope 是主通道**：托管同一批文件（三个仓库都在）、sha256 与 HF 一致；**2026-11-16 在宁夏无卡实例实测 9.4–11.4 MiB/s（4 并发）**，而 hf-mirror 只有 0.24–0.56 MiB/s。它**不是我们的分发渠道**（官方镜像），符合"不做渠道"的约束。
 
-**首启时间预算**（三条路：公共资源命中 / ModelScope / hf-mirror）
+**首启时间预算**（按实测；0.5 核无卡模式 / 开卡待测）
 
-| profile | 体积 | 公共资源命中（cp 到数据盘） | **ModelScope 26.2MiB/s** | hf-mirror 9.4MB/s | hf-mirror 波动 5MB/s |
-|---|---|---|---|---|---|
-| `image-qwen` | 17.29GB | ≈5–15 min | **≈13 min** | ≈31 min | ≈58 min |
-| **`default`** | **88.58GB** | ≈25–75 min | **≈65 min** | ≈2.6 h | ≈4.9 h |
-| `full` | 231.39GB | ≈1.2–3.9 h | ≈2.8 h | ≈6.8 h | ≈12.9 h |
+| profile | 体积 | **ModelScope 无卡实测 10MiB/s** | ModelScope 开卡（预计 30–80MB/s） | hf-mirror（实测 0.5MiB/s） |
+|---|---|---|---|---|
+| `image-qwen` | 17.29GB | **≈28 min** | ≈4–10 min | ≈9 h（不可用） |
+| **`default`** | **88.58GB** | **≈2.4 h** | **≈20–50 min** | ≈46 h（不可用） |
+| `full` | 231.39GB | ≈6.3 h | ≈50 min–2 h | ≈5 天（不可用） |
 
-> 现实预期：26.2MiB/s 是**实测的聚合值**，且是在非 AutoDL 机器上；AutoDL 实例到 ModelScope 的实际速率必须实测（§13 第 8 条）。给用户的承诺按 **「图片 15–30 分钟、默认全量 1–2 小时（ModelScope）；hf-mirror 兜底 3–5 小时」** 说。
+> **结论（重要）**：① **不要在无卡模式下载大权重**——0.5 核下 TLS 是瓶颈，88.58GB 要 2.4h；② 开卡后（8 核/GPU）必须复测，按 CPU 瓶颈推算可到 30–80MB/s；③ **hf-mirror 在本实例基本不可用**，别再把它当兜底写进承诺。
 
 ### 6.2 「快」的四层手段（按收益排序）
 
@@ -758,7 +770,7 @@ start() {  # start <name> <pgrep-pat> <cmd...>
 }
 
 ensure_home
-start comfyui "ComfyUI/main.py" python /root/ComfyUI/main.py \
+start comfyui "ComfyUI/main.py" /root/miniconda3/bin/python /root/ComfyUI/main.py \
       --listen 127.0.0.1 --port 8188 \
       --models-directory "$BASE/models" \
       --output-directory "$BASE/workspace/comfy-output"
@@ -780,14 +792,28 @@ echo "➜ 6006 = ComfyUI/权重控制台：打开 <6006 地址>/?t=$(cat "$BASE/
 echo "  （地址在控制台「自定义服务」里复制；也可 ssh -CNg -L 6006:127.0.0.1:6006 -L 6008:127.0.0.1:6008 ...）"
 ```
 
-### 7.2 没有自启的三种应对（主路径 + 两条增强）
+### 7.2 开机自启：`/etc/autodl.sh` 官方钩子（实测发现，待重启验证）
+
+**2026-11-16 探针发现**：平台自带 `/init/bin/customer.cmd.sh`，内容是
+
+```bash
+#!/bin/bash
+echo "### /etc/autodl.sh run log file ###" > /tmp/autodl.sh.log
+bash /etc/autodl.sh >> /tmp/autodl.sh.log 2>&1
+if [ -e "/init/boot/common.sh" ]; then source /init/boot/common.sh; fi
+```
+
+`/etc/autodl.sh` **默认不存在**（所以没人用），但**我们手动创建后调用 customer.cmd.sh 能执行**（marker 落盘，`06` §5）。⇒ 这就是官方预留的"开机执行脚本"位置。
 
 | 方案 | 做法 | 状态 |
 |---|---|---|
-| **主路径** | README 第一行 + JupyterLab 首页 README 都写「先跑 `bash /root/start.sh`」；`status.sh` 一条命令看健康 | ✅ 本期 |
-| 增强 1 | `.bashrc` 末尾加幂等守卫（`pgrep` 命中就跳过，否则执行 `bash /root/start.sh`）—— 用户只要开任意终端（JupyterLab 终端/SSH）就自动起 | ✅ 本期（低风险，幂等） |
-| 增强 2 | Jupyter **server extension**（`c.ServerApp.jpserver_extensions`）在 JupyterLab 启动时 `Popen(start.sh)` | ⚠️ 待实测（AutoDL 是否读 `~/.jupyter/`、是否 root HOME，官方未说明），验通了再写进交付承诺 |
+| **主路径（候选）** | 镜像里放 `/etc/autodl.sh`：`nohup setsid /root/start.sh >> /root/autodl-tmp/dsh-svs/logs/boot.log 2>&1 &` | ⚠️ **待一次"关机→开机"验证**：marker 新增即成立；不新增则退回下一行 |
+| 兜底 1 | README/JupyterLab 首页写「先跑 `bash /root/start.sh`」；`status.sh` 看健康 | ✅ 必做（不依赖任何钩子） |
+| 兜底 2 | `.bashrc` 末尾幂等守卫（`pgrep` 命中即跳过）——开任意终端就起 | ✅ 本期（低风险） |
+| 不采用 | 改 `/init/jupyter/jupyter_config.py` 加 server extension | ❌ 改平台文件、升级镜像会被覆盖，收益不如 `/etc/autodl.sh` |
 | 仅 Pro/弹性部署 | `start_command` / `cmd` 真自启 | ❌ 本期不定（Pro 无数据盘，见 §11） |
+
+> 注意：`/root/.bashrc` 第 101 行是平台注入的 `source /etc/autodl-motd`，说明平台会维护 `.bashrc`；我们的守卫**只追加在末尾**，不覆盖平台片段。
 
 ### 7.3 端口矩阵与边缘层（两个映射口都给出去）
 
@@ -947,7 +973,7 @@ balanced 1344×768 单镜 ≈ 400s（estSeconds，含模型常驻后）
 
 | # | 风险 | 概率/影响 | 缓解 |
 |---|---|---|---|
-| R1 | int8 内核与 AutoDL 的 torch/CUDA 不匹配（§4.6） | 中 / **高**（出不了片） | M1 先做 int8 冒烟；失败则降到 `fp8_scaled`/`bf16` 权重（体积 +18GB/个）+ 改 catalog |
+| R1 | int8 内核与 AutoDL 的 torch 2.12.1+cu130 不匹配（§4.6） | **中**（实测 cu130，比原假设近）/ 高（出不了片） | M1 先做 int8 冒烟；失败则试 comfy-kitchen 版本阶梯，再不行降 `fp8_scaled`/`bf16` |
 | R2 | 6008 的 HTTP 映射不支持 WebSocket | 中 / 中 | 网关优先透传；SSH 隧道兜底；DSH 侧可退化轮询 |
 | R3 | 无自启导致「打开 6008 是空白的」 | 高 / 低（体验摩擦） | `.bashrc` 守卫 + Jupyter 首页 README + `status.sh`；Jupyter 扩展待实测 |
 | R4 | 数据盘默认 50GB 装不下 → 下载到一半失败 | 高 / 中 | 引导页/README 第一步就要求 200GB；`weightsd` 预检 + `DISK_FULL` 结构化报错 |
@@ -959,21 +985,35 @@ balanced 1344×768 单镜 ≈ 400s（estSeconds，含模型常驻后）
 | R10 | 第三方节点（PDD/SolAttn）稳定性 | 中 / 中 | 全装但不设默认档；pin commit；`-sol` 在 2K + cudaMallocAsync 下有 abort 记录 |
 | R13 | **双产物漂移**：AutoDL 镜像与普通 Docker 镜像越改越不一致 | 中 / 中 | 单一 `deploy/provision/` + `versions.json`；CI 同时跑两条 `99-verify.sh`；Docker 侧只允许差异在 entrypoint/端口/数据目录 |
 | R14 | **6006 暴露的 ComfyUI 无鉴权**：URL 泄漏即可白跑 GPU | 中 / 中 | 6006 前置 `edge` token 层（`?t=` → cookie）；`start.sh --rotate-token`；README 不贴链接 |
+| R15 | **镜像逼近 30GB**：实测基础层就 14.2GB，叠加后 ≈18–22GB | 中 / 高（超了就存不了） | 不重装 torch；清 pip/conda 缓存；`99-verify.sh` 断言；保存前 `du -sh` 复核 |
+| R16 | **hf-mirror 在本实例基本不可用**（0.24–0.56 MiB/s） | 已确认 / 中 | 主通道 ModelScope；hf-mirror 只作最后尝试；文档不承诺 hf-mirror 速度 |
 | R11 | **下载是唯一的慢变量**：ModelScope ≈1–2h / hf-mirror 2.5–5h（88.58GB），期间 429/断流/限速 | 中 / 中（用户以为坏了） | 双源梯队（ModelScope→hf-mirror）+ 断点续传 + stall 重连 + 进度可见；**先下图片（15–30min）**，视频后台并行；deny 文案给剩余量 |
-| R12 | **平台公共资源基本没货**：Art 公共库实测我们这批 0/12 命中（H3 全库无文件）；`autodl-pub` 尚未探测 | 已确认（Art）/ 未知（pub） | 不把「命中」写进承诺；Art 级默认关闭；主路径直接 ModelScope → hf-mirror |
+| R12 | **平台公共资源没货**：`autodl-pub` 实测只有数据集（AI 权重 0 命中）；`/.autodl` 普通实例**未挂载**；Art 库我们这批 0/12 | **已确认** | 不把「命中」写进承诺；两级都关闭；主路径 ModelScope |
 
 ---
 
-## 13. 待实测清单（开工前 30 分钟内可做完）
+## 13. 待实测清单
 
-1. `ps -p 1 -o comm=` / `systemctl status` → 确认无 PID1 init（决定 §7.2 写法）。
-2. `ls -l /etc/rc.local` + 重启看有无执行痕迹 → 确认 rc.local 是死文件。
-3. `ps -ef | grep [j]upyter` + `jupyter --paths` → 判断 Jupyter 扩展能否当自启钩子。
-4. `df -h /`（装完环境后）→ 真实系统盘占用；保存镜像后在镜像列表看 `image_size` → 压缩比。
-5. 关机→开机→复制 6008 地址 → **地址是否变化**；浏览器 F12 看 WS 是否 101。
-6. `mount | grep autodl` + `dd` 测 `/.autodl` 顺序/随机读 → 决定「软链 vs 拷到数据盘」。
-7. int8 冒烟（Qwen 出 1 张 512×512；H3 出 1 镜 56 帧 fast）→ 决定 §12 的 R1 走向。
-8. 在 AutoDL 实例上分别测 **ModelScope** 与 **hf-mirror**：单流 / 3 文件并发 / 8 连接的聚合速度、429 触发阈值、`curl -L -C -` 续传是否真的接上；再 `ls /root/autodl-pub` 看有没有 H3/Qwen 命中。
+**已完成（2026-11-16，见 [`research/autodl/06-probe-results.md`](research/autodl/06-probe-results.md)）**
+
+| # | 项 | 结果 |
+|---|---|---|
+| 1 | PID1 / systemd / rc.local | PID1=`bash /init/boot/boot.sh`；systemd 不可用；`/etc/rc.local` 不存在 |
+| 2 | 平台自启钩子 | **发现 `/etc/autodl.sh`**（由 `/init/bin/customer.cmd.sh` 调用；创建后手动验证生效） |
+| 3 | 基础镜像 | miniconda3 + py3.12.3 + **torch 2.12.1+cu130**；python 不在 PATH；无 node/ffmpeg/aria2 |
+| 4 | 磁盘 IO | 数据盘 **2.2GB/s 写 / 2.1GB/s 读**（xfs, /dev/md0） |
+| 5 | 平台公共资源 | `autodl-pub` 只有数据集；`/.autodl` **不存在**；`cg` CLI 可用但库里无我们的文件 |
+| 6 | 网络（无卡 0.5 核） | **ModelScope 9.4–11.4MiB/s（4 并发）**；hf-mirror 0.24–0.56（不可用）；直连 HF 0.77MB/s |
+| 7 | 端口 | 6006/6008/8188/3080/3090 全空闲；6006 本地 bind 200 |
+| 8 | 系统盘度量陷阱 | `df` 只反映可写层（52M）⇒ 体积验收必须看保存后的 `image_size` |
+
+**仍需开卡 / 重启验证（M0 剩余）**
+
+1. **`/etc/autodl.sh` 是否随开机自动执行**：marker 已在实例上布好（`/root/autodl-tmp/autostart-marker.log`），关机→开机后看是否新增。
+2. **开卡（8 核/GPU）后的下载速率**：ModelScope 是否到 30–80MB/s（决定首启时间能否压到 20–50min）。
+3. **int8 冒烟**：torch 2.12.1+cu130 + comfy-kitchen 0.2.41（Qwen 1 张 512×512；H3 1 镜 56 帧 fast）。
+4. **6006/6008 外部映射地址 + `/ws` 是否 101**（需控制台「自定义服务」地址）。
+5. **保存镜像后的 `image_size`**（体积验收，目标 ≤22GB）。
 
 ---
 
