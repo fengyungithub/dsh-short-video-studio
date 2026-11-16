@@ -3,6 +3,8 @@
 
 **完全本地 · 免费 · 零云端依赖**的**短剧 / 动画画布工作室**，作为 [DeepSeek Harness](https://github.com/deepseek-ai) 双面插件运行。所有生成都跑在**本地 ComfyUI** 上——不需要任何付费云 API、不消耗额度，装好即用，一次生成、无限出片。
 
+**统一契约（v1.1）**：后处理里的「超分」与「重生成」已收敛成一个能力 **`video.refine`**（工具 `video_refine`）：`target` 表达 `720p/1080p/1440p/2k/4k`（或 `1920x1080`），`strategy='preserve'|'regenerate'` 决定「只放大」还是「重画」，`fit='keep'|'cover'` 决定「保比例（1080p ⇒ 1920×1088）」还是「精确框（1920×1080，裁 8 px）」。旧 `video_upscale` / `video_regenerate` 与旧能力保留一个 minor 版本。详见 [`docs/unified-refine-contract.md`](docs/unified-refine-contract.md)。
+
 **画质已可达 2K / 4K 交付**：生成侧有**两阶段潜空间放大**（hires：首遍 896×512 → latent ×1.5 → 二遍重建，交付 1344×768）与**学习式 3D latent 放大**（`…-2k` 族：×2 → 交付 **2688×1536**）；后处理侧有独立的**视频超分** `video.upscale`（逐帧 CNN ×2/×4 + **RelayVSR** 参考帧扩散 ×2/×4，×2 仅 **25.3s**，**内容不变、音轨原样带回**）与**视频重生成** `video.regenerate`（Open-H3 Regenerate，1080p/2K，**会重画内容**）。加速侧可选 **Pika H3 Flex 6 步 / PDD 8 步 / Sol-Attn 块稀疏**，见[社区加速与放大技术](#社区加速与放大技术2026-11-重点)。
 
 > 一句话：**Agent 按你定义的 skill 编排流程，把生成请求派发到本地 ComfyUI 执行，产物落进可视化画布，还能通过飞书远程操控创作。**
@@ -154,7 +156,7 @@ Agent 会按 skill 定义的流程推进：项目简报 → 故事大纲 → 角
 | 独立重生成（Open-H3） | latent 放大 → σ0.909 起 3 步重画 | 1080p / 2K | 557.3s |
 | 独立补帧（RIFE） | 整数倍补帧 + D2 尾部补齐 | 分辨率 / 时长不变 | 10.5s（48fps） |
 
-**怎么选**：默认 `video_upscale`（像素最便宜、时间最稳）；要更快更干净选 **RelayVSR**；要纹理/材质选 **SeedVR2**；要「纹理 / 小字 / 材质」且接受重画选 `video_regenerate`；生成内放大只在需要与续接链叠用时选。**超分按分镜做，不要对成片做**。
+**怎么选**：统一入口 `video_refine`（缺省 `strategy='preserve'`，按配置解析实现）：要最便宜/最稳就让它落到像素 ×2；要更快更干净在设置页把该档指到 **RelayVSR**；要纹理/材质指到 **SeedVR2**；要「纹理 / 小字 / 材质」且接受重画用 `strategy='regenerate'`；生成内放大（hires/2K 清单）只在需要与续接链叠用时选。**精修按分镜做，不要对成片做**（成片统一尺寸用 `video_concat(conform='1080p')`）。
 
 **诚实边界**：2K/4K 的像素尺寸是真的，但「交付 2K」≠「细节等于 2K 渲染」——像素链路没有跨帧先验，合成的高频不等于真实细节（实测 2K 交付有效细节约 1.9K）。倍数放大适合交付规格与观感；两条 4K 路线优劣必须眼判。详见 [`docs/video-upscale.md`](https://github.com/fengyungithub/dsh-short-video-studio/blob/main/docs/video-upscale.md) 与 [`docs/benchmarks.md`](https://github.com/fengyungithub/dsh-short-video-studio/blob/main/docs/benchmarks.md)。
 
@@ -189,7 +191,7 @@ Agent 会按 skill 定义的流程推进：项目简报 → 故事大纲 → 角
 | `minimax-h3-ref2v-*` / `minimax-h3-i2v-*` | 视频参考绑定 / 首末帧 | fast / balanced / quality | 832×480 / 1344×768 | H3 AV 模型（带声音、原生字幕） |
 | `minimax-h3-{ref2v,i2v}-ctx-*` | 链式续接 | 同左（`priority -100`） | 同左 | 传 `continuity_from` 时选用 |
 | `minimax-h3-*-2k` / `-hires` | 生成内放大 | quality（+ fast/pdd 变体） | 2688×1536 / 1344×768 | 学习式 latent ×2 或两阶段 |
-| `video-upscale-{x2,x4,seedvr2-3b,relayvsr-x2,relayvsr-x4}` | 视频超分 | quality（并列实现） | 2K / 4K / 5.4K | **内容不变**、音轨原样 |
+| `video-upscale-{x2,x4,seedvr2-3b,relayvsr-x2,relayvsr-x4}` / `open-h3-regenerate-2k{,-solattn}` | 视频精修（`video.refine`，preserve 5 份 + regenerate 2 份；另有 latent 入口 1 份 internal） | quality（并列实现，按 `strategy` 过滤） | 720p/1080p/1440p/2k/4k 命名目标；keep 保比例、cover 精确框 | preserve **内容不变**；regenerate **会重画**、需抽帧核对 |
 | `open-h3-regenerate-2k`（+ `-latent` 实验件） | 视频重生成 | quality（`priority -30`） | 1080p / 2K | **会重画**、需提示词 |
 | `video-interpolate-rife` / `minimax-music3` / `extract-frame` / `image-crop` | 补帧 / 音乐 / 抽帧 / 裁切 | 未分档 | — | 后处理与音频 |
 
@@ -205,7 +207,7 @@ Agent 会按 skill 定义的流程推进：项目简报 → 故事大纲 → 角
 - **请求了不存在的档位不会静默换档**：如 i2v 请求 `tier=balanced` → 工具**显式报错并列出可用档位**，改请求可用档位即可（不要原样重试）。
 - **分辨率读清单（长边）+ 画布比例推导**：`fast` 长边 832、`balanced`/`quality` 长边 1344；工具条会显式传 `size=WxH`（显式优先）。长边由**清单**声明，UI 不按档位名硬编码。
 - **`resolutionLock`：有些实现的尺寸不能被调用方改写**。两阶段放大类清单（`…-hires` / `…-2k`）的**首遍尺寸是图结构的一部分**（放大倍率写死在节点上），所以它们声明 `resolutionLock: { graph, scale }`：显式 `width`/`height` 与画布 `aspectRatio` **都不生效**，交付尺寸 = `graph × scale`，并且**一定带一条 `warnings` 如实说明尺寸被改写**。这不是"忽略参数"，是清单在保护自己的底片——从错的尺寸起放大，交付尺寸会与调用方以为的静默不一致。校验 `node scripts/smoke-hires-lock.mjs`；契约见 [`docs/tier-strategy-design.md`](https://github.com/fengyungithub/dsh-short-video-studio/blob/main/docs/tier-strategy-design.md) §2、[`docs/hires-two-pass-upscale.md`](https://github.com/fengyungithub/dsh-short-video-studio/blob/main/docs/hires-two-pass-upscale.md)。
-- **`video.upscale` 是另一条尺寸语义**：超分不进采样器、不占 H3 的 token，**尺寸跟着输入视频走**，所以它**必须**声明**尺寸来源**（`upscale.sizing` + `factor` / `shortSide`）且**不得**声明 `resolutionLock`（两者互斥，校验器会拒）。尺寸来源两种形态：`sizing='factor'`（交付 = 源 × 倍率，像素空间 CNN；`target_width` 只是事后收敛）与 `sizing='short-side'`（交付由实现的**目标短边**推导，扩散/恢复类模型用；此时**不得**再声明 `factor`，且**必须**声明 `params.out_short_side` 让 runner 把短边回注实现——`target_width` 因此变成「让模型按目标渲染」而不是先渲染再降采样）。另有一个维度 `upscale.chunking`：`caller`（缺省，逐帧独立 ⇒ runner 可按像素-帧预算自动分块）或 `internal`（自带跨帧时间先验 ⇒ 外层**不**切，显存交给实现自己管）。想要固定比例/尺寸的生成用生成类能力，想给已有片段提分辨率用 `video.upscale`。
+- **`video.refine` 用三个正交维度描述实现**：`refine.output.sizing`（`factor` 源×N / `target` 按目标渲染 / `grid` 固定命名网格）、`refine.redraw`（是否重画内容）、`refine.chunking`（`caller` 逐帧独立可外层切 / `internal` 自带跨帧时间窗）。尺寸入口统一是 `output.default` + 调用面的 `target`；网格实现声明 `output.grids`（1080p/2k/1440p/4k）与 `output.crop`（`graph` = 用注入的 ImageCrop 裁、`builtin` = 实现内部裁、`none` = 不能裁）。**不得**声明 `resolutionLock`；`refine` 块与旧 `upscale`/`regenerate` 块**双向互斥**；注入点 `params.*.to.node` 必须存在于图里（加载期 fail-closed）。旧的 `upscale.sizing`/`short-side` 语义在迁移期仍可读（归一化为 `target` + `shortSideOnly`）。
 - **策略与档位的关系**：策略就是把「哪些档用哪份清单」存成一套并起个名；点选后写入配置 `tiers`（快照语义）。**策略声明了它提供哪些档位**——只挑了 balanced 的策略就没有 fast/quality，工具条不显示、请求会显式报错。设置页**默认只列策略与名称**，档位表单点该策略的「编辑档位」才展开：内置默认那条＝把逐档实现一次配齐（保存为逐档显式选择），自建策略＝就地改它的档位快照。两者都随时可改，技能侧始终只传 `tier`。
 - **链式续接（`continuity_from`）怎么用**：同场景后续镜传 `continuity_from=上一镜的视频节点 id`；该镜**必须**用声明了 `chain` 的实现渲染（各能力的 `…-ctx-*` 清单，或由配置面 `pins` 指到它们）——上一镜没有链式序号时会**显式报错**，不会悄悄退化成"另起一镜"。硬约束：① **一条链内首遍尺寸必须一致**（= 采样器实际跑的尺寸，**不是交付尺寸**——链上传递的是首遍 latent，latent 不能缩放；交付尺寸可以不同，所以放大档与同首遍的非放大档能互接，首遍不同则显式报错）；② **首镜（起链）也得用链式实现**，否则下一镜接不上；③ `length` 填**交付帧数**（续接实现自己多采 22 帧再裁掉）；④ 跨场景**不要**续接，直接换镜。成本：续接镜比同档标准实现慢约 **1.3–1.5×**（i2v `fast` 实测 40.4s vs 30.5s，多采 22 帧 + 多一组上下文 conditioning）。
 - **加速不暴露到产品层**：设置页每个能力默认只放**一条内置默认策略**（跟随注册表首选 = 各档非加速首选实现）。**技能与文档只写 `tier`，不写加速实现 id 或节点名。**
@@ -233,7 +235,7 @@ Agent 会按 skill 定义的流程推进：项目简报 → 故事大纲 → 角
 | 组 | 工具 |
 |---|---|
 | 生成 | `comfy_generate_image` · `comfy_generate_video` · `comfy_generate_music`（BGM）· `comfy_render`（通用入口，模型无关）· `comfy_list_workflows`（查能力/工作流） |
-| 后处理 | `extract_frame`（抽帧）· `extract_audio`（抽音轨，作声线参考）· `image_crop`（图片裁切：画布图片节点 / 图片资产 → 指定矩形或按面板均分；角色卡「三视图 → 裁正面当单视图」用它）· `video_concat`（拼接成片）· `video_upscale`（超分：画布视频节点 → 像素空间 ×2/×4，可换模型与工作流）· `video_interpolate`（补帧：48/60fps，时长与音轨不变） |
+| 后处理 | `extract_frame`（抽帧）· `extract_audio`（抽音轨，作声线参考）· `image_crop`（图片裁切：画布图片节点 / 图片资产 → 指定矩形或按面板均分；角色卡「三视图 → 裁正面当单视图」用它）· `video_concat`（拼接成片）· `video_refine`（精修：目标分辨率 + keep/cover + preserve/regenerate，一调用换实现）· `video_upscale`（旧，超分）· `video_regenerate`（旧，重画）· `video_interpolate`（补帧：48/60fps，时长与音轨不变） |
 | 画布 | `canvas_list_nodes` · `canvas_write_node` · `canvas_get_node` · `canvas_write_prompt_bank`（每镜分档提示词） · `canvas_get_prompt` · `canvas_group_nodes` · `canvas_reorder` · `canvas_get_state` · `canvas_set_state` |
 | 资产 | `asset_list`（列出跨会话资产，含 kind）· `asset_to_canvas`（物化回画布：图片/视频/音频→媒体节点，文本→text/table 节点）· `asset_ingest`（系列模式：用户批准清单后，AI 把节点/文件登记进资产库；默认不覆盖同名） |
 

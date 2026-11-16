@@ -422,7 +422,8 @@ DSH **设置 → ComfyUI**，六个分区（顺序固定）：
 | `video.reference2video` | 参考绑定生成视频（r2v） | ✅ MiniMax H3 |
 | `video.image2video` | 首末帧串联生成视频（i2v） | ✅ MiniMax H3 |
 | `video.text2video` | 纯文本生成视频 | ⬜ 词汇表已登记，未随包提供 |
-| `video.upscale` | 视频超分（输入是**已有视频**，不是提示词） | ✅ RealESRGAN ×2 / ×4，SeedVR2 3B，RelayVSR ×2 / ×4（需较新 ComfyUI 核心） |
+| `video.refine` | 视频精修（**已有视频**；`target` 表达 720p–4k，`strategy` preserve/regenerate，`fit` keep/cover） |
+| `video.upscale`（旧） | 视频超分（已并入 `video.refine` 的 preserve 类） | ✅ RealESRGAN ×2 / ×4，SeedVR2 3B，RelayVSR ×2 / ×4（需较新 ComfyUI 核心） |
 | `image.from_video` | 抽帧（视频 → 图片） | ✅ |
 | `audio.tts` | 语音合成 | ⬜ **当前无实现**（旁白由视频 AV 模型原生生成或后期添加） |
 | `audio.music` | 音乐 | ✅ Music 3（独立 BGM 音频节点；未混音） |
@@ -843,8 +844,8 @@ STEP 8 会：**拼接全片**（`video_concat`，含音轨）→（按开场选�
 | 「接在上一镜后面继续拍」 | **链式续接**：`continuity_from=上一镜节点 id` | `comfy_generate_video(..., continuity_from=…)` |
 | 「把 S03 的末帧取出来」 | 抽帧 → 存为图片节点 | `extract_frame` |
 | 「把这几段按顺序拼成成片」 | 拼接（含音轨） | `video_concat` |
-| 「把这两镜放大到 2K / 4K」 | **对单个片段**做像素空间超分（音轨原样带回） | `video_upscale` |
-| 「把 S03 重生成得更清晰（2K）」 | **对单个片段**做重生成（会重画内容；源音轨接回，帧数不变；须抽帧核对身份/口型） | `video_regenerate` |
+| 「把这两镜放大到 2K / 4K」 | **对单个片段**做保内容放大（音轨原样带回） | `video_refine(target='2k'/'4k')` |
+| 「把 S03 重生成得更清晰（2K）」 | **对单个片段**做重画（会改内容；源音轨接回，帧数不变；须抽帧核对） | `video_refine(strategy='regenerate', target='2k')` |
 | 「把这几镜补到 48 / 60fps」 | **对单个片段**补帧（时长与音轨不变；成片不补） | `video_interpolate` |
 | 「把简报 / 镜头表写到画布上」 | 写文本 / 表格节点 | `canvas_write_node` |
 | 「把这张卡登记进资产库」 | 单项目：**不会**自动做——你**在画布上点「入库」**；系列模式：G-A 资产总览卡批准后 AI 可调 `asset_ingest` | — |
@@ -878,16 +879,16 @@ STEP 8 会：**拼接全片**（`video_concat`，含音轨）→（按开场选�
 | 路线 | 怎么开 | 机制 | 交付尺寸 | 代价（124 帧实测，仅量级参考） |
 |---|---|---|---|---|
 | **原生** | 什么都不做 | 直接采样 | `fast` 832×480 / `balanced`·`quality` 1344×768 | fast 25s / balanced 166s / quality 397s |
-| **后处理逐镜超分（推荐）** | 片段生成完后 `video_upscale` | 像素空间逐帧 CNN ×2 / ×4，**不经过模型、不重画内容**，音轨原样带回 | 原生 1344×768 → ×2 = **2688×1536**；×4 = 5376×3072（可用 `target_width=4032` 收敛到 **4032×2304**，即「4K 级」） | 逐帧线性 ≈2.2–2.6 s/帧：2K **68.1s**（热；冷加载 155.7s）；4K 级 **241.3s**（原生 ×4 收敛）/ 261.6s（2K 再 ×2 收敛） |
+| **后处理逐镜超分（推荐）** | 片段生成完后 `video_refine(target='2k')` | 像素空间逐帧 CNN ×2 / ×4，**不经过模型、不重画内容**，音轨原样带回 | 原生 1344×768 → ×2 = **2688×1536**；×4 = 5376×3072（可用 `target_width=4032` 收敛到 **4032×2304**，即「4K 级」） | 逐帧线性 ≈2.2–2.6 s/帧：2K **68.1s**（热；冷加载 155.7s）；4K 级 **241.3s**（原生 ×4 收敛）/ 261.6s（2K 再 ×2 收敛） |
 | **生成内放大** | 在设置页把该档指向放大类实现（`…-hires` / `…-ctx-*-2k`） | hires：首遍 896×512 → latent ×1.5 → 二遍重建；2K 族：1344×768 → 学习式 latent ×2 → 低 σ 精修 | hires **1344×768**；2K 族 **2688×1536**（`fast` 1664×960） | 分钟级到几十分钟级（2K 族 `quality` 约 30–45 分钟） |
 
 ### 9.1 怎么选（产品口径）
 
-- **要让已生成的片段提分辨率 → 默认用 `video_upscale`（后处理超分）**。同交付尺寸下它比生成内两阶段便宜 **6–10×**，且在唯一「干净可比」的格子里有效细节更高。
+- **要让已生成的片段提分辨率 → 默认用 `video_refine`（preserve）**。同交付尺寸下它比生成内两阶段便宜 **6–10×**，且在唯一「干净可比」的格子里有效细节更高。
 - **生成内放大（hires）的价值在别处**：它能**与链式续接叠用**（链上流动的是首遍 latent，交付尺寸不参与续接），而且放大后的 latent 还能被第二次采样消费——**但不要把它当成「上 2K 的手段」**，那条路已被 `video_upscale` 取代。
 - **超分建议按分镜做，不要对成片做**：分镜 ≤124 帧落在已验证的显存包线内，失败只毁一镜、可断点重跑；对整片放大则失败代价与显存峰值都放大到全片。
 - **先分清你要的是哪一件事**：
-  - 「**更大尺寸**」→ 超分（`video_upscale`）：不重画内容、**不打断续接链**、便宜；
+  - 「**更大尺寸**」→ 超分（`video_refine`）：不重画内容、**不打断续接链**、便宜；
   - 「**更顺（不卡顿）**」→ 逐镜补帧（`video_interpolate` 到 48fps）：只加时间信息、不改尺寸也不打断链；**整片必须同一帧率**；
   - 「**更好的画面**」→ 改档重渲：会打断续接链，且**连锁重渲下游**，贵得多。
 
@@ -1186,7 +1187,7 @@ node scripts/import-comfy.mjs exported.json \
 | `tier` / `group` | 一档一清单；同 `group` 聚合为家族（下拉按家族分组） |
 | `resolution` | `policy: aspect-ratio` + `longSide`（或 `default`）⇒ 由画布比例推导尺寸 |
 | `resolutionLock` | 声明「尺寸不可被调用方改写」，两种形态：`{ graph, scale }`（图锁定）与 `{ scale }`（只锁倍率）。**带锁的实现一定回一条 warning** |
-| `upscale.sizing` / `factor` / `shortSide` / `chunking` | 只用于 `video.upscale`：尺寸来源与分块归属（`caller` 可被外层分块 / `internal` 自带时间先验）。**超分不得声明 `resolutionLock`**（互斥，校验器会拒） |
+| `refine.output.sizing` / `redraw` / `chunking` / `crop` | 只用于 `video.refine`：尺寸来源（factor/target/grid）、是否重画、分块归属、裁剪方式（graph/builtin/none）。**不得声明 `resolutionLock`**；与旧 `upscale`/`regenerate` 块双向互斥 |
 | `chain` | 声明支持**链式续接**（该实现产物可作下游 `continuity_from` 的来源）。**不声明就不作续接源** |
 | `requiresNodes` | 依赖的节点类名；缺节点时该实现**置灰不可用**，并在报错里说明——**不静默回退** |
 | `priority` | 负数 = 不做隐式默认（只在你显式选中时用）；`internal: true` = 诊断清单，完全不参与解析与 UI |
@@ -1283,7 +1284,8 @@ whenToUse: 适用于……不适用于……
 | `comfy_list_workflows` | — | 列出能力 → 档位（可用性 / 交付尺寸 / 实测耗时），实现 id 收在诊断字段 |
 | `extract_frame` | `video_node`（必填）、`frame_index`（默认 `-1` 末帧） | 抽帧 |
 | `video_concat` | `nodes[]`（≥2，按顺序） | 拼接（含音轨） |
-| `video_upscale` | `video_node`（必填）、`tier`、`target_width`、`chunk_frames` | 超分 |
+| `video_refine` | `video_node`（必填）、`target`、`fit`、`strategy`、`tier`、`prompt`、`handoff`、`chunk_frames` | 精修（超分/重画统一入口） |
+| `video_upscale`（旧） | `video_node`、`tier`、`target_width`、`chunk_frames` | 超分（旧别名） |
 | `canvas_list_nodes` / `canvas_get_node` | `nodeId` | 读画布 |
 | `canvas_write_node` | `kind`（text\|table）、`title`、`content` | 写文本 / 表格（同时导出 PDF / HTML 供飞书送达） |
 | `canvas_write_prompt_bank` / `canvas_get_prompt` | `prompts{fast,balanced,quality}` / `nodeId`+`tier` | 提示词库：每镜三段落画布；当前策略三段同文 |

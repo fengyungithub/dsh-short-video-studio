@@ -1,5 +1,7 @@
 # 视频重生成（video.regenerate）：把 768p 片段在目标分辨率上重画
 
+> **⚠ 契约已升级（v1.1，2026-11）**：本能力已并入统一契约 **`video.refine`**（工具 `video_refine`）——`video.regenerate` 作为**旧能力**保留一个 minor 版本（旧工具照常可用、输出形状不变），新代码请用 `video.refine`（`strategy="regenerate"`）。统一的目标语义（720p/1080p/1440p/2k/4k、keep/cover、exact 判定）与迁移口径见 [`docs/unified-refine-contract.md`](unified-refine-contract.md)。**本文保留作测量数据与语义底稿**，其中工具名/能力名按历史口径书写。
+
 > 状态：**已实现 · 首版**（2026-11-07）· balanced 渲染自动存 draft latent，`handoff='auto'` 已接线（§9.5）
 > 能力 `video.regenerate` · 工具 `video_regenerate(video_node, prompt?, target?, start_sigma?, steps?, tier?, seed?)`
 > 清单 `open-h3-regenerate-2k`（`priority: -30`，不做隐式默认）
