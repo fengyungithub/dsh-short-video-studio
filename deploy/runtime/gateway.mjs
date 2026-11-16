@@ -1,0 +1,124 @@
+#!/usr/bin/env node
+// gateway.mjs — 镜像对外的唯一网关（Node，零依赖）。DSH 与 ComfyUI 都保持官方原样，适配全在这里：
+//   6006 (0.0.0.0) → 127.0.0.1:8080  DSH：
+//       · 服务端持有 v1/v2 cookie（浏览器零 token/零 cookie），按路径注入
+//       · 剥 Origin/Referer（DSH isTrustedApiRequest 要求 Origin.host == Host，否则 403）
+//       · /connect → 302 /api/remote.mux；每次 WS 现换新凭证（DSH 每个凭证只允许一条 WS）
+//       · 401/409 自动重换 cookie 并重试一次
+//   6008 (0.0.0.0) → 127.0.0.1:8188  ComfyUI：纯透传（HTTP + WS），无鉴权
+// 用法：node gateway.mjs --dsh-port 6006 --dsh-upstream 127.0.0.1:8080 \
+//                        --comfy-port 6008 --comfy-upstream 127.0.0.1:8188 \
+//                        --token-file /root/autodl-tmp/dsh-svs/dsh.token
+import { createServer, request } from 'node:http'
+import { connect } from 'node:net'
+import { readFileSync } from 'node:fs'
+
+const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > -1 && process.argv[i + 1] ? process.argv[i + 1] : d }
+const DSH_PORT = Number(arg('dsh-port', 6006))
+const DSH = arg('dsh-upstream', '127.0.0.1:8080')
+const COMFY_PORT = Number(arg('comfy-port', 6008))
+const COMFY = arg('comfy-upstream', '127.0.0.1:8188')
+const TOKEN_FILE = arg('token-file', '/root/autodl-tmp/dsh-svs/dsh.token')
+const [DH, DP] = DSH.split(':')
+const [CH, CP] = COMFY.split(':')
+const tok = () => { try { return readFileSync(TOKEN_FILE, 'utf8').trim() } catch { return '' } }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+// ---------- 通用 ----------
+const cleanHeaders = (req, host) => {
+  const h = { ...req.headers, host }
+  delete h.origin; delete h.referer            // DSH 的 Origin 校验；ComfyUI 也不需要
+  h['sec-fetch-site'] = 'same-origin'
+  delete h['accept-encoding']                  // 避免上游压缩流与透传交错
+  return h
+}
+const isApi = (p) => p === '/api' || p.startsWith('/api/')
+
+// ---------- DSH ----------
+let v1 = '', v2 = ''
+const setCookieOf = (res) => {
+  const sc = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [res.headers.get('set-cookie')].filter(Boolean)
+  return sc.map((c) => c.split(';')[0]).join('; ')
+}
+async function exchangeV1() {
+  const r = await fetch(`http://${DSH}/?token=${encodeURIComponent(tok())}`, { redirect: 'manual' })
+  const c = setCookieOf(r); if (!c) throw new Error('v1 ' + r.status); v1 = c
+}
+async function exchangeV2() {
+  const r = await fetch(`http://${DSH}/connect?token=${encodeURIComponent(tok())}`, { redirect: 'manual' })
+  const c = setCookieOf(r); if (!c) throw new Error('v2 ' + r.status); v2 = c
+}
+async function freshV2() {
+  const r = await fetch(`http://${DSH}/connect?token=${encodeURIComponent(tok())}`, { redirect: 'manual' })
+  const c = setCookieOf(r); if (!c) throw new Error('freshV2 ' + r.status); return c
+}
+async function ensure(which, tries = 120) {
+  for (let i = 0; i < tries; i++) { try { await (which === 'v2' ? exchangeV2() : exchangeV1()); return } catch { await sleep(1000) } }
+}
+await ensure('v1'); await ensure('v2')
+console.log('[gateway] dsh cookies ready')
+
+const dshCookie = (path) => (isApi(path) ? v2 : v1)
+function dshProxy(req, res, path, retried = false) {
+  const headers = cleanHeaders(req, `${DH}:${DP}`); headers.cookie = dshCookie(path)
+  const up = request({ host: DH, port: Number(DP), path, method: req.method, headers }, (ur) => {
+    if (ur.statusCode === 401 && !retried) {
+      ensure(isApi(path) ? 'v2' : 'v1', 5).then(() => dshProxy(req, res, path, true)).catch(() => { res.writeHead(502); res.end('dsh auth refresh failed') })
+      ur.resume(); return
+    }
+    const h = { ...ur.headers }; delete h['set-cookie']
+    res.writeHead(ur.statusCode || 502, h); ur.pipe(res)
+  })
+  up.on('error', () => { if (!res.headersSent) { res.writeHead(502, { 'content-type': 'text/plain' }); res.end('dsh upstream unreachable') } })
+  req.pipe(up)
+}
+async function dshWs(req, socket, head, retried = false) {
+  let cookie
+  try { cookie = await freshV2() } catch { cookie = v2 }
+  const h = cleanHeaders(req, `${DH}:${DP}`); h.cookie = cookie
+  const conn = connect(Number(DP), DH, () => {
+    conn.write([`GET ${req.url} HTTP/1.1`, ...Object.entries(h).map(([k, v]) => `${k}: ${v}`)].join('\r\n') + '\r\n\r\n')
+    if (head?.length) conn.write(head)
+    conn.once('data', (chunk) => {
+      if (!retried && /^HTTP\/1\.[01] (401|409)/.test(chunk.toString('latin1'))) {
+        conn.destroy(); dshWs(req, socket, head, true).catch(() => socket.destroy()); return
+      }
+      socket.write(chunk); conn.pipe(socket); socket.pipe(conn)
+    })
+  })
+  conn.on('error', () => socket.destroy()); socket.on('error', () => conn.destroy())
+}
+
+const dshServer = createServer((req, res) => {
+  const url = new URL(req.url || '/', 'http://x')
+  if (url.pathname === '/healthz') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: true, service: 'dsh', upstream: DSH, v1: !!v1, v2: !!v2 })) }
+  if (url.pathname === '/connect') { res.writeHead(302, { location: '/api/remote.mux', 'cache-control': 'no-store' }); return res.end() }
+  dshProxy(req, res, req.url || '/')
+})
+dshServer.on('upgrade', (req, socket, head) => dshWs(req, socket, head))
+dshServer.listen(DSH_PORT, '0.0.0.0', () => console.log(`[gateway] 0.0.0.0:${DSH_PORT} -> dsh ${DSH} (browser zero token/cookie)`))
+
+// ---------- ComfyUI ----------
+function comfyProxy(req, res) {
+  const headers = cleanHeaders(req, `${CH}:${CP}`)
+  const up = request({ host: CH, port: Number(CP), path: req.url, method: req.method, headers }, (ur) => {
+    res.writeHead(ur.statusCode || 502, ur.headers); ur.pipe(res)
+  })
+  up.on('error', () => { if (!res.headersSent) { res.writeHead(502, { 'content-type': 'text/plain' }); res.end('comfyui upstream unreachable') } })
+  req.pipe(up)
+}
+const comfyServer = createServer((req, res) => {
+  const url = new URL(req.url || '/', 'http://x')
+  if (url.pathname === '/healthz') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: true, service: 'comfyui', upstream: COMFY })) }
+  comfyProxy(req, res)
+})
+comfyServer.on('upgrade', (req, socket, head) => {
+  const h = cleanHeaders(req, `${CH}:${CP}`)
+  const conn = connect(Number(CP), CH, () => {
+    conn.write([`GET ${req.url} HTTP/1.1`, ...Object.entries(h).map(([k, v]) => `${k}: ${v}`)].join('\r\n') + '\r\n\r\n')
+    if (head?.length) conn.write(head)
+    socket.pipe(conn); conn.pipe(socket)
+  })
+  conn.on('error', () => socket.destroy()); socket.on('error', () => conn.destroy())
+})
+comfyServer.listen(COMFY_PORT, '0.0.0.0', () => console.log(`[gateway] 0.0.0.0:${COMFY_PORT} -> comfyui ${COMFY} (no auth)`))

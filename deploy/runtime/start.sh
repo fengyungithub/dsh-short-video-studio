@@ -10,9 +10,10 @@ SVS_DATA_DIR="${SVS_DATA_DIR:-/root/autodl-tmp/dsh-svs}"
 SVS_PY="${SVS_PY:-/root/miniconda3/bin/python}"
 SVS_COMFY_DIR="${SVS_COMFY_DIR:-/root/ComfyUI}"
 SVS_NODE_DIR="${SVS_NODE_DIR:-/opt/dsh/node}"
-SVS_COMFY_PORT="${SVS_COMFY_PORT:-6008}"        # 对外 ComfyUI（0.0.0.0）
-SVS_DSH_FRONT_PORT="${SVS_DSH_FRONT_PORT:-6006}" # 对外 DSH（0.0.0.0，无 token）
-SVS_DSH_PORT="${SVS_DSH_PORT:-8080}"             # DSH 内部（127.0.0.1）
+SVS_COMFY_PORT="${SVS_COMFY_PORT:-8188}"          # ComfyUI 内部（127.0.0.1）
+SVS_COMFY_PUBLIC_PORT="${SVS_COMFY_PUBLIC_PORT:-6008}"  # 网关对外 ComfyUI
+SVS_DSH_PORT="${SVS_DSH_PORT:-8080}"              # DSH 内部（127.0.0.1）
+SVS_DSH_PUBLIC_PORT="${SVS_DSH_PUBLIC_PORT:-6006}"      # 网关对外 DSH
 SVS_WEIGHTS_PORT="${SVS_WEIGHTS_PORT:-3090}"
 LOGS="$SVS_DATA_DIR/logs"
 DSH_TOKEN_FILE="$SVS_DATA_DIR/dsh.token"
@@ -33,7 +34,7 @@ wait_http(){ local url=$1 secs=${2:-60} want=${3:-200} i=0; while [ $i -lt "$sec
 
 case "${1:-}" in
   --stop)
-    for pat in "ComfyUI/main.py" "dsh/lib/bin.js web" "dsh-svs/dsh-front" "dsh-svs/weightsd"; do pkill -f "$pat" 2>/dev/null && echo "[stop] $pat"; done
+    for pat in "ComfyUI/main.py" "dsh/lib/bin.js web" "dsh-svs/gateway" "dsh-svs/weightsd"; do pkill -f "$pat" 2>/dev/null && echo "[stop] $pat"; done
     exit 0;;
   --status) exec "$SVS_STACK_DIR/bin/svs-status";;
   --restart) shift; pkill -f "$1" 2>/dev/null; sleep 1; exec "$0";;
@@ -54,7 +55,7 @@ CUDA_OK=$("$SVS_PY" -c "import torch;print(1 if torch.cuda.is_available() else 0
 COMFY_CPU_FLAG=""; [ "$CUDA_OK" = "0" ] && { COMFY_CPU_FLAG="--cpu"; echo "[info] 未检测到 CUDA，ComfyUI 以 --cpu 启动"; }
 
 start comfyui "ComfyUI/main.py" "$SVS_PY" "$SVS_COMFY_DIR/main.py" $COMFY_CPU_FLAG \
-  --listen 0.0.0.0 --port "$SVS_COMFY_PORT" \
+  --listen 127.0.0.1 --port "$SVS_COMFY_PORT" \
   --extra-model-paths-config "$SVS_COMFY_DIR/extra_model_paths.yaml" \
   --output-directory "$SVS_DATA_DIR/workspace/comfy-output"
 start dsh      "dsh/lib/bin.js web" "$SVS_NODE_DIR/bin/dsh" web --port "$SVS_DSH_PORT" --no-open
@@ -68,12 +69,15 @@ for i in $(seq 1 60); do
   sleep 1
 done
 [ -s "$DSH_TOKEN_FILE" ] || echo "[warn] 未抓到 DSH launch token，6006 可能 502"
-start dsh-front "dsh-svs/dsh-front" "$SVS_NODE_DIR/bin/node" "$SVS_STACK_DIR/dsh-front.mjs" --port "$SVS_DSH_FRONT_PORT" --upstream "127.0.0.1:$SVS_DSH_PORT" --token-file "$DSH_TOKEN_FILE"
+start gateway "dsh-svs/gateway" "$SVS_NODE_DIR/bin/node" "$SVS_STACK_DIR/gateway.mjs" \
+  --dsh-port "$SVS_DSH_PUBLIC_PORT" --dsh-upstream "127.0.0.1:$SVS_DSH_PORT" \
+  --comfy-port "$SVS_COMFY_PUBLIC_PORT" --comfy-upstream "127.0.0.1:$SVS_COMFY_PORT" \
+  --token-file "$DSH_TOKEN_FILE"
 
 sleep 2
-wait_http "http://127.0.0.1:$SVS_COMFY_PORT/system_stats" 120 200
-wait_http "http://127.0.0.1:$SVS_DSH_FRONT_PORT/" 30 200
+wait_http "http://127.0.0.1:$SVS_COMFY_PUBLIC_PORT/system_stats" 120 200
+wait_http "http://127.0.0.1:$SVS_DSH_PUBLIC_PORT/" 30 200
 echo
-echo "➜ 6006 = DSH 画布（无 token）：<控制台 6006 地址>/"
-echo "➜ 6008 = ComfyUI Web（无鉴权）：<控制台 6008 地址>/"
+echo "➜ 6006 = DSH 画布（网关，无 token）：<控制台 6006 地址>/"
+echo "➜ 6008 = ComfyUI Web（网关，无鉴权）：<控制台 6008 地址>/"
 echo "➜ 本机自检：bash /root/status.sh"

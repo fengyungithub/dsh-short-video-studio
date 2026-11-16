@@ -26,16 +26,17 @@ export SVS_SRC_DIR="${SVS_SRC_DIR:-/opt/src}"
 
 # ---- 端口（AutoDL：6006 对外 ComfyUI/权重控制台，6008 对外 DSH；内部 8188/3090）----
 # 2026-11-16 用户指定拓扑：6006=DSH（无 token），6008=ComfyUI（无鉴权）；DSH 内部 8080
-export SVS_COMFY_PORT="${SVS_COMFY_PORT:-6008}"        # 对外 ComfyUI（0.0.0.0）
-export SVS_DSH_FRONT_PORT="${SVS_DSH_FRONT_PORT:-6006}" # 对外 DSH（0.0.0.0，dsh-front 透明换 cookie）
-export SVS_DSH_PORT="${SVS_DSH_PORT:-8080}"             # DSH 内部（127.0.0.1）
+export SVS_COMFY_PORT="${SVS_COMFY_PORT:-8188}"           # ComfyUI 内部（127.0.0.1）
+export SVS_COMFY_PUBLIC_PORT="${SVS_COMFY_PUBLIC_PORT:-6008}"  # 网关对外 ComfyUI
+export SVS_DSH_PORT="${SVS_DSH_PORT:-8080}"               # DSH 内部（127.0.0.1）
+export SVS_DSH_PUBLIC_PORT="${SVS_DSH_PUBLIC_PORT:-6006}"      # 网关对外 DSH
 export SVS_WEIGHTS_PORT="${SVS_WEIGHTS_PORT:-3090}"
 
 # ---- 版本锁（改这里 = 改镜像版本）----
 export SVS_COMFY_TAG="${SVS_COMFY_TAG:-v0.45.4}"   # 实测含 RelayVSR/FrameInterpolate/Music3/Qwen2.1/H3
 export SVS_COMFY_REF="${SVS_COMFY_REF:-}"            # 可选：指定 SHA 覆盖 tag
 export SVS_KITCHEN_VER="0.2.41"
-export SVS_NODE_VER="${SVS_NODE_VER:-22.19.0}"
+export SVS_NODE_VER="${SVS_NODE_VER:-24.19.0}"
 export SVS_DSH_VER="${SVS_DSH_VER:-0.2.2-rc.1}"
 export SVS_PLUGIN_VER="${SVS_PLUGIN_VER:-1.19.0}"
 export SVS_REPO_URL="${SVS_REPO_URL:-https://github.com/fengyungithub/dsh-short-video-studio}"

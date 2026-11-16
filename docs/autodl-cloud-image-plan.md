@@ -160,7 +160,7 @@ DSH 进程（服务端） ──http──> 127.0.0.1:8188 （插件 cfg.baseUrl
 |---|---|---|
 | 基础镜像 | AutoDL 官方 **miniconda3** 镜像：**Ubuntu 22.04.5 + Python 3.12.3 + torch 2.12.1+cu130（CUDA 13.0）**（2026-11-16 实测，见 `06` §3） | 已带 torch/CUDA（约 14GB：miniconda 5.7G + /opt/nvidia 1.3G + /usr 7.2G）⇒ **绝不重装 torch**，只叠 ComfyUI 依赖 |
 | Python | 基础镜像自带 conda base（**`python`/`pip` 不在 PATH**，必须 `/root/miniconda3/bin/python` 或先 `source /root/miniconda3/etc/profile.d/conda.sh`） | 实测 `command -v python` = not found；每多装一个 Python+torch 就是 +8GB（见 §4.6 风险） |
-| Node | Node 22 LTS（`nodesource` 或官方 tarball 装到 `/opt/dsh/node`） | 本插件 `engines.node` 要求 Node ^22.19 或 ≥24 |
+| Node | **Node 24.19.0**（官方 tarball → `/opt/dsh/node`） | **DSH 官方包 engines 要求 ≥24.9**（22.19 会 EBADENGINE） |
 | 反代 | 自写 ~120 行 Node 反代（复用已装 Node，零额外依赖、能透传 WebSocket） | 比装 nginx/caddy 省 100MB+，且启动方式与其它服务统一 |
 | 进程管理 | 不用 supervisor/pm2：`start.sh` + `setsid` + 自写 watchdog 循环 | 容器里本来就没有 init，多装一个守护进程只增加「第一下谁拉起来」的层数 |
 
@@ -180,7 +180,7 @@ DSH 进程（服务端） ──http──> 127.0.0.1:8188 （插件 cfg.baseUrl
 | `21-nodes.sh` | 装 **5 个 custom_nodes（全装）** + `comfy-kitchen==0.2.41` + `comfyui-frontend-package==1.58.5` | 逐个 pin commit；**装完必须重启并跑 §4.9 的 class_type 矩阵** |
 | `22-patches.sh` | 应用我们自己的补丁（若有）与 `extra_model_paths.yaml` | 把 models 树指向数据盘 |
 | `23-sources.sh` | 生成 `/opt/src/`（ComfyUI@commit 的 `git archive` + 我们的 `.patch` + 各节点源码）与 `/opt/dsh-svs/LICENSES/` | GPL-3.0 的对应源码义务；约 100–150MB |
-| `30-dsh.sh` | `npm i -g @deepseek-ai/dsh@0.2.2-rc.1`；`dsh plugin --profile web add dsh-short-video-studio@1.19.0` | 版本与插件版本必须与仓库发布一致，写进 `versions.json` |
+| `30-dsh.sh` | **pnpm 本地安装** `@deepseek-ai/dsh@0.2.2-rc.1` 到 `/opt/dsh/dsh` + 包装脚本；插件用 pnpm 装 | 本机 npm 对 `@deepseek-ai/*` 解包异常（只建 node_modules）⇒ 必须 pnpm；**不改 DSH 源码** |
 | `31-home-default.sh` | 生成 `/opt/dsh-svs/home.default/`（`.dsh` 骨架 + 上面的配置 JSON） | 首次开机 seed 到数据盘，之后以数据盘为准 |
 | `40-runtime.sh` | 安装 `/opt/dsh-svs/`：`edge.mjs`（token 边缘层）、`weightsd/`、引导页静态资源、`/root/start.sh`、`/root/stop.sh`、`/root/status.sh` | 见 §5/§7 |
 | `50-weights-tools.sh` | 安装权重 CLI（`dsh-svs-weights`）与 `catalog.json`/`profiles.json` | 只装**账本**，不装权重 |
@@ -856,6 +856,8 @@ if [ -e "/init/boot/common.sh" ]; then source /init/boot/common.sh; fi
 | B | 留空 | 单一网关：`/` → DSH、`/comfy/*` → ComfyUI、`/weights/*` → weightsd | 只想开一个口时；代价是 ComfyUI UI 在子路径下会碎（API 仍可用） |
 | C | ComfyUI 直连（不鉴权） | DSH Web | 只在"完全自用、URL 不外泄"时；不推荐 |
 
+**对外拓扑（最终）**：ComfyUI 只听 `127.0.0.1:8188`、DSH 只听 `127.0.0.1:8080`；**一个 Node 网关** `gateway.mjs` 同时监听 `0.0.0.0:6006`（DSH，代做 token/cookie、剥 Origin、WS 每次换凭证）与 `0.0.0.0:6008`（ComfyUI 透传）。DSH 保持官方原样，所有适配都在网关里。
+
 **端口稳定性与外部地址形态**：6006/6008 的**地址**随实例、未承诺跨开关机不变 ⇒ 不要写进配置/前端；每次从控制台「自定义服务」复制，或走 SSH 隧道。实测（2026-11-16）：
 
 - **6006 = `https://u<sn>-<uuid>.westd.seetacloud.com:8443/`**（`?t=<edge.token>` → cookie）
@@ -993,6 +995,7 @@ balanced 1344×768 单镜 ≈ 400s（estSeconds，含模型常驻后）
 | R1 | int8 内核与 AutoDL 的 torch 2.12.1+cu130 不匹配（§4.6） | **低-中**（CPU 侧已验：`int8_linear` 签名含 `input_act_weight`）/ 高 | 只剩 GPU 侧：`int8_attention_is_available(cuda)` + 小张量 + 真实采样 |
 | R17 | **`/.autodl` 只在 Pro/应用实例**（普通实例无挂载）；条目由用户上传、可能下架/改名 | 已确认（Pro 13/13）/ 普通实例需下载 | 启动自适应（有则链、无则下）；按 md5/仓库路径双候选；不写「必然零下载」的承诺 |
 | R18 | **Pro 没有数据盘**：权重只能软链模型库或占系统盘 | 已确认 | Pro profile 只装 25GB 增量；需要大权重时提示改用普通实例 |
+| R19 | **DSH 要求 Node ≥24.9**，且本机 npm 对 `@deepseek-ai/*` 解包异常 | 已确认 | 镜像升 Node 24.19；DSH 用 pnpm 本地安装 + wrapper |
 | R2 | 6008 的 HTTP 映射不支持 WebSocket | 中 / 中 | 网关优先透传；SSH 隧道兜底；DSH 侧可退化轮询 |
 | R3 | 无自启导致「打开 6008 是空白的」 | 高 / 低（体验摩擦） | `.bashrc` 守卫 + Jupyter 首页 README + `status.sh`；Jupyter 扩展待实测 |
 | R4 | 数据盘默认 50GB 装不下 → 下载到一半失败 | 高 / 中 | 引导页/README 第一步就要求 200GB；`weightsd` 预检 + `DISK_FULL` 结构化报错 |

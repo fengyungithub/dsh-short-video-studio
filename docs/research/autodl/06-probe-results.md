@@ -477,6 +477,46 @@ H3 真实 int8_convrot 采样 4 步成功（更强证据）
 >
 > 修完后外网（带浏览器同款 `Origin`/`Referer`、无任何 token/cookie）：`/` 200、`POST /api/directoryPicker/list` 200（返回 `/root`）、`WS /api/remote.mux` 101、连续两条 WS 均 101。ComfyUI(6008) 需 GPU 才能验证（2GB 无卡会 OOM）。
 
+---
+
+## 17. 最终形态：DSH 官方原样 + 单网关（2026-11-16 22:4x）
+
+### 17.1 DSH 还原为官方包（未改源码）
+
+| 项 | 结论 |
+|---|---|
+| **Node 版本** | DSH `engines` 要求 **>=24.9.0**；镜像原来装 22.19（npm 只警告、能装但不可靠）⇒ 升级到 **24.19.0** |
+| 安装方式 | **pnpm 本地安装**：`/opt/dsh/dsh/{package.json,node_modules}` + `/opt/dsh/node/bin/dsh` 包装脚本；**未改任何 DSH 源文件** |
+| 为什么不用 npm -g | 本机 npm 11 对 `@deepseek-ai/*` 作用域包解包异常：只建出 `node_modules/`、不落 `package.json`/`bin`（`npm ls -g` 显示 `@deepseek-ai/dsh@` 空版本） |
+| 插件 | `dsh plugin --profile web add dsh-short-video-studio@1.19.0`（pnpm） |
+| 校验 | `dsh --version` → **0.2.2-rc.1**；`node_modules/@deepseek-ai/dsh/lib/bin.js` 存在 |
+
+### 17.2 网关 `gateway.mjs`（单文件、零依赖、双入口）
+
+```text
+0.0.0.0:6006 ──► 127.0.0.1:8080  DSH
+   · 服务端持有 v1/v2 cookie，按路径注入；浏览器零 token/零 cookie
+   · 剥 Origin/Referer（否则 DSH isTrustedApiRequest 403）、Sec-Fetch-Site=same-origin
+   · GET /connect → 302 /api/remote.mux；每次 WS 现换新凭证（凭证单 WS，复用会 409）
+   · 401/409 自动重换 cookie 并重试一次
+0.0.0.0:6008 ──► 127.0.0.1:8188  ComfyUI（纯透传，HTTP+WS，无鉴权）
+```
+
+- ComfyUI 只监听 `127.0.0.1:8188`，不再直接对外；`start.sh` 起 `gateway` 一个进程即可。
+- 旧文件 `dsh-front.mjs` / `edge.mjs` 已删除，避免多进程抢 6006。
+
+### 17.3 实测（外网，无任何 token/cookie）
+
+| 入口 | 检查 | 结果 |
+|---|---|---|
+| `u…:8443`（6006 DSH） | `/` | **200** |
+| | `POST /api/directoryPicker/list`（带 Origin） | **200**（返回 `/root`） |
+| | `WS /api/remote.mux`（带 Origin） | **101** |
+| `uu…:8443`（6008 ComfyUI） | `/`（用临时 dummy upstream 验证透传） | **200** |
+| | `/healthz` | `{"ok":true,"service":"comfyui","upstream":"127.0.0.1:8188"}` |
+
+> 无卡模式起不了真 ComfyUI（2GB OOM），6008 的真实链路等开卡后复测（`/system_stats`、`/object_info`）。
+
 ## 10. 复现命令
 
 ```bash

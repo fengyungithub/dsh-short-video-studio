@@ -35,6 +35,6 @@ svs_log "5) 磁盘（注意：镜像体积要看保存后的 image_size，不看
 df -h / | tail -1
 for d in "$SVS_CONDA_ROOT" "$SVS_COMFY_DIR" "$SVS_STACK_DIR" "$SVS_NODE_DIR" /opt/src; do [ -e "$d" ] && du -sh "$d" 2>/dev/null; done
 svs_log "6) 运行时文件"
-for f in "$SVS_STACK_DIR/bin/svs-start" "$SVS_STACK_DIR/dsh-front.mjs" /root/start.sh /etc/autodl.sh; do [ -e "$f" ] && ok "存在 $f" || no "缺失 $f"; done
+for f in "$SVS_STACK_DIR/bin/svs-start" "$SVS_STACK_DIR/gateway.mjs" /root/start.sh /etc/autodl.sh; do [ -e "$f" ] && ok "存在 $f" || no "缺失 $f"; done
 printf '\n==== 结果：PASS=%d FAIL=%d ====\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
