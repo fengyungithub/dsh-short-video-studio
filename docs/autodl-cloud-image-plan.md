@@ -168,13 +168,15 @@ DSH 进程（服务端） ──http──> 127.0.0.1:8188 （插件 cfg.baseUrl
 
 > 归属 `deploy/provision/`，全部幂等、可重跑；每个脚本结束打印「本步新增占用」。
 > **`00-env.sh` 必做**：`source /root/miniconda3/etc/profile.d/conda.sh && conda activate base`（实测 `python` 不在 PATH），并导出 `SVS_PY=/root/miniconda3/bin/python`、`SVS_PIP="$SVS_PY -m pip"`。
+>
+> **网络策略（实测）**：学术加速只覆盖 `github.com/githubusercontent/githubassets/huggingface.co` ⇒ GitHub 源码走 `git clone`（19s/65MB），**不要用 `codeload`**（不在名单，60KB/s）；**pip/apt 必须 `env -u http_proxy`**（直连阿里源 11.6MB/s，走代理会卡在解析/下载前）。
 
 | 脚本 | 做什么 | 关键点 |
 |---|---|---|
 | `00-preflight.sh` | 检查实例形态、`df -h /`、`nvidia-smi`、`ps -p 1`、记录基线已用量 | 顺便采集 §11「待实测」里的平台事实（PID1、rc.local、jupyter 启动命令） |
 | `10-system.sh` | `apt-get install -y ffmpeg aria2 git curl jq unzip vim tmux` + 时区/locale + 清 apt 缓存 | **实测基础镜像没有 ffmpeg/aria2**；ffmpeg 是 `video_concat`/补帧抽取的硬依赖（`lib/concat.js`） |
 | `11-node.sh` | 安装 Node 22 到 `/opt/dsh/node`，`npm config set registry` 国内镜像 | 不污染系统 node |
-| `20-comfy.sh` | `git clone ComfyUI` → **pin 到含 PR #17511 的 master commit** → `/root/miniconda3/bin/python -m pip install -r requirements.txt`（pip 缓存关掉） | **不装 torch**（基础镜像已带 2.12.1+cu130）；见 §4.6 |
+| `20-comfy.sh` | **`git clone --branch v0.45.4 --depth 1`**（走学术加速；实测 19s/65MB）→ 核心节点 grep 自检 → `pip install -r requirements.txt`（剔除 torch/torchvision、约束 torch==2.12.1，**pip 显式去代理**） | 见 §4.6；不要用 codeload（不在加速名单，仅 60KB/s） |
 | `21-nodes.sh` | 装 **5 个 custom_nodes（全装）** + `comfy-kitchen==0.2.41` + `comfyui-frontend-package==1.58.5` | 逐个 pin commit；**装完必须重启并跑 §4.9 的 class_type 矩阵** |
 | `22-patches.sh` | 应用我们自己的补丁（若有）与 `extra_model_paths.yaml` | 把 models 树指向数据盘 |
 | `23-sources.sh` | 生成 `/opt/src/`（ComfyUI@commit 的 `git archive` + 我们的 `.patch` + 各节点源码）与 `/opt/dsh-svs/LICENSES/` | GPL-3.0 的对应源码义务；约 100–150MB |

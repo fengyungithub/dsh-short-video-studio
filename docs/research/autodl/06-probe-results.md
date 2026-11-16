@@ -223,6 +223,42 @@ int8_linear(x, weight, weight_scale, bias=None, out_dtype=None, convrot=False,
 4. **Pro 没有数据盘**：权重要么软链到模型库（推荐），要么占系统盘（30G→需扩容）。**Pro 不适合"把 88GB 权重拷到本地"**。
 5. **模型库是网络盘（319MB/s）**：首次加载 21GB UNet ≈ 66s（本地盘 10s）；依靠 page cache 第二次约 0。要么接受，要么把常用文件 `cp` 到系统盘（空间换速度）。
 
+---
+
+## 12. M1 构建实测（2026-11-16 19:00，Pro 实例 / 无卡 0.5 核）
+
+### 12.1 学术加速的边界（官方文档 + 实测）
+
+`https://www.autodl.com/docs/network_turbo/`：代理只覆盖 **`github.com` / `githubusercontent.com` / `githubassets.com` / `huggingface.co`**（「不承诺稳定性」），`source /etc/network_turbo` 后 `https_proxy=http://10.37.1.23:12798`。
+
+| 目标 | 是否走代理 | 实测 |
+|---|---|---|
+| `github.com`（git clone） | ✅ | **ComfyUI v0.45.4 clone 19s / 65MB** |
+| `codeload.github.com`（tarball） | ❌ **不在名单** | **60–85 KB/s**（同一份源码，差 ~40 倍） |
+| `mirrors.aliyun.com`（pip/apt） | ❌（`no_proxy` 里显式加） | pip 直连 **11.6 MB/s** |
+| `huggingface.co`（直连） | ✅ | 0.77 MB/s（仍不如 ModelScope） |
+
+**结论**：GitHub 源码必须走 `git clone`（别用 codeload）；**pip/apt 必须显式去掉代理**（`env -u http_proxy -u https_proxy`），否则 pip 会卡在下载前。
+
+### 12.2 0.5 核上的 pip 特征
+
+- 现象：pip 进程 0% CPU、无 socket、site-packages 长时间不增长。
+- 原因：**在回溯解析 `scipy` 的几十个版本**（ComfyUI requirements 未 pin scipy；dry-run 80s 后仍在挑，最终选 `scipy-1.18.1`）。
+- 结论：慢在**依赖解析**而不是网络；0.5 核下解析 ≈3–5 分钟，之后才开始下载（磁盘 `/` 从 1.0G → 2.2G 可观测）。
+- 优化建议（后续）：在 constraints 里 pin `numpy/scipy/Pillow` 等大包版本，减少回溯。
+
+### 12.3 ComfyUI 版本选点（实测）
+
+- 选 **tag `v0.45.4`（`2aa4d535a76e4b6acf6a94f263bc482430c396dd`）**。
+- 核心节点核对（`grep comfy_extras`）：`RelayVSRConditioning`（nodes_wan.py）、`FrameInterpolate`（nodes_frame_interpolation.py）、`MiniMaxMusic3TextEncode`（nodes_minimax_music.py）、`TextEncodeQwenImage21`（nodes_qwen.py）、`MiniMaxH3ReferenceToVideo`（nodes_minimax_h3.py）**全部存在**。
+- `MiniMaxH3MotionContext` 不在 core（第三方 `ComfyUI-H3-Motion-Context`），符合预期。
+
+### 12.4 构建脚本已按上述事实修正
+
+- `20-comfy.sh`：`git clone --branch v0.45.4 --depth 1`（走代理）+ 核心节点 grep 自检；pip 三步都 `env -u http_proxy …`。
+- `10-system.sh`：ffmpeg/aria2c/jq 已存在则跳过 apt；apt 也去代理。
+- `00-env.sh`：默认 `source /etc/network_turbo`（`SVS_NET_TURBO=0` 可关），并把 `modelscope.cn / aliyun.com / mirrors.* / npmmirror.com` 加进 `no_proxy`。
+
 ## 10. 复现命令
 
 ```bash
