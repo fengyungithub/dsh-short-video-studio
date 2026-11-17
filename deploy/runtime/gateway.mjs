@@ -141,7 +141,7 @@ async function dshProxy(req, res, path, retried = false) {
 }
 async function dshWs(req, socket, head, retried = false) {
   let cookie
-  try { cookie = await freshV2() } catch { cookie = v2 }
+  try { cookie = await freshV2(); v2 = cookie } catch { cookie = v2 }   // 让 API 与 WS 用同一 peer（ask 答复/审批需要）
   const h = cleanHeaders(req, `${DH}:${DP}`); h.cookie = cookie
   const conn = connect(Number(DP), DH, () => {
     conn.write([`GET ${req.url} HTTP/1.1`, ...Object.entries(h).map(([k, v]) => `${k}: ${v}`)].join('\r\n') + '\r\n\r\n')

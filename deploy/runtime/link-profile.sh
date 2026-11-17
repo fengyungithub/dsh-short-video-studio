@@ -12,7 +12,7 @@ n=0
 for d in "$H"/*; do
   [ -e "$d" ] || continue
   name=$(basename "$d")
-  if [ -e "$P/$name" ] && [ ! -L "$P/$name" ]; then
+  if [ -e "$P/$name" ] || [ -L "$P/$name" ]; then
     rm -rf "$P/$name"
     ln -s "$d" "$P/$name"
     n=$((n+1))

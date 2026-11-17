@@ -24,7 +24,7 @@ exec /opt/dsh-svs/bin/svs-status
 SH
 chmod +x /root/start.sh /root/status.sh
 # .bashrc 幂等守卫（2026-11-16 实测 /etc/autodl.sh 开机不会被执行 ⇒ 用登录钩子兜底）
-GUARD='# dsh-svs autostart guard (idempotent)\nif [ -x /opt/dsh-svs/bin/svs-start ] && ! pgrep -f "dsh-svs/gateway" >/dev/null 2>&1; then nohup setsid /opt/dsh-svs/bin/svs-start >>/root/autodl-tmp/dsh-svs/logs/boot.log 2>&1 & fi'
+GUARD='# dsh-svs autostart guard (health-checked, idempotent)\nif [ -x /opt/dsh-svs/bin/svs-start ]; then\n  if ! curl -s -o /dev/null --max-time 1 http://127.0.0.1:6006/healthz 2>/dev/null && ! curl -s -o /dev/null --max-time 1 http://127.0.0.1:8080/ 2>/dev/null; then\n    nohup setsid /opt/dsh-svs/bin/svs-start >>/root/autodl-tmp/dsh-svs/logs/boot.log 2>&1 &\n  fi\nfi'
 grep -q 'dsh-svs autostart guard' /root/.bashrc 2>/dev/null || printf "\n$GUARD\n" >> /root/.bashrc
 # 官方钩子位置也写一份（当前实测不会被执行；留着不影响）
 cat > /etc/autodl.sh <<'SH'

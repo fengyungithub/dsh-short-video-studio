@@ -19,6 +19,7 @@ export SVS_TORCH_PIN="${SVS_TORCH_PIN:-2.12.1}"
 
 # ---- 目录 ----
 export SVS_DATA_DIR="${SVS_DATA_DIR:-/root/autodl-tmp/dsh-svs}"
+export SVS_WORKSPACE_DIR="${SVS_WORKSPACE_DIR:-/root/autodl-tmp/workspace}"
 export SVS_COMFY_DIR="${SVS_COMFY_DIR:-/root/ComfyUI}"
 export SVS_STACK_DIR="${SVS_STACK_DIR:-/opt/dsh-svs}"
 export SVS_NODE_DIR="${SVS_NODE_DIR:-/opt/dsh/node}"

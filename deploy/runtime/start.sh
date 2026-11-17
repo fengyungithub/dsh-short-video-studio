@@ -25,6 +25,7 @@ if command -v flock >/dev/null 2>&1; then
 fi
 
 mkdir -p "$LOGS" "$SVS_DATA_DIR"/{models,workspace/comfy-output,downloads,home}
+mkdir -p "${SVS_WORKSPACE_DIR:-/root/autodl-tmp/workspace}/deepseek-harness/default-workspace"
 [ -e /root/.dsh ] || { mkdir -p "$SVS_DATA_DIR/home"; [ -d "$SVS_STACK_DIR/home.default/.dsh" ] && cp -a "$SVS_STACK_DIR/home.default/.dsh" "$SVS_DATA_DIR/home/.dsh" || mkdir -p "$SVS_DATA_DIR/home/.dsh"; }
 [ -L /root/.dsh ] || ln -sfn "$SVS_DATA_DIR/home/.dsh" /root/.dsh
 
@@ -49,9 +50,14 @@ export PATH="$SVS_NODE_DIR/bin:$PATH"
 # profile 的 @deepseek-ai/* 指回 host 同一份（防 dsh-app-boot 双实例 → profile reload 报 root Include）
 [ -x "$SVS_STACK_DIR/bin/link-profile.sh" ] && "$SVS_STACK_DIR/bin/link-profile.sh" >>"$LOGS/library.log" 2>&1 || true
 
-# 清掉残留的 DSH（真实 cmdline 是 …/dsh/lib/bin.js web；旧端口/旧 token 会导致 6006 连不上）
-for p in $(pgrep -f "lib/bin.js web" 2>/dev/null); do kill "$p" 2>/dev/null; done
-sleep 1
+# 清理残留 DSH：只在「8080 不健康」时做，避免把正在跑会话的 DSH 杀掉
+DSH_HEALTHY=0
+code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 "http://127.0.0.1:$SVS_DSH_PORT/" || true)
+[ "$code" = "401" ] && DSH_HEALTHY=1
+if [ "$DSH_HEALTHY" = "0" ]; then
+  for p in $(pgrep -f "lib/bin.js web" 2>/dev/null); do kill "$p" 2>/dev/null; done
+  sleep 1
+fi
 
 # 无卡模式（无 CUDA）时 ComfyUI 必须显式 --cpu
 CUDA_OK=$("$SVS_PY" -c "import torch;print(1 if torch.cuda.is_available() else 0)" 2>/dev/null || echo 0)
@@ -61,7 +67,11 @@ start comfyui "ComfyUI/main.py" "$SVS_PY" "$SVS_COMFY_DIR/main.py" $COMFY_CPU_FL
   --listen 127.0.0.1 --port "$SVS_COMFY_PORT" \
   --extra-model-paths-config "$SVS_COMFY_DIR/extra_model_paths.yaml" \
   --output-directory "$SVS_DATA_DIR/workspace/comfy-output"
-start dsh      "dsh/lib/bin.js web" "$SVS_NODE_DIR/bin/dsh" web --port "$SVS_DSH_PORT" --no-open
+if [ "$DSH_HEALTHY" = "1" ]; then echo "[skip] dsh（已在运行）"; else
+  DSH_PATCH_ARGS=()
+  [ -f "$SVS_STACK_DIR/defaults/workspace.patch.yml" ] && DSH_PATCH_ARGS=(--patch "$SVS_STACK_DIR/defaults/workspace.patch.yml")
+  start dsh      "dsh/lib/bin.js web" "$SVS_NODE_DIR/bin/dsh" --profile web "${DSH_PATCH_ARGS[@]}" --port "$SVS_DSH_PORT" --no-open
+fi
 [ -f "$SVS_STACK_DIR/weightsd.mjs" ] && start weightsd "dsh-svs/weightsd" "$SVS_NODE_DIR/bin/node" "$SVS_STACK_DIR/weightsd.mjs" --port "$SVS_WEIGHTS_PORT"
 
 # 从 DSH 日志里抓 launch token，交给 dsh-front 代做 cookie 交换
