@@ -556,6 +556,31 @@ Origin: https://u...        → 200
 1. `start.sh` 清 DSH 的模式写成了 `dsh web`，匹配不到真实 cmdline `…/dsh/lib/bin.js web` ⇒ 多个 DSH 并存、token 混乱；改为 `lib/bin.js web`。
 2. 日志里残留旧进程 token（文件写的是旧 token）⇒ 网关换不到 cookie、6006 卡住；`start.sh` 改为**用 `?token=` 返回 303 校验**后再写 `dsh.token`，网关同时支持 `--token-log` 多候选兜底。
 
+---
+
+## 19. Web UI 打不开的根因与修复（2026-11-17）
+
+现象：外网 6006 首页 200，但浏览器白屏/无法使用；抓包发现 `/plugins/??@deepseek-ai/...` **404**。
+
+根因链：
+1. **DSH 0.2.2-rc.1（npm `latest`）的 web dist 用 dev 风格 `/plugins/??` 组合 URL 加载插件客户端**，但该实例里 `dsh-client-modules` 的宿主路由（`PLUGIN_ROUTE="/plugins"`）没有被挂上 → 全部 404。
+2. 环境里 **npm 11 对 `@deepseek-ai/*` 作用域包解包异常**（只建 `node_modules`、不落 `package.json`），导致全局安装残缺；pnpm 本地安装又缺 profile 的 bundle 包。
+3. profile 里的 `@deepseek-ai/dsh-base`/`dsh-web-app` 是 **0.0.1-rc.1（与 0.2.2 不兼容）**，安装被 DSH 拒绝。
+
+修复：
+- DSH 升 **0.2.2-rc.3**（`next`），用 **pnpm hoisted** 装到 `/opt/dsh/dsh3`；
+- profile 装匹配版本 `@deepseek-ai/dsh-base@0.2.2-rc.3` / `dsh-web-app@0.2.2-rc.3`（pnpm 需 `--config.dangerously-allow-all-builds=true`，否则 `ERR_PNPM_IGNORED_BUILDS`）；
+- 网关增加 **`/plugins` shim**：把 `GET /plugins/??pkgA/client.js,pkgB/client.js` 解析为各包 `lib/client.browser.js`（或 `lib/client.js`）并拼接返回；`/plugins/<pkg>/<file>` 从包目录取文件。等价 Vite combo，绕开缺失的宿主路由。
+
+验证（外网 8443）：
+| 检查 | 结果 |
+|---|---|
+| `/` | 200（41184B） |
+| `GET /plugins/??…`（首个 combo） | **200 / 5,296,781B** |
+| `/assets/index-*.js` | 200 |
+| `POST /api/directoryPicker/list` | 200 |
+| `WS /api/remote.mux` | 101 |
+
 ## 10. 复现命令
 
 ```bash

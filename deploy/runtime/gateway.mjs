@@ -11,10 +11,13 @@
 //                        --token-file /root/autodl-tmp/dsh-svs/dsh.token
 import { createServer, request } from 'node:http'
 import { connect } from 'node:net'
-import { readFileSync } from 'node:fs'
+import { readFileSync, existsSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > -1 && process.argv[i + 1] ? process.argv[i + 1] : d }
 const DSH_PORT = Number(arg('dsh-port', 6006))
+const DSH_BIN = arg('dsh-bin', '/opt/dsh/dsh3/node_modules/@deepseek-ai/dsh/lib/bin.js')
 const DSH = arg('dsh-upstream', '127.0.0.1:8080')
 const COMFY_PORT = Number(arg('comfy-port', 6008))
 const COMFY = arg('comfy-upstream', '127.0.0.1:8188')
@@ -45,6 +48,51 @@ const cleanHeaders = (req, host) => {
   return h
 }
 const isApi = (p) => p === '/api' || p.startsWith('/api/')
+
+// ---------- /plugins shim（dsh-client-modules 宿主路由缺失时由网关代发） ----------
+const DSH_NM = arg('dsh-node-modules', '/opt/dsh/dsh3/node_modules/.pnpm/node_modules')
+const dshRequire = createRequire(DSH_BIN)
+const clientPath = (pkg) => {
+  for (const spec of [`${pkg}/client`, `${pkg}/client.js`]) {
+    try { return dshRequire.resolve(spec) } catch {}
+  }
+  const root = join(DSH_NM, pkg)
+  for (const rel of ['lib/client.browser.js', 'lib/client.js', 'dist/client.js', 'client.js', 'lib/client.mjs']) {
+    const f = join(root, rel); if (existsSync(f)) return f
+  }
+  return null
+}
+function servePluginCombo(req, res) {
+  const raw = req.url || ''
+  const m = raw.match(/^\/plugins\/\?+([^&]+)/)
+  if (!m) return false
+  const names = m[1].split(',').map((s) => decodeURIComponent(s.trim())).filter(Boolean)
+  const parts = []
+  for (const n of names) {
+    const pkg = n.replace(/\/client\.js$/, '')
+    const file = clientPath(pkg)
+    if (!file) { res.writeHead(404, { 'content-type': 'text/plain' }); res.end('plugin client missing: ' + pkg); return true }
+    parts.push(readFileSync(file, 'utf8'))
+  }
+  res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'public, max-age=3600' })
+  res.end(parts.join('\n;\n'))
+  return true
+}
+function servePluginFile(req, res) {
+  const raw = (req.url || '').split('?')[0]
+  const m = raw.match(/^\/plugins\/((?:@[^/]+\/)?[^/]+)\/(.+)$/)
+  if (!m) return false
+  const pkg = m[1], rest = m[2]
+  const base = clientPath(pkg)
+  if (!base) return false
+  const candidates = [join(dirname(base), rest), join(dirname(base), '..', rest), join(dirname(base), '..', 'dist', rest)]
+  const file = candidates.find((f) => existsSync(f))
+  if (!file) { res.writeHead(404); res.end(); return true }
+  const js = file.endsWith('.js')
+  res.writeHead(200, { 'content-type': js ? 'application/javascript; charset=utf-8' : 'application/octet-stream', 'cache-control': 'public, max-age=3600' })
+  res.end(readFileSync(file))
+  return true
+}
 
 // ---------- DSH ----------
 let v1 = '', v2 = ''
@@ -107,6 +155,7 @@ const dshServer = createServer((req, res) => {
   const url = new URL(req.url || '/', 'http://x')
   if (url.pathname === '/healthz') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: true, service: 'dsh', upstream: DSH, v1: !!v1, v2: !!v2 })) }
   if (url.pathname === '/connect') { res.writeHead(302, { location: '/api/remote.mux', 'cache-control': 'no-store' }); return res.end() }
+  if (url.pathname.startsWith('/plugins/')) { if (servePluginCombo(req, res) || servePluginFile(req, res)) return }
   dshProxy(req, res, req.url || '/')
 })
 dshServer.on('upgrade', (req, socket, head) => dshWs(req, socket, head))
