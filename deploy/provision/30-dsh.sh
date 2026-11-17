@@ -31,4 +31,6 @@ if ! dsh plugin --profile web list 2>/dev/null | grep -q dsh-short-video-studio;
   env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY \
     dsh plugin --profile web add "dsh-short-video-studio@$SVS_PLUGIN_VER" 2>&1 | tail -5
 fi
+"$SVS_STACK_DIR/bin/link-profile.sh" 2>/dev/null || \
+  SVS_PROFILE_DIR="$HOME/.dsh/profiles/web" SVS_DSH_NM="${SVS_DSH_DIR:-/opt/dsh/dsh3}/node_modules/.pnpm/node_modules" bash "$(dirname "$0")/../runtime/link-profile.sh" || true
 svs_log "dsh/plugin 完成"

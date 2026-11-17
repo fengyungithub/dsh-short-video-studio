@@ -52,14 +52,17 @@ const isApi = (p) => p === '/api' || p.startsWith('/api/')
 
 // ---------- /plugins shim（dsh-client-modules 宿主路由缺失时由网关代发） ----------
 const DSH_NM = arg('dsh-node-modules', '/opt/dsh/dsh3/node_modules/.pnpm/node_modules')
+const PROFILE_NM = arg('profile-node-modules', '/root/.dsh/profiles/web/node_modules')
 const dshRequire = createRequire(DSH_BIN)
 const clientPath = (pkg) => {
   for (const spec of [`${pkg}/client`, `${pkg}/client.js`]) {
     try { return dshRequire.resolve(spec) } catch {}
   }
-  const root = join(DSH_NM, pkg)
-  for (const rel of ['lib/client.browser.js', 'lib/client.js', 'dist/client.js', 'client.js', 'lib/client.mjs']) {
-    const f = join(root, rel); if (existsSync(f)) return f
+  for (const base of [DSH_NM, PROFILE_NM]) {
+    const root = join(base, pkg)
+    for (const rel of ['lib/client.browser.js', 'lib/client.js', 'dist/client.js', 'client.js', 'lib/client.mjs']) {
+      const f = join(root, rel); if (existsSync(f)) return f
+    }
   }
   return null
 }

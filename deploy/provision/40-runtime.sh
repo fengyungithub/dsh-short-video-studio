@@ -10,6 +10,7 @@ cp "$HERE/../runtime/status.sh"    "$SVS_STACK_DIR/bin/svs-status"
 cp "$HERE/../runtime/gateway.mjs"   "$SVS_STACK_DIR/gateway.mjs"
 cp "$HERE/../runtime/verify-capabilities.mjs" "$SVS_STACK_DIR/bin/verify-capabilities.mjs"
 cp "$HERE/../runtime/link-from-library.py" "$SVS_STACK_DIR/bin/link-from-library.py"
+cp "$HERE/../runtime/link-profile.sh" "$SVS_STACK_DIR/bin/link-profile.sh"
 chmod +x "$SVS_STACK_DIR/gateway.mjs"
 chmod +x "$SVS_STACK_DIR/bin/"*
 # /root 入口（README 里让人跑这个）

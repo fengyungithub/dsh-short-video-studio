@@ -598,6 +598,27 @@ Origin: https://u...        → 200
 
 **浏览器最终验证**（1280×720，`/browse`）：控制台 **无消息**、页面文本无 `Reconnecting`，侧边栏（Workspaces/Sessions）、输入框、Preview Notice 全部正常渲染。
 
+---
+
+## 21. `dsh: profile reload requires the root Include entry` 的成因与修复（2026-11-17）
+
+**错误来源**（`@deepseek-ai/dsh-app-boot`）：
+
+```js
+function recompose(ctx, patches, binName, ...) {
+  const entry = bootstrapIncludes.get(ctx);
+  if (entry === void 0) throw new Error(`${binName}: profile reload requires the root Include entry`);
+```
+
+- `bootstrapIncludes` 是 **WeakMap**，只在 `mountRootInclude()`（启动时）写入，key 是 **root Cordis context**，作用域是**该模块实例**。
+- 触发 `recompose` 的路径：`dsh-hmr`（profile patch 变更热重载）与 `dsh-config-editor`（Plugins 页安装/开关插件、写配置）。
+
+**为什么会 miss**：同一进程里存在**两份 `dsh-app-boot` 模块实例**——boot 的 `bin.js` 用 host 安装副本；profile 里的 bundle（我们手工 pnpm 装进 `~/.dsh/profiles/web/node_modules`，共 258 个 `@deepseek-ai/*`）用 profile 副本。两份 realpath 不同 → Node 视为两个模块 → 两个 WeakMap。boot 写 A 份，reload 读 B 份 → 报错。
+
+**修复**：`deploy/runtime/link-profile.sh` 把 profile 的 `node_modules/@deepseek-ai/*` 全部**软链到 host 的 `.pnpm/node_modules`**（同一 realpath ⇒ 同一模块实例）；`start.sh` 启动前、`30-dsh.sh` 安装插件后各执行一次（幂等）。
+
+**实测**：Plugins 页把「Voice input」开关打开 → `cordis.patch.yml` 正常写入、无 `root Include` 报错；插件客户端 `client.js` 也 200（gateway `/plugins` shim 增加 profile 根解析）。
+
 ## 10. 复现命令
 
 ```bash

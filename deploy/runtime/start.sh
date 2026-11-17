@@ -46,6 +46,9 @@ if [ -x "$SVS_PY" ] && [ -f "$SVS_STACK_DIR/bin/link-from-library.py" ]; then
 fi
 
 export PATH="$SVS_NODE_DIR/bin:$PATH"
+# profile 的 @deepseek-ai/* 指回 host 同一份（防 dsh-app-boot 双实例 → profile reload 报 root Include）
+[ -x "$SVS_STACK_DIR/bin/link-profile.sh" ] && "$SVS_STACK_DIR/bin/link-profile.sh" >>"$LOGS/library.log" 2>&1 || true
+
 # 清掉残留的 DSH（真实 cmdline 是 …/dsh/lib/bin.js web；旧端口/旧 token 会导致 6006 连不上）
 for p in $(pgrep -f "lib/bin.js web" 2>/dev/null); do kill "$p" 2>/dev/null; done
 sleep 1
