@@ -642,6 +642,33 @@ readlink /root/.dsh  ->  ./root/autodl-tmp-1349/dsh-svs/home/.dsh
 
 > **补充（2026-11-17 用户实测）**：`/root/autodl-tmp` 在换镜像时保留（相当于数据区），所以 v0.3 里看到的旧会话是**实例持久数据**，不是被烘进镜像。v0.3 的启动失败纯粹是镜像内 `~/.dsh` 被写成**相对软链**（`./root/autodl-tmp-1349/...`），新系统盘上的坏链指不到保留的数据。v0.4 已修为绝对链接 + 断链自愈。
 
+---
+
+## 24. 外网点「登录」失败：DSH 账号登录只接受 loopback（2026-11-17）
+
+现象：通过 `https://u…weste…:8443/` 打开后点 Sign in，UI 报 “Could not sign in / Could not complete the operation”。
+
+根因（实测）：`dsh-deepseek-account-platform` 的 `loginOrigin()` 白名单只接受 `http://localhost:<port>` / `http://127.0.0.1:<port>` / `http://[::1]:<port>`；其它 origin 直接抛 `PlatformAuthError("protocol")`。
+
+| `account/startSignIn` 的 `callbackOrigin` | 返回 |
+|---|---|
+| `https://u…weste…:8443`（浏览器实际 origin） | `{"ok":false,"error":{"code":"gateway/internal","message":"account: protocol"}}` |
+| `http://127.0.0.1:8080` | `{"ok":true,"value":{"status":"signed-out","attempt":{...}}}` |
+
+⇒ **账号登录在云平台映射域名下无法使用**，不是网络/镜像问题。
+
+替代方案：
+1. **Add API Key**（推荐，外网可用）：设置里填 DeepSeek API Key，模型走 API 计费，不需要账号登录。
+2. **SSH 隧道走 localhost 登录**（要用账号余额/订阅时）：
+   ```bash
+   ssh -p <port> -L 8080:127.0.0.1:8080 root@<host>
+   # 取当前 token
+   grep "dsh web:" /root/autodl-tmp/dsh-svs/logs/dsh.log | tail -1
+   # 本地浏览器打开 http://127.0.0.1:8080/?token=<token> 再点 Sign in
+   ```
+   OAuth 回调也回到 localhost:8080，经隧道完成。
+3. 不要尝试用网关改写 `callbackOrigin`：authorize URL 的 `redirect_uri` 仍是 localhost，浏览器最终会被重定向到本机 8080，外网仍失败。
+
 ## 10. 复现命令
 
 ```bash
