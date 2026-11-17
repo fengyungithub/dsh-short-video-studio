@@ -7,6 +7,7 @@
 set -u
 SVS_STACK_DIR="${SVS_STACK_DIR:-/opt/dsh-svs}"
 SVS_DATA_DIR="${SVS_DATA_DIR:-/root/autodl-tmp/dsh-svs}"
+case "$SVS_DATA_DIR" in /*) ;; *) SVS_DATA_DIR="/$SVS_DATA_DIR" ;; esac
 SVS_PY="${SVS_PY:-/root/miniconda3/bin/python}"
 SVS_COMFY_DIR="${SVS_COMFY_DIR:-/root/ComfyUI}"
 SVS_NODE_DIR="${SVS_NODE_DIR:-/opt/dsh/node}"
@@ -26,8 +27,16 @@ fi
 
 mkdir -p "$LOGS" "$SVS_DATA_DIR"/{models,workspace/comfy-output,downloads,home}
 mkdir -p "${SVS_WORKSPACE_DIR:-/root/autodl-tmp/workspace}/deepseek-harness/default-workspace"
-[ -e /root/.dsh ] || { mkdir -p "$SVS_DATA_DIR/home"; [ -d "$SVS_STACK_DIR/home.default/.dsh" ] && cp -a "$SVS_STACK_DIR/home.default/.dsh" "$SVS_DATA_DIR/home/.dsh" || mkdir -p "$SVS_DATA_DIR/home/.dsh"; }
-[ -L /root/.dsh ] || ln -sfn "$SVS_DATA_DIR/home/.dsh" /root/.dsh
+DSH_HOME_LINK="$SVS_DATA_DIR/home/.dsh"
+mkdir -p "$SVS_DATA_DIR/home"
+if [ ! -d "$DSH_HOME_LINK" ]; then
+  if [ -d "$SVS_STACK_DIR/home.default/.dsh" ]; then cp -a "$SVS_STACK_DIR/home.default/.dsh" "$DSH_HOME_LINK"; else mkdir -p "$DSH_HOME_LINK"; fi
+fi
+if [ ! -L /root/.dsh ] || [ ! -e /root/.dsh ] || [ "$(readlink /root/.dsh)" != "$DSH_HOME_LINK" ]; then
+  rm -f /root/.dsh
+  ln -sfn "$DSH_HOME_LINK" /root/.dsh
+fi
+[ -x /root/start.sh ] || { printf '#!/usr/bin/env bash\nexec bash %s/bin/svs-start "$@"\n' "$SVS_STACK_DIR" > /root/start.sh; chmod +x /root/start.sh; }
 
 is_up(){ pgrep -f "$1" >/dev/null 2>&1; }
 start(){ local name=$1 pat=$2; shift 2; if is_up "$pat"; then echo "[skip] $name"; return 0; fi; nohup setsid "$@" >>"$LOGS/$name.log" 2>&1 & echo "[ok] $name pid=$!"; }
@@ -70,7 +79,7 @@ start comfyui "ComfyUI/main.py" "$SVS_PY" "$SVS_COMFY_DIR/main.py" $COMFY_CPU_FL
 if [ "$DSH_HEALTHY" = "1" ]; then echo "[skip] dsh（已在运行）"; else
   DSH_PATCH_ARGS=()
   [ -f "$SVS_STACK_DIR/defaults/workspace.patch.yml" ] && DSH_PATCH_ARGS=(--patch "$SVS_STACK_DIR/defaults/workspace.patch.yml")
-  start dsh      "dsh/lib/bin.js web" "$SVS_NODE_DIR/bin/dsh" --profile web "${DSH_PATCH_ARGS[@]}" --port "$SVS_DSH_PORT" --no-open
+  start dsh      "dsh/lib/bin.js" "$SVS_NODE_DIR/bin/dsh" --profile web "${DSH_PATCH_ARGS[@]}" --port "$SVS_DSH_PORT" --no-open
 fi
 [ -f "$SVS_STACK_DIR/weightsd.mjs" ] && start weightsd "dsh-svs/weightsd" "$SVS_NODE_DIR/bin/node" "$SVS_STACK_DIR/weightsd.mjs" --port "$SVS_WEIGHTS_PORT"
 

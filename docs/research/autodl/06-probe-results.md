@@ -619,6 +619,29 @@ function recompose(ctx, patches, binName, ...) {
 
 **实测**：Plugins 页把「Voice input」开关打开 → `cordis.patch.yml` 正常写入、无 `root Include` 报错；插件客户端 `client.js` 也 200（gateway `/plugins` shim 增加 profile 根解析）。
 
+---
+
+## 23. 换镜像 v0.3 后 DSH 起不来：`~/.dsh` 相对软链断链（2026-11-17）
+
+现象：换 `dsh-svs-autodl-v0.3` 重启后，8080 不监听、外网 8443 返回 404（网关还在，但上游死了）。
+
+根因：镜像里的 `~/.dsh` 是**相对路径软链**：
+
+```text
+readlink /root/.dsh  ->  ./root/autodl-tmp-1349/dsh-svs/home/.dsh
+```
+
+它相对 `/root` 解析成 `/root/root/autodl-tmp-1349/...`（不存在）⇒ DSH 启动时 `mkdir /root/.dsh/profiles/web` 报 `ENOENT` 退出。旧 `start.sh` 只判断 `[ -e ]` / `[ -L ]`，断链时既不补建也不修链。
+
+修复（已写回 `deploy/runtime/start.sh`）：
+- 数据目录强制绝对路径；`~/.dsh` 统一重建为绝对软链；
+- 若 `~/.dsh` 是**断链**或指向别处 → `rm -f` 后 `ln -sfn` 到 `$SVS_DATA_DIR/home/.dsh`；
+- 缺失 `/root/start.sh` 时自动补；
+- DSH 进程匹配从 `dsh/lib/bin.js web` 改为 `dsh/lib/bin.js`（新命令行是 `bin.js --profile web`）；
+- 热更后验证：`8080=401`、`6006=200/ready`、`6008=200`。
+
+> v0.3 镜像本身仍是坏的（每次新实例都会踩同样的断链）⇒ 需要先在本实例热更后**保存 v0.4** 再分发；仅靠 v0.3 无法自愈。
+
 ## 10. 复现命令
 
 ```bash
