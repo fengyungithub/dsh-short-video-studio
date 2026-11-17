@@ -26,7 +26,9 @@ if command -v flock >/dev/null 2>&1; then
 fi
 
 mkdir -p "$LOGS" "$SVS_DATA_DIR"/{models,workspace/comfy-output,downloads,home}
-mkdir -p "${SVS_WORKSPACE_DIR:-/root/autodl-tmp/workspace}/deepseek-harness/default-workspace"
+WS_DIR="${SVS_WORKSPACE_DIR:-/root/autodl-tmp/workspace}/deepseek-harness/default-workspace"
+mkdir -p "$WS_DIR"
+[ -f "$WS_DIR/README.md" ] || printf '# DSH 默认工作区\n\n这是镜像内置的 DeepSeek Harness 工作区：会话产物、画布导出、脚本默认落在这里。\n\n- 工作区根：%s\n- 想换目录：设置页 → 工作区，或用文件夹选择器添加新工作区\n' "$WS_DIR" > "$WS_DIR/README.md"
 DSH_HOME_LINK="$SVS_DATA_DIR/home/.dsh"
 mkdir -p "$SVS_DATA_DIR/home"
 if [ ! -d "$DSH_HOME_LINK" ]; then
