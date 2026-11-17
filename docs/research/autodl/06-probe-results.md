@@ -581,6 +581,23 @@ Origin: https://u...        → 200
 | `POST /api/directoryPicker/list` | 200 |
 | `WS /api/remote.mux` | 101 |
 
+---
+
+## 20. 浏览器实测：WebSocket `gateway/interactions-forbidden` → 修复（2026-11-17）
+
+用 headless Chromium 打开页面后：HTML/资源/API 全 200，但页面一直「Reconnecting…」，控制台每几秒 `[connection] connection lost, retry #N`。抓 WS 帧后定位：
+
+| 现象 | 原因 |
+|---|---|
+| WS 握手 `101`，随后服务端发 `{"type":"error","code":"gateway/interactions-forbidden"}` | 网关给 WS 现铸的 `/connect` 凭证**没带 `interactions=answer`**，peer 变成 `none`，事件流被拒 |
+| 修了参数后 WS 变 `401` | 网关里 `timeout()` helper 未定义，`freshV2()` 抛错 → 回退到启动时铸的旧 v2（interactions=none） |
+
+修复：
+- 网关维护 `interactions`（默认 `answer`，由浏览器 `/connect?interactions=` 更新），`freshV2()` 铸凭证时带上；
+- 补 `const timeout = () => AbortSignal.timeout?.(4000)`。
+
+**浏览器最终验证**（1280×720，`/browse`）：控制台 **无消息**、页面文本无 `Reconnecting`，侧边栏（Workspaces/Sessions）、输入框、Preview Notice 全部正常渲染。
+
 ## 10. 复现命令
 
 ```bash

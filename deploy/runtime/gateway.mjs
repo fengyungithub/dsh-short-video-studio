@@ -38,6 +38,7 @@ function tokenCandidates() {
 }
 const tok = () => tokenCandidates()[0] || ''
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const timeout = () => (AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined)
 
 // ---------- 通用 ----------
 const cleanHeaders = (req, host) => {
@@ -96,6 +97,7 @@ function servePluginFile(req, res) {
 
 // ---------- DSH ----------
 let v1 = '', v2 = ''
+let interactions = 'answer'   // 由浏览器 /connect 的 query 驱动（answer | none）
 const setCookieOf = (res) => {
   const sc = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [res.headers.get('set-cookie')].filter(Boolean)
   return sc.map((c) => c.split(';')[0]).join('; ')
@@ -105,11 +107,11 @@ async function exchangeV1() {
   const c = setCookieOf(r); if (!c) throw new Error('v1 ' + r.status); v1 = c
 }
 async function exchangeV2() {
-  const r = await fetch(`http://${DSH}/connect?token=${encodeURIComponent(tok())}`, { redirect: 'manual' })
+  const r = await fetch(`http://${DSH}/connect?token=${encodeURIComponent(tok())}&interactions=${encodeURIComponent(interactions)}`, { redirect: 'manual', signal: timeout() })
   const c = setCookieOf(r); if (!c) throw new Error('v2 ' + r.status); v2 = c
 }
 async function freshV2() {
-  const r = await fetch(`http://${DSH}/connect?token=${encodeURIComponent(tok())}`, { redirect: 'manual' })
+  const r = await fetch(`http://${DSH}/connect?token=${encodeURIComponent(tok())}&interactions=${encodeURIComponent(interactions)}`, { redirect: 'manual', signal: timeout() })
   const c = setCookieOf(r); if (!c) throw new Error('freshV2 ' + r.status); return c
 }
 async function ensure(which, tries = 120) {
@@ -145,7 +147,8 @@ async function dshWs(req, socket, head, retried = false) {
       if (!retried && /^HTTP\/1\.[01] (401|409)/.test(chunk.toString('latin1'))) {
         conn.destroy(); dshWs(req, socket, head, true).catch(() => socket.destroy()); return
       }
-      socket.write(chunk); conn.pipe(socket); socket.pipe(conn)
+      socket.write(chunk)
+      conn.pipe(socket); socket.pipe(conn)
     })
   })
   conn.on('error', () => socket.destroy()); socket.on('error', () => conn.destroy())
@@ -154,7 +157,12 @@ async function dshWs(req, socket, head, retried = false) {
 const dshServer = createServer((req, res) => {
   const url = new URL(req.url || '/', 'http://x')
   if (url.pathname === '/healthz') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: true, service: 'dsh', upstream: DSH, v1: !!v1, v2: !!v2 })) }
-  if (url.pathname === '/connect') { res.writeHead(302, { location: '/api/remote.mux', 'cache-control': 'no-store' }); return res.end() }
+  if (url.pathname === '/connect') {
+    const want = url.searchParams.get('interactions')
+    if (want === 'answer' || want === 'none') interactions = want
+    res.writeHead(302, { location: '/api/remote.mux', 'cache-control': 'no-store' })
+    return res.end()
+  }
   if (url.pathname.startsWith('/plugins/')) { if (servePluginCombo(req, res) || servePluginFile(req, res)) return }
   dshProxy(req, res, req.url || '/')
 })
