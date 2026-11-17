@@ -34,7 +34,7 @@ wait_http(){ local url=$1 secs=${2:-60} want=${3:-200} i=0; while [ $i -lt "$sec
 
 case "${1:-}" in
   --stop)
-    for pat in "ComfyUI/main.py" "dsh/lib/bin.js web" "dsh-svs/gateway" "dsh-svs/weightsd"; do pkill -f "$pat" 2>/dev/null && echo "[stop] $pat"; done
+    for pat in "ComfyUI/main.py" "lib/bin.js web" "dsh-svs/gateway" "dsh-svs/weightsd"; do pkill -f "$pat" 2>/dev/null && echo "[stop] $pat"; done
     exit 0;;
   --status) exec "$SVS_STACK_DIR/bin/svs-status";;
   --restart) shift; pkill -f "$1" 2>/dev/null; sleep 1; exec "$0";;
@@ -46,8 +46,8 @@ if [ -x "$SVS_PY" ] && [ -f "$SVS_STACK_DIR/bin/link-from-library.py" ]; then
 fi
 
 export PATH="$SVS_NODE_DIR/bin:$PATH"
-# 清掉残留的 DSH（旧端口 6008/旧 token 会导致 6006 连不上）
-for p in $(pgrep -f "dsh web" 2>/dev/null); do kill "$p" 2>/dev/null; done
+# 清掉残留的 DSH（真实 cmdline 是 …/dsh/lib/bin.js web；旧端口/旧 token 会导致 6006 连不上）
+for p in $(pgrep -f "lib/bin.js web" 2>/dev/null); do kill "$p" 2>/dev/null; done
 sleep 1
 
 # 无卡模式（无 CUDA）时 ComfyUI 必须显式 --cpu
@@ -63,16 +63,21 @@ start dsh      "dsh/lib/bin.js web" "$SVS_NODE_DIR/bin/dsh" web --port "$SVS_DSH
 
 # 从 DSH 日志里抓 launch token，交给 dsh-front 代做 cookie 交换
 rm -f "$DSH_TOKEN_FILE"
+# 用 303 校验出「当前进程真正有效」的 token（日志里可能残留旧进程的 token）
 for i in $(seq 1 60); do
-  tok=$(grep -h "dsh web:" "$LOGS/dsh.log" 2>/dev/null | tail -1 | sed 's/.*token=//')
-  [ -n "$tok" ] && { printf '%s' "$tok" > "$DSH_TOKEN_FILE"; chmod 600 "$DSH_TOKEN_FILE"; break; }
+  for tok in $(grep -h "dsh web:" "$LOGS/dsh.log" 2>/dev/null | sed 's/.*token=//' | tail -5); do
+    code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 "http://127.0.0.1:$SVS_DSH_PORT/?token=$tok" || true)
+    if [ "$code" = "303" ] || [ "$code" = "302" ]; then
+      printf '%s' "$tok" > "$DSH_TOKEN_FILE"; chmod 600 "$DSH_TOKEN_FILE"; break 2
+    fi
+  done
   sleep 1
 done
 [ -s "$DSH_TOKEN_FILE" ] || echo "[warn] 未抓到 DSH launch token，6006 可能 502"
 start gateway "dsh-svs/gateway" "$SVS_NODE_DIR/bin/node" "$SVS_STACK_DIR/gateway.mjs" \
   --dsh-port "$SVS_DSH_PUBLIC_PORT" --dsh-upstream "127.0.0.1:$SVS_DSH_PORT" \
   --comfy-port "$SVS_COMFY_PUBLIC_PORT" --comfy-upstream "127.0.0.1:$SVS_COMFY_PORT" \
-  --token-file "$DSH_TOKEN_FILE"
+  --token-file "$DSH_TOKEN_FILE" --token-log "$LOGS/dsh.log"
 
 sleep 2
 wait_http "http://127.0.0.1:$SVS_COMFY_PUBLIC_PORT/system_stats" 120 200

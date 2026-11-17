@@ -145,11 +145,7 @@
 
 ### 4.2 可选的下一步（按性价比）
 
-1. **验证官方直出**（最省代码）：在 AutoDL 上跑
-   ```sh
-   dsh web --host "$(hostname -i | awk '{print $1}')" --public-url https://u<...>:8443/ --trusted-host u<...>
-   ```
-   若 AutoDL nginx **保留 Host 且转发 WS**，则 6006 可直接由 DSH 官方机制服务（cookie/cookie 作用域由 DSH 自己按外部 Host 签发），网关可退化为纯 ComfyUI 转发。**待实测**（关键：AutoDL 代理的 Host 头、WS Upgrade 透传）。
+1. ~~**验证官方直出**~~ → **已实测（2026-11-17）：不可用**。AutoDL nginx 转发 `Host` 时**剥掉端口**（`u...:8443` → `u...`），而浏览器 `Origin` 带端口，DSH 的 `isTrustedApiRequest` 判定不相等 ⇒ 首页/cookie 正常但 **API 与 WebSocket 全 403**（去掉 Origin 或去掉端口就 200）。除非平台能保留 `Host: host:port`，否则必须用网关把 Host 归一化并剥 Origin。详见 `06-probe-results.md` §18。
 2. **保留网关 + 加授权**：在网关前加「PIN/二维码换 cookie」页（参考 `dsh-remote-auth` 思路），把「URL 即权限」降为「PIN 即权限」；不引入第三方依赖。
 3. **多用户共享**：自建 LiveShare Relay（协议包已有，Relay 需实现 OAuth/DB/路由）或采用 `@eduwork/dsh-remote-access`（relay 已开源，需 Node ≥24.22.1，可升 Node）。
 4. **移动端**：`dsh-mobile`（浏览器/Android，兼容 Node ^22.19/≥24）可加；`linxin666` 系需先升 DSH 到 `0.2.2-rc.3` 再评估。

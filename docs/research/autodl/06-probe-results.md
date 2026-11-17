@@ -519,6 +519,43 @@ H3 真实 int8_convrot 采样 4 步成功（更强证据）
 >
 > **网关必须"先监听、cookie 懒加载"**：早期版本在启动时 `await ensure(v1/v2)`，当 `dsh.token` 与当前 DSH 进程不一致（DSH 重启过）时会阻塞 120s 且不监听，外部表现为 **404**（nginx 找不到上游）。已改为先 `listen`，cookie 在请求时懒加载 + 401 自动重换。
 
+---
+
+## 18. 官方直出实测（`--public-url` + `--trusted-host`，AutoDL）结论：**不可用**
+
+> 2026-11-17 实测，DSH 0.2.2-rc.1，容器 `hostname -i` 返回 `127.0.0.1`（无独立 Pod IP）。
+
+启动命令（官方推荐形态）：
+
+```sh
+dsh web --host 127.0.0.1 --port 6006 --no-open \
+  --public-url https://u<...>.westd.seetacloud.com:8443/ \
+  --trusted-host u<...>.westd.seetacloud.com
+```
+
+| 检查（外网 8443） | 结果 | 说明 |
+|---|---|---|
+| `GET /` 无 token | **401** | 符合预期 |
+| `GET /?token=` | **303 + Set-Cookie** | cookie 的 `authority` 是**外网域名**（`u...`，**无端口**）⇒ 平台 nginx 保留了主机名但**剥掉了端口** |
+| 带 cookie `GET /` | **200** | 首页/静态资源可用 |
+| `GET /connect?token=` | **302 + v2 cookie** | 正常 |
+| `POST /api/*`（带 v2 + 浏览器 Origin） | **403** | ← 卡点 |
+| `WS /api/remote.mux`（带 v2 + 浏览器 Origin） | **403** | ← 卡点 |
+
+**根因**：DSH `isTrustedApiRequest` 要求 `Origin` 的 authority 等于 `Host`。浏览器发 `Origin: https://u...:8443`，而平台代理转发的 `Host` 是 `u...`（端口被剥）⇒ 不等 ⇒ 403。对照实验：
+
+```text
+Origin: https://u...:8443  → 403
+Origin: https://u...        → 200
+无 Origin                    → 200
+```
+
+**结论**：在 AutoDL 的端口映射代理下，官方“反代 + trusted-host”模式**只能跑到首页，API/WS 必 403**；除非平台改为保留 `Host: host:port`（用户不可配）。因此镜像**保留网关**（`gateway.mjs`）：把 Host 归一化到 `127.0.0.1:8080`、剥 `Origin`/`Referer`、服务端代换 cookie——这是当前唯一可用路径。若将来平台保留端口，可切回官方直出（网关只留 6008 透传）。
+
+**顺带修掉的两个真实 bug**：
+1. `start.sh` 清 DSH 的模式写成了 `dsh web`，匹配不到真实 cmdline `…/dsh/lib/bin.js web` ⇒ 多个 DSH 并存、token 混乱；改为 `lib/bin.js web`。
+2. 日志里残留旧进程 token（文件写的是旧 token）⇒ 网关换不到 cookie、6006 卡住；`start.sh` 改为**用 `?token=` 返回 303 校验**后再写 `dsh.token`，网关同时支持 `--token-log` 多候选兜底。
+
 ## 10. 复现命令
 
 ```bash

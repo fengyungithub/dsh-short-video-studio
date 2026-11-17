@@ -19,9 +19,21 @@ const DSH = arg('dsh-upstream', '127.0.0.1:8080')
 const COMFY_PORT = Number(arg('comfy-port', 6008))
 const COMFY = arg('comfy-upstream', '127.0.0.1:8188')
 const TOKEN_FILE = arg('token-file', '/root/autodl-tmp/dsh-svs/dsh.token')
+const TOKEN_LOG = arg('token-log', '')   // dsh.log：文件 token 过期时从日志兜底
 const [DH, DP] = DSH.split(':')
 const [CH, CP] = COMFY.split(':')
-const tok = () => { try { return readFileSync(TOKEN_FILE, 'utf8').trim() } catch { return '' } }
+function tokenCandidates() {
+  const out = []
+  try { const t = readFileSync(TOKEN_FILE, 'utf8').trim(); if (t) out.push(t) } catch {}
+  if (TOKEN_LOG) {
+    try {
+      const lines = readFileSync(TOKEN_LOG, 'utf8').split('\n').filter((l) => l.includes('dsh web:'))
+      for (const l of lines.slice(-5).reverse()) { const t = l.split('token=').pop().trim(); if (t && !out.includes(t)) out.push(t) }
+    } catch {}
+  }
+  return out
+}
+const tok = () => tokenCandidates()[0] || ''
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 // ---------- 通用 ----------
