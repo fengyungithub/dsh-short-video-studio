@@ -405,8 +405,8 @@ console.log('\n[9] 注册表集成：能力可见、隐式默认仍是 x2、贵�
   const cands = reg.byCapability['video.refine'] || []
   const preserve = cands.filter((m) => m.refine && m.refine.redraw === false)
   eq('能力下 preserve 类有 5 份实现（x2 / x4 / SeedVR2 / RelayVSR ×2 / ×4）', preserve.length, 5)
-  eq('同能力下还有 3 份 regenerate 类（同一契约，另一类尺寸语义）',
-    cands.filter((m) => m.refine && m.refine.redraw === true).length, 3)
+  eq('同能力下还有 5 份 regenerate 类（dense / solattn / IC / IC-solattn / latent 实验件；同一契约，另一类尺寸语义）',
+    cands.filter((m) => m.refine && m.refine.redraw === true).length, 5)
   const quality = preserve.filter((m) => m.tier === 'quality' && !m.internal)
   const first = I.sortTierCandidates(quality)[0]
   eq('quality 隐式首选 x2（priority 最高）', first.id, X2)

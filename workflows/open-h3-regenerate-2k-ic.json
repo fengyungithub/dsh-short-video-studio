@@ -1,0 +1,504 @@
+{
+  "id": "open-h3-regenerate-2k-ic",
+  "displayName": "MiniMax H3 视频重生成（Open-H3 IC · Ref2VA 上下文 · 2K · up3 3 步）",
+  "capability": "video.refine",
+  "tier": "quality",
+  "group": "minimax-h3-regenerate",
+  "priority": -35,
+  "note": "Open-H3-Regenerate-2K-IC 的 ComfyUI 落地（NVlabs/Sana sol-engine · models/Open-H3-Regenerate-2K/IC @1e3c9c2）：768p 草稿作为 Ref2VA 的参考视频留在上下文里，潜在放大到 2K 后从 σ0.834942 起 3 步重画（HyperFlow 8 步适配 + IC rank-384 LoRA + LMS Sharp v1.0，CFG 1）。与上一代 open-h3-regenerate-2k 的区别：**基座换成 full Ref2VA int8（带 time_embedder）**、参考行不再只有文本条件、σ 网格换 HyperFlow 训练网格。**实测（A800 80GB · 121 帧 · up3，均含加载/编码/解码）**：**1080p 整轮 510.2s（整卡 ≈65/80 GiB）**、**2K 整轮 1000.3s（冷启）/ 920.3s（复跑，≈70/80 GiB）**；同草稿 2K 比上一代 dense C 版（549.7s）慢约 1.8×。**会改内容**：身份/口型可能漂移，产物必须抽帧核对；**支持 16:9 横屏 1080p（1920×1080）与 2K（2560×1440）**，113–124 真实帧（IC 训练/验证口径；竖屏不是 IC 配置，4K 单卡 80GB 不可行）。",
+  "description": "把已有的 768p 草稿（1344×768 · 24fps · 113–124 帧）在 1080p / 2K 网格上重画：草稿按 124 帧补齐 → H3 VAE（FP32）取后验样本 → 3D latent 放大到目标网格（1080p 1920×1088 / 2K 2560×1440） → IC 目标潜变量（视频 mask=1 / 静音音频 mask=0）→ Ref2VA 上下文里跑 HyperFlow 训练网格（up3：0.834942 → 0.696852 → 0.468753 → 0）→ 快解码 → 按真实帧数裁回、接回源音轨。提示词用生成本草稿时的同一份 H3 prompt（可为空），音频从不经过采样器。",
+  "refine": {
+    "input": {
+      "accepts": [
+        "video"
+      ]
+    },
+    "redraw": true,
+    "prompt": {
+      "required": true
+    },
+    "chunking": "internal",
+    "output": {
+      "sizing": "grid",
+      "grids": {
+        "1080p": {
+          "graph": [
+            1920,
+            1088
+          ],
+          "delivery": [
+            1920,
+            1080
+          ]
+        },
+        "2k": {
+          "graph": [
+            2560,
+            1440
+          ],
+          "delivery": [
+            2560,
+            1440
+          ]
+        }
+      },
+      "default": {
+        "grid": "2k"
+      },
+      "align": 32,
+      "crop": "graph",
+      "note": "IC 参考实现支持 1080p / 2k / 4k；ComfyUI 条件节点只实现了 2K，本仓库补了任意 16px 网格的 Target Latent（1080p = 图内 1920×1088、裁 4+4 行交付 1920×1080；2K = 2560×1440 不裁）。1080p / 2K 都基于 1344×768 横屏参考（上游把草稿 cover 裁到 768p 横版），竖屏输出不是 IC 的配置，会被 Target Latent 显式拒绝。4K（图内 3840×2176）单卡 80GB 不可行：token 是 2K 的 2.27×（2K 实测整卡 ≈70/80 GiB），上游 4K 依赖 8×H100 FSDP；要 4K 交付请 IC 出 2K 后再走 video_refine(strategy='preserve')。"
+    },
+    "temporal": {
+      "fps": 24,
+      "fpsTolerance": 0.02,
+      "minFrames": 113,
+      "maxFrames": 124
+    }
+  },
+  "assets": {
+    "unet": {
+      "kind": "checkpoint",
+      "default": "minimax_h3_ref2va_int8_convrot.safetensors",
+      "env": "DSH_SVS_H3_MODEL_REF_FULL",
+      "label": "H3 Ref2VA UNet（full int8：必须带 time_embedder.proj_in/proj_out，pruned 版不行）"
+    },
+    "clip": {
+      "kind": "clip",
+      "default": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "env": "DSH_SVS_H3_CLIP",
+      "label": "H3 CLIP（官方 Qwen3-VL NVFP4 AWQ）"
+    },
+    "video_vae": {
+      "kind": "vae",
+      "default": "minimax_h3_video_vae_fp16.safetensors",
+      "env": "DSH_SVS_H3_VAE",
+      "label": "H3 视频 VAE（IC 编码走 FP32 计算，由 OpenH3ICVideoVAELoader 加载）"
+    },
+    "audio_vae": {
+      "kind": "vae",
+      "default": "minimax_h3_audio_vae_fp32.safetensors",
+      "env": "DSH_SVS_H3_AUDIO_VAE",
+      "label": "H3 音频 VAE（编码 207 跳静音）"
+    },
+    "latent_upscaler": {
+      "kind": "other",
+      "default": "minimax_h3_latent_upscaler_3d_conv_v1_bf16.safetensors",
+      "env": "DSH_SVS_H3_LATENT_UPSCALER",
+      "label": "H3 学习式 latent 放大器（3D）"
+    },
+    "hyperflow_lora": {
+      "kind": "lora",
+      "default": "minimax_h3_hyperflow_8step_v1.0.safetensors",
+      "env": "DSH_SVS_H3_HYPERFLOW",
+      "label": "HyperFlow 8 步 LoRA（块 LoRA + time/endpoint embedder，rank 256）"
+    },
+    "ic_lora": {
+      "kind": "lora",
+      "default": "open_h3_regenerate_2k_ic_merged_lora.safetensors",
+      "env": "DSH_SVS_OPEN_H3_IC_LORA",
+      "label": "IC rank-384 LoRA + LMS Sharp v1.0 合并（上游 merge_lora.py 产物）"
+    },
+    "sharp_curves": {
+      "kind": "lora",
+      "default": "sharp_curve_branches_ic.safetensors",
+      "env": "DSH_SVS_OPEN_H3_IC_CURVES",
+      "label": "LMS Sharp v1.0 的 50 条 AdaLN 曲线分支"
+    },
+    "curve_table": {
+      "kind": "checkpoint",
+      "default": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+      "env": "DSH_SVS_H3_MODEL_REF",
+      "label": "只读 adaln_t_table（32KB）的 pruned ref2va 检查点"
+    },
+    "vae_decode": {
+      "kind": "vae",
+      "default": "sol_h3_vae.safetensors",
+      "env": "DSH_SVS_H3_SOL_VAE",
+      "label": "StreamRender-H3 / Sol-H3 快解码器（= 上游 vae_fast/fast_h3_vae_noncausal_24l，24 层）"
+    }
+  },
+  "params": {
+    "source_video": {
+      "inject": "video",
+      "via": "field",
+      "to": {
+        "node": "1",
+        "field": "file"
+      }
+    },
+    "prompt": {
+      "inject": "scalar",
+      "to": {
+        "node": "6",
+        "field": "caption"
+      }
+    },
+    "seed": {
+      "inject": "scalar",
+      "to": {
+        "node": "30",
+        "field": "value"
+      }
+    },
+    "out_width": {
+      "inject": "scalar",
+      "to": {
+        "node": "8",
+        "field": "width"
+      }
+    },
+    "out_height": {
+      "inject": "scalar",
+      "to": {
+        "node": "8",
+        "field": "height"
+      }
+    },
+    "prefix": {
+      "inject": "scalar",
+      "to": {
+        "node": "22",
+        "field": "filename_prefix"
+      }
+    },
+    "crop_x": {
+      "inject": "scalar",
+      "to": {
+        "node": "23",
+        "field": "x"
+      }
+    },
+    "crop_y": {
+      "inject": "scalar",
+      "to": {
+        "node": "23",
+        "field": "y"
+      }
+    },
+    "crop_w": {
+      "inject": "scalar",
+      "to": {
+        "node": "23",
+        "field": "width"
+      }
+    },
+    "crop_h": {
+      "inject": "scalar",
+      "to": {
+        "node": "23",
+        "field": "height"
+      }
+    }
+  },
+  "requiresNodes": [
+    "LoadVideo",
+    "GetVideoComponents",
+    "OpenH3ICPrepareDraft",
+    "OpenH3ICEncode",
+    "OpenH3ICTargetLatentGrid",
+    "OpenH3ICHyperFlow",
+    "OpenH3ICHyperFlowSigmas",
+    "OpenH3ICVideoVAELoader",
+    "OpenH3RegenLora",
+    "OpenH3RegenFinish",
+    "OpenH3RegenFastVAEDecode",
+    "LatentUpscaleModelLoader",
+    "MiniMaxH3LatentUpscaleWithModel",
+    "CLIPLoader",
+    "UNETLoader",
+    "VAELoader",
+    "BasicGuider",
+    "SamplerCustomAdvanced",
+    "RandomNoise",
+    "KSamplerSelect",
+    "CreateVideo",
+    "SaveVideo",
+    "PrimitiveInt",
+    "ImageCrop"
+  ],
+  "output": {
+    "mediaType": "video",
+    "hasAudio": true
+  },
+  "graph": {
+    "1": {
+      "class_type": "LoadVideo",
+      "inputs": {
+        "file": null
+      }
+    },
+    "2": {
+      "class_type": "GetVideoComponents",
+      "inputs": {
+        "video": [
+          "1",
+          0
+        ]
+      }
+    },
+    "3": {
+      "class_type": "OpenH3ICPrepareDraft",
+      "inputs": {
+        "images": [
+          "2",
+          0
+        ],
+        "source_fps": [
+          "2",
+          2
+        ]
+      }
+    },
+    "4": {
+      "class_type": "OpenH3ICVideoVAELoader",
+      "inputs": {
+        "vae_name": "$assets.video_vae"
+      }
+    },
+    "5": {
+      "class_type": "CLIPLoader",
+      "inputs": {
+        "clip_name": "$assets.clip",
+        "type": "minimax",
+        "device": "default"
+      }
+    },
+    "6": {
+      "class_type": "OpenH3ICEncode",
+      "inputs": {
+        "clip": [
+          "5",
+          0
+        ],
+        "video_vae": [
+          "4",
+          0
+        ],
+        "images": [
+          "3",
+          0
+        ],
+        "caption": null,
+        "seed": [
+          "30",
+          0
+        ]
+      }
+    },
+    "7": {
+      "class_type": "LatentUpscaleModelLoader",
+      "inputs": {
+        "model_name": "$assets.latent_upscaler"
+      }
+    },
+    "8": {
+      "class_type": "MiniMaxH3LatentUpscaleWithModel",
+      "inputs": {
+        "model": [
+          "7",
+          0
+        ],
+        "samples": [
+          "6",
+          1
+        ],
+        "width": null,
+        "height": null
+      }
+    },
+    "9": {
+      "class_type": "VAELoader",
+      "inputs": {
+        "vae_name": "$assets.audio_vae"
+      }
+    },
+    "10": {
+      "class_type": "OpenH3ICTargetLatentGrid",
+      "inputs": {
+        "reference_latent": [
+          "6",
+          1
+        ],
+        "target_latent": [
+          "8",
+          0
+        ],
+        "audio_vae": [
+          "9",
+          0
+        ],
+        "schedule": "up3"
+      }
+    },
+    "11": {
+      "class_type": "UNETLoader",
+      "inputs": {
+        "unet_name": "$assets.unet",
+        "weight_dtype": "default"
+      }
+    },
+    "12": {
+      "class_type": "OpenH3ICHyperFlow",
+      "inputs": {
+        "model": [
+          "11",
+          0
+        ],
+        "hyperflow_lora": "$assets.hyperflow_lora",
+        "lora_dtype": "bf16"
+      }
+    },
+    "13": {
+      "class_type": "OpenH3RegenLora",
+      "inputs": {
+        "model": [
+          "12",
+          0
+        ],
+        "lora_name": "$assets.ic_lora",
+        "curve_name": "$assets.sharp_curves",
+        "curve_table": "$assets.curve_table",
+        "strength": 1.0,
+        "curve_strength": 1.0,
+        "lora_dtype": "bf16"
+      }
+    },
+    "14": {
+      "class_type": "OpenH3ICHyperFlowSigmas",
+      "inputs": {
+        "hyperflow_lora": "$assets.hyperflow_lora",
+        "schedule": "up3"
+      }
+    },
+    "15": {
+      "class_type": "RandomNoise",
+      "inputs": {
+        "noise_seed": [
+          "30",
+          0
+        ]
+      }
+    },
+    "16": {
+      "class_type": "KSamplerSelect",
+      "inputs": {
+        "sampler_name": "euler"
+      }
+    },
+    "17": {
+      "class_type": "BasicGuider",
+      "inputs": {
+        "model": [
+          "13",
+          0
+        ],
+        "conditioning": [
+          "6",
+          0
+        ]
+      }
+    },
+    "18": {
+      "class_type": "SamplerCustomAdvanced",
+      "inputs": {
+        "noise": [
+          "15",
+          0
+        ],
+        "guider": [
+          "17",
+          0
+        ],
+        "sampler": [
+          "16",
+          0
+        ],
+        "sigmas": [
+          "14",
+          0
+        ],
+        "latent_image": [
+          "10",
+          0
+        ]
+      }
+    },
+    "19": {
+      "class_type": "OpenH3RegenFastVAEDecode",
+      "inputs": {
+        "samples": [
+          "18",
+          0
+        ],
+        "vae_name": "$assets.vae_decode",
+        "keep_loaded": false
+      }
+    },
+    "20": {
+      "class_type": "OpenH3RegenFinish",
+      "inputs": {
+        "images": [
+          "19",
+          0
+        ],
+        "frame_count": [
+          "3",
+          1
+        ],
+        "crop": "none",
+        "audio": [
+          "2",
+          1
+        ]
+      }
+    },
+    "21": {
+      "class_type": "CreateVideo",
+      "inputs": {
+        "images": [
+          "23",
+          0
+        ],
+        "audio": [
+          "20",
+          1
+        ],
+        "fps": 24
+      }
+    },
+    "22": {
+      "class_type": "SaveVideo",
+      "inputs": {
+        "video": [
+          "21",
+          0
+        ],
+        "filename_prefix": null,
+        "format": "mp4",
+        "codec": "h264"
+      }
+    },
+    "30": {
+      "class_type": "PrimitiveInt",
+      "inputs": {
+        "value": 0
+      }
+    },
+    "23": {
+      "class_type": "ImageCrop",
+      "inputs": {
+        "image": [
+          "20",
+          0
+        ],
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      }
+    }
+  },
+  "version": 1,
+  "estSeconds": 1000
+}

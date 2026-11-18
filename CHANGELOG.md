@@ -5,6 +5,61 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 新增 MiniMax-H3-Image 图片家族（t2i / i2i · 4 / 8 / 16 MP）· `h3-image-prompt-writing` skill
+
+> **本版重点**：接入 **MiniMax-H3-Image**（33.1B DiT，原生 ~16MP、6 步蒸馏、CFG=1）作为图片能力的**并列实现**——`image.text2image` / `image.image2image` 各三档，换档只改**输出面积**（≈4 / 8 / 16 MP）。默认图片家族**不变**（`preferred` 未动，仍是现配置的 qwen；仓库无配置时按 id 升序落到 FLUX），切到 H3-Image 是**配置面**的事（设置页「图片档位」或 `preferred` 顺序）。**前置：ComfyUI ≥ v0.45.0**（`MiniMaxH3ImageConditioning` 是 0.45.0 新增节点），旧版会在 `comfy_list_workflows` 里如实标「缺节点」而不是跑错。
+
+#### 清单（6 份，纯数据面）
+
+- 新增 `workflows/minimax-h3-image-t2i-{fast,balanced,quality}.json` 与 `workflows/minimax-h3-image-i2i-{fast,balanced,quality}.json`（生成器 `scripts/make-image-variants.mjs` 从 `scripts/image-templates/` 派生，**勿手改产物**）。
+- **三档只差面积**（`modes.<tier>.longSide`，32 对齐）：`fast` **2688**（16:9 = 2688×1504 ≈ 4.04 MP）、`balanced` **3872**（3872×2176 ≈ 8.43 MP）、`quality` **5472**（5472×3072 ≈ 16.8 MP，官方 16:9 口径）。三份都声明 `aspectRatios: ["16:9","9:16","1:1","4:3","3:4"]`；尺寸照旧 = 画布比例 × 档位长边，显式 `width`/`height` 可覆盖。
+- **步数固定 6**：6 步是权重里 `pdd_sigmas` 烘死的蒸馏网格，抬降步数只会偏离配方（官方模板与教程都只给 6 步）。`cfg=1` ⇒ **没有负向提示词**（负向分支不进前向），规避项必须写进正向 prompt。
+- **没有 EmptyLatentImage**：`MiniMaxH3ImageConditioning` 同时产出 conditioning（输出 0）与 LATENT（输出 1，24 通道 / 16× 下采样），`width`/`height` 是它的输入 ⇒ 注入点从「latent 节点」改成这个节点；负向用 `ConditioningZeroOut(positive)` 占位。
+- **一份 checkpoint 通吃 t2i 与 edit**：i2i 只是多接 `images.image_1…image_16`（`image_1` = 被编辑图，其余作身份/道具/材质/构图参考），prompt 用 `<Picture 1>…<Picture 16>` 指代；**参考图上限 16**（清单 `max: 16`，官方口径；节点 autogrow 到 100 不算承诺）。**i2i 必须接 `vae`**（节点用它把参考图编码成 reference latents）。
+- **i2i 输出画幅 = 画布比例 × 本档长边**（显式 `width`/`height` 可覆盖）：官方模板在尺寸留空时跟随 `image_1`，面积上限只有 ≈5.6 MP，**到不了 8 / 16 MP 档**，所以清单强制注入尺寸。代价是输出画幅跟画布而不是严格沿用输入图。
+- `estSeconds` 按 A800 80GB 实测回填：t2i **6 / 12 / 28s**（4/8/16MP，暖机），i2i **46 / 57 / 81s**（2 张参考图，成本主要是参考图 VAE 编码）。
+
+#### 权重与版本依赖
+
+- 新增下载只有 **DiT 20.98 GB + 图像 VAE 1.17 GB**；文本编码器**复用 H3 视频的同一颗 Qwen3-VL-32B**（`qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors`，15.69 GB，`CLIPLoader type=minimax`），不必为图片链路再下一份。资产槽 `unet` / `clip` / `vae` 可用 `DSH_SVS_H3IMAGE_UNET` / `_CLIP` / `_VAE` 覆盖；加载失败时的备选是 int8 版文本编码器（`qwen3vl_32b_minimax_h3_int8_convrot`）。
+- **ComfyUI 路线不需要** `pdd_fused_heads` / `pdd_config` / tokenizer / processor（Comfy-Org 重打包版已烘进单文件）；**不接 prompt expander**（不下载 PE 权重），prompt 由新 skill 写。
+- `requiresNodes` 声明 `MiniMaxH3ImageConditioning` / `ConditioningZeroOut`：低版本 ComfyUI 上该实现如实置灰，不会静默换档。
+
+#### 工具面
+
+- **`comfy_generate_image` 支持 `ref_nodes`**：传了参考图就按 `image.image2image` 解析，不传仍是 `image.text2image`（`comfy_render` 行为不变）。多图改绘从此与 t2i 同一入口，不必再记 capability。
+- 修 **图片档位 UI drift**：图片条的档位下拉与尺寸提示改为读注册表的**分档矩阵**（此前 i2i 档位下拉读「未分档清单的 mode 轴」⇒ 永远「档位读取中…」；t2i 尺寸提示回落硬编码 1344）。
+- `scripts/smoke-manifest.mjs` 的图片家族断言纳入新家族（6 份清单都做结构校验）。
+
+#### 提示词 skill
+
+- 新增 **`h3-image-prompt-writing`**（随插件安装到 `~/.dsh/skills/`，官方 MiniMax 指南的本地适配版）：官方五步工作流 + 写作规则 + 输出格式 + 插件对接节（能力/家族路由、无负向、比例只走参数、`<Picture N>` 与 `ref_nodes` 顺序、16 张上限、零文字规则、三视图/单视图卡注意）。
+- **路由**：图片实现由配置解析，`minimax-h3-image-*` 家族用本 skill，`qwen-image-21-*` 家族仍用 `qwen-image-prompt-writing`；`image-generate` 与 qwen skill 头部各加一句路由说明。
+- 未搬运官方 `scripts/generate.py`（走 MiniMax API 需 key）；本地渲染统一走 `comfy_generate_image` / `comfy_render`。
+
+#### 文档
+
+- README / USER-MANUAL / 本文件 / `docs/workflows-catalog.md` 四处同步：图片家族表、档位表（4 / 8 / 16 MP）、附录 B 图片清单、权重与 env、工具参数、skill 表。
+- 取证与方案留档：`docs/analysis/h3-image/`（`PLAN.md` / `comfy.md` / `server.md` / `plugin.md`）。
+
+### v1.20.0 — Open-H3-Regenerate-2K-IC：Ref2VA 上下文重生成（新实现 `open-h3-regenerate-2k-ic`）
+
+> **本版重点**：上游发布 **Open-H3-Regenerate-2K-IC**——草稿不再只是「被放大的 latent」，而是**作为 Ref2VA 的参考视频留在上下文里**，用 **HyperFlow 8 步适配器**的训练网格（默认 `up3` σ0.834942 起 3 步）重画。本版把它做成 `video.refine`（`strategy="regenerate"`）下的**并列实现**，并补上上游节点包缺的采样适配器。
+
+- **清单** `workflows/open-h3-regenerate-2k-ic.json`（24 节点 · `capability=video.refine` · `priority -35` · 非 internal，**1080p + 2K 两张网格**）：
+  `LoadVideo → OpenH3ICPrepareDraft（124 帧 / 1344×768）→ OpenH3ICEncode（FP32 VAE 后验样本 + Qwen 11 帧视觉 + 参考块）→ latent ×2 → OpenH3ICTargetLatentGrid（视频 mask=1 / 编码静音音频 mask=0，任意 16px 网格）→ full Ref2VA int8 + HyperFlow + IC+Sharp 合并 LoRA → SamplerCustomAdvanced（euler，up3）→ 快解码 → 裁回真实帧数 + 接回源音轨`。
+- **新节点**（`deploy/comfyui-nodes/openh3-ic/ic_adapter.py`，随 `deploy/provision/21-nodes.sh` 自动打进节点包）：
+  - `OpenH3ICHyperFlow`：HyperFlow 块 LoRA 经 `comfy.lora` 合并（**int8 量化基座也能用**，不直接改量化权重）+ `time_embedder` LoRA；复制未打 LoRA 的时间嵌入、叠加 `endpoint_time_embedder` 增量，安装二次时间嵌入 `base(t)+gate·(endpoint(r)−base(t))`；`DIFFUSION_MODEL` wrapper 每步从 `transformer_options["sample_sigmas"]` 求 `r = 1−σ_next`（目标行；其余行 `r=t`，与上游按 timestep 映射一致）。
+  - `OpenH3ICHyperFlowSigmas`：读文件元数据的 9 点 raw 网格 × video shift 12，切 `up3` / `up4` / `hf8`（实测 `up3 = 0.834942, 0.696852, 0.468753, 0`）。
+  - `OpenH3ICVideoVAELoader`：同一份 H3 视频 VAE 以 **FP32** 加载（IC 的草稿后验采样要求 FP32；生产 ComfyUI **不需要** `--fp32-vae`）。
+- **节点包 pin**：`rdh9616/ComfyUI-Open-H3-Regenerate` @ `clawcus/t4-ship-ic-example-workflows-pinned-weight`（`e86e3aa`，IC 条件节点；上游 `main` 尚未合并 PR #6/#7）+ 本仓库补丁。
+- **权重**（镜像 `hf-mirror.com`，进 docker 挂载卷 `models/`）：full **Ref2VA int8 34 GB**（`minimax_h3_ref2va_int8_convrot`，**必须带 `time_embedder`**，pruned 版不行）、HyperFlow 8 步 2.8 GB、IC+Sharp 合并 LoRA 9.7 GB + 50 条曲线 1.2 GB（上游 `merge_lora.py` 本地生成，matvec 相对误差 4.0e-16 / 312 模块 rank 448）、快解码器复用 `sol_h3_vae`，视频/音频 VAE、Qwen3-VL NVFP4 CLIP、latent 放大器沿用现役文件。
+- **实测（A800 80GB · 121 帧 · up3 · 上游验证输入 U06）**：**1080p 1920×1080 整轮 510.2 s（整卡 ≈65/80 GiB）**、**2K 2560×1440 整轮 1000.3 s（冷启）/ 920.3 s（复跑，≈70/80 GiB）**（均含 34 GB 基座加载 / FP32 草稿编码 / 3 步采样 / 快解码）。同草稿 2K 比上一代 dense C 版（549.7 s）**慢约 1.8×**，仍比 `-ctx-quality-2k`（2120.9 s）快 2.1×。与上游发布的 `U06-ic.mp4`（caption/seed 未知，非同条件）1:1 目检：身份 / 构图 / 光照一致、细节更清楚。
+- **Sol-Attn 变体** `workflows/open-h3-regenerate-2k-ic-solattn.json`（`priority -36`，不改隐式默认）：与 dense IC 逐字相同，只在 `OpenH3RegenLora` 与 `BasicGuider` 之间插原生 `BlockSparseAttention(sol-attn, tau=1.0, start_percent=0.2, min_tokens=12288, extra_tokens=256, sink_conditioning=exact_kv_and_rows)`。作用在注意力层、与 IC 的 Ref2VA packed layout 同一套 ⇒ 条件节点与端点适配零改动。**实测（A800 80GB · 121 帧 · U06）**：1080p **270.1 s**（dense 510.2 s ⇒ **1.89×**）、2K **460.2 s**（dense 920.3 s 复跑 / 1000.3 s 冷启 ⇒ **≈2.0×**）；与 dense 同 seed/同输入 2K 输出 **PSNR Y 43.49 dB、SSIM Y 0.9895 / All 0.9916**，1:1 目检无可见差。
+- **分辨率**：上游 IC 支持 1080p / 2k / 4k，但上游 ComfyUI 条件节点只实现了 2K（`ic_core.validate_pair` 硬校验 `[1,24,37,90,160]`）；本仓库补了 `OpenH3ICTargetLatentGrid`（任意 16px 网格）⇒ 清单支持 **1080p 1920×1080（图内 1088 行裁 4+4）与 2K 2560×1440**。**不提供 4K**：4K 图内 3840×2176 的 token 是 2K 的 2.27×，2K 实测整卡已 ≈70/80 GiB（激活≈36 GiB + 34 GB int8 基座），单卡 80GB 放不下；上游 4K 依赖 8×H100 FSDP。要 4K 交付请 IC 出 2K 再 `video_refine(strategy="preserve")`（SeedVR2/RelayVSR，内容不变）。
+- **边界（显式报错，不静默）**：竖屏不是 IC 配置（草稿先被 cover 裁到 1344×768，`OpenH3ICTargetLatentGrid` 对竖屏目标显式报错）、**113–124 真实帧 / 24fps**、必须给提示词；**会改内容**，产物仍要 `extract_frame` 抽帧核身份/口型。
+- **文档与装法**：[`docs/video-regenerate.md`](docs/video-regenerate.md) §12 · [`deploy/comfyui-nodes/openh3-ic/README.md`](deploy/comfyui-nodes/openh3-ic/README.md)。
+
 ### v1.19.0 — 创作批准门（approval gate）· 审计补卡片检查
 
 > **修复**：角色卡锁定、场景卡锁定、镜头表批准、分镜批准、门 3 片段批准此前只是 SKILL.md 里的文字纪律，agent 跳过完全合法（实测会话 `ff621764`：6 张角色卡前后 0 次 ask，`audit:session` 仍 7/7）。本版把「用户已人工批准」落成 `project.approvals`，并在推进下一步前做代码硬校验。

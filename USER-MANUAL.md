@@ -157,6 +157,16 @@ dsh web        # 重启后：会话出现「画布」tab，设置页多出 Comfy
 | `vae`（图生图） | `full_encoder_small_decoder.safetensors` |
 | `turbo_lora`（i2i fast 档） | `Flux_2-Turbo-LoRA_comfyui.safetensors` |
 
+**图片（MiniMax-H3-Image 家族，可选，需 ComfyUI ≥ v0.45.0）**
+
+| 资产槽 | 默认文件 | 备注 |
+|---|---|---|
+| `unet` | `minimax_h3_image_pruned_int8_convrot.safetensors` | DiT（int8 剪枝单文件，≈21 GB）；同一份权重通吃 t2i 与 i2i |
+| `clip` | `qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors` | **与 H3 视频共用同一颗 Qwen3-VL-32B（≈15.69 GB），不必重下**（`CLIPLoader type=minimax`）；若图像链路加载失败，换 `qwen3vl_32b_minimax_h3_int8_convrot.safetensors` |
+| `vae` | `minimax_h3_image_vae_fp16.safetensors` | **图像 VAE（≈1.17 GB），与视频 VAE 不是同一个文件**；i2i 必须接它（否则参考图只剩文本编码器能看见） |
+
+> 对应 env 覆盖：`DSH_SVS_H3IMAGE_UNET` / `DSH_SVS_H3IMAGE_CLIP` / `DSH_SVS_H3IMAGE_VAE`（见 13.3）。**不需要** `pdd_fused_heads` / `pdd_config` / tokenizer / processor（Comfy-Org 重打包版已把它们烘进单文件；那些是 diffusers / vLLM 路线的要求）。**不接 prompt expander**（不下载 PE 权重）；显存紧时同一仓库另有 `minimax_h3_image_pruned_w4a8.safetensors` 可换。
+
 **视频（MiniMax H3 家族，AV 模型 / 带声音）**
 
 | 资产槽 | 默认文件 | 备注 |
@@ -329,10 +339,10 @@ dsh web        # 重启后：会话出现「画布」tab，设置页多出 Comfy
 |---|---|---|
 | 类型 | `文生图`(t2i) / `图生图`(i2i) | 文生图 |
 | 比例（仅 t2i） | `16:9` / `9:16` / `1:1` / `4:3` / `3:2` | 16:9 |
-| 档位（仅 i2i） | 读清单的 mode 轴 | 见下方说明 |
+| 档位（仅 i2i） | 读注册表的分档矩阵（图片能力已分档） | 见下方说明 |
 | 张数 | 1 / 2 / 3 / 4 张 | 1 |
 | 参考图（仅 i2i） | 1 张；可从**画布 / 资产库 / 本地**选取（替换时只删本次上传或物化的副本，不删你画布上的原卡） | — |
-| 尺寸提示 | t2i：`尺寸 1344×768`；i2i：`尺寸跟随参考图` | — |
+| 尺寸提示 | t2i：`画布比例 × 档位长边`（如 `尺寸 1344×768`）；i2i：`尺寸跟随参考图`（MiniMax-H3-Image 家族显示 `画布比例 × 本档长边`） | — |
 
 命令行形如：
 
@@ -348,10 +358,11 @@ dsh web        # 重启后：会话出现「画布」tab，设置页多出 Comfy
 Keep the flying pig exactly as it is, only change the sky to a warm golden sunset
 ```
 
-> ⚠️ **当前版本的两个已知口径**，写下来免得你困惑：
-> - **t2i 参数条没有档位下拉**，且尺寸按 **1344 长边**写死（`size=1344x768`）；也就是说这条路径出来的是「1344 长边 + 服务端缺省档（quality）」。**要精确控制图片档位（1024 / 1344 / 2048 长边），走 skill 或直接对 Agent 说**（第 8 章）。
-> - **i2i 的档位下拉读取的是「未分档清单的 mode 轴」**；当前内置 i2i 清单已全部并入档位体系，因此该下拉可能显示「档位读取中…」，此时命令行不带 `tier=`，服务端按**缺省 quality** 解析。想让 i2i 用 fast 省时间，直接对 Agent 说「用 fast 档改绘」即可。
-> - 参数条状态**按会话记忆**（同一会话内切走再切回保留），**不跨会话、不落盘**；矩阵未加载时档位显示「档位读取中…」，尺寸按 `fast→832 / 其它→1344` 兜底。
+> ℹ️ **图片条的口径**（本版已修掉两处旧 drift，写下来免得你困惑）：
+> - **t2i 与 i2i 的档位下拉都读注册表的档位矩阵**（图片能力已分档）：选项来自该能力的档位，尺寸提示读**该档实现的清单长边**（参数条未选档时按缺省档 `quality`，取不到才回落 832 / 1344 兜底），不再写死 1344。矩阵未加载时仍显示「档位读取中…」，此时命令行不拼 `tier=`（交给服务端按清单解析）。
+> - **t2i 尺寸 = 画布比例 × 档位长边**。
+> - **改绘（i2i）输出尺寸按家族不同**：默认家族（FLUX.2 / Qwen）**跟随参考图**（按该档的参考图预算等比缩放、32 对齐，显式 `width`/`height` 不参与）；**MiniMax-H3-Image 家族 = 画布比例 × 本档长边**（显式 `width`/`height` 可覆盖）。参考图上限同样按家族：Qwen ≤10、MiniMax-H3-Image **≤16**。
+> - 参数条状态**按会话记忆**（同一会话内切走再切回保留），**不跨会话、不落盘**。
 > - **清空草稿约 1.2 秒后**，为这条草稿上传的参考图节点会被自动清理（画布不留残骸）。
 
 ### 3.4 ComfyUI 设置页
@@ -417,8 +428,8 @@ DSH **设置 → ComfyUI**，六个分区（顺序固定）：
 
 | 能力 | 含义 | 内置是否有实现 |
 |---|---|---|
-| `image.text2image` | 文生图 | ✅ FLUX 2 / Qwen-Image 2.1 |
-| `image.image2image` | 参考图改绘 | ✅ FLUX 2 / Qwen-Image 2.1 |
+| `image.text2image` | 文生图 | ✅ FLUX 2 / Qwen-Image 2.1 / MiniMax-H3-Image（可选，需 ComfyUI ≥ 0.45.0） |
+| `image.image2image` | 参考图改绘 | ✅ FLUX 2 / Qwen-Image 2.1 / MiniMax-H3-Image（可选，需 ComfyUI ≥ 0.45.0） |
 | `video.reference2video` | 参考绑定生成视频（r2v） | ✅ MiniMax H3 |
 | `video.image2video` | 首末帧串联生成视频（i2v） | ✅ MiniMax H3 |
 | `video.text2video` | 纯文本生成视频 | ⬜ 词汇表已登记，未随包提供 |
@@ -434,13 +445,15 @@ DSH **设置 → ComfyUI**，六个分区（顺序固定）：
 
 产品层是**受控三档**，图片与视频共用同一套名字：
 
-| 档位 | 定位 | 图片文生图长边 | 图片改绘「参考图重采样预算」 | 视频长边 |
+| 档位 | 定位 | 图片文生图长边（默认家族 / H3-Image） | 图片改绘「参考图重采样预算」 | 视频长边 |
 |---|---|---|---|---|
-| `fast` | 调试 / 调构图 / 走通链路 | 1024 | 768²（Qwen）/ 0.5 MP（FLUX.2） | 832 |
-| `balanced` | 日常（画质与耗时的平衡） | 1344 | 1056²（Qwen）/ 1 MP（FLUX.2） | 1344 |
-| `quality` | 成片（**工具缺省值**） | 2048 | 2048²（Qwen）/ 2 MP（FLUX.2）⇒ 可出 2K 改绘 | 1344 |
+| `fast` | 调试 / 调构图 / 走通链路 | 1024 / **2688**（≈4 MP） | 768²（Qwen）/ 0.5 MP（FLUX.2） | 832 |
+| `balanced` | 日常（画质与耗时的平衡） | 1344 / **3872**（≈8 MP） | 1056²（Qwen）/ 1 MP（FLUX.2） | 1344 |
+| `quality` | 成片（**工具缺省值**） | 2048 / **5472**（≈16 MP） | 2048²（Qwen）/ 2 MP（FLUX.2）⇒ 可出 2K 改绘 | 1344 |
 
 > 「参考图预算」是**实现自己声明的重采样像素**（以 `comfy_list_workflows` 显示的「参考图预算 N px」为准）：内置 FLUX.2 家族按 **0.5 / 1 / 2 MP**，Qwen 家族按 **768² / 1056² / 2048²**。它决定**改绘输出的尺寸**——**改绘的输出尺寸跟随参考图**，所以参考图本身太小，喂进 `quality` 也只能得到 1K 级产物。
+>
+> **MiniMax-H3-Image 家族是另一套口径**：三档只差**输出面积**（长边 2688 / 3872 / 5472，32 对齐；16:9 下 ≈ 4 / 8 / 16 MP），**步数固定 6**（蒸馏网格烘在权重里，抬降步数只会偏离配方）。它的 **i2i 输出画幅 = 画布比例 × 本档长边**（显式 `width`/`height` 可覆盖），不是「跟随参考图」——参考图只作条件被节点内部缩到 32 网格（vision 短边 1024 / VAE 短边 1024–2048），不占「参考图预算」。**没有负向提示词**（`cfg=1`），规避项写进正向 prompt。三档耗时见附录 B（`estSeconds` 已按 A800 实测回填）。
 
 **实测耗时（16:9 · 124 帧 ≈ 5.17s，仅作量级参考，随硬件 / 驱动 / 权重版本浮动）**
 
@@ -809,7 +822,11 @@ STEP 8 会：**拼接全片**（`video_concat`，含音轨）→（按开场选�
    Keep the flying pig exactly as it is, only change the sky from daytime blue to a warm golden sunset
    ```
 
-**i2i 的尺寸跟随参考图**（按档位的参考图预算等比缩放、32 对齐，显式 `width`/`height` 不参与）；**t2i 尺寸 = 画布比例 × 档位长边**。i2i 提示词建议用英文，写明「别加什么」（`no extra characters / no text`），否则模型可能添加新角色或文字。
+**i2i 的尺寸按家族不同**：默认家族（FLUX.2 / Qwen）**跟随参考图**（按档位的参考图预算等比缩放、32 对齐，显式 `width`/`height` 不参与）；**MiniMax-H3-Image 家族 = 画布比例 × 本档长边**（显式 `width`/`height` 可覆盖）。**t2i 尺寸 = 画布比例 × 档位长边**。i2i 提示词建议用英文，写明「别加什么」（`no extra characters / no text`），否则模型可能添加新角色或文字。
+
+**多图改绘（i2i 传 `ref_nodes`）**：工具面 `comfy_generate_image(ref_nodes=[…])` **传了参考图就走 `image.image2image`**（不传就是 t2i）；`comfy_render(capability='image.image2image', ref_nodes=[…])` 等价可用。**按家族约定**：Qwen 与 MiniMax-H3-Image 里**第一张是被编辑的那张**（`<image1>` / `<Picture 1>`），其余是身份 / 道具 / 材质 / 构图参考，prompt 里按顺序用参考标签指代（Qwen 家族 `<image1>…<image10>`，MiniMax-H3-Image 家族 `<Picture 1>…<Picture 16>`；张数上限同样按家族：Qwen ≤10、H3-Image ≤16）。
+
+> **MiniMax-H3-Image 家族的两条额外纪律**：① **没有负向提示词**（`cfg=1`），「不要…」必须正向改写；② **步数固定 6**，换档只改面积（4 / 8 / 16 MP）——别指望「多给几步更细」。它对**带字海报 / 信息图 / 多参考改图 / 16MP 成片**最有优势，日常卡面与分镜用默认家族也够。
 
 ### 7.3 手动生成的失败梯度
 
@@ -1116,7 +1133,7 @@ STEP 8 会：**拼接全片**（`video_concat`，含音轨）→（按开场选�
 | `DSH_SVS_H3_LORA_FAST` / `_LORA_FL_FAST` / `_LORA_BALANCED` / `_LORA_FL_BALANCED` | H3 LoRA 覆盖 |
 | `DSH_SVS_H3_PDD_REF2V` / `_PDD_FL2VA` | PDD 权重覆盖 |
 
-**清单声明的资产环境变量**（由各内置清单声明，优先级 **env > `assetOverrides` > 清单默认**）：`DSH_SVS_FLUX2_II_VAE`、`DSH_SVS_FLUX2_TURBO_LORA`、`DSH_SVS_QWEN21_{UNET,CLIP,VAE}`、`DSH_SVS_H3_{LORA_8STEP,LORA_FL_8STEP,LATENT_UPSCALER,PDD_FL2V}`、`DSH_SVS_SEEDVR2_{DIT,VAE}`、`DSH_SVS_UPSCALE_{X2,X4}` 等。
+**清单声明的资产环境变量**（由各内置清单声明，优先级 **env > `assetOverrides` > 清单默认**）：`DSH_SVS_FLUX2_II_VAE`、`DSH_SVS_FLUX2_TURBO_LORA`、`DSH_SVS_QWEN21_{UNET,CLIP,VAE}`、`DSH_SVS_H3IMAGE_{UNET,CLIP,VAE}`、`DSH_SVS_H3_{LORA_8STEP,LORA_FL_8STEP,LATENT_UPSCALER,PDD_FL2V}`、`DSH_SVS_SEEDVR2_{DIT,VAE}`、`DSH_SVS_UPSCALE_{X2,X4}` 等。
 
 > 手改文件时请注意：**环境变量的优先级最高**，会盖掉配置文件里的同名项。
 > 另有一处命名不一致值得核对的坑：配置键用的是 `DSH_SVS_H3_PDD_FL2VA`，而清单声明的资产槽环境变量是 `DSH_SVS_H3_PDD_FL2V`（少一个 A）；`DSH_SVS_H3_LORA_BALANCED` / `_LORA_FL_BALANCED` 只作用于旧配置映射，走注册表路径的对应变量是 `DSH_SVS_H3_LORA_8STEP` / `_LORA_FL_8STEP`。**覆盖这些档时建议直接用设置页的「资产覆盖」**（按清单 id 精确指定，无歧义）。
@@ -1268,6 +1285,7 @@ whenToUse: 适用于……不适用于……
 | `brand-promo-video-generator` | 「真素材先行」与身份素材保护、能力降级声明、六列镜头表 |
 | `h3-prompt-writing` | 结构化 prompt 的写法权威（Ref2VA 六段式 / I2VA·FL2VA 三段式）与字幕写法 |
 | `qwen-image-prompt-writing` | 图片提示词的写法权威（官方 PE-T2I 八步骨架 / PE-I2I 属性解耦）+ 机械规则检查器 `check_prompt.mjs` |
+| `h3-image-prompt-writing` | MiniMax-H3-Image 的写法权威：无负向（正向改写）、比例不进 prompt、`<Picture N>` 多参考、零文字规则 + 机械规则检查器 `check_prompt.mjs`（`--mode t2i\|edit\|card`）；家族是 `minimax-h3-image-*` 时用它，`qwen-image-21-*` 仍用上一个 |
 | `image-generate` / `video-generate` | 最轻量的单次生成链路，适合照抄输入契约 |
 
 ---
@@ -1278,7 +1296,7 @@ whenToUse: 适用于……不适用于……
 
 | 工具 | 关键参数 | 说明 |
 |---|---|---|
-| `comfy_generate_image` | `prompt`（必填）、`tier`（缺省 quality）、`width` / `height`、`seed`、`steps`、`guidance`、`count`（1–4）、`character` / `card_variant` / `paired_node_id`（角色卡双版本）、`title` / `group` / `nodeId` | 文生图别名 |
+| `comfy_generate_image` | `prompt`（必填）、`tier`（缺省 quality）、`ref_nodes[]`（**传了就走图生图**）、`width` / `height`、`seed`、`steps`、`guidance`、`count`（1–4）、`character` / `card_variant` / `paired_node_id`（角色卡双版本）、`title` / `group` / `nodeId` | 出图：无参考图 = 文生图，有参考图 = 图生图 |
 | `comfy_generate_video` | `prompt` 或 `prompt_node`、**`type`（必填 r2v\|i2v）**、`tier`、`persist_prompt`、`ref_nodes[]`、`ref_variant`、`first_frame_node`、`last_frame_node`、`continuity_from`、`width` / `height`、`length`（默认 124）、`seed` / `steps` | 单镜头视频；三档同文时换档只变采样；按显式 ref_variant 选角色卡版本，生成后自动回写 |
 | `comfy_render` | `capability`（必填）、`prompt` 或 `prompt_node`，其余同上；`type` 可选但必须与 capability 一致 | 通用入口；**不接受 `workflow=`** |
 | `comfy_list_workflows` | — | 列出能力 → 档位（可用性 / 交付尺寸 / 实测耗时），实现 id 收在诊断字段 |
@@ -1492,9 +1510,13 @@ A：看节点 `params.width` / `params.height`（真实交付像素），或看�
 | `qwen-image-21-t2i-pe-balanced/quality` | image.text2image | balanced / quality | 1344 / 2048 | 30s / 80s |
 | `flux2-img2img-fast/balanced/quality` | image.image2image | fast / balanced / quality | 参考图预算 0.5 / 1 / 2 MP（输出跟随参考图） | 3s / 8s / 30s |
 | `qwen-image-21-i2i-fast/balanced/quality` | image.image2image | fast / balanced / quality | 768 / 1056 / 2048 | 4s / 8s / 60s |
+| `minimax-h3-image-t2i-fast/balanced/quality` | image.text2image | fast / balanced / quality | 2688 / 3872 / 5472（16:9 ≈ 4 / 8 / 16 MP） | **6s / 12s / 28s**（A800 80GB 实测，暖机；首次含加载约 +12s） |
+| `minimax-h3-image-i2i-fast/balanced/quality` | image.image2image | fast / balanced / quality | 同左（**i2i 输出 = 画布比例 × 本档长边**） | **46s / 57s / 81s**（A800 80GB 实测，2 张参考图；耗时主要花在参考图 VAE 编码，与参考图长边/张数强相关） |
 | `extract-frame` | image.from_video | （未分档） | — | — |
 
 > `-pe-` 变体在出图图里串了 Qwen 官方 **PE 改写器**（改写结果经 `JsonExtractString` 抽 `rewritten_prompt` 再喂采样器，JSON 键不进 conditioning）：可以直接写一句短需求，不必自己先按八步骨架改写。**只有 `balanced` / `quality` 两档**——把图片档位指到这个家族后，`fast` 会缺实现（家族内没有 PE 的 fast 变体）。要自己写 / 核对提示词时用 `qwen-image-prompt-writing` skill 的 `check_prompt.mjs`。
+
+> **MiniMax-H3-Image 家族**（清单显示名：文生图三档为 `MiniMax-H3-Image 文生图（调试 4MP）` / `（日常 8MP）` / `（成片 16MP）`；改绘三档为 `MiniMax-H3-Image 图生图（参考图改绘）（调试 4MP）` / `（日常 8MP）` / `（成片 16MP）`）：需 **ComfyUI ≥ v0.45.0**（`MiniMaxH3ImageConditioning`；未升级时注册表里如实显示「缺节点」，不会跑错）。**6 步蒸馏固定、CFG=1 ⇒ 没有负向提示词**（规避项必须正向写进 prompt）；三档只差**输出面积**（2688 / 3872 / 5472 长边，32 对齐；16MP 是官方最佳工作点，fast 4MP 只适合抽卡）。**i2i 参考图 ≤16**（prompt 用 `<Picture 1>…<Picture 16>` 指代，`image_1` 是被编辑图），**输出画幅 = 画布比例 × 本档长边**（显式 `width`/`height` 可覆盖；官方模板跟随输入图时上限 ≈5.6MP，够不到 8/16MP 档）。权重与 env 见 2.4 / 13.3；**耗时已在 A800 实测回填**（t2i 6/12/28s、i2i 46/57/81s；i2i 主要成本是参考图编码，参考图越多/越大越慢）。默认图片家族不变——H3-Image 只是并列实现，要用它在设置页把图片档位指过来（或在配置 `preferred` 里排到默认家族前面）。
 
 ### 视频 · 参考绑定（ref2v）
 

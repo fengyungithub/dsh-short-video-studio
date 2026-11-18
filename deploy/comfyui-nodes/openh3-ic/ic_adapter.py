@@ -33,12 +33,14 @@ import torch
 
 import comfy.lora
 import comfy.model_management
+import comfy.nested_tensor
 import comfy.patcher_extension
 import comfy.sd
 import comfy.utils
 import folder_paths
 from safetensors import safe_open
 
+from . import ic_core as ic
 from . import regen_core as core
 
 CATEGORY = "MiniMax H3/Open-H3 Regenerate/IC"
@@ -260,8 +262,8 @@ class OpenH3ICHyperFlow:
                                  f"{tuple(linear.weight.shape)}")
             _add_delta(linear, a, b, scale)
             found += 1
-        if found != 4:
-            raise ValueError(f"{os.path.basename(path)}: expected 4 endpoint embedder factors, found {found}")
+        if found != 2:
+            raise ValueError(f"{os.path.basename(path)}: expected 2 endpoint embedder linears (4 factors), found {found}")
 
         ctx = _ICContext(float(meta["hyperflow_gate"]))
         inner = m.get_model_object("diffusion_model.time_embedder")
@@ -271,7 +273,7 @@ class OpenH3ICHyperFlow:
 
         grid = hyperflow_grid(meta)
         report = (f"HyperFlow: {len(pairs)} modules, {len(applied)} weight patches, gate {ctx.gate:g}, "
-                  f"rank {rank} scale {scale:g}, endpoint embedder 4 factors; "
+                  f"rank {rank} scale {scale:g}, endpoint embedder 2 linears (4 factors); "
                   f"grid {len(grid)} points (shift {float(meta['hyperflow_video_shift']):g})")
         print("[Open-H3 IC] " + report)
         return (m, report)
@@ -322,13 +324,69 @@ class OpenH3ICVideoVAELoader:
         return (vae,)
 
 
+class OpenH3ICTargetLatentGrid:
+    """IC AV target latent for any 16-px grid (1080p / 2K), unlike the upstream 2K-only node.
+
+    The upstream ``OpenH3ICTargetLatent`` hard-codes a 2560x1440 target (``ic_core.validate_pair``); the reference
+    implementation itself supports 1080p / 2k / 4k. This node keeps the same contract (video mask 1, encoded-silence
+    audio mask 0, 207 hops for 124 frames) but derives the target grid from the upscaled latent, so 1080p works.
+    The reference latent must stay the 1344x768 draft (48x84); portrait targets are not an IC configuration.
+    """
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "reference_latent": ("LATENT", {"tooltip": "The 1344x768 draft latent (48x84) — the Ref2VA reference rows."}),
+            "target_latent": ("LATENT", {"tooltip": "The upscaled target latent (e.g. 1080p -> 68x120, 2K -> 90x160)."}),
+            "audio_vae": ("VAE", {"tooltip": "H3 audio VAE (32000 Hz), encodes the fixed silence."}),
+            "schedule": (["up3", "up4", "hf8"], {"default": "up3"}),
+        }}
+
+    RETURN_TYPES = ("LATENT",)
+    FUNCTION = "build"
+    CATEGORY = CATEGORY
+    DESCRIPTION = ("IC target latent on any 16-px grid: up3/up4 keep the upscaled latent for sampler re-noising, hf8 "
+                   "starts from pure noise; audio rows are encoded silence with denoise mask 0.")
+
+    def build(self, reference_latent, target_latent, audio_vae, schedule):
+        if schedule not in ("up3", "up4", "hf8"):
+            raise ValueError("IC schedule must be up3, up4 or hf8")
+        reference = reference_latent["samples"]
+        if getattr(reference, "is_nested", False):
+            reference = reference.tensors[0]
+        target = target_latent["samples"]
+        if getattr(target, "is_nested", False):
+            target = target.tensors[0]
+        ic.validate_video_latent(reference, "reference")
+        ic.validate_video_latent(target, "target")
+        if tuple(reference.shape[-2:]) != (48, 84):
+            raise ValueError("IC reference must be the 1344x768 draft latent (48x84)")
+        if int(target.shape[-2]) > int(target.shape[-1]):
+            raise ValueError("IC targets are landscape only: the upstream draft is cover-cropped to 1344x768, and "
+                             "portrait output is not a validated IC configuration (feed a 16:9 draft)")
+        if int(getattr(audio_vae, "audio_sample_rate", 0)) != 32000:
+            raise ValueError("IC needs the MiniMax H3 32000 Hz audio VAE to encode silence")
+        audio_t = round(ic.FRAMES / 24 * 40)
+        length = audio_t * 800
+        sound = audio_vae.encode(torch.zeros(1, length, 2))
+        if (sound.ndim != 4 or sound.shape[:3] != (1, 32, 2) or sound.shape[-1] < audio_t or
+                not torch.isfinite(sound).all()):
+            raise ValueError(f"IC audio VAE must yield finite [1, 32, 2, >=207] silence; got {tuple(sound.shape)}")
+        sound = sound[..., :audio_t].to(device=target.device, dtype=torch.float32).contiguous()
+        video = torch.zeros_like(target) if schedule == "hf8" else target
+        latent = {"samples": comfy.nested_tensor.NestedTensor((video, sound)),
+                  "noise_mask": comfy.nested_tensor.NestedTensor((torch.ones_like(video), torch.zeros_like(sound)))}
+        return (latent,)
+
 NODE_CLASS_MAPPINGS = {
     "OpenH3ICHyperFlow": OpenH3ICHyperFlow,
     "OpenH3ICHyperFlowSigmas": OpenH3ICHyperFlowSigmas,
     "OpenH3ICVideoVAELoader": OpenH3ICVideoVAELoader,
+    "OpenH3ICTargetLatentGrid": OpenH3ICTargetLatentGrid,
 }
 NODE_DISPLAY_NAME_MAPPINGS = {
     "OpenH3ICHyperFlow": "Open-H3 IC · HyperFlow 8-step Adapter",
     "OpenH3ICHyperFlowSigmas": "Open-H3 IC · HyperFlow Sigmas",
     "OpenH3ICVideoVAELoader": "Open-H3 IC · Video VAE (FP32)",
+    "OpenH3ICTargetLatentGrid": "Open-H3 IC · Target Latent (1080p / 2K grid)",
 }

@@ -11,6 +11,8 @@ whenToUse: |
 
 > 规范来源：Qwen 官方 `Qwen-Image-2.1/prompt_rewrite/prompts/system_prompt_{t2i,edit}.txt`（Qwen Research License），本 skill 为本地化适配版，未修改其规则。
 
+> **家族路由**：本 skill 只适用于 `qwen-image-21-*` 家族。若出图前查到本次生效的实现是 `minimax-h3-image-*`（`comfy_list_workflows` 的 `image.text2image` / `image.image2image`，或设置页「图片档位」），**改用 `h3-image-prompt-writing`**——它没有八步骨架，也没有负向/属性解耦这套规范，而是完整画面描述 + `<Picture N>` 编辑段落。
+
 ## 先读：五条硬事实（它们决定怎么写，不是建议）
 
 1. **没有负向提示词。** 本插件的图片链路 `cfg=1`（三档都是），负向字段不参与采样。**所有约束必须写成正向陈述**——「不要模糊」⇒「edges are crisp and sharply defined」。
