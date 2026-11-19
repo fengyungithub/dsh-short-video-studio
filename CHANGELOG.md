@@ -5,6 +5,39 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 3D 白模视频作为第一路径 · `ref_videos` · `storyboardMode=blockout3d`
+
+> **本版重点**：把「3D 白模视频」做成可分镜模式、可批准、可拦截的一等产物，并补上它进生成所需的最后一块地基——插件此前**完全不支持** `ref_videos`。A/B/AB 三臂实测显示：同一灰盒下，参考视频路线（A）在**人物接地**上明显优于 depth 控制（B），两者叠加（AB）反而最差——因为语义冲突的条件会互相污染。
+
+#### 生成能力
+
+- **参考视频 `ref_videos`（新）**：`comfy_generate_video` / `comfy_render` 接受 `ref_video_nodes`（画布视频节点或 `clip:` 资产）。清单原语 `inject: video` 支持 `via: node`，`ref_videos` 的输入是 **IMAGE 帧序列**，因此由清单声明 `LoadVideo → preprocess[GetVideoComponents] → ref_videos.ref_video_N`；28 份 ref2v 清单统一加该注入点（max 3）。
+- 校验：≤3 段、每段 2–15s（**以文件实测时长为准**——白模视频是抽样渲帧后补帧的，节点的 `frames` 是取样数不是时长）；与 `first_frame_node` / `last_frame_node` 互斥（i2v 无该注入点）；prompt 未写 `<Video N>` 时 warning。
+- 实测：`e2e-ref-video` balanced 124 帧 295s → 1344×768 / 6.7MB，构图完全跟随白模。
+
+#### 3D 白模路径
+
+- **分镜模式** `storyboardMode = text | pencil | blockout3d`（默认 `text`，历史项目零回归）；`canvas_set_state` / ⚙ 配置 / 顶栏摘要可见。
+- **`lib/cam.js`**：CAM 行（`camera-direction` 的 7 token）→ Topview 相机与运镜参数。焦段→垂直 fov、景别→机位距离、高度→相机 y、运动→内置预设（20 → 18 有对应，`RollCW/RollCCW` 诚实降级）、幅度→位移、收尾→运动占镜头比例。`npm run spatial:cam`。
+- **`lib/blockout.js` + `scripts/blockout-build.mjs`**：地理卡里的 3D 蓝图（json 围栏块）→ Topview `node batch`；自动补**鸟瞰检视机位**并按官方公式反解高度。`npm run blockout:build`。
+- **`scripts/blockout-film.mjs`**：按每批 ≤9 帧（Topview 硬上限）渲帧 → 反解编码帧率 → 24fps mp4。`npm run blockout:film`。
+- **批准与门**：`canvas_approve(target='blockout')`（只接受 `params.blockout=true` 且带镜头号的视频）；`storyboardMode=blockout3d` 时 Sxx 生成前要求本镜白模节点 + 白模批准，**批准哈希覆盖 `documentSha256 + sceneSeq`**——改了场景没重渲，旧批准自动作废。
+
+#### skill
+
+- `story-short-generator` STEP 6 加第三个分镜模式与 6.0–6.4 循环（蓝图 → 建场景 → CAM → 渲白模 → 自检 → 门 2.6 确认），并明确「改的是计划不是白模」；STEP 7 补 `ref_video_nodes` 用法（`<Video 1>` 声明 + Reference lock、与首末帧互斥、参考视频是软约束）。
+
+#### 测试
+
+新增 `smoke-ref-video` 20 / `smoke-blockout-gate` 30 / `cam-to-topview --selftest` 28 / `blockout-build --selftest` 29 / `blockout-film --selftest` 20；`e2e-ref-video` 与 `e2e-blockout-loop` 真调 ComfyUI 跑通（295s / 镜）。
+
+#### 文档
+
+`docs/blockout3d-first-path-design.md`（§11 CAM 映射、§12 Topview 五段流程拆解、§13 场景构建时机、§14 落地记录）。
+
+> **已知未做**：场景卡从 3D 派生（L2）、多镜完整循环、40 对盲测 pilot、AddGuide 帧锚点。
+> **基线遗留**：`smoke-regenerate` 的 3 项失败在基线 `b93f79c` 上同样存在（上一轮清单刷新去掉了 latent 存盘节点但测试未同步），非本版引入。
+
 ### Unreleased — 跨镜空间自检（位置漂移）· `spaceGate`（P0/P1/P2）· `story-short-generator` 3.12.0
 
 > **本版重点**：修一个结构性问题——每镜只跟**自己的计划**比，没有任何一步拿「上一镜实际末帧」去对「本镜实际首帧」，所以「上一镜人在台阶上、下一镜突然在台阶下」时两镜都能 pass。方案不是加更强的图分析，而是补**可对账的空间状态**与**一次成对自检**；生成能力不变。

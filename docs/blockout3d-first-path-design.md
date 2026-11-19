@@ -709,6 +709,59 @@ STEP 8  拼接交付
 
 ---
 
+## 14. 落地记录（2026-11-19，分支 `feat-blockout3d-first-path`）
+
+按 §10 的顺序做完，六项全部落地并有测试。
+
+### 14.1 已落地清单
+
+| # | 内容 | 位置 | 测试 |
+|---|---|---|---|
+| 1 | **`ref_videos` 支持**（第一块地基） | `lib/index.js`（`resolveRefVideo` / `runRender`）、`lib/manifest.js`（video 注入点支持 `via=node`）、28 份 ref2v 清单加 `params.ref_videos` | `smoke-ref-video` 20 项；`e2e-ref-video` 真跑 295s |
+| 2 | **CAM 行 → Topview** | `lib/cam.js`（纯函数）+ `scripts/cam-to-topview.mjs`（CLI） | 28 项自测 |
+| 3 | **地理卡 3D 蓝图 → 场景** | `lib/blockout.js` + `scripts/blockout-build.mjs` | 29 项自测；兰若寺 12 box/3 cylinder/1 actor → 17 条变更 |
+| 4 | **白模视频批量渲帧** | `scripts/blockout-film.mjs` | 20 项自测；实测 32 帧/4 批/14.4s → 5.17s 24fps |
+| 5 | **`storyboardMode` + 白模批准 + 白模门** | `lib/index.js`（`storyboardMode` / `isBlockoutNode` / `blockoutNodeFor` / `canvas_approve(target='blockout')` / 白模门）、`studio/app.js` | `smoke-blockout-gate` 30 项 |
+| 6 | **skill 文案**（分镜模式第三项 + 6.0–6.4 循环 + STEP 7 传 `ref_video_nodes`） | `skills/story-short-generator/SKILL.md` | `smoke-skill-contract` 61 项 |
+
+### 14.2 关键设计决定（落地时定下的）
+
+1. **蓝图用 json 围栏块，不用自由文本**：`z=-5.0, x∈[-5,5]` 这类写法解析器要容忍十几种变体，一旦解析偏了错的是几何且不易发现。JSON 无歧义、可校验、能直接映射到 Topview 原语。
+2. **白模节点契约**：`params.blockout=true` + `params.shotId='Sxx'` + `params.documentSha256` + `params.sceneSeq`。前两个用于识别，后两个用于**让"改了场景没重渲"自动作废旧批准**。
+3. **批准哈希覆盖场景指纹**（`documentSha256 + sceneSeq`），而不只是节点 id 集合——否则改了蓝图、白模没重渲，旧批准仍然有效，等于门形同虚设。
+4. **时长以文件实测为准**：白模视频是抽样渲帧后补帧的，节点上的 `params.frames` 是**取样数**（32）不是时长（124 帧 / 5.17s）。用 frames/fps 推时长会被 2–15s 的规格检查误拒（实测报 1.33s）。`resolveRefVideo` 改为 ffprobe 优先。
+
+### 14.3 端到端实测（`scripts/e2e-blockout-loop.mjs`）
+
+```
+地理卡蓝图（12 box/3 cyl/1 actor）
+  → 17 条 node batch + 1 条 pose batch → 场景（含鸟瞰机位）
+  → CAM "MCU·50mm·eye·PushIn·small·slow·settle" → 相机 + dolly_in（70% 收住）
+  → blockout-film：32 帧 / 4 批 / 14.4s → 5.17s 24fps 白模视频
+  → 白模门：未批准时拦下（两项理由）→ canvas_approve(blockout) → 拦下消失
+  → comfy_generate_video(ref_video_nodes=[白模], ref_nodes=[角色卡], balanced, 124 帧)
+     295s → 1344×768 / 4.4MB
+  → 抽帧：构图与白模一致（人物在矮墙前、窗在墙上、竹在右），推镜到位
+```
+
+### 14.4 已知未做 / 待办
+
+| 项 | 状态 |
+|---|---|
+| **L2：场景卡从 3D 派生（i2i）** | ❌ 未做。仍走文生图；i2i 会不会把灰调带进成品卡未验证 |
+| **§8.1 主实验（3 镜 + 一轮修改的完整循环）** | ⚠️ 只做了单镜 e2e；多镜 + 用户改表 → 重渲 → 再批准的闭环未跑 |
+| **§5 的 40 对盲测 pilot** | ❌ 未做 |
+| **AddGuide 帧锚点** | ❌ 未接（作为「depth 软引导 + 关键帧硬锚点」双保险的下一步） |
+| **多镜白模一次渲** | 脚本支持 `--shots` 多镜，但实测只跑了单镜 |
+| **`inspect views` 接进 G-B 门** | ⚠️ 手动验证可用（兰若寺鸟瞰：`numerical.ok=true`），未做成自动判定 |
+| **窗格纹理一致性** | ❌ 蓝图里只有 2 根窗棂，H3 仍会自由发挥成不同花格 |
+
+### 14.5 基线遗留问题（非本分支引入）
+
+`npm run smoke` 里 `smoke-regenerate` 的 3 项失败在基线 `b93f79c` 上**同样存在**（133 通过 / 3 失败）：测试期望每份 balanced 清单都带 `OpenH3SaveRefinedLatent` 与 `latent_prefix / latent_frame_count` 注入点，但上一轮的清单刷新把该节点去掉了。属于上一轮的清单与测试没对齐，与本分支无关，留待单独修。
+
+---
+
 ## 附录 A：已核实的事实清单
 
 | 事实 | 证据 |
