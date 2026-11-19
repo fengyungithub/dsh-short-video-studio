@@ -5,6 +5,15 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — `story-short-generator` 3.13.0 · 多镜循环实测与 skill 流程修正
+
+> 3 镜实测跑通「蓝图 → 场景 → 白模 → 确认 → 生成 → 拼接」，并据此修正 skill 流程文本。
+
+- **STEP 6.2 改用一键脚本** `npm run blockout:cams`（add_camera → bake → **重定向成精确米数** → apply）。原文本指引手工 bake，实测两个坑：① `distance` 是相对倍率不是米（×3.9）且相机沿视线会掉高，`mid` 幅度写 1.4 实际推 5.3m **穿进人物**；② **提前结束 clip 相机会弹回基础位姿**（3.6s 后画面瞬回起点），`settle` 必须靠「clip 覆盖全镜 + 关键帧 70% 收住」。`cam-to-topview` 降级为「只查参数/自测」。
+- **多镜循环实测结论**：P0 链审计抓到 2 处**计划层**措辞不可比（S01「同一位置」vs S02「距窗 1.1m」）；门 3 自检抓到 1 处**生成层**偏离（S03 相机穿过人物、窗后身影正对镜头）→ 加 prompt 构图锁后同 nodeId 重渲通过。两层各管各的，没有互相掩盖。
+- **已知限制**：Topview 无动作库，人物只能静态姿势 + 整体位移 ⇒ 镜头表 `IN → OUT` 的位置字段必须与白模一致（否则 P0 判 field-change），"走过去"只能由相机推近表达。
+- **待办**：`brand-promo-video-generator` / `short-drama-series-production` 尚未接入 `storyboardMode=blockout3d`；skill 流程仍未在新会话里由 agent 自主走通一次。
+
 ### Unreleased — 3D 白模视频作为第一路径 · `ref_videos` · `storyboardMode=blockout3d`
 
 > **本版重点**：把「3D 白模视频」做成可分镜模式、可批准、可拦截的一等产物，并补上它进生成所需的最后一块地基——插件此前**完全不支持** `ref_videos`。A/B/AB 三臂实测显示：同一灰盒下，参考视频路线（A）在**人物接地**上明显优于 depth 控制（B），两者叠加（AB）反而最差——因为语义冲突的条件会互相污染。

@@ -559,14 +559,22 @@ node scripts/blockout-build.mjs --card … --project <topview 工程> --apply   
 
 #### 6.2 加相机与运镜（CAM 行 → Topview）
 
-每镜的 `CAM:` 行直接机械翻译：
+每镜的 `CAM:` 行直接机械翻译。**用一键脚本，不要手工走 bake**：
 
 ```bash
-node scripts/cam-to-topview.mjs --cam "MCU·50mm·eye·PushIn·small·slow·settle" \
-  --subject <人物 x,y,z> --side back --yaw <朝向> --duration <镜头毫秒> --camera-id cam-sXX
+npm run blockout:cams -- --project <topview 工程> --apply \
+  --shots "S01:cam-s01:<CAM行>:<人物x,y,z>:<yaw>:<镜头毫秒>;S02:…"
 ```
 
-输出 `camera`（投给 `node batch` 的 `add_camera`）与 `motion`（投给 `director-cli bake`）。**映射是受控词表对受控词表，不靠猜**；`RollCW/RollCCW` 没有对应预设，脚本会给 warning 并降级为静态，此时要么改用 `Arc`，要么接受静止。
+它一次做完四件事：`add_camera` → `bake` 运镜 → **重定向成精确米数** → `document apply`。映射是受控词表对受控词表，不靠猜；`RollCW/RollCCW` 没有对应预设，会给 warning 并降级为静态，此时要么改用 `Arc`，要么接受静止。
+
+> **为什么不能手工 bake**（实测两个坑，必须知道）：
+> 1. `bake` 的 `config.distance` 是**相对倍率不是米**（实测约 ×3.9），而且相机沿视线移动会把高度一起带走——`small` 幅度写 0.6 实际推了 2.4m 还下沉，`mid` 写 1.4 直接推 5.3m **穿进人物**。`blockout-cams` 会保留烘焙的时间轴与缓动，只把位置端点改成「水平推 N 米、高度不变」，并夹到「到主体距离 − 0.35m」。
+> 2. **提前结束 clip 会让相机弹回基础位姿**（实测 3.6s 后画面瞬回起点）。所以 `settle` 不能靠缩短 clip 实现，而是让 **clip 覆盖全镜、关键帧在 70% 处收住**。`blockout-cams` 已按此处理。
+>
+> `node scripts/cam-to-topview.mjs` / `npm run spatial:cam` 只用来**查参数或自测**（输出 camera + motion 的 JSON，不落库）。
+
+跑完自查：`document get` 里每个相机应只有**一段** clip（同一相机挂两段时渲染只用第一段），且 `frameStart=0 / frameEnd=全镜帧数`。
 
 #### 6.3 渲白模视频
 
