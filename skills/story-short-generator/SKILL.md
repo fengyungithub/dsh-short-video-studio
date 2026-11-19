@@ -3,7 +3,7 @@ name: story-short-generator
 description: |
   将故事创意做成完整短片，并承担**连续短剧的单集生产**：开场先探测系列上下文（画布 → 资产库 → 工作区），有「系列圣经 + 本集制作包」就直接进**委托模式**、不弹片型门；没有才问片型——`短视频故事`（单片 30–180 秒）或 `连续短剧`（多集竖屏微短剧）。选连续短剧时本 skill 只做单集拍摄（角色卡 → 七列镜头表 → 分镜 → 逐镜 → 拼接 → 终检），系列层（系列圣经 / 分集剧本 / 集制作包 / 资产台账）转 `short-drama-series-production`，剧本创作转 `short-drama-series-writer`。触发词：一句话故事做短片、故事短片、连续短剧的某一集、第 N 集、已有分集剧本要拍成片、角色一致性、镜头续接、声线、字幕开关、逐镜审查 / 批量审查。
 
-  内置 7 套视觉风格（皮克斯感 3D / 电影真人写实 / 吉卜力 2D 手绘 / 日式二次元赛璐璐 / 水墨东方古风 / 欧美漫画半调 / 国风仙侠 3D）。流程：项目简报 → 故事大纲 → 角色卡（按 STEP 0 选择只出一版）→ 声线试镜（试镜片段 → 抽声线 → `voice:` 资产）→ 场景卡 / 道具卡 → 七列镜头表（含续接列）→ 十四项自检 → 文本分镜（可选铅笔图）→ 每镜提示词库（三档同文）→ 逐镜视频（AV 模型自带声音，画面内字幕可开关）→ 拼接 → 终检交付。开场确认：片型、视觉风格、画幅、时长、音频模式、声线方案（有对白必答）、字幕、视频档位、图片档位、角色卡引用版本、交付画质、片段审查节奏（per-shot / batch）。**交付画质可选：原生 / 逐镜精修 1080p–4K（`video_refine`，`fit=keep` 保比例、`fit=cover` 精确框）/ 逐镜重生成 1080p–4K（`strategy='regenerate'`，会重画内容）/ 生成内放大；可叠加 48fps 逐镜补帧。**参考图按通用形态规则（零文字/不拼图；角色三视图合法）自检；出现角色副本或版面污染时先换单视图卡重渲。不适用于单张图片、简单修图、单一独立镜头、纯剧本创作、实拍素材剪辑。
+  内置 7 套视觉风格（皮克斯感 3D / 电影真人写实 / 吉卜力 2D 手绘 / 日式二次元赛璐璐 / 水墨东方古风 / 欧美漫画半调 / 国风仙侠 3D）。流程：项目简报 → 故事大纲 → 角色卡（按 STEP 0 选择只出一版）→ 声线试镜（试镜片段 → 抽声线 → `voice:` 资产）→ 场景卡 / 道具卡 → 七列镜头表（含续接列）→ 十四项自检 → 文本分镜（可选铅笔图 / 3D 白模视频）→ 每镜提示词库（三档同文）→ 逐镜视频（AV 模型自带声音，画面内字幕可开关）→ 拼接 → 终检交付。开场确认：片型、视觉风格、画幅、时长、音频模式、声线方案（有对白必答）、字幕、视频档位、图片档位、角色卡引用版本、交付画质、片段审查节奏（per-shot / batch）。**交付画质可选：原生 / 逐镜精修 1080p–4K（`video_refine`，`fit=keep` 保比例、`fit=cover` 精确框）/ 逐镜重生成 1080p–4K（`strategy='regenerate'`，会重画内容）/ 生成内放大；可叠加 48fps 逐镜补帧。**参考图按通用形态规则（零文字/不拼图；角色三视图合法）自检；出现角色副本或版面污染时先换单视图卡重渲。不适用于单张图片、简单修图、单一独立镜头、纯剧本创作、实拍素材剪辑。
 whenToUse: |
   用户想把一个故事创意做成完整、连贯的短片（含角色/场景/道具设定、镜头表、分镜、逐镜视频、交付），或要求「口型安全 / 对白字幕 / 角色一致性 / 镜头连续性（连续镜头续接、独立镜头起链）」「指定某种视觉风格（皮克斯感 3D / 电影真人写实 / 吉卜力 2D 手绘 / 日式二次元赛璐璐 / 水墨东方古风 / 欧美漫画半调）」「每镜确认 / 全部渲完一次确认（审查节奏）」「要不要画面内字幕」「声音一致性 / 声线方案 / 角色声线」，或「做连续短剧的某一集 / 已有分集剧本要拍成片」等短片生产流程时使用（连续短剧会先查剧本，必要时转 `short-drama-series-production`）。
 ---
@@ -48,6 +48,7 @@ whenToUse: |
 
 | 用途 | 用这个工具 |
 |---|---|
+| 3D 白模路径：地理卡蓝图 → Topview 场景（`npm run blockout:build`）、渲白模视频（`npm run blockout:film`）、CAM 行 → 相机与运镜（`npm run spatial:cam`） | 见 STEP 6「blockout3d 路径」 |
 | 生成角色卡 / 场景卡 / 道具卡 / 铅笔分镜图 | `comfy_generate_image`（**显式传 `tier=`；默认 `balanced`**，见 STEP 0 的图片档位；**尺寸按面积口径**：`area`(MP) / `long_side`(px) / `width`+`height` 三选一、互斥，见 STEP 3）。角色卡按 STEP 0 只出一版；`card_variant` 记实际版本，`paired_node_id` 仅在有另一版时填 |
 | 参考图改绘（换装 / 改背景 / 风格迁移 / 角色卡微调） | `comfy_render`（capability=`image.image2image` + `ref_nodes=[原卡节点/资产 id]`） |
 | 生成单镜头视频（自带声音 + 原生字幕——**是否烧字幕按 STEP 0 选择**；三档共用 quality 提示词） | `comfy_generate_video`（传 `prompt_node`，不传 `prompt`） |
@@ -237,7 +238,7 @@ whenToUse: |
 | `canvas_set_state` | 本 skill 写一次 | production 写；本 skill 只读/校验 |
 | 人工门 | 单片门清单（13 张规格卡 + 阶段卡） | 3 张卡（方案/片段/交付），见系列参考 |
 
-生产规格确认后（**单片由本 skill 写；委托模式由 production 写，本 skill 只校验**；连续短剧分支用集制作包 ⑥ 预填，不再逐项问）用 `canvas_set_state` 持久化：`flow='story'`（委托模式 `flow='series'`）、`aspectRatio`、`duration`、`audioMode`、`mode`（视频档位）、`imageTier`（图片档位）、`delivery`（交付画质）、`characterCardVariant`（角色卡版本）、`voicePlan`（声线方案）、`subtitles`（字幕）、`language`、`style`（视觉风格）、`bgmMode`、`reviewMode`（逐镜/批量）、`shotGate`（verdict/frames/off）、`spaceGate`（跨镜空间对账门，缺省 false）、`geographyGate`（地理门，缺省 false），**同一次调用一并传 `groupOrder`**（见下方分组清单），并写入项目简报。**这些参数全部落在画布「项目配置」卡上**（`canvas_get_state` 可读；用户可在画布「⚙ 配置」里改）：插件每次生成时按配置注入缺省值并在生成前做硬门控（未建卡 / 画幅 / 角色卡版本）。项目简报仍写一份给人看，但**以配置卡为准**；用户改配置后按“改动影响”判断哪些产物要重建（画幅 / 风格 / 角色卡版本 / 字幕 / 音频等属破坏性变更）。**不要用 `canvas_write_node` 直接改配置卡**（会被拒绝），改配置走「⚙ 配置」或 `canvas_set_state`。
+生产规格确认后（**单片由本 skill 写；委托模式由 production 写，本 skill 只校验**；连续短剧分支用集制作包 ⑥ 预填，不再逐项问）用 `canvas_set_state` 持久化：`flow='story'`（委托模式 `flow='series'`）、`aspectRatio`、`duration`、`audioMode`、`mode`（视频档位）、`imageTier`（图片档位）、`delivery`（交付画质）、`characterCardVariant`（角色卡版本）、`voicePlan`（声线方案）、`subtitles`（字幕）、`language`、`style`（视觉风格）、`bgmMode`、`reviewMode`（逐镜/批量）、`shotGate`（verdict/frames/off）、`spaceGate`（跨镜空间对账门，缺省 false）、`geographyGate`（地理门，缺省 false）、`storyboardMode`（分镜模式：`text` 默认 / `pencil` / `blockout3d`），**同一次调用一并传 `groupOrder`**（见下方分组清单），并写入项目简报。**这些参数全部落在画布「项目配置」卡上**（`canvas_get_state` 可读；用户可在画布「⚙ 配置」里改）：插件每次生成时按配置注入缺省值并在生成前做硬门控（未建卡 / 画幅 / 角色卡版本）。项目简报仍写一份给人看，但**以配置卡为准**；用户改配置后按“改动影响”判断哪些产物要重建（画幅 / 风格 / 角色卡版本 / 字幕 / 音频等属破坏性变更）。**不要用 `canvas_write_node` 直接改配置卡**（会被拒绝），改配置走「⚙ 配置」或 `canvas_set_state`。
 
 > **每镜必须显式传 `type='r2v'` 与 `tier`**（**工具面 `type` 必填**，缺了直接报错；`type` 与参数冲突——如 r2v 带首/末帧——也会报错）。**连续性靠 `continuity_from`，不靠 `type`**：连续镜头传上一镜节点 id，独立镜头不传。「哪些镜是连续镜头」在 STEP 5 的 `续接` 列里定死。
 > `tier=fast|balanced|quality` 同样逐镜显式写，**不要依赖缺省**——缺省是 `quality`（成本最高档）。同一镜头要换档时改 `tier` 重渲，不要靠「隐式默认」蒙。**同一条链内首遍尺寸必须一致**（≈同档：`fast` 832×480、`balanced`/`quality` 1344×768；链上传递的是首遍 latent，不能缩放；不一致会显式报错）。
@@ -515,14 +516,76 @@ space-checkpoints: S01（全景）, S05（全景）
 
 任何一项不通过就不进入 Step 6：返回 Step 5，列出失败行，修好并重跑自检通过后才能再次展示分镜批准选项卡。
 
-## STEP 6：单文本分镜文档（默认）+ 铅笔分镜图（opt-in）
+## STEP 6：分镜（文本 / 铅笔图 / 3D 白模视频）
 
 自检通过后先出分镜模式选项卡，再生成任何分镜产物（**剧集委托模式例外**：分镜模式由集制作包 ⑥ 的 `storyboardMode` 预填，**不弹卡**，直接按预填值生成）：
 
 - **单文本分镜文档（默认，推荐）** — 整片一份画布文本节点，所有分镜作为文档内章节。承载完整质控载荷，成本几乎为零，是 Step 7 的权威渲染参考。
 - **单文本分镜文档 + 多宫格铅笔图（可视化模式，opt-in）** — 文本文档仍是权威产物，额外为每镜生成一张多宫格铅笔图供人眼审稿。成本更高，适合想在付视频成本前做一次视觉预演，或弹性表演 / 姿态剪影是高风险项的情况。
+- **单文本分镜文档 + 3D 白模视频（`blockout3d`，空间调度高风险时选）** — 用画布「空间地理卡」的 3D 蓝图搭灰盒场景 → 按每镜 `CAM:` 行建相机与运镜 → 渲出**白模视频**（每镜一支，约 15 秒 / 镜）。白模视频有两个作用：① 让人在付视频成本前看见**人在哪、墙在哪、镜头怎么走**；② 作为 `ref_videos` 直接进 STEP 7 生成。**只有它能在生成前把空间钉死**——纯文本与铅笔图都只是描述。
 
-把选中的分镜模式记入项目简报，并在 Step 7 与重生成纪律里复用。
+选 `blockout3d` 时用 `canvas_set_state(storyboardMode='blockout3d')` 落配置；其余模式记入项目简报即可。
+
+### blockout3d 路径：地理卡 → 场景 → 白模 → 确认（循环）
+
+> **为什么值得多做这一步**：白模 15 秒/镜、零推理成本；真视频 balanced 2–3 分钟、quality 15–20 分钟。**改十次白模比改一次真视频便宜**。而且白模是确定几何渲的，空间对账比在成片上判可靠得多。
+
+#### 6.0 前置：地理卡必须有 3D 蓝图
+
+地理卡（STEP 5 建的「空间地理卡」）里要有一个 ` ```json ` 围栏块，形状：
+
+```json
+{
+  "units": "m",
+  "boxes": [{"id": "floor", "x": [-5, 5], "y": [-0.12, 0], "z": [-5, 5], "label": "地面"}],
+  "cylinders": [{"id": "bamboo-1", "x": 3.6, "z": -4.2, "r": 0.06, "y": [0, 3.2]}],
+  "actors": [{"id": "scholar", "character": "Man", "x": 0, "z": -3.9, "yaw": 180, "pose": "a3d_pose_loco-walk-fwd"}],
+  "overview": {"height": 9, "fov": 60}
+}
+```
+
+- 单位米；**+x 东、+y 上、+z 南**；原点 = 场景中心地面。
+- `boxes` 用 `[min,max]` 三个轴给盒子；`cylinders` 用 `x/z/r/y`；`actors` 用 `character`（`Man`/`Female`/`Youth`/`Child`）+ `yaw` + `pose`（Topview 内置 121 个姿势）。
+- **没有蓝图就不能选 `blockout3d`**：先补蓝图，或退回文本模式。
+
+#### 6.1 建场景
+
+```bash
+node scripts/blockout-build.mjs --card <地理卡导出文件> --aspect 16:9            # 先看转换
+node scripts/blockout-build.mjs --card … --project <topview 工程> --apply        # 真建
+```
+
+自动带一个**鸟瞰检视机位** `cam-overview`（Topview 官方要求每个场景都有）。建完先看鸟瞰图：**房间对不对、地标齐不齐**——这一步改一句蓝图就够，最便宜。
+
+#### 6.2 加相机与运镜（CAM 行 → Topview）
+
+每镜的 `CAM:` 行直接机械翻译：
+
+```bash
+node scripts/cam-to-topview.mjs --cam "MCU·50mm·eye·PushIn·small·slow·settle" \
+  --subject <人物 x,y,z> --side back --yaw <朝向> --duration <镜头毫秒> --camera-id cam-sXX
+```
+
+输出 `camera`（投给 `node batch` 的 `add_camera`）与 `motion`（投给 `director-cli bake`）。**映射是受控词表对受控词表，不靠猜**；`RollCW/RollCCW` 没有对应预设，脚本会给 warning 并降级为静态，此时要么改用 `Arc`，要么接受静止。
+
+#### 6.3 渲白模视频
+
+```bash
+node scripts/blockout-film.mjs --project <topview 工程> \
+  --shots "S01:cam-s01:0-124,S02:cam-s02:0-124" --out-dir /tmp/blockout --session <sessionId>
+```
+
+按每批 ≤9 帧（Topview 硬上限）分批渲 → 按取样帧数反解编码帧率 → 出 24fps / 5.17s 的 mp4。产物落到画布时**必须带** `params.blockout=true` 与 `params.shotId='Sxx'`，否则门认不出来。
+
+#### 6.4 自检 + 用户确认（门 2.6）
+
+1. **看鸟瞰图**：人、墙、开口、地标位置与地理卡一致？
+2. **看每镜白模的抽帧**（首/中/末）：构图对不对、人有没有出画、运镜方向对不对；
+3. **跑既有审计**：`npm run spatial:geography`、`node scripts/spatial-ledger.mjs`；
+4. 有问题 → **回 STEP 5 改镜头表 / 地理卡**（不是改白模），重跑 5.5 → 6.1–6.3；
+5. 通过 → `canvas_approve(target='blockout', nodeIds=[…])` 落账，出「白模确认」选项卡给用户。
+
+**循环边界很重要**：改的是**计划**（镜头表 / 蓝图），不是白模本身——白模永远是计划的产物。改完场景要重渲，因为白模批准的哈希覆盖 `documentSha256 + sceneSeq`，**改了场景没重渲，旧批准自动作废**。
 
 ### 默认路径：单文本分镜文档
 
@@ -652,6 +715,13 @@ space-checkpoints: S01（全景）, S05（全景）
 **角色卡版本（渲染前强制）**：先 `canvas_get_state()` 读 `settings.characterCardVariant`（STEP 0 用户选择；缺省按 `single`）。每镜的 `ref_variant` = **`state.characterCardVariant`**（缺省 `single`；`fast` 档同样可用 `three`，Pika 系已实测）；**建议显式传**（不传时工具按配置卡注入，但显式写便于审计）。组装 `ref_nodes` 时传对应版本的角色卡（或双版本任意一张 + `ref_variant`），工具只做同角色换版，不再按 tier 自动选。
 
 **参考图形态自检（渲染前核对，不停线）**：进 `ref_nodes` 的图必须**零文字、无拼图、不带分隔线/标注**；三视图（同一角色多角度）合法，多角色拼图 / 多角度场景卡 / 多视图道具卡先换单视图卡。`fast` 档多主体参考图（三视图 / 一图两身体 / 设定图）有已知风险：Pika 系 fast 已实测单角色，旧非 Pika fast 会出副本（已废弃）——**渲后必抽帧自检**：出现同角色多副本 / 参考图版面被印进背景 / 环境材质被替换 → 用 `ref_variant='single'`（同 prompt / 同 seed 优先）重渲，或升 `balanced` / `quality`。**不停线、不出选项卡、不 deny；`balanced` / `quality` 同样抽帧自检。**
+
+**白模参考视频（`storyboardMode='blockout3d'` 时必传）**：每镜把该镜白模视频节点 id 放进 `ref_video_nodes=[…]`（`type='r2v'`）。它是**这一镜的第一生成条件**——H3 的 Ref2VA 会按 24fps 采样整段白模，把摆位/机位/运镜当参考。
+
+- prompt 里**必须**用 `<Video 1>` 声明它，并写 `### Reference lock` 段说明「跟随什么、不要抄什么（灰模质感 / 人体模型 / 黑空洞）」；不写会收到「参考可能被忽略」的 warning。
+- **与首末帧互斥**：`ref_video_nodes` 和 `first_frame_node` / `last_frame_node` 不能同时传（i2v 没有 ref_videos 注入点，工具会显式报错）。同场景续接仍用 `continuity_from`。
+- **参考视频是软约束**（latent 级每步重算的残差/参考 token，不是硬锚点）：白模对了成片仍可能偏，逐镜自检照旧必做。
+- 白模视频 2–15s；我们的镜头是 124 帧 / 5.17s，正好在区间内。
 
 **提示词库（渲染前强制）**：本镜生成前必须已经用 `canvas_write_prompt_bank` 写好 `fast` / `balanced` / `quality` 三段；**当前策略三档写入同一份完整 quality 提示词（逐字一致）**。组装完成后传 `prompt_node=<库节点 id>`，**不要**把 prompt 直接塞进 `prompt=`（否则换档时无法按档读取，且会覆盖提示词库）。
 
