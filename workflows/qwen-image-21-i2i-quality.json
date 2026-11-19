@@ -193,8 +193,12 @@
     }
   },
   "resolution": {
-    "policy": "aspect-ratio",
+    "policy": "follow-input",
     "snap": 32,
+    "native": {
+      "minArea": 500000,
+      "maxArea": 4194304
+    },
     "default": [
       2048,
       2048

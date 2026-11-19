@@ -1,5 +1,5 @@
 {
-  "id": "minimax-h3-i2v-fast",
+  "id": "minimax-h3-i2v-fast-pika",
   "version": 1,
   "capability": "video.image2video",
   "lengthGrid": [
@@ -29,9 +29,9 @@
     },
     "vae": {
       "kind": "vae",
-      "default": "minimax_h3_video_vae_fp16.safetensors",
+      "default": "minimax_h3_video_vae_int8_convrot.safetensors",
       "env": "DSH_SVS_H3_VAE",
-      "label": "H3 视频 VAE（int8_convrot 为可选加速件，经配置/assetOverrides 切换）"
+      "label": "H3 视频 VAE（int8_convrot，Pika 官方模板配对）"
     },
     "audio_vae": {
       "kind": "vae",
@@ -39,11 +39,11 @@
       "env": "DSH_SVS_H3_AUDIO_VAE",
       "label": "H3 音频 VAE"
     },
-    "fast_lora": {
+    "lora_pika": {
       "kind": "lora",
-      "default": "minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy.safetensors",
-      "env": "DSH_SVS_H3_LORA_FL_FAST",
-      "label": "H3 fl2v fast LoRA（544p，shift 12/3）"
+      "default": "pika_h3_flex_fl2va_v1_bf16.safetensors",
+      "env": "DSH_SVS_H3_LORA_FL_PIKA",
+      "label": "Pika H3 Flex 6 步适配器（fl2va, bf16, strength 1.0）"
     }
   },
   "graph": {
@@ -52,17 +52,6 @@
       "inputs": {
         "unet_name": "$assets.unet",
         "weight_dtype": "default"
-      }
-    },
-    "2": {
-      "class_type": "MiniMaxH3SigmaShift",
-      "inputs": {
-        "model": [
-          "$model",
-          0
-        ],
-        "shift_video": 12,
-        "shift_audio": 3
       }
     },
     "3": {
@@ -105,7 +94,7 @@
       "class_type": "BasicGuider",
       "inputs": {
         "model": [
-          "2",
+          "$model",
           0
         ],
         "conditioning": [
@@ -117,19 +106,7 @@
     "8": {
       "class_type": "KSamplerSelect",
       "inputs": {
-        "sampler_name": "res_multistep"
-      }
-    },
-    "9": {
-      "class_type": "BasicScheduler",
-      "inputs": {
-        "model": [
-          "2",
-          0
-        ],
-        "scheduler": "simple",
-        "steps": null,
-        "denoise": 1
+        "sampler_name": "lcm"
       }
     },
     "10": {
@@ -148,7 +125,7 @@
           0
         ],
         "sigmas": [
-          "9",
+          "14",
           0
         ],
         "latent_image": [
@@ -194,6 +171,12 @@
         "filename_prefix": null,
         "format": "mp4",
         "codec": "h264"
+      }
+    },
+    "14": {
+      "class_type": "ManualSigmas",
+      "inputs": {
+        "sigmas": "1.0, 0.972973, 0.923077, 0.8, 0.571429, 0.333333, 0.0"
       }
     },
     "4a": {
@@ -250,13 +233,6 @@
       "to": {
         "node": "6",
         "field": "noise_seed"
-      }
-    },
-    "steps": {
-      "inject": "scalar",
-      "to": {
-        "node": "9",
-        "field": "steps"
       }
     },
     "fps": {
@@ -321,7 +297,7 @@
       "longSide": 832,
       "loras": [
         {
-          "asset": "fast_lora",
+          "asset": "lora_pika",
           "strength": 1
         }
       ]
@@ -331,11 +307,7 @@
     "policy": "aspect-ratio",
     "snap": 32,
     "default": {
-      "fast": [
-        832,
-        480
-      ],
-      "quality": [
+      "balanced": [
         1344,
         768
       ]
@@ -352,7 +324,7 @@
   },
   "group": "minimax-h3-i2v",
   "tier": "fast",
-  "estSeconds": 26.1,
-  "note": "4 步 LoRA · 长边 832 · 实测 26.1s",
+  "estSeconds": 30,
+  "note": "Pika H3 Flex 4 步 fast（FL2VA）· 832×480 · 与 ref2v 的 Pika fast 对齐",
   "priority": 0
 }

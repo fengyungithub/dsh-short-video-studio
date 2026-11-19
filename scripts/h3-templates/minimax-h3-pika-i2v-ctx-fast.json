@@ -1,14 +1,14 @@
 {
-  "id": "minimax-h3-ref2v-ctx-fast-solvae",
+  "id": "minimax-h3-pika-i2v-ctx",
   "version": 1,
-  "capability": "video.reference2video",
+  "capability": "video.image2video",
   "lengthGrid": [
     17,
     5
   ],
   "runner": "comfyui",
-  "displayName": "MiniMax H3 参考视频·链式续接（fast + Sol-H3-VAE 实验）",
-  "description": "实验清单：标准 fast 档（turbo 4 步 + res_multistep + shift 12/3），只把 VAEDecode 的解码器换成 Sol-H3-VAE（24 层蒸馏非因果解码器）。需要 ComfyUI >= v0.44.0 且 models/vae/sol_h3_vae.safetensors 就位；参考图 / Motion Context 的编码仍走原 H3 视频 VAE。",
+  "displayName": "MiniMax H3 i2v ctx · Pika fast（4 步·链式续接）",
+  "description": "Pika H3 Flex（MiniMax H3 后训练 6 步蒸馏，FL2VA）· lcm + 固定 ManualSigmas + LoRA strength 1.0。★不要接 MiniMaxH3SigmaShift（sigma 已含 shift）、不要叠 turbo/Lightning LoRA。1344×768 训练域，原生音视频。★链式续接：继承上一镜尾部；首帧锚点会被 Motion Context 的 head 取代、末帧锚点保留。 本变体为 Pika FL2VA adapter 的 4 步 fast 档（832 长边，链式续接）。",
   "output": {
     "mediaType": "video",
     "hasAudio": true
@@ -17,9 +17,9 @@
   "assets": {
     "unet": {
       "kind": "checkpoint",
-      "default": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
-      "env": "DSH_SVS_H3_MODEL_REF",
-      "label": "H3 参考 UNet"
+      "default": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+      "env": "DSH_SVS_H3_MODEL_FL",
+      "label": "H3 FL2VA UNet"
     },
     "clip": {
       "kind": "clip",
@@ -29,9 +29,9 @@
     },
     "vae": {
       "kind": "vae",
-      "default": "minimax_h3_video_vae_fp16.safetensors",
+      "default": "minimax_h3_video_vae_int8_convrot.safetensors",
       "env": "DSH_SVS_H3_VAE",
-      "label": "H3 视频 VAE"
+      "label": "H3 视频 VAE（int8_convrot，Pika 官方模板配对）"
     },
     "audio_vae": {
       "kind": "vae",
@@ -39,17 +39,11 @@
       "env": "DSH_SVS_H3_AUDIO_VAE",
       "label": "H3 音频 VAE"
     },
-    "fast_lora": {
+    "lora_pika": {
       "kind": "lora",
-      "default": "minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
-      "env": "DSH_SVS_H3_LORA_FAST",
-      "label": "H3 fast LoRA"
-    },
-    "vae_decode": {
-      "kind": "vae",
-      "default": "sol_h3_vae.safetensors",
-      "env": "DSH_SVS_H3_SOL_VAE",
-      "label": "Sol-H3-VAE（蒸馏非因果解码器，仅解码）"
+      "default": "pika_h3_flex_fl2va_v1_bf16.safetensors",
+      "env": "DSH_SVS_H3_LORA_FL_PIKA",
+      "label": "Pika H3 Flex 6 步适配器（fl2va, bf16, strength 1.0）"
     }
   },
   "graph": {
@@ -58,17 +52,6 @@
       "inputs": {
         "unet_name": "$assets.unet",
         "weight_dtype": "default"
-      }
-    },
-    "2": {
-      "class_type": "MiniMaxH3SigmaShift",
-      "inputs": {
-        "model": [
-          "$model",
-          0
-        ],
-        "shift_video": 12,
-        "shift_audio": 3
       }
     },
     "3": {
@@ -84,8 +67,14 @@
         "vae_name": "$assets.vae"
       }
     },
+    "4a": {
+      "class_type": "VAELoader",
+      "inputs": {
+        "vae_name": "$assets.audio_vae"
+      }
+    },
     "5": {
-      "class_type": "MiniMaxH3ReferenceToVideo",
+      "class_type": "MiniMaxH3ImageToVideo",
       "inputs": {
         "clip": [
           "3",
@@ -95,15 +84,10 @@
           "4",
           0
         ],
-        "audio_vae": [
-          "4a",
-          0
-        ],
         "prompt": null,
         "width": null,
         "height": null,
-        "length": null,
-        "ref_image_size": "match"
+        "length": null
       }
     },
     "6": {
@@ -116,7 +100,7 @@
       "class_type": "BasicGuider",
       "inputs": {
         "model": [
-          "2",
+          "$model",
           0
         ],
         "conditioning": [
@@ -128,19 +112,7 @@
     "8": {
       "class_type": "KSamplerSelect",
       "inputs": {
-        "sampler_name": "res_multistep"
-      }
-    },
-    "9": {
-      "class_type": "BasicScheduler",
-      "inputs": {
-        "model": [
-          "2",
-          0
-        ],
-        "scheduler": "simple",
-        "steps": null,
-        "denoise": 1
+        "sampler_name": "lcm"
       }
     },
     "10": {
@@ -159,7 +131,7 @@
           0
         ],
         "sigmas": [
-          "9",
+          "14",
           0
         ],
         "latent_image": [
@@ -176,7 +148,20 @@
           0
         ],
         "vae": [
-          "4b",
+          "4",
+          0
+        ]
+      }
+    },
+    "11a": {
+      "class_type": "VAEDecodeAudio",
+      "inputs": {
+        "samples": [
+          "10",
+          0
+        ],
+        "vae": [
+          "4a",
           0
         ]
       }
@@ -205,6 +190,12 @@
         "filename_prefix": null,
         "format": "mp4",
         "codec": "h264"
+      }
+    },
+    "14": {
+      "class_type": "ManualSigmas",
+      "inputs": {
+        "sigmas": "1.0, 0.972973, 0.923077, 0.8, 0.571429, 0.333333, 0.0"
       }
     },
     "20": {
@@ -266,31 +257,6 @@
         "fps": 24,
         "match_tail": true
       }
-    },
-    "4a": {
-      "class_type": "VAELoader",
-      "inputs": {
-        "vae_name": "$assets.audio_vae"
-      }
-    },
-    "11a": {
-      "class_type": "VAEDecodeAudio",
-      "inputs": {
-        "samples": [
-          "10",
-          0
-        ],
-        "vae": [
-          "4a",
-          0
-        ]
-      }
-    },
-    "4b": {
-      "class_type": "VAELoader",
-      "inputs": {
-        "vae_name": "$assets.vae_decode"
-      }
     }
   },
   "params": {
@@ -329,13 +295,6 @@
         "field": "noise_seed"
       }
     },
-    "steps": {
-      "inject": "scalar",
-      "to": {
-        "node": "9",
-        "field": "steps"
-      }
-    },
     "fps": {
       "inject": "scalar",
       "to": {
@@ -344,26 +303,45 @@
       },
       "default": 24
     },
-    "refs": {
+    "first_frame": {
       "inject": "image",
       "via": "node",
       "node": "LoadImage",
       "to": {
         "node": "5",
-        "field": "ref_images.ref_image_${i}"
+        "field": "first_frame"
       },
-      "max": 8
+      "preprocess": [
+        {
+          "class_type": "ImageScale",
+          "inputs": {
+            "upscale_method": "lanczos",
+            "width": "${width}",
+            "height": "${height}",
+            "crop": "disabled"
+          }
+        }
+      ]
     },
-    "ref_audios": {
-      "inject": "audio",
+    "last_frame": {
+      "inject": "image",
       "via": "node",
-      "node": "LoadAudio",
-      "input": "audio",
+      "node": "LoadImage",
       "to": {
         "node": "5",
-        "field": "ref_audios.ref_audio_${i}"
+        "field": "last_frame"
       },
-      "max": 3
+      "preprocess": [
+        {
+          "class_type": "ImageScale",
+          "inputs": {
+            "upscale_method": "lanczos",
+            "width": "${width}",
+            "height": "${height}",
+            "crop": "disabled"
+          }
+        }
+      ]
     },
     "prefix": {
       "inject": "scalar",
@@ -409,8 +387,8 @@
       "longSide": 832,
       "loras": [
         {
-          "asset": "fast_lora",
-          "strength": 1
+          "asset": "lora_pika",
+          "strength": 1.0
         }
       ]
     }
@@ -419,11 +397,7 @@
     "policy": "aspect-ratio",
     "snap": 32,
     "default": {
-      "fast": [
-        832,
-        480
-      ],
-      "quality": [
+      "balanced": [
         1344,
         768
       ]
@@ -445,16 +419,5 @@
       17,
       5
     ]
-  },
-  "requiresNodes": [
-    "MiniMaxH3MotionContext",
-    "MiniMaxH3MotionContextLoadLatent",
-    "MiniMaxH3MotionContextSaveLatent",
-    "MiniMaxH3MotionContextTrim"
-  ],
-  "group": "minimax-h3-ref2v-ctx",
-  "tier": "fast",
-  "estSeconds": 21,
-  "note": "实验：标准 fast 4 步（turbo LoRA + res_multistep + shift 12/3）只换解码器为 Sol-H3-VAE；采样侧不动。实测（本机 80GB / 832x480 / 124f）：VAEDecode 4.16s -> 2.12s（1.96x，-49%），整镜 22.8s -> 20.4s（-10.5%）；PSNR 37.3dB / SSIM 0.974（h264 输出互比），同帧锐度 262.6 -> 291.2。",
-  "priority": -100
+  }
 }

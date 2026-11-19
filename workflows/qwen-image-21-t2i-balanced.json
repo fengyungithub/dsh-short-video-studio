@@ -177,17 +177,18 @@
   "modes": {
     "balanced": {
       "steps": 30,
-      "longSide": 1344
+      "area": 1032192
     }
   },
   "resolution": {
     "policy": "aspect-ratio",
     "snap": 32,
-    "longSide": 1344,
-    "default": [
-      1344,
-      768
-    ]
+    "native": {
+      "minArea": 589824,
+      "maxArea": 4194304,
+      "preferredArea": 2359296
+    },
+    "area": 1032192
   },
   "constraints": {
     "aspectRatios": [

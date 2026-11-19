@@ -3,12 +3,12 @@
   "version": 1,
   "capability": "image.text2image",
   "runner": "comfyui",
-  "displayName": "MiniMax-H3-Image 文生图（成片 16MP）",
+  "displayName": "MiniMax-H3-Image 文生图（4K · 8.4MP）",
   "description": "本地 MiniMax-H3-Image 文生图：33.1B DiT（int8 剪枝单文件）+ Qwen3-VL-32B 文本编码器 + 图像 VAE。官方节点 MiniMaxH3ImageConditioning 同时产出 conditioning 与 latent（没有 EmptyLatentImage），6 步蒸馏、CFG=1、原生约 16MP，任意比例 32 对齐。图结构对应 ComfyUI 官方模板 image_minimax_h3_image_t2i。",
-  "note": "需要 ComfyUI ≥ v0.45.0（MiniMaxH3ImageConditioning 是 0.45.0 新增）。**步数固定 6**：6 步是权重里 pdd_sigmas 烘死的蒸馏网格，抬降步数只会偏离配方、不会更好。**没有负向提示词**（cfg=1 时负向分支不进前向），要规避的东西必须写进正向 prompt。文本编码器与 H3 视频共用同一份 Qwen3-VL-32B（CLIPLoader type=minimax），默认复用盘上的 nvfp4 版；若加载失败改用 int8 版。尺寸范围约 4–20MP、16MP 最佳，fast=4MP 是官方模板的起步值（低显存友好），定稿用 quality。",
+  "note": "需要 ComfyUI ≥ v0.45.0（MiniMaxH3ImageConditioning 是 0.45.0 新增）。**只有 quality 一档、三个实现**：4mp / 8mp / 16mp 步数都是 6，只差默认面积（8mp 为默认实现）。**步数固定 6**：6 步是权重里 pdd_sigmas 烘死的蒸馏网格，抬降步数只会偏离配方、不会更好。**没有负向提示词**（cfg=1 时负向分支不进前向），要规避的东西必须写进正向 prompt。文本编码器与 H3 视频共用同一份 Qwen3-VL-32B（CLIPLoader type=minimax），默认复用盘上的 nvfp4 版；若加载失败改用 int8 版。尺寸由引擎按「画布比例 × 默认面积」反解（snap32），并按 native 区间 4–20MP 夹取：4/8/16MP 分别是 16:9 下 2688×1504 / 3872×2176 / 5472×3072。",
   "tier": "quality",
   "group": "minimax-h3-image-t2i",
-  "estSeconds": 28,
+  "estSeconds": 12,
   "requiresNodes": [
     "MiniMaxH3ImageConditioning",
     "ConditioningZeroOut"
@@ -182,17 +182,18 @@
   "modes": {
     "quality": {
       "steps": 6,
-      "longSide": 5472
+      "area": 8430000
     }
   },
   "resolution": {
     "policy": "aspect-ratio",
     "snap": 32,
-    "longSide": 5472,
-    "default": [
-      5472,
-      3072
-    ]
+    "native": {
+      "minArea": 4000000,
+      "maxArea": 20000000,
+      "preferredArea": 16810000
+    },
+    "area": 8430000
   },
   "constraints": {
     "aspectRatios": [

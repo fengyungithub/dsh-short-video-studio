@@ -1,14 +1,14 @@
 {
-  "id": "minimax-h3-ref2v-ctx-fast",
+  "id": "minimax-h3-i2v-ctx-fast-pika",
   "version": 1,
-  "capability": "video.reference2video",
+  "capability": "video.image2video",
   "lengthGrid": [
     17,
     5
   ],
   "runner": "comfyui",
-  "displayName": "MiniMax H3 参考视频·链式续接",
-  "description": "MiniMax H3 参考视频·链式续接 · fast 档。由 scripts/make-h3-variants.mjs 生成，请勿手改。",
+  "displayName": "MiniMax H3 首末帧·链式续接",
+  "description": "MiniMax H3 首末帧·链式续接 · fast 档。由 scripts/make-h3-variants.mjs 生成，请勿手改。",
   "output": {
     "mediaType": "video",
     "hasAudio": true
@@ -17,9 +17,9 @@
   "assets": {
     "unet": {
       "kind": "checkpoint",
-      "default": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
-      "env": "DSH_SVS_H3_MODEL_REF",
-      "label": "H3 参考 UNet"
+      "default": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+      "env": "DSH_SVS_H3_MODEL_FL",
+      "label": "H3 FL2VA UNet"
     },
     "clip": {
       "kind": "clip",
@@ -29,9 +29,9 @@
     },
     "vae": {
       "kind": "vae",
-      "default": "minimax_h3_video_vae_fp16.safetensors",
+      "default": "minimax_h3_video_vae_int8_convrot.safetensors",
       "env": "DSH_SVS_H3_VAE",
-      "label": "H3 视频 VAE"
+      "label": "H3 视频 VAE（int8_convrot，Pika 官方模板配对）"
     },
     "audio_vae": {
       "kind": "vae",
@@ -39,11 +39,11 @@
       "env": "DSH_SVS_H3_AUDIO_VAE",
       "label": "H3 音频 VAE"
     },
-    "fast_lora": {
+    "lora_pika": {
       "kind": "lora",
-      "default": "minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
-      "env": "DSH_SVS_H3_LORA_FAST",
-      "label": "H3 fast LoRA"
+      "default": "pika_h3_flex_fl2va_v1_bf16.safetensors",
+      "env": "DSH_SVS_H3_LORA_FL_PIKA",
+      "label": "Pika H3 Flex 6 步适配器（fl2va, bf16, strength 1.0）"
     }
   },
   "graph": {
@@ -52,17 +52,6 @@
       "inputs": {
         "unet_name": "$assets.unet",
         "weight_dtype": "default"
-      }
-    },
-    "2": {
-      "class_type": "MiniMaxH3SigmaShift",
-      "inputs": {
-        "model": [
-          "$model",
-          0
-        ],
-        "shift_video": 12,
-        "shift_audio": 3
       }
     },
     "3": {
@@ -79,7 +68,7 @@
       }
     },
     "5": {
-      "class_type": "MiniMaxH3ReferenceToVideo",
+      "class_type": "MiniMaxH3ImageToVideo",
       "inputs": {
         "clip": [
           "3",
@@ -89,15 +78,10 @@
           "4",
           0
         ],
-        "audio_vae": [
-          "4a",
-          0
-        ],
         "prompt": null,
         "width": null,
         "height": null,
-        "length": null,
-        "ref_image_size": "match"
+        "length": null
       }
     },
     "6": {
@@ -110,7 +94,7 @@
       "class_type": "BasicGuider",
       "inputs": {
         "model": [
-          "2",
+          "$model",
           0
         ],
         "conditioning": [
@@ -122,19 +106,7 @@
     "8": {
       "class_type": "KSamplerSelect",
       "inputs": {
-        "sampler_name": "res_multistep"
-      }
-    },
-    "9": {
-      "class_type": "BasicScheduler",
-      "inputs": {
-        "model": [
-          "2",
-          0
-        ],
-        "scheduler": "simple",
-        "steps": null,
-        "denoise": 1
+        "sampler_name": "lcm"
       }
     },
     "10": {
@@ -153,7 +125,7 @@
           0
         ],
         "sigmas": [
-          "9",
+          "14",
           0
         ],
         "latent_image": [
@@ -199,6 +171,12 @@
         "filename_prefix": null,
         "format": "mp4",
         "codec": "h264"
+      }
+    },
+    "14": {
+      "class_type": "ManualSigmas",
+      "inputs": {
+        "sigmas": "1.0, 0.972973, 0.923077, 0.8, 0.571429, 0.333333, 0.0"
       }
     },
     "20": {
@@ -317,13 +295,6 @@
         "field": "noise_seed"
       }
     },
-    "steps": {
-      "inject": "scalar",
-      "to": {
-        "node": "9",
-        "field": "steps"
-      }
-    },
     "fps": {
       "inject": "scalar",
       "to": {
@@ -332,26 +303,45 @@
       },
       "default": 24
     },
-    "refs": {
+    "first_frame": {
       "inject": "image",
       "via": "node",
       "node": "LoadImage",
       "to": {
         "node": "5",
-        "field": "ref_images.ref_image_${i}"
+        "field": "first_frame"
       },
-      "max": 8
+      "preprocess": [
+        {
+          "class_type": "ImageScale",
+          "inputs": {
+            "upscale_method": "lanczos",
+            "width": "${width}",
+            "height": "${height}",
+            "crop": "disabled"
+          }
+        }
+      ]
     },
-    "ref_audios": {
-      "inject": "audio",
+    "last_frame": {
+      "inject": "image",
       "via": "node",
-      "node": "LoadAudio",
-      "input": "audio",
+      "node": "LoadImage",
       "to": {
         "node": "5",
-        "field": "ref_audios.ref_audio_${i}"
+        "field": "last_frame"
       },
-      "max": 3
+      "preprocess": [
+        {
+          "class_type": "ImageScale",
+          "inputs": {
+            "upscale_method": "lanczos",
+            "width": "${width}",
+            "height": "${height}",
+            "crop": "disabled"
+          }
+        }
+      ]
     },
     "prefix": {
       "inject": "scalar",
@@ -397,7 +387,7 @@
       "longSide": 832,
       "loras": [
         {
-          "asset": "fast_lora",
+          "asset": "lora_pika",
           "strength": 1
         }
       ]
@@ -407,11 +397,7 @@
     "policy": "aspect-ratio",
     "snap": 32,
     "default": {
-      "fast": [
-        832,
-        480
-      ],
-      "quality": [
+      "balanced": [
         1344,
         768
       ]
@@ -434,15 +420,9 @@
       5
     ]
   },
-  "requiresNodes": [
-    "MiniMaxH3MotionContext",
-    "MiniMaxH3MotionContextLoadLatent",
-    "MiniMaxH3MotionContextSaveLatent",
-    "MiniMaxH3MotionContextTrim"
-  ],
-  "group": "minimax-h3-ref2v-ctx",
+  "group": "minimax-h3-i2v-ctx",
   "tier": "fast",
-  "estSeconds": 26,
-  "note": "链式续接 · 4 步 LoRA · 长边 832 · 实测接缝：画面 MAD 7.2（无续接对照 62.8）· 采样多 22 帧后裁掉",
+  "estSeconds": 32,
+  "note": "i2v 链式续接 · Pika 4 步 fast · 采样多 22 帧后裁掉",
   "priority": -100
 }
