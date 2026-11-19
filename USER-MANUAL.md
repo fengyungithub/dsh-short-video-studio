@@ -518,18 +518,52 @@ DSH **设置 → ComfyUI**，六个分区（顺序固定）：
 ### 4.6 参考图硬规则（实测沉淀，务必遵守）
 
 1. **参考图里零文字**。角色名、「正面 / 侧面 / 背面」、`FRONT VIEW`、水印——都会被视频模型当成「应该出现在画面里的内容」印进成片，`fast` 档尤甚（文档类参考图会以**墙面投影**的形式把文字烙进画面）。**名字只写在画布节点标题与资产元数据里。**
-2. **形态随档位（只管角色卡）**：
-   - `fast` → **单视图正面全身**（一图一人）；
-   - `balanced` / `quality` → **三视图横排**（正 / 侧 / 背全身，1×3，纯底、零文字、不画分隔线）。
-   - 依据：`fast` 档下参考图里有几个身体，成片就倾向出现几个角色（一图两身体 → 3 个，四身体角色卡 → 5 个），且泄漏样式不固定（多出人 / 内容被投影成背景墙纸 / 环境被换材质）；`balanced` / `quality` 实测只出 1 个角色。
+2. **形态（只管角色卡）**：
+   - 角色卡按 STEP 0 选择**只出一版**：`single` 单视图正面全身（一图一人）或 `three` 三视图横排（正 / 侧 / 背全身，1×3，纯底、零文字、不画分隔线）。
+   - **三档视频都可用任选版本**（`fast` 限 Pika 系）：Pika fast + 三视图实测 3/3 单角色；旧非 Pika fast（已废弃）才按「参考图里有几个身体」出几个角色。
    - **场景卡与道具卡不随档位改形态**（始终单视图）。
-3. **门禁 G-ref（仅 `fast` 档，渲染前强制）**：每个要进 `ref_nodes` 的图片必须**同时**满足**单主体 / 单视图 / 零文字 / 无拼图**。不满足时**不出图**，给你四个出路：
-   ① 升到 `balanced` / `quality` 按原图渲（推荐）② 换成单视图卡后重渲 ③ 你手动裁图上传 ④ 放弃该参考图（纯文本生成）。
-   判定键是**本次调用实际用的档位**——项目是 `balanced` 却把某一镜临时降到 `fast`，这一镜同样受限。
+3. **参考图自检 G-ref（渲前核对 + 渲后抽帧，不停线）**：进 `ref_nodes` 的图硬规则是**零文字 / 无拼图 / 不带分隔线标注**；三视图（同一角色多角度）合法。`fast` 档的多主体参考图（三视图 / 一图两身体 / 设定图）**渲后必抽帧**：出现副本 / 版面投影 / 材质替换 → 换同角色单视图卡（`ref_variant='single'`）或升 `balanced` / `quality` 重渲。**不停线、不出选项卡、不 deny。**
+   判定键是**本次调用实际用的档位**——项目是 `balanced` 却把某一镜临时降到 `fast`，这一镜同样要抽帧自检（但不拦渲）。
 4. **多角度靠「多张图分别放进不同 `ref_nodes` 槽位」，绝不临时拼成一张图**（拼图会同时改变形态与档位风险）。
 5. **`first_frame` 只用于同场景续接**；跨场景只传角色卡 + 场景卡，不带上一镜末帧。
 6. **同场景续接优先用 `continuity_from`（链式续接），不是末帧串联**。
 7. **入库由你人工点按钮**——Agent 不会自动入库。
+
+#### 角色卡 / 场景卡规格（硬规格；不拦生成，但出图后必须逐项自检）
+
+| 项 | 要求 | 不合格的后果 |
+| --- | --- | --- |
+| 主体 | **单主体**，全身或半身完整入画 | 视频里出现角色副本 / 分身 |
+| 背景 | 纯色或极简纯底（无场景道具、无渐变纹理） | 背景被投影进成片、环境材质被替换 |
+| 文字 | **零文字**：标题、水印、标注、编号、"正面/侧面" 一律不写 | 文字被当作画面内容印进视频（分辨率越高烙印越重） |
+| 版式 | 禁止多格拼图 / 拼贴 / UI 边框 / 图标栏 | 视频参考图形态污染（fast 档尤甚） |
+| 比例 | 三视图固定 **16:9 横排（正/侧/背 1×3）**；单视图 = 三视图正面格 ≈ **0.59:1** | 裁格坐标错位、首帧被拉伸 |
+| 最小尺寸 | **合格线 = 覆盖视频 ref 采样预算（≈1.03MP / 1344 长边量级）**：qwen/flux `quality` 单视图 682×1152、H3-Image 默认 8.43MP 单视图 1290×2176 都够用；**要单视图短边 ≥1024 只能用 H3-Image 默认面积（1290×2176）或显式宽高**（qwen/flux 顶到 native 上限也只有 ≈906×1536） | 喂 ref2v 时参考图低于视频预算 → 身份锚偏软 |
+| 元数据 | 角色卡建议带 `character` + `cardVariant(single/three)`；`pairedNodeId` 仅在有另一版时填 | 版本识别/视频选版失败（不阻断） |
+
+#### 图片分辨率轴（契约 v2）
+
+图片的**档位只决定实现取舍**（步数/加速件），**尺寸由分辨率轴决定**：
+
+- 单次：`comfy_generate_image(..., area=8.43)`（单位 MP）或 `long_side=3872`（px）；与 `width/height` **互斥**（同时给多类会报 `size-args-conflict`）。
+- 项目：`canvas_set_state(imageCanvas='follow-tier' | 'area:<像素>' | 'longSide:<像素>')`，默认 `follow-tier`（= 各档默认面积）。
+- 夹取：推导尺寸超出实现 `native.minArea/maxArea` 时按 32 步夹取并给 warning（H3 上限 20MP、下限 4MP；qwen/flux 上限约 4.19MP）。
+- i2i 两种 policy：`follow-input`（qwen/flux，尺寸跟随参考图，area/long_side 被忽略并 warning）与 `aspect-ratio`（H3，尺寸=画布比例×面积）。
+- 别名（按 16:9 高度）：1080p·2.1MP / 1440p·3.7MP / 4K·8.4MP / 5.5K·16.8MP；**契约以面积为准**，别名只做 UI 显示。
+
+**卡片面积 ↔ 视频档位（按**实际喂进去的那一版**算；`ref_image_size=match` 只缩不放）**
+
+| 视频档位 | 实际喂的卡 | 卡面积（`match` 后） | 结论 |
+| --- | --- | --- | --- |
+| `fast`（预算 0.40MP） | **单视图** | qwen·flux quality 0.79MP → 0.40MP；qwen·flux balanced 0.34MP → 不缩（低于预算）；H3 `area=4.04` 单视图 1.35MP → 0.40MP | qwen·flux 用 **quality**；别用 balanced 档卡 |
+| `balanced`/`quality`（预算 1.03MP） | **三视图** | qwen·flux quality 2.36MP → 1.03MP；qwen·flux balanced 1.03MP = 预算；H3 4.04MP → 1.03MP；H3 8.43MP → 1.03MP | **qwen·flux quality 已够**；H3 更大面积在 ref2v 无额外收益 |
+| `-2k` 家族 | 三视图 | 采样仍 1.03MP | 同上（交付放大不提高参考预算） |
+| `i2v` 首帧/转场 | 单张、同比例 | 目标 1.03MP（hires 0.46MP） | **必须 ≥1.03MP**：qwen·flux quality 单视图 0.79MP 不够；H3 4.04 单视图 1.35MP ✓ |
+
+- 单视图面积 ≈ 三视图 **1/3**（H3 4.04MP → 1.35MP；qwen·flux quality 2.36MP → 0.79MP）；场景卡整图、道具卡建议 8.43MP。
+- 实测（同卡同 seed、balanced、39 帧）：单视图 1.35MP vs 0.79MP，首帧无可见差异 ⇒ 略低于预算影响小，真正变软的是远低于预算（0.34MP）或 i2v 首帧整帧放大。
+
+> 用途与档位：**给视频当参考**的卡，qwen/flux 用 quality 档（单视图 682×1152）即可；H3-Image 默认 8.43MP（单视图 1290×2176）更稳；`area=4.04`（单视图 896×1504）也够用；16.81MP 只对「需要裁切/放大/带字海报」有意义。
 
 ### 4.7 数据存在哪
 
@@ -575,17 +609,18 @@ Skill 会**先用选项卡问清规格**，然后才动第一张图。每一项�
 | 3 | **总时长** | 30–60s（推荐）/ 15–30s / 60–90s / 90–180s / 自定义 | 决定镜头数 |
 | 4 | **音频模式** | `dialogue-led` 对白主导（一镜一人 + 反应切镜）/ `silent` 静音（纯画面 + SFX，口型风险 0） | 逐镜的对白与口型规划；**旁白主导不在本 skill 范围** |
 | 5 | **字幕** | `burned-in` 要画面内字幕（**默认推荐**）/ `none` 不要字幕 | **只决定是否把台词烧进画面**：不要时对白照常发声、`<d>` 说话人绑定照写，但不写字幕声明（成片无字幕；本流程没有后期字幕轨）。`audioMode=silent` 时自动 `none`、免问 |
-| 6 | **生成档位（视频）** | `fast` / `balanced` / `quality` | 决定可选的参考图版本范围：`fast` 只能单视图；其余档可单视图 / 三视图。同时启用 / 关闭 G-ref 门禁 |
-| 7 | **角色卡引用版本** | 单视图 / 三视图（**推荐**；`fast` 档只有单视图） | **用户选择**视频 `ref_nodes` 引用哪一版；两版角色卡都会生成，工具不按档位自动选 |
+| 6 | **生成档位（视频）** | `fast` / `balanced` / `quality` | 三档都可选单视图 / 三视图（`fast` 限 Pika 系）；`fast` 多主体参考图渲后抽帧自检（不停线） |
+| 7 | **角色卡版本** | 单视图 / 三视图（**推荐**） | **用户选择生成哪一版、视频引用哪一版**；请求的版本不存在时按现有卡回退并 warning |
 | 8 | **图片档位** | `balanced`（**推荐默认**，长边 1344）/ `quality`（高细节，长边 2048，≈7× 耗时）/ `fast`（**仅抽卡试构图**） | 卡片是全程复用的锚点；`balanced` 1344 已够用，抽卡产物**不得直接锁定** |
 | 9 | **交付画质** | 原生（最省，先出片）/ **逐镜精修 1080p–4K**（`video_refine`；keep 保比例 / **cover 精确 1080×1920**，不重画内容）/ **逐镜重生成 1080p–4K**（会重画内容、需抽帧核对）/ 生成内放大（限 16:9 且单镜 ≤124 帧）/ **48fps 逐镜补帧**（只加时间信息、不重画内容；成片不补） | 决定 STEP 8 怎么做（第 9 章） |
 | 10 | **片段审查节奏** | `per-shot` 逐镜审查（**默认推荐**）/ `batch` 批量审查 | 只改**人工确认的时机**，不改 AI 自检次数 |
 | 11 | **逐镜自检门** | 开启（`verdict`，**默认推荐**）/ 只要求抽帧（`frames`）/ 关闭（`off`） | 是否强制每镜自检留痕；关闭 = 不做逐镜 AI 自检（人工确认照旧）。走 state 字段 `shotGate` |
+| 12 | **空间对账门** | 关闭（**默认**，老项目零影响）/ 开启 | 开启后，同场景 `接 S0x` / `硬切` 镜必须做「上一镜末帧 ↔ 本镜首帧」的跨镜空间对账；防「上一镜在台阶上、下一镜在台阶下」。走 state 字段 `spaceGate` |
 
-确认后 Agent 会把**片型 `flow` / 画布比例 / 总时长 / 音频模式 / 视频档位（`mode`）/ 图片档位（`imageTier`）/ 交付画质（`delivery`）/ 角色卡引用版本（`characterCardVariant`）/ 声线方案（`voicePlan`）/ 字幕（`subtitles`）/ 语言（`language`）/ 视觉风格（`style`）/ BGM（`bgmMode`）/ 片段审查节奏（`reviewMode`）/ 逐镜自检门（`shotGate`）/ 分组顺序（`groupOrder`）**一次写进画布设置，插件自动在画布顶部生成**「项目配置（STEP 0）」卡**。卡上的参数就是之后每次生成的真相源：
+确认后 Agent 会把**片型 `flow` / 画布比例 / 总时长 / 音频模式 / 视频档位（`mode`）/ 图片档位（`imageTier`）/ 交付画质（`delivery`）/ 角色卡引用版本（`characterCardVariant`）/ 声线方案（`voicePlan`）/ 字幕（`subtitles`）/ 语言（`language`）/ 视觉风格（`style`）/ BGM（`bgmMode`）/ 片段审查节奏（`reviewMode`）/ 逐镜自检门（`shotGate`）/ 空间对账门（`spaceGate`，默认关）/ 分组顺序（`groupOrder`）**一次写进画布设置，插件自动在画布顶部生成**「项目配置（STEP 0）」卡**。卡上的参数就是之后每次生成的真相源：
 
 - 画布顶栏「⚙ 配置」可直接改（下拉/输入），保存时会提示哪些已有产物会受影响；
-- 每次生成前有**配置门**：未建卡时首次生成会被拒一次（先让 Agent 建卡）、显式宽高与画幅不一致、`fast` 档用三视图、配置=单视图却引用三视图都会被拒绝；
+- 每次生成前有**配置门**：未建卡时首次生成会被拒一次（先让 Agent 建卡）、显式宽高与画幅不一致、`fast` 档用三视图、配置=单视图却引用三视图都会被拒绝；**卡片类图片是例外**（角色卡三视图固定 16:9、道具 / LOGO 板 1:1，带 `card_variant` / `character` 或 1:1 方形时放行，见 ISSUE-004）；
 - 改「画幅 / 风格 / 角色卡版本 / 字幕 / 音频」等破坏性参数后，旧卡片/镜头表/片段需要重建（插件会在保存时提示，最终一致性仍由流程检查）。
 
 项目简报里仍会写一份参数记录给人看，但**生成以配置卡为准**。
@@ -597,6 +632,7 @@ Skill 会**先用选项卡问清规格**，然后才动第一张图。每一项�
 - 「交付画质加超分」→ 随时可加：对**单个分镜** `video_refine(target='1080p'|'2k'|'4k', fit='keep'|'cover')` 放大后再重跑拼接；成片要统一标准尺寸用 `video_concat(conform='1080p')`（第 9 章）。
 - 「加上 48fps」→ 对**单个分镜**补帧后再重跑拼接（`video_interpolate`）；**整片必须同一帧率**（混帧率拼接会被 `video_concat` 直接拒绝），成片不补（硬切处会出鬼影）。
 - 「关掉逐镜自检门」→ `canvas_set_state(shotGate='off')`；只想放松到「看过就行」用 `frames`。默认 `verdict`（每镜必须记录 pass）。
+- 「开启空间对账门」→ `canvas_set_state(spaceGate=true)`（画布「⚙ 配置」里也能切）；开启后同场景接/硬切镜的 `pass` 会强制要求跨镜帧对 + `checks.space`，关掉即回到「只记 `plan`」的旧行为。
 - 「改画幅 / 档位 / 字幕 / 风格」→ 画布「⚙ 配置」里改，或让 Agent `canvas_set_state(…)`；保存后会提示受影响产物，破坏性改动需要重建对应卡片 / 镜头表 / 片段。
 - 「加字幕 / 关字幕」→ 改项目简报 + 重写受影响镜的提示词库 + **重渲**（字幕是画面内生成物，不能后期补 / 裁；已渲片段不自动重做）。
 
@@ -621,7 +657,7 @@ Skill 会**先用选项卡问清规格**，然后才动第一张图。每一项�
 | STEP 0 | —（写 `settings`） | — | 回答 9 项规格选项卡 |
 | STEP 1 | **项目简报**（text） | `story planning` | 确认方向 / 修订前提 |
 | STEP 2 | **故事大纲**（text） | `story planning` | 批准故事 / 修订节拍 |
-| STEP 3 | **角色卡**（image，每个角色两版：单视图 + 三视图） | `character cards` | 逐张确认「锁定角色设计（两版）」 |
+| STEP 3 | **角色卡**（image，按 STEP 0 选择只出一版） | `character cards` | 逐张确认「锁定角色设计」 |
 | STEP 4 | **场景卡**（image，单视图、无人物） | `scene cards` | 确认场景（含「连续性地标」） |
 | STEP 4.5 | **道具卡**（image，可选） | `prop cards` | 确认签名道具 |
 | STEP 5 | **七列标准镜头表**（table） | `shot table` | 门 1：批准表格 |
@@ -653,7 +689,7 @@ Skill 会**先用选项卡问清规格**，然后才动第一张图。每一项�
 
 ### 5.6 逐镜生成与「门 3」
 
-**正片镜头一律 `r2v` + 参考绑定**：`ref_nodes=[本镜全部在屏角色卡, 场景卡]`；角色卡版本按 STEP 0 选择显式传 `ref_variant=single|three`（fast 镜强制 single），工具不按档位自动选。连续性只由 `continuity_from` 表达。
+**正片镜头一律 `r2v` + 参考绑定**：`ref_nodes=[本镜全部在屏角色卡, 场景卡]`；角色卡版本按 STEP 0 选择显式传 `ref_variant=single|three`（三档都可用，fast 限 Pika 系），工具不按档位自动选。连续性只由 `continuity_from` 表达。
 
 | 镜头 | 调用形态 |
 |---|---|
@@ -662,13 +698,15 @@ Skill 会**先用选项卡问清规格**，然后才动第一张图。每一项�
 | 转场镜 | `type=i2v` + `first_frame_node=S0x 末帧` + `last_frame_node=S0y 首帧`；若该档 i2v 实现支持续接，**同一次调用再加 `continuity_from=S0x`**（此形态下**首帧锚点会被丢弃**、末帧锚点保留——这是转场镜的当前最优解） |
 | 锚点式重渲 | `type=i2v` + 上游末帧 + 下游首帧（只改中段、保住已批准的下游首帧） |
 
-**生成前还有一道镜头表一致性门（插件代码强制）**：每镜生成前，插件按 `title` 里的 `Sxx` 在画布镜头表里找到该行，校验：prompt 里台词 / 字幕与表**逐字一致**、`length/24` 与表时长一致（±1s）、`audio_ref_nodes` 与 `声线参考` 一致、显式 `width`/`height` 与画布比例一致、`fast` 档不得用三视图卡（`ref_variant=three` / 直接传 three 卡）。不一致直接拒绝并列出差异（同一 agent 连续 deny 2 次后降级放行）。⇒ **每镜标题必须带镜头号**（如「S03 片段」）；转场镜（「S03→S04 转场」）、锚点式重渲（标题含「锚点」）、试镜片段不参与；**新镜 / 拆镜必须先写进镜头表再渲**，否则会被判「镜头表没有该镜」。表里的 `画面文案` 是**独立子字段**（门牌 / 招牌 / 屏幕字等画面内文字只进 prompt），**不参与字幕核对**——字幕列仍按「要不要字幕」开关逐字单独核。
+**生成前还有一道镜头表一致性门（插件代码强制）**：每镜生成前，插件按 `title` 里的 `Sxx` 在画布镜头表里找到该行，校验：prompt 里台词 / 字幕与表**逐字一致**、`length/24` 与表时长一致（±1s）、`audio_ref_nodes` 与 `声线参考` 一致、显式 `width`/`height` 与画布比例一致。不一致直接拒绝并列出差异（同一 agent 连续 deny 2 次后降级放行）。⇒ **每镜标题必须带镜头号**（如「S03 片段」）；转场镜（「S03→S04 转场」）、锚点式重渲（标题含「锚点」）、试镜片段不参与；**新镜 / 拆镜必须先写进镜头表再渲**，否则会被判「镜头表没有该镜」。表里的 `画面文案` 是**独立子字段**（门牌 / 招牌 / 屏幕字等画面内文字只进 prompt），**不参与字幕核对**——字幕列仍按「要不要字幕」开关逐字单独核。
 
 **系列模式还有一道制片门（插件代码强制；单片项目不触发）**：工作区里存在 `series/production-state.json` 时，每镜生成前还会校验——本集 `stage` 已到 `shotlist` 及以后、**方案卡（G-P）已批准**（`gate.package.status='approved'`）、集制作包的 `packageVersion` / `scriptVersion` 与 state 一致（改台词必须重建包）、`assetMode=library` 时三类资产全部 `locked` 且 `ref_nodes` 都来自资产库（节点带 `params.assetId`）。它验的是**留痕**而不是「人真的点过头」，真实性由 `npm run audit:session` 从会话记录核对；不满足会直接拒绝并列出缺项（连续 2 次后降级放行，`DSH_SVS_PRODUCTION_GATE=off` 可整体关闭）。
 
-**渲完每一镜，AI 立即自检（不许推迟；`shotGate` 开启时，默认开启）**，六项：与计划一致（抽首 / 中 / 末帧，动作密集镜按 1.5–2s 加抽）、人物一致性（对照角色卡逐项核对）、**口型与字幕**（只有说话人动嘴；开场选「要字幕」时字幕与镜头表 `字幕` 字段逐字一致、无整段缺失，选「不要字幕」时改为核对画面里**没有任何字幕**）、无污染（无分镜痕迹 / 无水印文字 / 无角色副本；fast 档须留 G-ref 已过的痕迹）、音频（**AI 不能听音**，由你在确认卡里听核）、风格一致。
+**渲完每一镜，AI 立即自检（不许推迟；`shotGate` 开启时，默认开启）**，六项：与计划一致（抽首 / 中 / 末帧，动作密集镜按 1.5–2s 加抽）、人物一致性（对照角色卡逐项核对）、**口型与字幕**（只有说话人动嘴；开场选「要字幕」时字幕与镜头表 `字幕` 字段逐字一致、无整段缺失，选「不要字幕」时改为核对画面里**没有任何字幕**）、无污染（无分镜痕迹 / 无水印文字 / 无角色副本；fast 多主体镜须留抽帧结论）、音频（**AI 不能听音**，由你在确认卡里听核）、风格一致。**另加一步「跨镜空间对账」**（同场景相邻镜）：拿上一镜末帧 ↔ 本镜首帧，用六个闭式问题核对支撑面 / 地标相对序 / 踏步数 / 朝向 / 景深 / 机位高度；结论三态（一致 / 计划内变化 / 计划外跳变），看不清就写 `UNEVIDENCED`，不得静默放过。
 
-**自检结论必须落画布（插件代码硬门，不是纪律）**：每镜自检完必须 `extract_frame` 抽帧核对，然后 `canvas_record_check(nodeId=<本镜片段>, verdict="pass"|"fail", frames=[抽出的帧], checks={plan,character,lipsync,subtitle,contamination,audio,style}, notes=…)` 记一笔。**`checks` 把六项落成结构化结论**（`pass` / `fail` / `na`；`audio` 由你听核时写 `na`，`silent` 镜的 `lipsync`/`subtitle` 也可 `na`）；`verdict="pass"` 时任何一项 `fail` 都会被工具拒绝。**没 `pass` 的镜头，插件会在生成下一镜前直接拒绝**（拼接 / 超分是后处理，不受此门约束）；画布卡片会显示「⏳ 待自检 / ✅ 自检通过 / ❌ 自检未过」（未过时附带失败项，如 `❌ 自检未过（subtitle/lipsync）`）。重渲同一节点（复用它的 `nodeId`）不受限——重渲会把状态重置为「待自检」。门控强度用 `canvas_set_state(shotGate='verdict'|'frames'|'off')`：`verdict` 默认（必须 pass）、`frames`（只要求抽过帧，不强制结论）、`off`（关闭）。**自检门只管 AI 自检留痕，不替代你的人工确认**（确认时机仍由 `reviewMode` 决定）。
+**自检结论必须落画布（插件代码硬门，不是纪律）**：每镜自检完必须 `extract_frame` 抽帧核对，然后 `canvas_record_check(nodeId=<本镜片段>, verdict="pass"|"fail", frames=[抽出的帧], checks={plan,character,lipsync,subtitle,contamination,audio,style}, notes=…)` 记一笔（开启空间对账门时 `checks` 再加 `space`）。**`checks` 把六项落成结构化结论**（`pass` / `fail` / `na`；`audio` 由你听核时写 `na`，`silent` 镜的 `lipsync`/`subtitle` 也可 `na`）；`verdict="pass"` 时任何一项 `fail` 都会被工具拒绝。**没 `pass` 的镜头，插件会在生成下一镜前直接拒绝**（拼接 / 超分是后处理，不受此门约束）；画布卡片会显示「⏳ 待自检 / ✅ 自检通过 / ❌ 自检未过」（未过时附带失败项，如 `❌ 自检未过（subtitle/lipsync）`）。重渲同一节点（复用它的 `nodeId`）不受限——重渲会把状态重置为「待自检」。门控强度用 `canvas_set_state(shotGate='verdict'|'frames'|'off')`：`verdict` 默认（必须 pass）、`frames`（只要求抽过帧，不强制结论）、`off`（关闭）。**空间对账门**用 `canvas_set_state(spaceGate=true|false)`：开启后同场景 `接 S0x` / `硬切` 镜 `pass` 时，`checks` 必须有 `space`，且 `frames` 里要有**出自上一镜**的抽帧（工具记 `params.selfCheck.spacePair`，别镜的帧充数会被拒）；`space='na'` 必须在 `notes` 写 `UNEVIDENCED` 与看不见什么。**自检门只管 AI 自检留痕，不替代你的人工确认**（确认时机仍由 `reviewMode` 决定）。
+
+**辅助审计工具（只读，不替代门 3 结论）**：`node scripts/spatial-ledger.mjs <镜头表.md>` 检查镜头表里声明的 `IN → OUT` 链（`--json` / `--selftest`）；`python3 scripts/spatial-probe.py --prev L.png --next F.png --template landmark.png` 用多尺度地标模板匹配量两张静帧里的位移（`--selftest`；任一侧命中分 < 0.5 报 `UNEVIDENCED`）。两者都只是**辅助证据**，不是 pass/fail 判据。
 
 **创作批准必须落账（插件代码硬门，story / series）**：用户在角色卡锁定、场景/道具卡锁定、镜头表批准、分镜批准、片段批准上的选择，必须由 AI 在**当场**调用 `canvas_approve(target=…)` 写进批准账本，否则下一步会被插件直接拒绝：
 - `assets`：角色卡/场景卡/道具卡锁定（每张/每组一次；场景/道具卡必须在角色卡锁定之后才能生成）
@@ -1046,8 +1084,8 @@ STEP 8 会：**拼接全片**（`video_concat`，含音轨）→（按开场选�
 
 ### 11.4 复用纪律（很重要）
 
-- **复用前先核版本与形态**：角色卡有两版（`cardVariant=single|three`），视频引用版本按 STEP 0 用户选择（`characterCardVariant`）——`fast` 只能单视图（单主体 / 单视图 / 零文字 / 无拼图），`balanced` / `quality` 可选单视图或三视图。每镜显式传 `ref_variant`（工具不自动选）；非 fast 档若出现参考图形态类污染，传 `ref_variant=single` 重渲。
-- 角色卡入库时会一并保存 `character` / `cardVariant` 元数据：两版都入库后，跨会话直接传资产 id 也能按显式 `ref_variant` 换版；只入库一版或老资产没有元数据时，先物化两版再传节点 id。
+- **复用前先核版本与形态**：角色卡可能只有一版（`cardVariant=single|three`）；视频引用版本按 STEP 0 选择，每镜显式传 `ref_variant`（版本缺失时按现有卡回退 + warning）。出现多角色副本 / 版面污染时传 `ref_variant=single` 重渲。
+- 角色卡入库会保存 `character` / `cardVariant`：两版都在库里时可按 `ref_variant` 换版；只有一版时按现有卡使用。
 - 物化复用的卡是**历史已锁定版本**，不再重跑 AI 自检。
 - **入库 / 重命名 / 删除都是人工动作**，画布与对话保持一致：库里有、画布上也要有。
 
@@ -1255,7 +1293,7 @@ whenToUse: 适用于……不适用于……
 
 ## 生产流程
 1. 开场：用 canvas_set_state 声明画幅/时长/音频模式/审查节奏（reviewMode）与分组展示顺序（groupOrder）
-2. 用 comfy_generate_image 建卡片（每个角色出单视图 + 三视图两版：fast 引用单视图 / balanced·quality 引用三视图；场景卡与道具卡单视图；全部零文字）
+2. 用 comfy_generate_image 建卡片（每个角色按 STEP 0 只出一版：单视图或三视图；场景卡与道具卡单视图；全部零文字）
 3. 用 canvas_write_prompt_bank 落每镜提示词库（三档同文，共用 quality 提示词），再 comfy_generate_video(type=…, tier=…, prompt_node=…) 逐镜生成（fast 调试 → quality 成片，换档只变采样、不换 prompt）
 4. 用 video_concat 拼接；交付前把文本要点写进回复（飞书会自动送达产物）
 ```
@@ -1308,7 +1346,7 @@ whenToUse: 适用于……不适用于……
 | `canvas_write_node` | `kind`（text\|table）、`title`、`content` | 写文本 / 表格（同时导出 PDF / HTML 供飞书送达） |
 | `canvas_write_prompt_bank` / `canvas_get_prompt` | `prompts{fast,balanced,quality}` / `nodeId`+`tier` | 提示词库：每镜三段落画布；当前策略三段同文 |
 | `canvas_group_nodes` / `canvas_reorder` | `nodeIds[]`、`group` | 归组 / 排序 |
-| `canvas_get_state` / `canvas_set_state` | `flow` / `aspectRatio` / `duration` / `audioMode` / `mode` / `imageTier` / `delivery` / `characterCardVariant` / `voicePlan` / `subtitles` / `language` / `style` / `bgmMode` / `reviewMode` / `shotGate` / `groupOrder` | 读写项目设置；写入会同步「项目配置」卡（rev +1） |
+| `canvas_get_state` / `canvas_set_state` | `flow` / `aspectRatio` / `duration` / `audioMode` / `mode` / `imageTier` / `delivery` / `characterCardVariant` / `voicePlan` / `subtitles` / `language` / `style` / `bgmMode` / `reviewMode` / `shotGate` / `spaceGate` / `groupOrder` | 读写项目设置；写入会同步「项目配置」卡（rev +1） |
 | `asset_list` | `type`、`query` | 查资产库 |
 | `asset_to_canvas` | `id`、`title` / `group` / `nodeId` | 物化回画布 |
 | `asset_ingest` | `approvalNodeId`、`items[]`（nodeId/srcPath/type/name/state/character/cardVariant/source）、`allowOverwrite` | 系列模式下，用户批准清单后由 AI 入库；默认不覆盖同名 |
@@ -1320,8 +1358,8 @@ whenToUse: 适用于……不适用于……
 | 报错 | 含义 |
 |---|---|
 | `配置门未通过：本项目还没有配置卡…` | 先 `canvas_set_state(flow=…, …)` 建卡（或画布「⚙ 配置」）再生成 |
-| `配置门未通过：画幅比例不一致…` | 去掉显式 `width/height`，让工具按画布 `aspectRatio` 推导 |
-| `配置门未通过：fast 档只能引用单视图角色卡…` | 把 `ref_variant` 设为 `single`，或改用同角色单视图卡 |
+| `配置门未通过：画幅比例不一致…` | 去掉显式 `width/height`，让工具按画布 `aspectRatio` 推导；若确实是卡片（三视图 / 1:1 道具板），带上 `card_variant` / `character` 或改成方形尺寸后重试 |
+| `配置门未通过：本项目还没有配置卡` / 画幅与项目 aspectRatio 不一致 | 先 `canvas_set_state` 建卡；去掉显式 `width`/`height` 让工具按画布推导 |
 | `缺少或非法的 type：…` | 视频工具必须显式声明 `type=r2v` 或 `i2v` |
 | `type=r2v（参考绑定）不接受 first_frame_node。…` | r2v 没有首帧槽位；要首帧锚定请改 `type=i2v` |
 | `type=i2v（首帧/末帧串联）必须传 first_frame_node：…` | i2v 缺首帧 |
@@ -1438,7 +1476,7 @@ A：看节点 `params.width` / `params.height`（真实交付像素），或看�
 ### 18.2 生成质量
 
 - **`fast` 档 4 步采样的人脸与细节保真不足**——实测 4 套风格的脸都出现年轻化 / 中性化漂移。**`fast` 只用于调试与调构图**，用它验收风格是错的。
-- **`fast` 档放大参考图形态的缺陷**（多主体 → 角色副本 / 画面污染），故有 G-ref 门禁；`balanced` / `quality` 实测干净。
+- **`fast` 档参考图形态风险看实现**：Pika fast 实测单角色；旧非 Pika fast 才放大缺陷（已废弃）。多主体参考图在 `fast` 下仍要抽帧自检；`balanced` / `quality` 实测干净。
 - **LoRA 与 shift 必须配对**（硬约束）：544p 系 LoRA = shift **12/3**；768p 系 LoRA = shift **6/3** 且分辨率必须进 768p 训练域。**错配不是「略糊」而是结构性崩坏。** 换档位配对的正确做法是**加一份新清单**。
 - **Sol-Attn 同 seed 不再复现同像素**（注意力内核换了，即使不稀疏也差 15.1/255）⇒ 一部片子里要一致地**全用或全不用**，不能逐镜混用。`fast` / 480p 上 Sol 收益仅 1.03× 且高频细节 −13.8%，**不要开**。
 - **PDD 8 步**限制：不能与 lightx2v 叠加、不能超 8 步、shift 固定 12/3、采样器必须 euler、权重必须放 `models/pdd_acc/`。
@@ -1489,7 +1527,7 @@ A：看节点 `params.width` / `params.height`（真实交付像素），或看�
 | **R2V / I2V** | Reference-to-Video / Image-to-Video（对应 `video.reference2video` / `video.image2video`） |
 | **主片镜 / 转场镜** | 正片镜头 / 跨场景边界生成的过渡片段（i2v 双端锚定） |
 | **门 3 / reviewMode** | 逐镜人工确认门；`per-shot` 逐镜 / `batch` 批量 |
-| **G-ref** | `fast` 档的参考图形态门禁（单主体 / 单视图 / 零文字 / 无拼图） |
+| **G-ref** | 参考图形态自检（硬规则零文字 / 不拼图；`fast` 多主体渲后抽帧，不停线） |
 | **资产库 / 入库** | 跨会话素材库；入库由**用户**在画布点按钮完成 |
 | **主线 / 抽帧 / 作废** | 画布三区：现行资产 / 中间产物 / 被否定或替换的旧版 |
 
@@ -1510,8 +1548,8 @@ A：看节点 `params.width` / `params.height`（真实交付像素），或看�
 | `qwen-image-21-t2i-pe-balanced/quality` | image.text2image | balanced / quality | 1344 / 2048 | 30s / 80s |
 | `flux2-img2img-fast/balanced/quality` | image.image2image | fast / balanced / quality | 参考图预算 0.5 / 1 / 2 MP（输出跟随参考图） | 3s / 8s / 30s |
 | `qwen-image-21-i2i-fast/balanced/quality` | image.image2image | fast / balanced / quality | 768 / 1056 / 2048 | 4s / 8s / 60s |
-| `minimax-h3-image-t2i-fast/balanced/quality` | image.text2image | fast / balanced / quality | 2688 / 3872 / 5472（16:9 ≈ 4 / 8 / 16 MP） | **6s / 12s / 28s**（A800 80GB 实测，暖机；首次含加载约 +12s） |
-| `minimax-h3-image-i2i-fast/balanced/quality` | image.image2image | fast / balanced / quality | 同左（**i2i 输出 = 画布比例 × 本档长边**） | **46s / 57s / 81s**（A800 80GB 实测，2 张参考图；耗时主要花在参考图 VAE 编码，与参考图长边/张数强相关） |
+| `minimax-h3-image-t2i-quality` | image.text2image | quality（单清单） | 默认面积 8.43 MP（16:9 → 3872×2176）；可用 `area` 覆盖 4.04–16.81 MP | **12s**（8.4MP 实测，暖机）；16.8MP ≈28s、4.2MP ≈6s |
+| `minimax-h3-image-i2i-quality` | image.image2image | quality（单清单） | 默认面积 8.43 MP（**i2i 输出 = 画布比例 × 目标面积**） | **57s**（8.4MP、2 张参考图实测）；4.2MP ≈46s、16.8MP ≈81s |
 | `extract-frame` | image.from_video | （未分档） | — | — |
 
 > `-pe-` 变体在出图图里串了 Qwen 官方 **PE 改写器**（改写结果经 `JsonExtractString` 抽 `rewritten_prompt` 再喂采样器，JSON 键不进 conditioning）：可以直接写一句短需求，不必自己先按八步骨架改写。**只有 `balanced` / `quality` 两档**——把图片档位指到这个家族后，`fast` 会缺实现（家族内没有 PE 的 fast 变体）。要自己写 / 核对提示词时用 `qwen-image-prompt-writing` skill 的 `check_prompt.mjs`。
@@ -1522,13 +1560,13 @@ A：看节点 `params.width` / `params.height`（真实交付像素），或看�
 
 | 清单 id | 档位 | 16:9 交付 | 登记耗时 |
 |---|---|---|---|
-| `minimax-h3-ref2v-fast` | fast | 832×480 | 24.6s |
+| `minimax-h3-ref2v-fast-pika` | fast | 832×480 | 20s（Pika 4 步；非 Pika fast 已废弃） |
 | `minimax-h3-ref2v-balanced` | balanced | 1344×768 | 166.3s |
 | `minimax-h3-ref2v-balanced-sol` | balanced | 1344×768 | 136.3s |
 | `minimax-h3-ref2v-balanced-pdd` / `-pdd-sol` | balanced | 1344×768 | 185s / 137s |
 | `minimax-h3-ref2v-quality` | quality | 1344×768 | 396.6s |
 | `minimax-h3-ref2v-quality-sol` | quality | 1344×768 | 311.2s |
-| `minimax-h3-ref2v-ctx-fast` / `-balanced` / `-balanced-pdd` / `-quality` | fast / balanced / quality | 同左（链式续接） | 26s / 170s / 190s / 400s |
+| `minimax-h3-ref2v-ctx-fast-pika-solattn` / `-balanced` / `-balanced-pdd` / `-quality` | fast / balanced / quality | 同左（链式续接） | 26s / 170s / 190s / 400s |
 | `minimax-h3-ref2v-ctx-{fast,balanced,quality,pdd2-2k}-2k` | fast / balanced / quality | 1664×960（fast）/ 2688×1536 | 620s / 1200s / 1800–2700s |
 | `minimax-h3-ref2v-hires` | quality | 1344×768（首遍 896×512 ×1.5） | 480s |
 | `minimax-h3-ref2v-sol-stats` | （internal 诊断） | — | — |
@@ -1537,9 +1575,9 @@ A：看节点 `params.width` / `params.height`（真实交付像素），或看�
 
 | 清单 id | 档位 | 交付 | 登记耗时 |
 |---|---|---|---|
-| `minimax-h3-i2v-fast` / `-balanced` / `-balanced-sol` / `-balanced-pdd` `(-sol)` / `-quality` / `-quality-sol` | fast / balanced / quality | 832×480 / 1344×768 | 26.1s / 177s（131s）/ 179s（134s）/ 394.8s（314.7s） |
-| `minimax-h3-i2v-ctx-fast` / `-balanced` / `-balanced-pdd` / `-quality` | fast / balanced / quality | 同左（链式续接） | 28s / 190s / 195s / 420s |
-| `minimax-h3-i2v-ctx-{fast,balanced,quality,pdd2-2k}-2k` | fast / balanced / quality | 1664×960（fast）/ 2688×1536 | 620s / 1200s / 1800–2700s |
+| `minimax-h3-i2v-fast-pika` / `-balanced` / `-balanced-sol` / `-balanced-pdd` `(-sol)` / `-quality` / `-quality-sol` | fast / balanced / quality | 832×480 / 1344×768 | 30s（Pika 4 步）/ 177s（131s）/ 179s（134s）/ 394.8s（314.7s） |
+| `minimax-h3-i2v-ctx-fast-pika` / `-balanced` / `-balanced-pdd` / `-quality` | fast / balanced / quality | 同左（链式续接） | 32s（Pika 4 步）/ 190s / 195s / 420s |
+| `minimax-h3-i2v-ctx-{balanced,quality,pdd2-2k}-2k` | balanced / quality | 2688×1536 | 1200s / 1800–2700s |
 | `minimax-h3-i2v-hires` | quality | 1344×768 | 480s |
 
 ### 超分

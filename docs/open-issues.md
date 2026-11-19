@@ -85,3 +85,63 @@
 ### 影响面
 
 技能文档与一个新增能力/工具；`image.text2image` / `image.image2image` 的清单与 runner 未改动（`image.crop` 是独立能力，未分档）。存量资产（2:3 单视图 + 16:9 三视图分别生成）**继续合法可用**，不强制迁移。
+
+---
+
+## ISSUE-003 · `canvas_approve` / `canvas_get_state` 工具返回「invalid output: not lossless JSON」，但写操作其实已生效
+
+- **状态**：待实现（2026-11-18 运镜 skill M2 验证时发现）
+- **位置**：`lib/index.js` 的 `canvas_approve` / `canvas_get_state` 工具返回体
+- **发现于**：`camera-direction` M2 实测（会话 `session-165c580e-b1f4-4dc2-a76d-f9538c636266`）
+
+### 现状取证
+
+- 连续 5 次 `canvas_approve(target='assets'|'shotTable')` 均返回 `Error: tool "canvas_approve" returned invalid output: value is not lossless JSON`；
+- 但 `canvas/<session>/project.json` 的 `approvals` **确实写入**了 `at/configRev/nodeIds/note`，后续生成也因此被放行；
+- `canvas_get_state` 在**同一会话**稳定复现同一错误（空画布/新建项目时也报），说明不是 approvals 内容导致，而更像返回体里含 `undefined` 之类非 JSON 值（`lossless JSON` 校验直接拒绝）。
+- 对照：`canvas_list_nodes` / `canvas_write_node` / `canvas_record_check` / `canvas_set_state` 均正常。
+
+### 影响
+
+1. 调用方无法从工具返回确认「批准成功没有」——本次只能靠直接读 `project.json` 验证；
+2. 任何依赖 `canvas_get_state` 读 `reviewMode` / `shotGate` / `approvals` 的流程都会拿到错误，**逐镜自检门与批准门的可见性被削弱**；
+3. 工具错误信息会误导模型重试或放弃（实际已经成功）。
+
+### 待定方案
+
+- 在工具返回前做一次 `JSON.parse(JSON.stringify(x))` 或剔除 `undefined` 字段；
+- 给 `canvas_get_state` 的返回体加单测（空项目 / 有 approvals / 有 config 三种），断言 `JSON.stringify` 可往返；
+- 若短期不修，至少在 `canvas_approve` 的错误文案里提示「写操作可能已生效，可用 `canvas_list_nodes` 复核」。
+
+---
+
+## ISSUE-004 · 配置门 R1（显式宽高必须等于画布比例）与「卡片不继承影片比例」互斥
+
+- **状态**：**已解决（2026-11-18，方案 B）**——`configIssuesFor()` R1 增加卡片例外：`op === 'image'` 且带 `card_variant` / `character` 或 `width === height`（1:1 方形）时跳过画幅一致性检查；其余图片与全部视频仍要求等于画布比例。`scripts/smoke-config-gate.mjs` 补 3 项断言（角色卡 16:9 放行 / 1:1 放行 / 视频跨比例仍 deny）。
+- **位置**：`lib/index.js` 的 `configIssuesFor()` R1（`画幅比例不一致：…` 分支）与 `scripts/smoke-config-gate.mjs` 的 R1 断言；对侧约束在 `skills/story-short-generator/SKILL.md` STEP 3、`references/asset-catalog.md`（三视图固定 16:9、道具卡 1:1）
+- **发现于**：契约 v2 适配（核 `computeManifestSize` 六步与配置门交互时）
+
+### 现状取证
+
+- R1：`comfy_generate_image` / `comfy_render(capability='image.*')` 只要显式给 `width` + `height`，且比例与 `settings.aspectRatio` 偏差 > 1%，配置门直接 deny（`画幅比例不一致：请求 … ≠ 画布 …；去掉 width/height 让工具按配置推导`）；`configIssuesFor` 对 image op **没有卡片例外**。
+- 卡片规格要求跨比例：角色卡三视图固定 **16:9**、道具卡 **1:1**（`story-short-generator` STEP 3 / `asset-catalog.md` §2）；连续短剧默认项目画幅 **9:16** ⇒ 在 9:16 项目里生成 16:9 三视图 / 1:1 道具卡**必被 R1 拦**。
+- 契约 v2 的尺寸轴（`area` / `long_side` / `imageCanvas` / 档位默认面积）全部**跟随画布比例反解**，没有参数能在不给 `width`/`height` 的情况下要求 16:9 / 1:1 输出 ⇒ 现有工具面无法绕开 R1 得到合规卡片。
+- 唯一「出路」是连续 deny 超过 `CONFIG_GATE_MAX_DENIES = 3` 后的降级放行（`configGateDenies` 计数在同一 agent 生命周期内累计），既污染审计，也与「不要原样重试」的纪律冲突。
+- `scripts/smoke-config-gate.mjs` 把「9:16 配置下 16:9 的 image 请求 → deny」写成了断言，等于把该冲突固化成预期行为。
+
+### 影响
+
+1. **9:16 系列 / 竖屏项目建不出合规角色卡**：要么三视图退化成竖版三格（裁出的单视图也是竖的、比例错），要么吃降级放行；
+2. 1:1 道具卡在任意非 1:1 项目里同样被拦；
+3. 图片 v2「尺寸是独立轴」在卡片场景被门反向锁死——skills 只能写「显式宽高」这条正确路径，却跑不通。
+
+### 待定方案（择一）
+
+- **A（推荐，窄豁免）**：R1 只对 `op === 'video'` 生效。图片输出不是成片画幅（卡片 / 板 / 海报本就不继承影片比例），尺寸合理性交给清单 `native` 夹取 + skills 自检；视频仍保留「显式尺寸必须等于项目画幅」的护栏。
+- **B（更窄）**：图片保留 R1，但放行「带卡片语义」的调用（`card_variant` / `character` 存在，或 `width === height` 允许 1:1 方形）；场景卡 / 氛围板继续要求等于画布比例。
+- **C（不改代码）**：维持现状，skills 明确写「跨比例卡片会被门拦」以及按 deny 提示的处理方式，并在发布说明里告知用户——可用性最差。
+- 无论选哪个，`scripts/smoke-config-gate.mjs` 的 image 断言与 `story-short-generator` 的卡片尺寸说明都要同步。
+
+### 影响面
+
+`lib/index.js`（`configIssuesFor`）、`scripts/smoke-config-gate.mjs`、`skills/story-short-generator`（STEP 3 / asset-catalog）、`skills/image-generate`（尺寸规则）、`USER-MANUAL.md`（配置门一节）。

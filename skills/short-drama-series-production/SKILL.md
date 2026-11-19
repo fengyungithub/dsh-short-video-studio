@@ -22,7 +22,7 @@ series-writer 剧本（文件）
   → 每集交付包 + 成本台账 + 下一集
 ```
 
-参考图硬规则（图内零文字 / 不拼图）、双版本角色卡、三档同文提示词库、续接链硬约束；入库规则是「单项目用户点入库；系列 G-A 批准后 AI 可 asset_ingest」——**全部由插件契约与 `story-short-generator` 定义，本文不复述**。
+参考图硬规则（图内零文字 / 不拼图）、单版角色卡（按 STEP 0 选择）、三档同文提示词库、续接链硬约束；入库规则是「单项目用户点入库；系列 G-A 批准后 AI 可 asset_ingest」——**全部由插件契约与 `story-short-generator` 定义，本文不复述**。
 
 ---
 
@@ -68,14 +68,14 @@ series-writer 剧本（文件）
 
 | 参数 | 推荐默认（可改） | 说明 / 代价 |
 |---|---|---|
-| 画幅 | `9:16` 竖屏 | 画布 `aspectRatio=9:16`；场景卡跟随；角色卡**三视图 16:9 + 单视图取正面格（≈0.59）**（尺寸由图片档位决定，见 §6.1） |
+| 画幅 | `9:16` 竖屏 | 画布 `aspectRatio=9:16`；场景卡跟随；角色卡按 STEP 0 二选一：**三视图 16:9** 或 **单视图（≈0.59，可自由比例）**（尺寸由**面积轴**决定：默认面积 × 画布比例，见 §6.1） |
 | 单集时长 | **目标 80–110s（默认 90s）** | 由对白反推：`时长 ≈ 台词字数 ÷ 4 字/秒 + 0.5–1s 反应尾`；≈ 17–20 个 124 帧镜。超出区间先砍台词 / 拆镜，**不压语速**；单集例外必须写入集制作包 ① 与 state 的 `episodeSecondsException` |
 | 音频模式 | `dialogue-led` | 对白主导；`silent` 仅纯画面 + SFX（短剧一般不用） |
 | 集数 | 用户指定（50–100） | 分集目录为准；本 skill 按集推进 |
 | 语言 | 中文 | 台词逐字进镜头表 `对白` 与 `字幕` 字段（字幕列全 `none`） |
 | 画面内字幕 | **不要（`none`）** | 全表 `字幕` 列写 `none`；逐镜 prompt 负向尾句加 `no subtitle, no burned-in dialogue text`；**不写任何字幕声明** |
 | 视频档位 | **`balanced`** | 9:16 交付 **768×1344 ≈ 1.03MP**（长边 1344）；实测约 166s/镜 |
-| 图片档位 | `balanced` | 卡片是全程复用的锚点；≈6s/张；需要更高细节时再选 `quality`（≈45s/张） |
+| 图片档位 | `balanced` | 卡片是全程复用的锚点；qwen/flux ≈6s/张；需要更高细节时再选 `quality`（≈45s/张）。**先 `comfy_list_workflows` 确认该档实际实现**：H3-Image 只提供 `quality`——钉/限定到它时 `balanced`/`fast` 会显式报错，仅优先序指向它则回落到别的家族该档；尺寸看面积不看档位 |
 | 角色卡引用版本 | `single`（竖屏默认） | `three` 在 9:16 下**未实测**；要试就只在样片集试，别整季混用 |
 | 片段审查节奏 | `batch` | 量产默认全部渲完一次确认；口型/一致性不过关仍**当场**弹单镜处置卡 |
 | 声线方案 | **`existing`**（阶段 C 一次性建立） | 有对白角色在阶段 C 做一次试镜 / 复用 `voice:`，全季复用；`text-only` 仅作降级，交付清单必须记「跨集音色无保证」。写进 `state.voicePlan`（画布配置卡）与系列圣经 / 集制作包 ⑥ |
@@ -115,8 +115,8 @@ groupOrder=[主会话] 或 [story skill 的十个分组（含 voice auditions）
 | 画幅 | `9:16` / `16:9` / `1:1` | 改 = 全部卡片与片段重做 |
 | 单集时长 | `90s` / `80s` / `100s` / `110s` / 自定义 | 改 = 镜头预算/成本重算；例外写 `episodeSecondsException` |
 | 音频模式 | `dialogue-led` / `silent` | `silent` 无对白/声线；短剧一般不用 |
-| 视频档位 `tier` | `balanced` / `quality` / `fast` | `fast` 只能单视图、G-ref 生效；`quality` 成本约 2.4× |
-| 图片档位 `imageTier` | `balanced` / `quality` / `fast` | 卡片复用锚点；`quality` ≈7× 耗时 |
+| 视频档位 `tier` | `balanced` / `quality` / `fast` | `fast` 也可用 three（Pika 系）、多主体参考图抽帧自检（不再停线）；`quality` 成本约 2.4× |
+| 图片档位 `imageTier` | `balanced` / `quality` / `fast` | 卡片复用锚点；`quality` ≈7× 耗时。**档位≠分辨率**（尺寸由默认面积/`area`/`long_side`/`imageCanvas` 决定）；**先确认该档实际实现**：H3-Image 只提供 `quality`（钉/限定到它时 `balanced`/`fast` 会显式报错；仅优先序指向它会回落别的家族） |
 | 画面内字幕 `subtitles` | `none` / `burned-in` | `burned-in` 需逐镜烧字，实测要 `quality` 才稳；成本上升 |
 | BGM 模式 `bgmMode` | `none` / `in-model`（本期） | `in-model`=H3 逐镜自带 BGM，烘进片段；不可单独替换/duck，硬切可能换曲。`separate`（Music 3）下一期 |
 | 角色卡版本 `characterCardVariant` | `single` / `three`（仅 balanced/quality） | 9:16 下 three 未实测；切换 = 已产集重渲 |
@@ -139,7 +139,7 @@ groupOrder=[主会话] 或 [story skill 的十个分组（含 voice auditions）
 **微调入口**：选中套餐后，下面四组仍可改单项（改任意一项 → 回本卡重选，并按「切换成本」处理已产集）：
 
 1. **画面 / 时长**：`9:16`（推荐）/ `16:9` / `1:1`；`90s`（推荐）/ `80s` / `100s` / `110s` / 自定义。
-2. **画质 / 成本**：视频 `tier` = `balanced`（推荐）/ `quality` / `fast`；图片 `imageTier` = `balanced`（推荐）/ `quality` / `fast`；交付 `delivery` = `native`（推荐）/ `upscale1080` / `upscale2k` / `upscale4k` / **`regen1080`（逐镜重生成，约 +88 min/集）** / **`regen2k`（逐镜重生成，+≈150 min/集）** / `fps48`（逐镜补帧，+≈3 min/集）；字幕 `subtitles` = `none`（推荐）/ `burned-in`；BGM `bgmMode` = `none`（默认）/ `in-model`（H3 逐镜自带，本期）。
+2. **画质 / 成本**：视频 `tier` = `balanced`（推荐）/ `quality` / `fast`；图片 `imageTier` = `balanced`（推荐）/ `quality` / `fast`（**该档实际实现只提供 `quality` 时——如配置钉到 H3-Image——只能选 `quality`**）；交付 `delivery` = `native`（推荐）/ `upscale1080` / `upscale2k` / `upscale4k` / **`regen1080`（逐镜重生成，约 +88 min/集）** / **`regen2k`（逐镜重生成，+≈150 min/集）** / `fps48`（逐镜补帧，+≈3 min/集）；字幕 `subtitles` = `none`（推荐）/ `burned-in`；BGM `bgmMode` = `none`（默认）/ `in-model`（H3 逐镜自带，本期）。
 3. **资产 / 声音**：角色卡 `characterCardVariant` = `single`（推荐）/ `three`（仅 balanced/quality）；声线 `voicePlan` = `existing`（推荐，阶段 C 复用/缺的补建）/ `audition`（强制每个说话角色重新试镜）/ `text-only`（降级）。
 4. **审查 / 自检 / 风格**：`reviewMode` = `batch`（推荐）/ `per-shot`；**逐镜自检门 `shotGate` = `verdict`（推荐，默认）/ `frames` / `off`**；视觉风格 7 选 1；语言中文 / English（出海，先 1 镜验证）。
 
@@ -159,7 +159,7 @@ groupOrder=[主会话] 或 [story skill 的十个分组（含 voice auditions）
 | 角色卡引用版本 | SSG 非 fast 推荐 `three` | 9:16 默认 `single`（three 未实测） | **覆盖** |
 | 转场镜档位 | SSG 旧文写"成片 quality" | 与正片同档（`balanced`） | **覆盖** |
 | 一镜一说话人 / ≤15s/镜 / ≤3 重要角色 | SSG | 同 | **沿用，不可覆盖** |
-| 续接链 / G-ref / 门 3 AI 自检 | SSG | 同 | **沿用，不可覆盖** |
+| 续接链 / 参考图自检 / 门 3 AI 自检 | SSG | 同 | **沿用，不可覆盖** |
 | 角色卡双版 / 场景单视图 / 道具单视图 | SSG | 同 | **沿用** |
 | 试产/干跑档位 | 整季锁 `balanced` | **干跑可用 `fast`（非交付档）**：必须在 `production-state.series` 记 `dryRun: true`，成片不得与该季交付集混拼 | **例外（仅试产）** |
 
@@ -173,7 +173,7 @@ groupOrder=[主会话] 或 [story skill 的十个分组（含 voice auditions）
 |---|---|---|---|
 | A 立项与系列圣经 | 主会话 | 系列圣经 + 分集目录 + `production-state.json` | **G-S**（圣经/目录/参数） |
 | B 剧本流水 | 主会话 | `episodes/epNNN.md`（前 10 集优先，之后领先影像 5–10 集） | **G-B**（每批剧本） |
-| C 资产锁定 | **EP01 会话（首个集会话）** | 角色双版本卡 + 状态卡 + 场景卡 + 道具卡 + **声线试镜 / 复用** + 资产台账 | **G-A**（一次批准，跨集复用） |
+| C 资产锁定 | **EP01 会话（首个集会话）** | 角色卡（按 STEP 0 单版）+ 状态卡 + 场景卡 + 道具卡 + **声线试镜 / 复用** + 资产台账 | **G-A**（一次批准，跨集复用） |
 | D 样片集 | EP01 会话 | 第 1 集成片 + 一致性基线 + 声线听核矩阵 | **G-SAMPLE**（决定整季档位/超分/是否放开 three） |
 | E 量产 | 每集一个会话 | 每集成片 + 交付包 + 成本台账 | **G-E**（每集 3 张卡：方案 / 片段 / 交付） |
 | F 收尾 | 主会话 | 整季交付清单 + 成本复盘 + 重渲记录 | **G-F** |
@@ -301,7 +301,7 @@ groupOrder=[主会话] 或 [story skill 的十个分组（含 voice auditions）
 
 ### 6.1 角色
 
-- 每个角色**两版**都建：先出 `three` 三视图 16:9 横排，再 `image_crop` 裁正面格当 `single`（同源像素、身份按构造一致），`character` / `card_variant` / `paired_node_id` 配对——即使视频只用 `single`，两版也要齐（换档/试三视图时不用返工）。单视图尺寸 = 正面格（`balanced` 448×768 / `quality` 682×1152），不再是 2:3。
+- 每个角色**按 STEP 0 只出一版**（`single` 单视图或 `three` 三视图 16:9 横排）；不再强制两版、不再裁切派生，需要另一版用 i2i 以已有卡为参考派生。
 - **状态卡**：只有「持续 ≥3 镜或跨 ≥2 集」的变化才建（换装/受伤等级/妆发/年龄跨度）。每状态一对卡，标题「角色名 + 状态 + 版本」；只持续 1–2 镜的变化写进镜头 prompt，不建卡。
 - **入库**：阶段 C 的**资产总览卡**审核通过后，由 production 写「资产入库清单（已批准）」并调用 `asset_ingest`（**系列模式例外**；未批准不得入库）。**一次集中入库**，之后每集 `asset_list` 直接引用资产 id。资产 id 永久不变，改名不影响引用。单项目/未批准场景仍由用户点「入库」。
 
@@ -359,7 +359,7 @@ groupOrder=[主会话] 或 [story skill 的十个分组（含 voice auditions）
 
 1. **读状态**：`series/production-state.json` → 当前集 / stage / doneShots / 资产台账（含 `voices[]`）。
 2. **读输入**：`episodes/epNNN.md` + 分集目录该行 + `series/bible.md` 相关段（不要全读，按需）。
-3. **写画布设置**：`canvas_set_state` 一次写全（§1 代码块：`flow=series` / `9:16` / 目标时长（80–110s，默认 90 秒）/ `dialogue-led` / `balanced` / 图片档位 / 交付画质 / `single` / 声线方案 / 字幕 / 语言 / 风格 / BGM / `batch` / `verdict`（自检门）/ 十个分组）。**这是 `reviewMode`、`shotGate`、`groupOrder` 与「图片尺寸基准」的唯一写入点**——**必须先写 state 再物化/建卡**：画布的 `aspectRatio` 决定图片档位的宽高，缺省是 16:9，9:16 项目若先建卡再写 state，角色卡/场景卡会按横版生成（L1 实测踩过）；story 进入后只读、校验、缺值告警，不重写。**漏了这一步 = story 读不到 `reviewMode`：每集从 3 张卡变成「1 张方案 + 18 张片段 + 1 张交付」（≈20 张）。**
+3. **写画布设置**：`canvas_set_state` 一次写全（§1 代码块：`flow=series` / `9:16` / 目标时长（80–110s，默认 90 秒）/ `dialogue-led` / `balanced` / 图片档位 / 交付画质 / `single` / 声线方案 / 字幕 / 语言 / 风格 / BGM / `batch` / `verdict`（自检门）/ 十个分组）。**这是 `reviewMode`、`shotGate`、`groupOrder` 与「图片尺寸基准」的唯一写入点**——**必须先写 state 再物化/建卡**：图片尺寸 = 档位默认面积 × 画布 `aspectRatio`（可再用 `area`/`long_side`/`imageCanvas` 覆盖），`aspectRatio` 缺省是 16:9，9:16 项目若先建卡再写 state，角色卡/场景卡会按横版生成（L1 实测踩过）；story 进入后只读、校验、缺值告警，不重写。**漏了这一步 = story 读不到 `reviewMode`：每集从 3 张卡变成「1 张方案 + 18 张片段 + 1 张交付」（≈20 张）。**
 4. **物化资产**：只从台账/集制作包的 **asset id** 物化——`asset_list` 校验 → `asset_to_canvas(id=…)` 把本集用到的角色/状态/场景/道具/声线取回画布（复用也要可见）。**不要用上一集的 node id**；`asset_to_canvas` 会在节点写 `params.assetId`，可据此校验来源。
 5. **写本集规格卡**：`canvas_write_node(kind="text", group="story planning", title="EP00X 本集规格", content=…)`，只读展示 `9:16 / 目标时长 / dialogue-led / 视频档位 / 图片档位 / 单视图 / batch / 字幕 none / 交付画质（native/upscale…）/ 风格 / 声线方案 / assetMode`，并附**当前节点数（动态，主线/总）**。**它不是新参数来源**：参数来源是系列圣经 §1 + 集制作包 ⑥；节点数只是画布状态。
 6. **建集制作包**：按 §10 生成 `package.md`，同时写该集画布文本节点（group `story planning`）。量产集 `params.assetMode=library`；EP01/试产才用 `draft`。
@@ -460,11 +460,11 @@ T = 目标时长（80–110s，默认 90s）
 
 1. **身份只认资产 id**：每镜 `ref_nodes` 从台账取；不要凭记忆写角色描述。
 2. **续接不继承身份**：重渲/续接沿用画面，但服装妆容不保证——换装集必须换对应状态卡。
-3. **每集 `起链`，集间硬切（明确选择，不是省略）**：`continuity_from` 消费的是**服务端 latent**，而上一集片段在**另一个会话的画布**里 ⇒ 跨集续接在架构上不可用。集间观感靠「同场景卡 + 同光位基线 + 集尾钩子」，**交付清单必须写明「本集与上一集为硬切衔接、非续接」**，不要向用户承诺连戏。跨集转场镜（i2v 双端锚定）需要「帧资产」把上集末帧传进本集会话——**列为下一期能力，本期不做**。
+3. **每集 `起链`，集间硬切（明确选择，不是省略）**：`continuity_from` 消费的是**服务端 latent**，而上一集片段在**另一个会话的画布**里 ⇒ 跨集续接在架构上不可用。集间观感靠「同场景卡 + 同光位基线 + 集尾钩子」，**交付清单必须写明「本集与上一集为硬切衔接、非续接」**，不要向用户承诺连戏。跨集转场镜（i2v 双端锚定）需要「帧资产」把上集末帧传进本集会话——**列为下一期能力，本期不做**。**空间对账只在集内做**：跨集不做空间对账（集间是硬切，没有可对的两帧）；但 `space:` 词表（场景区 / 地标 / 轴）**可以在集间复用**——同一场景跨集用同一套地名与层级，人工抽查和样片集对比才有共同语言。集内的 `IN → OUT` 与门 3 的跨镜对账由生产层（story skill）执行，本 skill 不重复做。
 4. **风格锁只来自系列圣经**：每镜 prompt 追加同一份风格锁后缀与负向约束（由 story skill 执行，本 skill 只校验）。
 5. **画幅/档位/字幕/语言/时长目标区间整季不变**：变了就是「换规格」，已产集必须标注作废或重渲，不许静默混用；单集时长例外走 `episodeSecondsException` 并回写包 ①。
 6. **音色**：AV 模型自带声音，跨集音色默认无保证；**优先用统一 `voice:` 参考音频提高一致性**（阶段 C 一次建立，每镜 `audio_ref_nodes`）。「无 TTS」只限制生成新音色 / 后期克隆配音，不限制复用参考音色。跨集一致性尚未实测，样片集必须做听核基线；`text-only` 时交付清单如实记录风险。
-7. **每 5 集抽查**：同一角色跨集对照（脸/发型/身材/服饰主色/签名道具）、同一场景地标位置、风格漂移。
+7. **每 5 集抽查**：同一角色跨集对照（脸/发型/身材/服饰主色/签名道具）、同一场景的地标位置与**层级约定**（以场景卡与 `space:` 词表为准，看同一角色是否被放到了不属于该场景的面上）、风格漂移。
 
 ---
 

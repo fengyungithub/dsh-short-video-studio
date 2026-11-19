@@ -44,7 +44,7 @@ const cfgFixture = {
   baseUrl: 'http://localhost:8188', apiKey: '', pollMs: 2000, timeoutMs: 900000,
   models: {}, assetOverrides: { 'minimax-h3-ref2v-quality': { vae: 'minimax_h3_video_vae_int8_convrot.safetensors' } },
   preferred: { 'image.image2image': ['flux2-img2img'] },
-  tiers: { 'video.reference2video': { fast: 'minimax-h3-ref2v-fast', balanced: 'minimax-h3-ref2v-balanced-sol', quality: 'minimax-h3-ref2v-quality-sol' } },
+  tiers: { 'video.reference2video': { fast: 'minimax-h3-ref2v-fast-pika', balanced: 'minimax-h3-ref2v-balanced-sol', quality: 'minimax-h3-ref2v-quality-sol' } },
 }
 const realCfg = _internals.getCfg ? _internals.getCfg() : null
 const cfg = USE_FIXTURE || !realCfg ? cfgFixture : realCfg

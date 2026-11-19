@@ -5,7 +5,71 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 跨镜空间自检（位置漂移）· `spaceGate`（P0/P1/P2）· `story-short-generator` 3.12.0
+
+> **本版重点**：修一个结构性问题——每镜只跟**自己的计划**比，没有任何一步拿「上一镜实际末帧」去对「本镜实际首帧」，所以「上一镜人在台阶上、下一镜突然在台阶下」时两镜都能 pass。方案不是加更强的图分析，而是补**可对账的空间状态**与**一次成对自检**；生成能力不变。
+
+- **P0（skill 文案，0 行生成代码）**：`story-short-generator` 镜头表表头新增 `space:` 词典与 `space-checkpoints`；`参考锚点.人物位置` 扩成 `IN → OUT`（层级/站立面、点名地标相对区域、朝向、手持道具）；STEP 5.5 第 4/6 项就地扩写（仍 14 项）；STEP 6 空间锚点卡；STEP 7 prompt 起点写 `IN`、末秒写 `OUT`（正向陈述）；门 3 第 1 项加**跨镜空间对账**六问（支撑面 / 地标序 / 踏步数 / 朝向 / 景深 / 机位高度）、三态结论（一致 / 计划内变化 / 计划外跳变）与 `UNEVIDENCED` 规则；修复梯度 R0–R5（重剪 → 改续接 → 首帧锚定 → 锚点重渲 → 改表 → 转场）；STEP 8 终检加 `空间对账：<对数> 对 / <计划外跳变> 例（已修 <K>）`。品牌片六列与系列集制作包同步轻量适配（不改 schema / 不加列）。
+- **P1（代码门，默认关）**：`RECORD_CHECK_KEYS += 'space'`；新增项目设置 `spaceGate`（默认 `false`，`canvas_set_state` / ⚙ 配置 / 配置卡三处可见）；`parseShotTableContent` 读「续接」列 → `continuityIntent`；`extract_frame` 给帧节点写 `sourceVideo / frameIndex / shotId`；`canvas_record_check` 在 `spaceGate` 开启且同场景 `接 S0x` / `硬切` 镜判 `pass` 时，强制要求 `checks.space` + `frames` 里有出自上一镜的抽帧（记 `params.selfCheck.spacePair`），`space='na'` 必须 notes 写 `UNEVIDENCED`。历史项目零回归（关闭即旧行为；`起链` / `锚定` / 转场镜豁免）。
+- **P2（审计脚本，不作 pass/fail 权威）**：`scripts/spatial-ledger.mjs` 只读镜头表文字计划，逐对分类 match / zone-change / field-change / missing / reset（`--json` / `--selftest`）；`scripts/spatial-probe.py` 多尺度地标模板匹配，任一侧 score < 0.5 报 `UNEVIDENCED`（`--selftest`）。Perspective Fields / DUSt3R 仍为研究项。
+- **测试**：新增 `scripts/smoke-space-gate.mjs`（47 项）；`smoke-shot-gate` 56 / `smoke-plan-gate` 39 / `smoke-config-card` 32 / `smoke-skill-contract` 61 / `preview-config-panel` 11 全绿；`spatial-ledger --selftest` 15 / `spatial-probe --selftest` 11。
+- **文档**：[`docs/position-drift-selfcheck-design.md`](docs/position-drift-selfcheck-design.md)（现状取证 / 状态机 / 六问 / 修复梯度 / 落地记录；含 40 对盲测 pilot 设计，尚未执行——`spaceGate` 建议先对新项目开启）。
+
+### Unreleased — 运镜设计 skill `camera-direction`（按节拍与情绪设计运镜）· `story-short-generator` 3.11.0
+
+> **本版重点**：社区的「运镜」资料把**名词层**做透了（运动类型 / 景别 / 机位 / 焦段词表遍地都是），但**决策层**几乎不存在——要么是 5 行「情绪→镜头」查表，要么是把情境 ID 锁死的漫剧爽感公式，换一部戏就废。本版新增能力 skill **`camera-direction`**：读一行镜头表（beat / 叙事功能 / 情绪 + 强度 / 空间 / 新增信息 / 时长 / 续接 / 档位 / 风格 / 画幅），按**三层确定性流程**推出全部镜头参数，输出**可机检的 `CAM:` 行** + 一句对齐 H3 官方词表的英文运动句 + 一句动机。框架内默认开启、**不加第八列、不加新人工门**，可整片关闭。
+
+#### skill 本体（`skills/camera-direction/` · v1.0.0）
+
+- **两种模式**：① **独立模式**——用户丢一段戏 / 一句情绪 / 一个已有 prompt，直接出运镜方案（不碰画布、不调生成工具）；② **框架内模式**——片型 skill 在镜头表阶段委托，按行产出写回的 `CAM:` 行。
+- **输入契约**（`beat` / `function` / `emotion`+`intensity` / `space` / `info` / `duration` / `continuity` / `tier` / `style` / `aspect`）：缺 `info` 或缺 `duration` 时**不许猜**——回问或标 `assumed` 并在输出里注明。
+- **L1 读戏**：把 beat 翻成 `INTENT = {function, arousal, valence, dominance, intimacy, info_state, focus}`—— arousal / valence / dominance / intimacy **四轴**（情绪强度是连续轴 1–5，不是离散情境 ID）加信息状态与焦点。
+- **L2 选参数**：先把叙事功能映射到主运动（12 类 function → 运动候选），再由四轴细调幅度 / 速度 / 景别 / 焦段 / 机位；**时长-运动相容**表（多长的镜能承载多大变化率）与覆盖模式（对白 / 动作 / 揭示 / 转场）、竖屏 9:16 专节。
+- **L3 修冲突（九条硬规则）**：一镜一主动运动、景别阶梯（禁连续同景别同机位）、时长相容、180° 轴、链内连续（续接镜的起幅必须接上一镜落幅）、档位 / 风格 / 竖屏约束、`Static` 占比下限与 `large+fast` 仅限情绪峰值等。
+- **输出**：`CAM: MCU·85mm·eye·PushIn·small·slow·settle | why: B02 她确认名字，逼近=认知收拢`——token 行可机检，`why` 强制引用 beat；英文句只用**一句**（模型会跟随句首那个运动词，叠两层会融）。
+- **词表对齐 H3 官方 §4.3**（`h3-prompt-writing/references/base-en.txt`）：13 个运动类型 × 幅度 2 档 × 速度 2 档，写自然英文动作句而不是标签堆；`dolly ≠ zoom`（推有视差、变焦没有）、一镜只留一个运动、负向词在 H3 里不可靠等工程注意事项也收进 references。
+- **references 5 份**：`vocabulary.md`（受控词表与同义辨析）、`emotion-map.md`（轴 → 参数，开篇即声明「这不是情绪查表，是赋值表」）、`coverage.md`（对白 / 动作 / 揭示 / 转场覆盖）、`style-camera.md`（七套风格 × 运镜约束）、`examples.md`。
+- **自检 E1–E6 与降级阶梯**：**E1 一镜一主运动 / E2 景别阶梯 / E3 动机闭合（`why` 含本镜 beat）/ E4 时长相容 / E5 链内连续 / E6 档位·风格·竖屏**——落在片型 skill 的镜头表自检里跑，失败按阶梯降幅度 / 降速度 / 换运动，**不重复提交同一请求**。
+
+#### 集成（`story-short-generator` 3.9.0 → 3.11.0）
+
+- **STEP 5 委托**：填镜头表前加载一次，`CAM:` 写进「镜头描述」单元格**第二行**（`剧本依据` 之后、`Per-Second Directives` 之前）；七列结构不变。
+- **STEP 5.5 加六项运镜检查**（E1–E6），与既有十四项**打同一个自检戳**，不新增人工确认卡。
+- **分镜不另写一版**：空间锚点卡后的「镜头语法」必须与表格 `CAM:` 行**逐字一致**；`h3-prompt-writing` 只决定这句放在 `[Shot N]` 的哪、怎么断句，**不改运动语义**，也不许在 `detailed_description` 里另起运镜段落或写第二个运动。
+- **开关**：项目简报写 `camera: camera-direction@<ver>` 与表头 provenance；关掉时写 `camera: none`，退回散文级运镜要求（不停线、不降级生产）；**旧版插件里没有该 skill 时自动跳过 CAM 行**，不阻塞生产。没有独立 `state` 字段承载它——项目简报是唯一开关（改开关会让 `shotTable` 与下游批准失效，需重跑 STEP 5 / 5.5）。
+
+#### 实测（2026-11-18，11 镜）
+
+- **方法**：每镜抽首 / 末帧人工核对；另用 OpenCV Farneback 光流在 320×180 上每 4 帧估计**背景运动**（避开主体），取中位数 |dx|/|dy|——静机位应 ≈0.00，机位运动显著 >0。这是「运镜到底动没动」的客观代理，不是画质评分。
+- **A/B（3 拍 × 2 臂 · 同 seed=7701 · balanced · 124 帧）**：散文臂中位光流 **≈0.00**；CAM 臂三条全部被执行——B01 `PushIn·small·slow` dx 0.02→0.35 / dy 0.02→0.34；B02 `TiltDown·small·slow` dy −0.60→−1.72（首帧胸以上 → 末帧筐与照片占主体）；B03 `PullOut·large·slow` dy −0.08→−0.72、dx ±0.33（后移+下移，空厨房收尾）。**6/6 自检通过，失败率未劣化**。
+- **竖屏 9:16（fast · text-only · 3 镜）**：`PushIn·small·slow` 与 `PedestalUp·small·slow` 成立；**`TruckR·large·fast` 的失败模式不是「出画」而是「空间被重造」**（窗从左跑到右、厨房整体换了一套）⇒ E6 改为直接拒 `Truck/Pan·large`；降幅成 `small+slow` 后布局一致、主体留画内。
+- **风格（fast · text-only · 9:16 · 2 镜）**：水墨 + `PushIn·small·slow` 质感成立、无书法题款；水墨 + `ShakeStrong` 背景光流 |dx|=0.84（对照 0.00）且质感未破 ⇒ 原「禁 Shake」降为「慎用」。
+- **局限照实**：A/B 只有 3 对；风格只测水墨；光流只能证明「机位动了」，**不能证明运动好看 / 平滑**（审美仍需人看片）；未测续接链内的运镜（本实验全用硬切隔离变量）。
+- 调研与设计全文：[`docs/camera-direction-design.md`](docs/camera-direction-design.md)（470 行：英 / 中社区调研逐条判断、三层流程、E1–E6、A/B 方法与局限）。
+
+### Unreleased — 角色卡单版化 + fast 参考图规则按实测收敛
+
+- 角色卡按 STEP 0 选择**只出一版**（single / three），不再强制两版、不再用 `image_crop` 派生单视图；需要另一版时用 i2i 派生。
+- **`fast` 不再禁止三视图**；同时**废弃非 Pika 的 ref2v fast 清单**（`ref2v-fast` / `-ctx-fast` / `-ctx-fast-solvae`）——实测：Pika fast 三视图 3/3 单角色，非 Pika fast 3/4 出现多角色副本。
+- 门禁：删除 `fast+三视图` 的三处硬拦截（normalize、镜头表门、配置门 R2/R3、resolver 抛错）；`characterCardVariant` / `ref_variant` 变偏好，缺版本按现有卡回退 + warning。
+- **文案统一（2026-11-18）**：代码门下线后，skill 正文 / `asset-catalog.md` / `reference-image-contract.md` / 七套风格文件 / `short-drama-series-production` / `lib/index.js` 的工具契约文案仍残留「fast 强制单视图 / G-ref 不通过就停线 / 两版裁切」；现统一为「`fast` 可用 `three`（Pika 系），多主体参考图渲后抽帧自检，**不停线、不出选项卡、不 deny**」，并清掉「每个角色先出三视图再裁单视图」的旧描述。另删除死代码 `threeViewRefIds()` 与 `canvas_set_state` 的假警告（原文声称会自动改单视图，实际没有赋值）。
+- 冒烟：manifest / render / tools / plan-gate / config-gate / tier-resolution / skill-contract 全绿。
+
+### Unreleased — 图片「档位 × 分辨率」契约 v2（面积语义 + native 夹取 + 输入框分辨率选择）
+
+> **本版重点**：把**分辨率**从档位里剥离成独立轴。档位只表达「用哪种实现取舍（步数/加速件）」，尺寸由 `area`（MP）/ `long_side`（px）/ 项目 `imageCanvas` / 清单 `native` 区间决定；超出实现原生区间自动夹取并给 warning。**视频本期不动**（档位含分辨率是模型网格属性，且链式续接要求同链采样尺寸一致）。
+
+- 引擎：`computeManifestSize` 支持 longSide / area / imageCanvas / native 夹取（minArea、maxArea、preferredArea），解析顺序「显式 w/h → long_side → area → imageCanvas → modes[t].area → modes[t].longSide → resolution.default」；夹取只作用于推导尺寸，显式 w/h 只 warning。`comfy_render` / `comfy_generate_image` 新增 `area`(MP) 与 `long_side`(px)，与 width/height **互斥**（同时给报错 `size-args-conflict`）。项目设置新增 `imageCanvas`：`follow-tier`（默认）/ `area:<pixels>` / `longSide:<px>`。
+- 清单：**H3-Image 收敛为 quality 单清单 + 面积轴**（`minimax-h3-image-{t2i,i2i}-quality`，默认 8.4MP，别名 2.7K / 4K / 5.5K）；qwen/flux 的 t2i 迁移为面积语义（0.59 / 1.03 / 2.36MP，16:9 输出与旧版一致），i2i 显式标 `follow-input`。
+- UI：输入框出图生成条新增「分辨率」下拉（别名 + 面积双显示，实时 W×H）；给低于 native 下限的档位灰显提示。
+- 行为：`follow-input` 家族（qwen/flux i2i）收到 `area`/`long_side` 时 **warning 并忽略**（输出仍跟随参考图）；H3 方形/4:3 不再产生 29.9MP / 22.4MP 的超限尺寸（自动夹到 native 区间）。
+- 文档：契约见 `docs/analysis/image-tier-resolution-contract.md`；角色卡/场景卡新增**硬规格**（单主体 / 纯底 / 零文字 / 禁拼图 / 单视图取三视图正面格 / 元数据必填），写入 USER-MANUAL 与片型 skill 的自检步骤。**尺寸底线按可达性写**：qwen/flux `quality` 单视图 682×1152（≈0.79MP，已覆盖视频 1344 长边的 ref 预算）、H3-Image 4.2MP 896×1504 均可用；要短边 ≥1024 需 H3-Image 8.4MP（1290×2176）或显式宽高（超 native 只 warning）。
+- 配置门（ISSUE-004）：R1「显式宽高必须等于画布比例」对**卡片类图片**放行（带 `card_variant` / `character`，或 1:1 方形）——9:16 项目从此能正常生成 16:9 三视图与 1:1 道具卡；其余图片与全部视频仍要求等于画布比例。`smoke-config-gate` 补 3 项断言（28 项全过）。
+- skills 适配（v2）：`image-generate`（分辨率轴 = `area`/`long_side`/`imageCanvas`，档位≠分辨率，H3-Image 仅 `quality`，卡片尺寸与自检）、`story-short-generator` 3.10.0 → 3.11.0（STEP 3 双版本尺寸表 + `asset-catalog` / `single-film-mode` 面积口径 + 卡片硬规格）、`brand-promo-video-generator` / `short-drama-series-production`（卡片规格、单视图尺寸；H3-Image 只提供 `quality`——钉/限定到该家族时 imageTier 必须 quality，仅家族优先序指向它时会回落到别的家族该档）、`qwen-image-prompt-writing` / `h3-image-prompt-writing`（档位→面积口径、follow-input / aspect-ratio、H3-Image 只有 quality 档）。规则一律以 `comfy_list_workflows` 的默认面积 / native 区间 / policy 为准，并如实回报夹取与忽略 warning。
+
 ### Unreleased — 新增 MiniMax-H3-Image 图片家族（t2i / i2i · 4 / 8 / 16 MP）· `h3-image-prompt-writing` skill
+
+> **已被上方「图片档位 × 分辨率契约 v2」取代（保留接入过程记录）**：H3-Image 最终收敛为 `quality` **单清单**、默认面积 8.43MP，4.04 / 16.81MP 走 `area` 覆盖——下文的三档六清单描述是当时的中间形态。
 
 > **本版重点**：接入 **MiniMax-H3-Image**（33.1B DiT，原生 ~16MP、6 步蒸馏、CFG=1）作为图片能力的**并列实现**——`image.text2image` / `image.image2image` 各三档，换档只改**输出面积**（≈4 / 8 / 16 MP）。默认图片家族**不变**（`preferred` 未动，仍是现配置的 qwen；仓库无配置时按 id 升序落到 FLUX），切到 H3-Image 是**配置面**的事（设置页「图片档位」或 `preferred` 顺序）。**前置：ComfyUI ≥ v0.45.0**（`MiniMaxH3ImageConditioning` 是 0.45.0 新增节点），旧版会在 `comfy_list_workflows` 里如实标「缺节点」而不是跑错。
 
@@ -42,13 +106,53 @@
 - README / USER-MANUAL / 本文件 / `docs/workflows-catalog.md` 四处同步：图片家族表、档位表（4 / 8 / 16 MP）、附录 B 图片清单、权重与 env、工具参数、skill 表。
 - 取证与方案留档：`docs/analysis/h3-image/`（`PLAN.md` / `comfy.md` / `server.md` / `plugin.md`）。
 
+### Unreleased — 统一精修契约 v1.1：`video_refine` 单一调用面 · 命名目标分辨率 · 交付画质路由 · 成片 conform
+
+> **本版重点**：把「**尺寸从哪来**」从实现细节提升为契约的一等公民。此前「超分」与「重生成」是两个工具、两条能力，**尺寸语义完全不同**（超分跟源片推、重生成跟清单常量），调用方必须记住「我在用哪一类」；1080p 更是「重生成能精确、超分只能 1088」。本版收敛成一个工具 **`video_refine`** + 一个能力 **`video.refine`**：调用面只说**目标分辨率**（`target`）+ **口径**（`fit`）+ **策略**（`strategy`），实现由配置解析——**同一个调用换清单不改语义**。
+
+#### 调用面（工具 `video_refine` · 能力 `video.refine`）
+
+- **`target`**：`720p` / `1080p` / `1440p` / `2k` / `4k`（或精确框 `1920x1080`、倍率 `2x` / `4x`）；缺省用实现默认，不猜。旧参数 `target_width` 等价于 `target={width}`（按该宽收敛、高跟源比例）。
+- **`fit`**：`keep`（缺省，**保比例零裁切**——1.75:1 源要 1080p ⇒ `1920×1088`）/ `cover`（精确框 `1920×1080`，居中裁 ≤8 px）。`1920×1088` 不是偷懒，是 H3 VAE 16× + DiT `patch_size=(1,2,2)` 的 **32 网格必然**（`1080/32=33.75` 不在网格上）。
+- **`strategy`**：`preserve`（缺省，**只放大、不改内容**）/ `regenerate`（**会重画**：需 `prompt`、源片 24fps、帧数在该清单声明的训练域内（默认 121–362；IC 版 113–124）、`handoff=auto|latent|video`）。**不自动跨类**——选超分清单就只超分，要重画必须显式传。
+- **旧工具与旧能力保留一个 minor 版本**：`video_upscale` / `video_regenerate` 的参数表与 output schema 不变（实现为别名）。**精修类不走 `comfy_render`**——`comfy_render(capability='video.refine' | 'video.upscale' | 'video.regenerate')` 会返回指路错误（输入是画布上已有的视频，不是 prompt），必须调对应专用工具传 `video_node`。
+- **配置门纳入后处理**：精修与生成一样过配置门（`project.settings` 的配置卡）。
+
+#### 清单契约：三个正交维度
+
+- 新增 **`refine` 块**：`output.sizing`（`factor` 源 × N / `target` 按目标渲染 / `grid` 固定命名网格）= **尺寸从哪来**；`redraw` = **会不会重画**；`chunking`（`caller` 逐帧独立可外层切 / `internal` 自带跨帧时间窗）= **显存归谁管**。网格实现另声明 `output.grids`（1080p / 1440p / 2k / 4k）与 `output.crop`（`graph` = 注入 `ImageCrop` 裁 / `builtin` = 实现内部裁 / `none` = 不能裁）。
+- **与旧 `upscale` / `regenerate` 块双向互斥**；`refine` 清单**不得**声明 `resolutionLock`；注入点 `params.*.to.node` 必须在图里真实存在（加载期 fail-closed）。旧的 `upscale.sizing` / `short-side` 语义迁移期仍可读（归一化为 `target` + `shortSideOnly`）。校验 18 条断言。
+- **尺寸链闭合**：新增 `lib/refine-targets.js`（命名目标表 + `parseTargetRequest`）与 `lib/refine.js`（`planRefine` 纯函数）——`target → sizing → delivery` 在**一个纯函数**里算完，目标表是**唯一真相源**（109 条断言）；`runUpscale` / `runRegenerate` 都改走 `planRefine`，解析器按 `strategy` 过滤候选。
+
+#### 迁移与几何（grid 交付不再写死在图里）
+
+- **preserve 5 份**（`video-upscale-x2` / `-x4` / `-seedvr2-3b` / `-relayvsr-x2` / `-relayvsr-x4`）与 **regenerate 4 份**（`open-h3-regenerate-2k` / `-solattn` / `-ic` / `-ic-solattn`）+ 1 份 latent 入口（`internal`）全部迁到 `video.refine`。
+- **grid 类交付从「图里写死 crop」改成注入裁切**（`output.crop='graph'`）+ `OpenH3RegenFinish.crop` 支持 `none` ⇒ **新增 1440p / 4k 网格只是目标表加一行，不必再加一份图**。真机几何探针 9 断言（`ImageCrop` 注入、`Finish.crop=none` + 注入裁切换 1088→1080）通过。
+- 重画产物带 `needsReview=true`：**不进逐镜自检门**（后处理不阻塞连拍），交付时仍要 `extract_frame` 抽帧核对身份 / 口型 / 构图 / 画面文字（skill 侧要求，不是代码强制）。
+
+#### 交付画质路由（`settings.delivery` 第一次有代码消费）
+
+- 目标优先级 **工具参数 > 项目配置卡 `delivery` > 实现默认**；配置卡 / 设置页 / 集制作包 schema 同步改标签：`native` / `upscale1080`（keep 1088 短边 / cover 精确 1080）/ `upscale2k`（短边 1440）/ `upscale4k`（短边 2160）/ `regen1080`（会重画）/ `regen2k` / `fps48`。`delivery` 变动会作废下游批准（破坏性配置字段）。
+- 内置 skill 全量适配 1080p 精修与重生成（开场「交付规格」卡与 STEP 7 的 `video_refine` 用法）。
+
+#### 成片统一尺寸（D5）
+
+- `video_concat(conform='1080p'|'2k'|'1920x1080')`：按「**保比例铺满 + 居中裁**」统一到精确框（只裁不拉伸，需本机 ffmpeg）；混尺寸拼接先 **warning 不阻断**，成片阶段裁一次。
+- `conform` 只接受命名目标或精确框——传倍率 / 单边会**显式报错**；无 ffmpeg 时显式报错「conform 需要本机 ffmpeg（纯节点链路没有缩放+裁切后处理）」。
+
+#### 验收
+
+- 1080p **四臂真机 e2e 全绿**：A `keep`（1920×1088）/ B `cover`（1920×1080）/ C SeedVR2 放大 / D `regenerate` 重画。
+- `smoke-tier-resolution`、`smoke-concat-ffmpeg`（conform）等接入 `npm run smoke`；short-side e2e 契约同步更新。
+- 契约全文（D1–D6 决策记录、三层边界、迁移与验收）：[`docs/unified-refine-contract.md`](docs/unified-refine-contract.md)。
+
 ### v1.20.0 — Open-H3-Regenerate-2K-IC：Ref2VA 上下文重生成（新实现 `open-h3-regenerate-2k-ic`）
 
 > **本版重点**：上游发布 **Open-H3-Regenerate-2K-IC**——草稿不再只是「被放大的 latent」，而是**作为 Ref2VA 的参考视频留在上下文里**，用 **HyperFlow 8 步适配器**的训练网格（默认 `up3` σ0.834942 起 3 步）重画。本版把它做成 `video.refine`（`strategy="regenerate"`）下的**并列实现**，并补上上游节点包缺的采样适配器。
 
 - **清单** `workflows/open-h3-regenerate-2k-ic.json`（24 节点 · `capability=video.refine` · `priority -35` · 非 internal，**1080p + 2K 两张网格**）：
   `LoadVideo → OpenH3ICPrepareDraft（124 帧 / 1344×768）→ OpenH3ICEncode（FP32 VAE 后验样本 + Qwen 11 帧视觉 + 参考块）→ latent ×2 → OpenH3ICTargetLatentGrid（视频 mask=1 / 编码静音音频 mask=0，任意 16px 网格）→ full Ref2VA int8 + HyperFlow + IC+Sharp 合并 LoRA → SamplerCustomAdvanced（euler，up3）→ 快解码 → 裁回真实帧数 + 接回源音轨`。
-- **新节点**（`deploy/comfyui-nodes/openh3-ic/ic_adapter.py`，随 `deploy/provision/21-nodes.sh` 自动打进节点包）：
+- **新节点**（本地 `deploy/` 目录里的 `comfyui-nodes/openh3-ic/ic_adapter.py`，随同目录 `provision/21-nodes.sh` 自动打进节点包；**该目录不入库，需自备**）：
   - `OpenH3ICHyperFlow`：HyperFlow 块 LoRA 经 `comfy.lora` 合并（**int8 量化基座也能用**，不直接改量化权重）+ `time_embedder` LoRA；复制未打 LoRA 的时间嵌入、叠加 `endpoint_time_embedder` 增量，安装二次时间嵌入 `base(t)+gate·(endpoint(r)−base(t))`；`DIFFUSION_MODEL` wrapper 每步从 `transformer_options["sample_sigmas"]` 求 `r = 1−σ_next`（目标行；其余行 `r=t`，与上游按 timestep 映射一致）。
   - `OpenH3ICHyperFlowSigmas`：读文件元数据的 9 点 raw 网格 × video shift 12，切 `up3` / `up4` / `hf8`（实测 `up3 = 0.834942, 0.696852, 0.468753, 0`）。
   - `OpenH3ICVideoVAELoader`：同一份 H3 视频 VAE 以 **FP32** 加载（IC 的草稿后验采样要求 FP32；生产 ComfyUI **不需要** `--fp32-vae`）。
@@ -58,7 +162,7 @@
 - **Sol-Attn 变体** `workflows/open-h3-regenerate-2k-ic-solattn.json`（`priority -36`，不改隐式默认）：与 dense IC 逐字相同，只在 `OpenH3RegenLora` 与 `BasicGuider` 之间插原生 `BlockSparseAttention(sol-attn, tau=1.0, start_percent=0.2, min_tokens=12288, extra_tokens=256, sink_conditioning=exact_kv_and_rows)`。作用在注意力层、与 IC 的 Ref2VA packed layout 同一套 ⇒ 条件节点与端点适配零改动。**实测（A800 80GB · 121 帧 · U06）**：1080p **270.1 s**（dense 510.2 s ⇒ **1.89×**）、2K **460.2 s**（dense 920.3 s 复跑 / 1000.3 s 冷启 ⇒ **≈2.0×**）；与 dense 同 seed/同输入 2K 输出 **PSNR Y 43.49 dB、SSIM Y 0.9895 / All 0.9916**，1:1 目检无可见差。
 - **分辨率**：上游 IC 支持 1080p / 2k / 4k，但上游 ComfyUI 条件节点只实现了 2K（`ic_core.validate_pair` 硬校验 `[1,24,37,90,160]`）；本仓库补了 `OpenH3ICTargetLatentGrid`（任意 16px 网格）⇒ 清单支持 **1080p 1920×1080（图内 1088 行裁 4+4）与 2K 2560×1440**。**不提供 4K**：4K 图内 3840×2176 的 token 是 2K 的 2.27×，2K 实测整卡已 ≈70/80 GiB（激活≈36 GiB + 34 GB int8 基座），单卡 80GB 放不下；上游 4K 依赖 8×H100 FSDP。要 4K 交付请 IC 出 2K 再 `video_refine(strategy="preserve")`（SeedVR2/RelayVSR，内容不变）。
 - **边界（显式报错，不静默）**：竖屏不是 IC 配置（草稿先被 cover 裁到 1344×768，`OpenH3ICTargetLatentGrid` 对竖屏目标显式报错）、**113–124 真实帧 / 24fps**、必须给提示词；**会改内容**，产物仍要 `extract_frame` 抽帧核身份/口型。
-- **文档与装法**：[`docs/video-regenerate.md`](docs/video-regenerate.md) §12 · [`deploy/comfyui-nodes/openh3-ic/README.md`](deploy/comfyui-nodes/openh3-ic/README.md)。
+- **文档与装法**：[`docs/video-regenerate.md`](docs/video-regenerate.md) §12 · 节点补丁与打包脚本在本地 `deploy/`（`comfyui-nodes/openh3-ic/`，不入库）。
 
 ### v1.19.0 — 创作批准门（approval gate）· 审计补卡片检查
 

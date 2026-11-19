@@ -1,6 +1,6 @@
 # Skill 组合架构：story 框架 × 可插拔扩展（风格 / 运镜 / 提示词）
 
-> 日期：2026-11-10 ｜ 状态：**方案稿（待拍板）** ｜ 范围：`story-short-generator`（下称 **SSG** / 框架）与它的扩展生态
+> 日期：2026-11-10 ｜ 状态：**部分拍板（2026-11-18）**——camera 项已定（见 §9 与 [camera-direction-design.md](camera-direction-design.md)），P0/P1/P3 仍待排期 ｜ 范围：`story-short-generator`（下称 **SSG** / 框架）与它的扩展生态
 > 问题：**SSG 如何与其他 skill 配合？"新增一种风格""要做运镜"这类能力，怎么插进 SSG 的框架里？**
 > 先读：[短剧三 skill 结构分析](short-drama-skills-structure-report.md)（层级与交接的既有结论）、[ARCHITECTURE.md](ARCHITECTURE.md)（插件分层）、[USAGE-ROUTING.md](USAGE-ROUTING.md)（触发词重叠）。
 
@@ -143,7 +143,7 @@
 |---|---|---|---|---|---|---|---|---|
 | `prompt-structure` | 1 | 项目 | 容器 | 条件（解析到 H3 实现时） | `h3-prompt-writing` | **自由格式兜底**（§5.4） | 否 | prompt v1（§10） |
 | `style` | 1 | 项目 | 渲染 | **是** | `pixar-3d`（仅用户没意见时） | **停线问人**（禁止无锁渲染） | **是**：清全部批准 | style pack v2（§4.1） |
-| `camera` | 0..1 | 项目 + **镜级覆盖** | 内容 | 否 | `none`（框架内置的基础运镜规则仍有效） | **降级 + 警告** | 是：清 `shotTable` 及下游 | camera pack v1（§4.2） |
+| `camera` | 0..1 | 项目 + **镜级覆盖** | 内容 | 否 | **`camera-direction`（默认自动开，可关）** | **降级 + 警告**（关掉退回散文规则） | 是：清 `shotTable` 及下游 | camera pack v1（§4.2） |
 | `narrative` | 0..1 | 项目 | 内容 | 否 | `none` | 降级 | 否 | 复用 camera 模板 |
 | `voice` | 0..1 | 项目 | 内容（音频） | 有对白**必答** | 不许默认 | 已有门控（`voice-audition.md`） | 是：受影响镜重渲 | 已在框架内 |
 | `delivery` | — | 项目 | 后处理 | 是（STEP 0 已问） | `native` | —— | 否（可追加） | 已在框架内 |
@@ -188,21 +188,26 @@ owner: <作者>
 2. **负向自洽下沉到每个 pack**：front-matter 的 `negatives.require / forbid` 取代 `style-selection.md:62-69` 那张手工维护的跨风格矩阵——矩阵每加一套风格就要人工补一行，且无法校验；下沉后由 lint 逐包交叉比对 §4 的 fence。
 3. **§7/§8 的证据必须用词表值 `pass / fail / untested` + 日期**（今天靠散文，audit 读不出来）。
 
-### 4.2 camera pack v1
+### 4.2 camera pack v1（`camera-direction`）
+
+> **2026-11-18 拍板**：id 由 `camera-movement` 改为 **`camera-direction`**（含景别/机位/运动）；默认由 opt-in 改为**自动开启、可关**；决策规则、验收与验证方案见 [camera-direction-design.md](camera-direction-design.md)。**本节只保留契约，不重复规则**（规则单源在 skill 正文与 `references/`）。
 
 ```yaml
 ---
 contract: camera/1
 extends: story-short-generator
-id: camera-movement
+id: camera-direction
 version: 1.0.0
 scope: project                # project | shot（镜级覆盖时靠 state 里逐镜覆盖表）
 fills: {cell: 镜头描述, slot: CAM, schema: cam/1}
-constraints: [continuity-safe, one-move-per-shot, hook-aware, duration-aware]
-fallback: none                # 缺失 = 退回框架内置基础规则
-evidence: {shots: 12, verdict: pass, date: 2026-11-10}
+constraints: [continuity-safe, one-move-per-shot, hook-aware, duration-aware, tier-aware, aspect-aware]
+default: on                   # 新项目自动启用；「改规格卡」可关，关 = 退回散文规则
+fallback: prose               # 缺失/关闭不停线，只降级
+evidence: {shots: 11, verdict: pass, date: 2026-11-18}   # 6 镜 A/B + 3 竖屏 + 2 水墨，见 design doc §7.5
 ---
 ```
+
+正文的 6 块（受控词表 / `CAM:` 格式 / 分配规则 / prompt 写回 / 续接交互表 / 反例）的**内容以 design doc §4 为准**；本文只要求这 6 块存在且可机检。
 
 正文必须给齐 6 块：
 
@@ -244,14 +249,14 @@ evidence: {shots: 12, verdict: pass, date: 2026-11-10}
 
 | 时点 | 动作 | 读什么 |
 |---|---|---|
-| STEP 0 | 选 style / 问 camera | **只读 `registry.md`**（索引，不含正文） |
-| STEP 0 末 | `canvas_set_state(style=…, extensions={camera:"camera-movement@1.0.0"})` | —— |
+| STEP 0 | 选 style；**不问 camera（默认自动开，只在「改规格卡」里可关）** | **只读 `registry.md`**（索引，不含正文） |
+| STEP 0 末 | `canvas_set_state(style=…, extensions={camera:"camera-direction@1.0.0"})`（关闭时写 `none`） | —— |
 | STEP 1 | 项目简报写 **provenance 行** | —— |
 | STEP 3 / 4 / 4.5 | 出卡 | style §1–3 + §5（按 `applies_to` 取锁段） |
 | STEP 5 | 填 `CAM:` | camera 全文（**全片只读一次**） |
-| STEP 5.5 | 跑 E 项（§9.4） | 扩展 `constraints:` 声明的判定规则 |
-| STEP 7 | 装配 | style §4 的锁 fence（**逐字**） |
-| STEP 8 | 终检 | style §7 + camera 反例清单 |
+| STEP 5.5 | 跑 E1–E6（§9.4） | 扩展 `constraints:` 声明的判定规则 |
+| STEP 6 | 分镜「镜头语法」子块（与 `CAM:` 逐字一致） | 只回读本镜 `CAM:` 一行 |
+| STEP 7 | 装配 | style §4 的锁 fence（**逐字**）；CAM 的运动句放在 `[Shot N]` 构图之后 |
 
 **禁止**：每镜重读 style / camera 文件。原因有二——上下文成本 × 镜数；且容易与已落库的提示词版本不一致（提示词库才是唯一 prompt 权威）。
 
@@ -269,7 +274,7 @@ evidence: {shots: 12, verdict: pass, date: 2026-11-10}
 
 | 情形 | `style` | `camera` | `prompt-structure` |
 |---|---|---|---|
-| id 找不到 / 文件缺失 | **停线**，出选项卡（改选 / 用默认 / 给路径） | 降级 `none` + 警告 | 自由格式兜底 |
+| id 找不到 / 文件缺失 | **停线**，出选项卡（改选 / 用默认 / 给路径） | 降级 `prose`（= 关闭，退回散文规则）+ 警告 | 自由格式兜底 |
 | 契约不符（缺段 / 缺锁 / lint 不过） | **停线**（不许无锁渲染） | 只警告（能力降级） | 校验失败 → deny（已有机制） |
 | 与硬约束冲突 | 扩展让路 | 扩展让路 | 让路给模型无关兜底 |
 
@@ -332,7 +337,7 @@ evidence: {shots: 12, verdict: pass, date: 2026-11-10}
 - **风格锁指纹**：渲染前，本镜提示词库的 quality 段必须**逐字包含** `锁 A` fence 的前 40 字符（有 C 段则一并查）。不包含 ⇒ **不渲**，回 STEP 7 重新装配。
   ⇒ 这是把「风格锁真的加上了吗」从**纪律**变成**可验证**。今天这一步全靠模型自觉，正是风格漂移的主要来源。
 - **provenance 行**：镜头表表头写一行
-  `style: cyberpunk-neon@1.0.0 · camera: camera-movement@1.0.0 · prompt: h3-prompt-writing@1.0.1`
+  `style: cyberpunk-neon@1.0.0 · camera: camera-direction@1.0.0 · prompt: h3-prompt-writing@1.0.1`
 - **批准失效**：换 `style` = 破坏性 → 清全部批准（现有 `breakingRev` 机制纳入 style 即可）；换 `camera` → 清 `shotTable` 及其下游。
 - **审计**：`npm run audit:session` 能读到 provenance（与现有审计脚本同一入口）。
 
@@ -377,7 +382,9 @@ evidence: {shots: 12, verdict: pass, date: 2026-11-10}
 
 ---
 
-## 9. 实例 B：运镜 skill（`camera-movement`）
+## 9. 实例 B：运镜 skill（`camera-direction`）
+
+> **2026-11-18 拍板**：命名定为 `camera-direction`（含景别/机位/运动）；默认自动开；决策规则见 [camera-direction-design.md](camera-direction-design.md)。本节只管它在组合架构里的位置。
 
 ### 9.1 它为什么不是"又一套风格"
 
@@ -394,7 +401,7 @@ evidence: {shots: 12, verdict: pass, date: 2026-11-10}
 ### 9.2 双模式（与 `h3-prompt-writing` 同构）
 
 - **框架内模式**：SSG 在 STEP 5 加载。输入 = 镜头表行 + 场景卡地标 + `续接` 链 + 时长；输出 = 每镜的 `CAM:` 行，**写回画布镜头表单元格**。
-- **独立模式**：用户直接 `/camera-movement`。输入 = 一段戏 / 一个 prompt；输出 = 运镜方案 doc；**不碰画布、不调生成工具**。
+- **独立模式**：用户直接 `/camera-direction`。输入 = 一段戏 / 一个 prompt；输出 = 运镜方案 doc；**不碰画布、不调生成工具**。
 
 契约要求一个 `## 插件对接` 节（照抄 h3 的 `references/studio-mapping.md` 模式）声明：框架名 / 插槽 / 写回格式 / 禁用项。
 
@@ -434,14 +441,14 @@ Per-Second Directives:
 ### 9.5 用户视角长什么样
 
 用户：「这片子运镜太死了。」
-→ 框架弹「改规格卡」（STEP 0 之外唯一允许改规格的入口）→ 选 `camera: camera-movement`
-→ 重跑 STEP 5（只补 `CAM:` 子槽）+ 5.5 的 E1–E4
+→ 「改规格卡」里确认 camera 已启用（默认启用；被关过就打开）
+→ 重跑 STEP 5（补 `CAM:` 子槽）+ 5.5 的 E1–E6
 → 受影响镜重渲（链内**顺次**重渲下游，规则照旧）
 → `shotTable` 及下游批准失效 → 重新确认、重新落账。
 
 ### 9.6 什么时候它该升级成"层"
 
-只有当运镜需要**跨镜的全局运动设计**（一镜到底 / 长镜头调度 / 摄影指导级方案，需要自己的状态文件与批准门）时，才按 §2.1 三判据升级成独立 skill。**默认不要**：多一层就多一次交接。
+只有当运镜需要**跨镜的全局运动设计**（一镜到底 / 长镜头调度 / 摄影指导级方案，需要自己的状态文件与批准门）时，才按 §2.1 三判据升级成"层"。**当前形态已经是独立 skill（能力），不再升级为层**：它没有自己的状态文件与批准门，共用 story 的门账。
 
 ---
 
@@ -471,7 +478,7 @@ Per-Second Directives:
 |---|---|---|---|---|
 | **P0 契约先行**（不改流程） | style `_template.md` + `registry.md` + 7 套补 front-matter + `schemas/style-pack.schema.json` + `smoke-skill-extensions.mjs` | 11 文件 + `package.json` 一行（**零 SKILL 逻辑**） | 1–1.5 天 | lint 12/12；7 套全 pass；`smoke-skill-contract` 仍 61/61 |
 | **P1 拆包瘦身** | SKILL.md 删 7 行风格表；选型/负向矩阵/状态表外移；`single-film-mode` 选项卡改成"读 registry 生成候选" | 4 文件 | 1 天 | **新增风格时 SKILL.md 0 改动**；门数不变 |
-| **P2 内容通道** | camera pack v1 + `CAM:` 子槽 + 5.5 的 E1–E4 + 装配序写死 | 3 文件 + 1 pack | 1.5–2 天 | 1 条片子跑通 E 项；**无新增人工门** |
+| **P2 内容通道** | `camera-direction` skill（知识层 + 决策函数）+ `CAM:` 子槽 + 5.5 的 E1–E6 + 分镜「镜头语法」+ 装配序写死 | 1 skill + 3 处 SKILL 改动 | 1.5–2 天（另加验证 1 天） | 1 条片子跑通 E1–E6；**无新增人工门**；A/B 达标（design doc §7） |
 | **P3 用户扩展根 + 审计** | 配置项 `extensionsRoot` + 查找顺序 + provenance 写入 + `audit:session` 可读 | 2 文件（插件侧仅读配置） | 1 天 | 用户自建 pack 生效；`~/.dsh/skills` 哈希不变 |
 
 - **依赖**：P1 依赖 P0 的 registry；P2 与 P0/P1 文件不相交，可并行；P3 最后（要读配置，但**不改任何工具契约**）。
@@ -509,7 +516,7 @@ skills/story-short-generator/
 │   │   └── <id>.md × N
 │   └── camera/
 │       ├── _template.md            # 新增（P2）
-│       └── camera-movement.md      # 新增（P2）
+│       └── camera-direction.md     # 新增（P2）
 scripts/smoke-skill-extensions.mjs  # 新增（P0）
 schemas/style-pack.schema.json      # 新增（P0，与 lint 同源）
 schemas/camera-pack.schema.json     # 新增（P2）
@@ -523,16 +530,19 @@ schemas/camera-pack.schema.json     # 新增（P2）
 | [short-drama-skills-structure-report.md](short-drama-skills-structure-report.md) | **上游**：解决"层与层之间的接缝"；本文解决"框架与能力之间的接缝"。其 P0-2「交接契约没有单一载体」的解法（schema + smoke）就是本文 L1 的模板 |
 | [style-selection.md](../skills/story-short-generator/references/style-selection.md) | **被改造对象**：§5 的 8 段格式升级为 pack v2；§3/§7/§8 移出为 registry |
 | [h3-prompt-integration.md](h3-prompt-integration.md) / `studio-mapping.md` | **容器通道的样板**：本文 §10 只补契约外壳，不改其内容 |
-| [shot-chain-continuity.md](shot-chain-continuity.md) | camera pack 的 `链内约束`（E4）必须与它的续接语义一致 |
+| [shot-chain-continuity.md](shot-chain-continuity.md) | camera 的 `链内约束`（E5）必须与它的续接语义一致 |
 | [project-config-card-design.md](project-config-card-design.md) | `state.extensions` 的落点；provenance 写在配置卡 |
+| [camera-direction-design.md](camera-direction-design.md) | **下游**：camera 的决策规则、`CAM:` 格式、E1–E6 与 A/B 验证都在那里；本文只管插槽契约 |
 
-### C. 三条待拍板的问题
+### C. 三条拍板记录（2026-11-18 更新）
 
-| # | 问题 | 建议 | 理由 |
+| # | 问题 | 决定 | 备注 |
 |---|---|---|---|
-| 1 | 运镜是否随片**自动启用**内置基础规则？ | **opt-in**（不选就没有 CAM 行，但 STEP 5 现有的"景别交替"散文要求保留） | 新增变量会影响已固化片型的可复现性 |
-| 2 | `style` 是否纳入 `breakingRev`（换风格自动清全部批准）？ | **纳入** | 换风格本来就要全片重渲，账本该重置 |
-| 3 | 用户扩展根放全局还是随项目？ | **全局默认 + 支持 workspace 覆盖** | 全局便于私藏复用；workspace 便于项目隔离交付 |
+| 1 | 运镜是否随片**自动启用**？ | **自动启用、可关**（STEP 0 不加问；「改规格卡」里可关，关 = 退回散文规则） | 原建议 opt-in 已推翻：用户诉求就是"自动设计"，且默认关≈没做 |
+| 2 | `style` 是否纳入 `breakingRev`（换风格自动清全部批准）？ | **纳入**（维持原建议） | 换风格本来就要全片重渲，账本该重置 |
+| 3 | 用户扩展根放全局还是随项目？ | **全局默认 + 支持 workspace 覆盖**（维持原建议） | 全局便于私藏复用；workspace 便于项目隔离交付 |
+
+> 运镜这一项的命名同步改为 `camera-direction`（原 `camera-movement`），默认值、验收与验证见 [camera-direction-design.md](camera-direction-design.md) §10。
 
 ---
 

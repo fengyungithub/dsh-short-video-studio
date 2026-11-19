@@ -193,14 +193,41 @@ UI 与文档必须显示 policy：`follow-input` 的家族在生成条上写「�
 
 ---
 
-## 8. 待拍板
+## 8. 决策记录（2026-11-18 已确认）
 
-| # | 问题 | 选项 | 我的建议 |
-| --- | --- | --- | --- |
-| Q1 | 解绑程度 | 软解绑（档位给默认、可覆盖）/ 硬解绑（档位完全不管尺寸）/ 维持绑定 | **软解绑** |
-| Q2 | 面积语义 | 目标面积 + min/max 夹取 / 长边 + 上限面积 / 只文档提示 | **面积 + 夹取** |
-| Q3 | 项目级 `imageCanvas` | 加（默认 follow-tier）/ 不加（只靠单次参数） | **加**，默认保持旧行为 |
-| Q4 | 工具参数 | 加 `area`（MP）+ `long_side` / 只加 `area` / 不加 | **加 area + long_side**，二者与 width/height 互斥 |
-| Q5 | H3 三档 | 保留三档（默认面积 4/8/16MP，可覆盖）/ 合并为一档（只有 quality） | **保留三档**（抽卡便利），但标签改成「默认 4MP」 |
-| Q6 | qwen/flux 是否同步改面积语义 | 本期一起 / 下期 / 不改 | **下期**（本期只统一 H3） |
-| Q7 | 视频是否同步 | 本期不动 / 一起改 | **本期不动** |
+| # | 问题 | 决策 |
+| --- | --- | --- |
+| Q1 | 解绑程度 | **软解绑**：档位=实现取舍 + 默认面积；`area` / `long_side` / `imageCanvas` 可覆盖 |
+| Q2 | 面积语义 | **目标面积 + native 夹取**（H3 默认 4.04/8.43/16.81MP，16:9 精确落官方尺寸） |
+| Q3 | 项目画布 | **加 `imageCanvas`**，默认 `follow-tier`（旧行为不变） |
+| Q4 | 工具参数 | **加 `area`(MP) + `long_side`(px)**，与 width/height 互斥 |
+| Q5 | H3 清单 | **只保留 quality 单清单 + 面积轴**（同 group，4.2/8.4/16.8MP，8.4MP 为默认），别名 `2.7K / 4K / 5.5K` |
+| Q6 | qwen/flux 迁移 | **本期一起改成面积语义**（t2i 0.59/1.03/2.36MP；i2i 标 `follow-input`） |
+| Q7 | 视频 | **本期不动**（档位含分辨率是模型网格属性；续接要求同链采样尺寸一致） |
+| Q8 | 冲突处理 | 同时给多类尺寸表达 → **报错** `size-args-conflict` |
+| Q9 | follow-input 收到尺寸参数 | **warning 并忽略**（`size-ignored-follow-input`） |
+| Q10 | 分辨率 UI 标签 | **别名（按 16:9 高度）+ 面积双显示**，实时显示 W×H |
+
+### 8.1 卡片规格（角色卡 / 场景卡，硬规格）
+
+| 项 | 要求 |
+| --- | --- |
+| 主体 | 单主体（全身/半身完整） |
+| 背景 | 纯色或极简纯底 |
+| 文字 | 零文字（标题/水印/标注/编号都算） |
+| 版式 | 禁多格拼图、拼贴、UI 边框 |
+| 比例 | 三视图 16:9 横排；单视图 = 正面格 ≈0.59:1 |
+| 最小尺寸 | **合格线 = 覆盖视频 ref 采样预算（≈1.03MP / 1344 长边）**：qwen·flux `quality` 单视图 682×1152、H3-Image 默认 8.43MP 单视图 1290×2176 均达标；短边 ≥1024 只能由 H3-Image 默认面积（1290×2176）或显式宽高达成（qwen·flux 顶到 native 上限也只有 ≈906×1536） |
+| 元数据 | character + cardVariant + pairedNodeId 必填 |
+
+不拦生成：出图后自检不合格 → 重出；卡片不承担海报/排版职责。
+
+### 8.2 实施落点（本期）
+
+| 层 | 改动 |
+| --- | --- |
+| 引擎 | `computeManifestSize` 支持 longSide/area/imageCanvas/native 夹取；工具加 `area`/`long_side` + 互斥校验；settings 加 `imageCanvas` |
+| 清单 | H3：`minimax-h3-image-{t2i,i2i}-quality` 6 份；qwen/flux：t2i 改面积、i2i 标 `follow-input` |
+| UI | 输入框生成条加「分辨率」下拉（别名+面积+实时 W×H） |
+| 文档 | README / USER-MANUAL / CHANGELOG / workflows-catalog + 卡片规格 + 两个片型 skill |
+| 视频 | 不动 |

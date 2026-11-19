@@ -8,7 +8,8 @@
 - [`workflow-contract.md`](workflow-contract.md) — 清单（manifest）契约、注入原语、资产槽
 - [`tier-strategy-design.md`](tier-strategy-design.md) — 档位 / 策略 / 解析语义
 - [`unified-tier-tool-design.md`](unified-tier-tool-design.md) — 统一档位与工具面的设计定稿
-- [`unified-refine-contract.md`](unified-refine-contract.md) — **统一精修契约 `video.refine` + 1080p 目标分辨率（已拍板 v1.1）**：sizing/redraw/chunking 三轴、keep/cover 口径、7 项决策、迁移与验收
+- [`unified-refine-contract.md`](unified-refine-contract.md) — **统一精修契约 `video.refine` + 1080p 目标分辨率（已拍板 v1.1）**：sizing/redraw/chunking 三轴、keep/cover 口径、6 项决策（D1–D6）、迁移与验收
+- [`analysis/image-tier-resolution-contract.md`](analysis/image-tier-resolution-contract.md) — **图片「档位 × 分辨率」契约 v2**：分辨率独立成轴（`area`(MP) / `long_side`(px) / 项目 `imageCanvas`）、native 区间夹取、`policy=follow-input`、输入框分辨率选择
 - [`USAGE-ROUTING.md`](USAGE-ROUTING.md) — 三个内置 skill 的触发边界与重叠
 - [`channel-delivery.md`](channel-delivery.md) — 飞书 / TUI 交付
 - [`prompt-bank.md`](prompt-bank.md) — 分档提示词库
@@ -37,11 +38,20 @@
 
 ## 生产流程与 skill
 - [`multi-agent-production-plan.md`](multi-agent-production-plan.md) — **哪些制作环节能上多 agent**：P0/P1/P2 分级、画布写租约、信任模型与红线、落地路线图（配 [`analysis/multi-agent/`](analysis/multi-agent/) 三份事实底稿）
+- [`camera-direction-design.md`](camera-direction-design.md) — **运镜设计 skill 的调研与方案**：英 / 中社区调研逐条判断（只有名词层、缺决策函数）、三层流程（四轴读戏 → 功能优先选运动 → 九条硬规则）、E1–E6 自检、11 镜 A/B 与局限
 - [`series-production-flow.md`](series-production-flow.md) — 短剧系列制片总控流程
 - [`short-drama-series-integration-research.md`](short-drama-series-integration-research.md) — 短剧系列化集成研究
 - [`short-drama-skills-structure-report.md`](short-drama-skills-structure-report.md) — 短剧 skill 结构
 - [`three-view-experiment.md`](three-view-experiment.md) · [`step0-comparison.md`](step0-comparison.md) — 角色卡三视图 / STEP 0 对照
 - [`consistency-optimization-plan.md`](consistency-optimization-plan.md) · [`min-patch-prompt-gating.md`](min-patch-prompt-gating.md) — 一致性与提示词门
+
+## 空间一致性 / 预演（previs）
+- [`agent-previs-director-plan.md`](agent-previs-director-plan.md) — **Agent 版「导演台」方案（2026-11-19）**：白模工程 → 每镜白模视频 → H3 `control_video` → 数字验收；三个契约、`video.control2video` 能力、`previsGate`、成本与实测（3 镜 89 s）
+- [`spatial-consistency-research.md`](spatial-consistency-research.md) — 三机制（A/B/C）与本机实测：blockout 渲染、H3 Fun-ControlNet、ReShot depth、Topview 3D、全景/重建边界
+- [`topview-workflow.md`](topview-workflow.md) — 引入 Topview 后的 12 步工作流（S0–S12、G0–G12）
+- [`industrial-spatial-workflow.md`](industrial-spatial-workflow.md) — 工业生产流程（场次表 / 地理卡 / 相机表 / blockout / 场记）与 AI 对应物
+- [`director-tools-integration.md`](director-tools-integration.md) — 鲲鹏导演台 / DirectorDesk 的结合点评估
+- [`position-drift-selfcheck-design.md`](position-drift-selfcheck-design.md) — 位置漂移的跨镜自检（`spaceGate`）设计与落地
 
 ## 选型 / 对标 / 其它
 - [`i2v-vs-ref2v-and-model-comparison.md`](i2v-vs-ref2v-and-model-comparison.md) — i2v 与 ref2v 的概念差别、跨模型选型

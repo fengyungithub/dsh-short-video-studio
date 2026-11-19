@@ -5,7 +5,7 @@
  *  1) 纯逻辑：解析 / 序列化 / 按 tier 取段（同档 → 最近较低档 → 较高档）/ 标题推导；
  *  2) 端到端（假 ComfyUI HTTP）：prompt_node 按 tier 取对应段；缺档回退并 warning；
  *     升档重渲读取 quality 段；只传 prompt 时自动持久化提示词库；同 nodeId 重渲免 prompt；
- *  3) 角色卡元数据：character / cardVariant / pairedNodeId 双向配对；显式 ref_variant 选版 + fast 只能单视图。
+ *  3) 角色卡元数据：character / cardVariant / pairedNodeId 双向配对；显式 ref_variant 选版（fast 也可用 three）。
  *
  * 用法：node scripts/smoke-prompt-bank.mjs
  */
@@ -295,12 +295,11 @@ console.log('== 2a) 角色卡双版本：按 STEP 0 选择显式传 ref_variant 
   eq('ref_variant=three + quality：生成成功', pickQuality.ok, true, pickQuality.error)
   eq('ref_variant=three + quality：单视图被换成三视图', uploads[0], threeName)
 
-  const fastThreeRejected = await tools.comfy_generate_video.execute({
+  const fastThreeOk = await tools.comfy_generate_video.execute({
     ...base, type: 'r2v', tier: 'fast', prompt: 'REF_FAST_THREE', ref_nodes: [cardThree.nodeId], ref_variant: 'three',
     title: 'R06 片段', group: 'shot clips', length: 124,
   }, exec)
-  eq('fast + three：被拒绝', fastThreeRejected.ok, false)
-  ok('  报错说明 fast 只能单视图', String(fastThreeRejected.error).includes('fast 档只支持单视图'), fastThreeRejected.error)
+  eq('fast + three：放行（2026-11 新策略）', fastThreeOk.ok, true, fastThreeOk.error)
 
   // 跨会话资产：两版分别入库并带 character / cardVariant 元数据，资产 id 也能按显式 ref_variant 选版
   {
@@ -349,9 +348,9 @@ console.log('== 2c) 画布 state：characterCardVariant + fast 约束 ==')
 {
   const setFast = await tools.canvas_set_state.execute({ ...base, mode: 'fast', characterCardVariant: 'three' }, exec)
   eq('state 写入成功', setFast.ok, true, setFast.error)
-  ok('fast + three 被降级并告警', (setFast.warnings || []).some((w) => w.includes('fast')), JSON.stringify(setFast.warnings))
+  ok('fast + three 不再降级告警', !(setFast.warnings || []).some((w) => w.includes('fast')), JSON.stringify(setFast.warnings))
   const gotFast = await tools.canvas_get_state.execute({ ...base }, exec)
-  eq('fast 档 state 强制 single', gotFast.settings.characterCardVariant, 'single')
+  eq('fast 档 state 保留 three', gotFast.settings.characterCardVariant, 'three')
   const setQuality = await tools.canvas_set_state.execute({ ...base, mode: 'quality', characterCardVariant: 'three' }, exec)
   eq('quality 档可写 three', setQuality.ok, true, setQuality.error)
   const gotQuality = await tools.canvas_get_state.execute({ ...base }, exec)

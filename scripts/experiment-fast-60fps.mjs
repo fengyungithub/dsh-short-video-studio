@@ -63,7 +63,7 @@ console.log('首帧:', framePath)
 const up = await comfyUploadImage(await (await import('node:fs/promises')).readFile(framePath), 'fps-test-first-frame.png')
 console.log('已上传 ComfyUI:', up.name)
 
-const base = resolveManifest(getRegistry(), 'video.image2video', 'minimax-h3-i2v-fast')
+const base = resolveManifest(getRegistry(), 'video.image2video', 'minimax-h3-i2v-fast-pika')
 console.log('清单:', base.id, '| mode:', Object.keys(base.modes || {}), '| 长边:', base.modes?.fast?.longSide, '| 步数:', base.modes?.fast?.steps)
 
 const cases = [

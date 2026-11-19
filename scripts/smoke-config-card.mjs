@@ -41,7 +41,7 @@ console.log('# normalizeSettings / inferFlow')
   ok(s.shotGate === 'verdict', 'shotGate 缺省 verdict')
   ok(s.imageTier === 'balanced', 'imageTier 缺省 balanced')
   const s2 = normalizeSettings({ mode: 'fast', characterCardVariant: 'three' })
-  ok(s2.characterCardVariant === 'single', 'fast + three 收敛为 single')
+  ok(s2.characterCardVariant === 'three', 'fast + three 保留 three（旧收敛规则已下线）')
   ok(inferFlow({ nodes: [], settings: { series: { id: 'x' } } }) === 'series', '有 series 元数据 → series')
   const md = renderConfigMarkdown(normalizeSettings({ flow: 'story', aspectRatio: '9:16', configured: true, rev: 2 }))
   ok(md.includes('画幅') && md.includes('9:16') && md.includes('rev 2'), '配置卡正文含关键字段')
@@ -81,13 +81,13 @@ console.log('# 乐观并发 / rev')
   ok(conflict && conflict.code === 'CONFIG_REV_CONFLICT', 'expectedRev 不一致 → CONFIG_REV_CONFLICT')
 }
 
-// ---- 3. fast + three 自动收敛 ----
+// ---- 3. fast + three 不再收敛（2026-11 新策略）----
 console.log('# fast + three')
 {
   const r = await applyProjectConfig(root, sid, { mode: 'fast', characterCardVariant: 'three' }, { source: 'agent' })
   const p = readProject()
-  ok(p.settings.mode === 'fast' && p.settings.characterCardVariant === 'single', 'fast 档强制单视图')
-  ok(r.warnings.some((w) => w.includes('fast')), '给出自动收敛 warning')
+  ok(p.settings.mode === 'fast' && p.settings.characterCardVariant === 'three', 'fast 档保留 three')
+  ok(!(r.warnings || []).some((w) => w.includes('fast')), '不再给自动收敛 warning')
 }
 
 // ---- 4. 工具面：canvas_set_state / canvas_get_state / 写保护 ----

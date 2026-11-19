@@ -422,7 +422,7 @@ node scripts/experiment-regen-solattn.mjs --arm=sol   --vae=stock --length=124 -
 * **音频不经过采样器**：静音 latent 只占音频行（mask=0）；交付用 `OpenH3RegenFinish` 裁回真实帧数并接回源音轨
   （源音轨更短时自动补静音）。
 
-**装法**（换机器时）：见 [`../deploy/comfyui-nodes/openh3-ic/README.md`](../deploy/comfyui-nodes/openh3-ic/README.md)。
+**装法**（换机器时）：节点补丁与打包脚本在本地 `deploy/comfyui-nodes/openh3-ic/`（该目录不入库，需自备）。
 摘要：节点包 pin 到上游 IC 分支 `clawcus/t4-…`（`e86e3aa`）+ 本仓库补丁 `ic_adapter.py`；
 权重 = full Ref2VA int8（34 GB）+ HyperFlow（2.8 GB）+ IC/Sharp 合并产物（9.7 GB）+ 曲线分支（1.2 GB，
 本地用上游 `merge_lora.py` 生成，必须改名 `sharp_curve_branches_ic` 以免覆盖 C 版）。

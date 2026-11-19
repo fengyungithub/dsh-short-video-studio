@@ -53,7 +53,7 @@ eq((await resolveTieredManifest('video.reference2video', null, null, none)).mani
 eq((await resolveTieredManifest('video.reference2video', 'balanced', null, none)).manifest.id, 'minimax-h3-ref2v-balanced', 'balanced 档默认取无加速实现（加速件需显式选择）')
 // 第三方 -sol 已弃用（internal），显式选择改用原生块稀疏清单
 eq((await resolveTieredManifest('video.reference2video', 'balanced', null, { ...none, selection: { balanced: 'minimax-h3-ref2v-ctx-balanced-pdd-solattn' } })).manifest.id, 'minimax-h3-ref2v-ctx-balanced-pdd-solattn', '注入配置选择 → 用加速实现')
-eq((await resolveTieredManifest('video.image2video', 'fast', null, { ...none })).manifest.id, 'minimax-h3-i2v-fast', 'video.image2video fast 档')
+eq((await resolveTieredManifest('video.image2video', 'fast', null, { ...none })).manifest.id, 'minimax-h3-i2v-fast-pika', 'video.image2video fast 档')
 eq((await resolveTieredManifest('video.reference2video', 'quality', 'minimax-h3-ref2v-quality', { ...none })).manifest.id, 'minimax-h3-ref2v-quality', '显式 workflow 命中（脚本/内部通道）')
 
 // 图片：已并入**同一套**档位体系（一档一清单，group = 家族）
@@ -81,7 +81,7 @@ ok(legacyRes.warnings.some((w) => w.includes('尚未分档')), '未分档能力�
 console.log('== 2) computeManifestSize ==')
 const flux = reg.byId['flux-text2image-balanced']
 const ref2vQ = reg.byId['minimax-h3-ref2v-quality']
-const ref2vF = reg.byId['minimax-h3-ref2v-fast']
+const ref2vF = reg.byId['minimax-h3-ref2v-fast-pika']
 {
   const s = computeManifestSize(flux, null, 1344, 768, undefined)
   eq(s.w, 1344, 'flux 显式宽'); eq(s.h, 768, 'flux 显式高')

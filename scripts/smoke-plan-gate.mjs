@@ -173,13 +173,14 @@ try {
   r = await gate(gen({ width: 1344, height: 1344 }), next)
   ok(r.kind === 'deny' && String(r.reason).includes('画幅比例'), '画幅比例不符：拒绝')
 
+  // 2026-11 新策略：角色卡不再强制两版，也不再禁止 fast 用三视图（非 Pika fast 清单已废弃）
   writeProject([tableNode('t1', 1), cardNode('c1', 2, 'three')])
   r = await gate(gen({ tier: 'fast', ref_variant: 'three', ref_nodes: ['c1'] }), next)
-  ok(r.kind === 'deny' && String(r.reason).includes('three'), 'fast + ref_variant=three：拒绝')
+  ok(r.kind === 'allow', 'fast + ref_variant=three：放行（新策略）')
 
   writeProject([tableNode('t1', 1), cardNode('c1', 2, 'three')])
   r = await gate(gen({ tier: 'fast', ref_variant: undefined, ref_nodes: ['c1'] }), next)
-  ok(r.kind === 'deny' && String(r.reason).includes('三视图卡'), 'fast + 直接传三视图卡：拒绝')
+  ok(r.kind === 'allow', 'fast + 直接传三视图卡：放行（新策略）')
 
   writeProject([tableNode('t1', 1), cardNode('c1', 2, 'three')])
   ok((await gate(gen({ tier: 'fast', ref_variant: 'single', ref_nodes: ['c1'] }), next)).kind === 'allow', 'fast + single 换版：放行')

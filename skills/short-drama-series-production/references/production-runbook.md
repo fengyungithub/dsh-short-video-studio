@@ -49,14 +49,14 @@ canvas_set_state(flow="series", aspectRatio="9:16", duration="90 秒（默认；
 
 ```text
 有 id → asset_to_canvas(id)                     # production 物化，节点写 params.assetId
-缺卡   → 交 story 生成 single + three（图片档位 balanced、两版配对）
+缺卡   → 交 story 生成 STEP 0 选定的那一版（图片档位 balanced；另一版用 i2i 派生）
         → production 走 asset_ingest（用户批准清单）→ 台账 → §2.2 方案卡重批
 ```
 
 - 建卡后的逐卡锁定**不单独弹卡**，并入 §2.2 的方案卡。
 - 场景 / 道具 / 声线已在阶段 C 建好；本集只物化，不重画。
 - **story 不写资产库**；缺卡生成后只返回节点，由 production 入库/记账。
-- **阶段 C 首次建卡同此分工**：production 主持（清单/总览卡/入库清单/台账），生成与自检委托 story（STEP 3 / 3.5 / 4 / 4.5）；委托时必须声明「阶段 C 资产建卡 + 跳过门 0 / E-STEP 0」，否则 story 会判「缺本集包」反过来加载 production（死循环）。**批准门按卡拦**：角色卡在 STEP 3 锁定后按人落账（`canvas_approve(target='assets', nodeIds=[三视图, 单视图])`），否则下一张角色卡会被 deny；**G-A 批准后由执行方（story）再对全部卡片调一次 `canvas_approve(target='assets')` 收口**——委托模式生成与批准留痕都归执行方，production 不代调。
+- **阶段 C 首次建卡同此分工**：production 主持（清单/总览卡/入库清单/台账），生成与自检委托 story（STEP 3 / 3.5 / 4 / 4.5）；委托时必须声明「阶段 C 资产建卡 + 跳过门 0 / E-STEP 0」，否则 story 会判「缺本集包」反过来加载 production（死循环）。**批准门按卡拦**：角色卡在 STEP 3 锁定后按人落账（`canvas_approve(target='assets', nodeIds=[本版节点])`，已派生另一版则一并传入），否则下一张角色卡会被 deny；**G-A 批准后由执行方（story）再对全部卡片调一次 `canvas_approve(target='assets')` 收口**——委托模式生成与批准留痕都归执行方，production 不代调。
 
 ### 2.2 建包 → 镜头表 → 分镜 → 方案卡（G-P，1 张/集）
 
@@ -164,7 +164,7 @@ video_concat(nodes=[按镜头表顺序，含转场镜], title="EP00X 拼接成�
 | 情况 | 动作 |
 |---|---|
 | 单镜 3 次失败 | 弹卡：换档（先 `comfy_list_workflows`）/ 放宽 / 跳过标 placeholder / 手动参考 |
-| 参考图污染（多副本/文字被投影） | 非 fast 档也先 `ref_variant="single"` 同 seed 重渲（story skill 0.6） |
+| 参考图污染（多副本/文字被投影） | 任意档位（含 fast 三视图）先 `ref_variant="single"` 同 seed 重渲（story skill 0.6） |
 | 字幕冒出来 | 停线：查 prompt 是否残留字幕声明 → 重写 prompt bank → 重渲该镜；并全季抽查 |
 | 接缝跳变 | 检查下游是否 `continuity_from` 旧节点 / 是否跨档；顺次重渲下游 |
 | 卡片改版 | 台账版本 +1，未交付集全部重渲，已交付集标作废 |
