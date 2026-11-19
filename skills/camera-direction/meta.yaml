@@ -1,0 +1,15 @@
+display-name-zh: 运镜与镜头语言
+version: 1.0.0
+tag-en: Camera
+tag-cn: 运镜
+complete-tags-en:
+  - Video / Cinematography
+  - Video / Pre-production
+complete-tags-cn:
+  - 视频 / 镜头语言
+  - 视频 / 前期设计
+summary-en: Turn story beats and emotion into executable camera language — shot size, lens, camera height, movement type, amplitude, speed and end state — output as a CAM line for the shot table plus one English camera clause for the video prompt.
+summary-cn: 把剧本节拍与情绪翻译成可执行的镜头语言（景别/焦段/机位/运动/幅度/速度/收尾），输出镜头表的 CAM 行与一句视频 prompt 英文运动句。
+desc-en: Camera-direction skill for dsh-short-video-studio. Reads a shot-table row (beat, function, emotion, space, new information, duration, continuity, tier, style, aspect) and derives all camera parameters with a deterministic three-layer procedure: intent (four axes: arousal, valence, dominance, intimacy) → parameters (function-first movement table, axis-driven adjustment) → repair (one move per shot, shot-size ladder, duration fit, 180-degree line, chain continuity, tier/style/vertical constraints). Outputs a machine-checkable CAM token line with a mandatory motivation referencing the beat, plus one natural-English camera clause aligned with MiniMax-H3's official motion vocabulary (motion type + amplitude + speed). Works standalone on a scene or a single prompt (no canvas, no generation) and as a delegated capability inside story-short-generator at the shot-table stage. Adds no columns and no approval gates.
+desc-cn: dsh-short-video-studio 的运镜设计能力 skill。读一行镜头表输入（beat、叙事功能、情绪、空间、新增信息、时长、续接、档位、风格、画幅），按三层确定性流程推出全部镜头参数：读戏（唤醒/效价/支配/亲近四轴）→ 选参数（功能优先的运动表 + 轴驱动的细调）→ 修冲突（一镜一运动、景别阶梯、时长相容、180° 轴、链内连续、档位/风格/竖屏约束）。输出可机检的 CAM token 行（强制写动机并引用 beat），以及与 MiniMax-H3 官方运动词表对齐的一句英文运动句。既可在独立模式下对一段戏/一个 prompt 出方案（不碰画布、不调生成），也可在 story-short-generator 的镜头表阶段被委托调用。不新增列、不新增人工门。
+source: self-authored
