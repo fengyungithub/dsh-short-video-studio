@@ -30,7 +30,7 @@ const PROJECT = {
     mode: 'balanced', imageTier: 'balanced', delivery: 'native',
     characterCardVariant: 'single', voicePlan: 'existing', subtitles: 'none',
     language: 'zh', style: 'cinematic-live-action', bgmMode: 'none',
-    reviewMode: 'batch', shotGate: 'verdict', spaceGate: false, geographyGate: false, flow: 'story',
+    reviewMode: 'batch', shotGate: 'verdict', spaceGate: false, geographyGate: false, storyboardMode: 'text', flow: 'story',
     rev: 4, breakingRev: 4, configured: true,
     meta: { updatedBy: 'agent', sources: { flow: 'agent', aspectRatio: 'agent' } },
     groupOrder: ['项目配置', 'story planning'],
@@ -112,9 +112,10 @@ try {
   await page.waitForSelector('.dialog')
   ok('面板标题正确', await page.evaluate(() => document.querySelector('.dialog-title').textContent.includes('项目配置')))
   const rows = await page.$$eval('.config-row', (els) => els.length)
-  ok('面板渲染 17 个字段', rows === 17, `实际 ${rows}`)
+  ok('面板渲染 18 个字段', rows === 18, `实际 ${rows}`)
   ok('面板有空间对账门', await page.evaluate(() => [...document.querySelectorAll('.config-row')].some((r) => r.querySelector('.config-label')?.textContent === '空间对账门')))
   ok('面板有地理门', await page.evaluate(() => [...document.querySelectorAll('.config-row')].some((r) => r.querySelector('.config-label')?.textContent === '地理门')))
+  ok('面板有分镜模式', await page.evaluate(() => [...document.querySelectorAll('.config-row')].some((r) => r.querySelector('.config-label')?.textContent === '分镜模式')))
   ok('画幅输入框初值 16:9', await page.evaluate(() => {
     const row = [...document.querySelectorAll('.config-row')].find((r) => r.querySelector('.config-label')?.textContent === '画幅')
     return row?.querySelector('input')?.value === '16:9'

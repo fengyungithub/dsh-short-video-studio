@@ -292,6 +292,7 @@ import { markdownToHtml } from './markdown.js'
     { key: 'shotGate', label: '逐镜自检门', type: 'select', options: [['verdict', 'verdict（必须 pass）'], ['frames', 'frames（只抽帧）'], ['off', 'off（关闭）']] },
     { key: 'spaceGate', label: '空间对账门', type: 'select', options: [['false', '关闭（默认）'], ['true', '开启（要求跨镜帧对）']], note: '开启后同场景接/硬切镜必须做「上一镜末帧 ↔ 本镜首帧」对账' },
     { key: 'geographyGate', label: '地理门', type: 'select', options: [['false', '关闭（默认）'], ['true', '开启（校验墙位/地标可见）']], note: '开启后生成前校验参考锚点的墙位字段与场景卡可见清单' },
+    { key: 'storyboardMode', label: '分镜模式', type: 'select', options: [['text', '文本（默认）'], ['pencil', '文本 + 铅笔图'], ['blockout3d', '文本 + 3D 白模视频']], note: 'blockout3d：生成前要求本镜白模视频 + 白模批准' },
   ]
   const CONFIG_LABELS = Object.fromEntries(CONFIG_FIELD_DEFS.map((d) => [d.key, d.label]))
   const CONFIG_BREAKING = new Set(['flow', 'aspectRatio', 'duration', 'audioMode', 'delivery', 'characterCardVariant', 'voicePlan', 'subtitles', 'language', 'style', 'bgmMode'])
@@ -1212,6 +1213,7 @@ import { markdownToHtml } from './markdown.js'
       + ' · 自检 ' + (project.settings?.shotGate === 'off' ? '关闭' : project.settings?.shotGate === 'frames' ? '抽帧' : '开启')
       + (project.settings?.spaceGate ? ' · 空间对账 开' : '')
       + (project.settings?.geographyGate ? ' · 地理门 开' : '')
+      + (project.settings?.storyboardMode === 'blockout3d' ? ' · 3D 白模' : '')
       + ' · 节点 ' + nodes.length
       + (nodes.length ? '（主线 ' + main.length + (frames.length ? ' · 抽帧 ' + frames.length : '') + (discards.length ? ' · 作废 ' + discards.length : '') + '）' : '')
 
