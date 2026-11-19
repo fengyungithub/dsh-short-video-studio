@@ -107,7 +107,7 @@
 | A4 | `5:7`（竖）/ `7:5`（横） |
 | 1080p / 720p | `16:9` |
 
-> **高分辨率关键词（2K/4K/8K）是质量描述，不是画幅线索**，绝不用来推比例；输出分辨率一律按 2K 级处理，无论用户说的是 2K、4K 还是 8K。
+> **高分辨率关键词（2K/4K/8K）是质量描述，不是画幅线索**，绝不用来推比例；输出尺寸交给工具（缺省该档默认面积，qwen 的 `quality` 为 2.36MP / 2K 级），要更大给 `area` / `long_side`，不在 prompt 里承诺像素。
 
 指定了 → `wh_ratio` = 该比例，`ratio_follow` = `""`。
 
@@ -206,6 +206,6 @@ comfy_render(capability='image.image2image',
              tier=…, seed=…)
 ```
 
-- `ratio_follow` → **不传 `width`/`height`**（尺寸跟随参考图，传了会收到"未生效"警告）。
-- `wh_ratio` 有明确值且实现支持时，才考虑显式宽高；否则交给参考图。
+- `ratio_follow` → **不传任何尺寸参数**（`follow-input` 实现输出跟随参考图；`area`/`long_side` 会被忽略并 warning，显式 `width`/`height` 也不改变输出）。
+- `wh_ratio` 有明确值且实现支持时，才考虑显式宽高；qwen 的 i2i 是 `follow-input`，`wh_ratio` 只作为写作时的画幅意图记录，不要指望它改输出比例——要换画幅得换参考图或在 prompt 里改构图。
 - 多图时 `ref_nodes` 的**数组顺序就是 `<imageN>` 的编号**，别写错。

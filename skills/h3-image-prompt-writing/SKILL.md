@@ -26,7 +26,7 @@ H3-Image 只吃**一张成品的完整描述**：这张图用来干什么、里�
 2. **规划画面**，顺序固定：用途与交付物 → 整体版式 → 画幅 → 主体与它们在做什么 → 视觉风格 → 画面里的文字。普通空缺自己补齐，短需求就够；用户要你写文案就**写出真文**，示例数据标明「illustrative」，看不到的素材写成具名引用。**只有缺失的事实会让 prompt 写错时才问**（例如用户自己的数字要做图表却没给）。
 3. **写 prompt**，按下面「写作规则」+ 对应指南。
 4. **自检**，跑「自检」清单（本插件还有 `scripts/check_prompt.mjs` 抓机械错误）。
-5. **交付**：官方输出格式是一段 prompt + 一行画幅；本插件把画幅交给 `width`/`height`，prompt 交给工具落画布。
+5. **交付**：官方输出格式是一段 prompt + 一行画幅；本插件把画幅与尺寸交给工具参数（`width`/`height` 或 `area`/`long_side`，见下方「插件对接」），prompt 交给工具落画布。
 
 ## 写作规则
 
@@ -89,7 +89,8 @@ node scripts/check_prompt.mjs --self-test
 
 ## 插件对接（本插件必读）
 
-- **调用工具**：文生图 `comfy_generate_image(prompt=…, tier=fast|balanced|quality, …)`；参考图编辑 `comfy_render(capability='image.image2image', prompt=…, ref_nodes=[…], tier=…)`。**一律走插件工具**，不要打开 ComfyUI 界面、不要手搓工作流。
+- **调用工具**：文生图 `comfy_generate_image(prompt=…, tier=quality, area=… 或 long_side=… 或 width/height, …)`；参考图编辑 `comfy_render(capability='image.image2image', prompt=…, ref_nodes=[…], tier=quality, …)`。**本家族只提供 `quality` 一档**（6 步蒸馏配方固定，分辨率由 `area` 决定）：把该能力钉/限定到本家族时，请求 `fast`/`balanced` 会**显式报错**；只把家族优先序指向它时会**回落到别的家族的该档**（那时实际不是 H3-Image）——先用 `comfy_list_workflows` 确认该档的生效实现。**一律走插件工具**，不要打开 ComfyUI 界面、不要手搓工作流。
+- **尺寸是独立轴，档位不决定分辨率**：本家族只有 `quality` 一档、**单份清单**，默认面积 **8.43MP**（16:9 → 3872×2176）。想要别的尺寸给 `area`（MP）/ `long_side`（px），与 `width`/`height` 互斥；原生区间 4–20MP，推导尺寸出界会被夹取并 warning——**别把档位当分辨率用**（也没有别的档可升）。
 - **没有负向提示词**（cfg=1）：所有规避项必须写进正向描述。
 - **比例只走参数**：描述里不写 `16:9`、`2048×1152`、`4K`。
 - **`<Picture N>` 顺序 = `ref_nodes` 顺序**，`Picture 1` 是**被编辑的那张**，上限 16 张。

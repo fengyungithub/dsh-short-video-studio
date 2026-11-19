@@ -16,7 +16,7 @@ whenToUse: |
 ## 先读：五条硬事实（它们决定怎么写，不是建议）
 
 1. **没有负向提示词。** 本插件的图片链路 `cfg=1`（三档都是），负向字段不参与采样。**所有约束必须写成正向陈述**——「不要模糊」⇒「edges are crisp and sharply defined」。
-2. **比例与尺寸不进 prompt。** 走 `width`/`height` 或画布 `aspectRatio`（snap 32）。描述里出现 `16:9`、`2048×1152`、`4K` 都是噪声，官方规范明令禁止。
+2. **比例与尺寸不进 prompt。** 尺寸是参数面的独立轴：`width`/`height`（精确框）、`area`（MP）、`long_side`（px）三类**互斥**，或交给画布 `aspectRatio` + 档位默认面积（snap 32）。描述里出现 `16:9`、`2048×1152`、`4K` 都是噪声，官方规范明令禁止。
 3. **只描述，不下指令。** 现在时、第三人称、陈述句。禁「create / make sure / 请生成」，禁质量词（masterpiece、8K、highly detailed、award-winning——写了不会更好，只会挤掉真实描述）。
 4. **图内文字用双引号逐字给，并保持原语种。** 中文就写中文，不要译成英文；给位置、字重、颜色、相对字号。不打算被读的文字，明说「blurred / too small to read」，别让模型去编。
 5. **透明背景有固定句柄**：`This is an RGBA image with transparency. <主体描述>. The image has alpha channel and the background is transparent.` 不套这个壳就出不来 alpha。
@@ -139,7 +139,7 @@ The overall composition <is / uses / feels> …
 | 对象 | 关键约束 | 写法要点 |
 |---|---|---|
 | **角色卡·三视图** | **纯底、单主体、零文字** | 先开篇定媒介与风格 → 三格并排、每格一个机位（正/侧/背，全身）→ 逐格写体格、发型、每件衣物与材质 → 光一句 → 收尾。**图上绝不留角色名或"正面/侧面"标注**（会被视频模型烙进画面）。总数 = `(单格宽×3) : 单格高`，本插件固定 16:9 + 1×3 ⇒ 单格 ≈0.59 竖格 |
-| **角色卡·单视图** | 同上 | **不要单独文生图**：用 `image_crop(panel=0, panels=3)` 从三视图裁正面格（纯像素、身份按构造一致） |
+| **角色卡·单视图** | 同上 | **独立生成**：`card_variant=single`，比例/面积自由（推荐 2:3、≥1.35MP）；不再从三视图裁切。 |
 | **场景卡** | 单视图空镜、无主角、零文字 | 按「分区块」走：背景与天光 → 中景主体结构 → 前景观感 → 光 → 收尾；写明时段与色温 |
 | **封面 / 海报** | **文字是主角** | 先盘点全部文字并逐条定位置/字重/颜色（§⑥），再走版式；**中文字面量最大的收益点就在这里** |
 | **i2i 改绘** | 保身份、保构图 | 走 §四；点名"改什么"，其余一条毯式保留条款 |
@@ -168,12 +168,22 @@ node scripts/check_prompt.mjs <prompt-file|-> --mode t2i|edit|card [--json] [--s
 
 | 目的 | 调用 |
 |---|---|
-| 出图 | `comfy_generate_image(prompt=<增强后的描述>, tier=fast/balanced/quality, width/height 或交给画布比例, ...)` |
-| 改图 | `comfy_render(capability='image.image2image', prompt=<改图指令>, ref_nodes=[参考节点], ...)`（**尺寸跟随参考图，不要传 width/height**） |
-| 抽卡迭代 | `tier=fast` 试构图/试描述方向，定稿再上 `quality`（成本差一个数量级） |
+| 出图 | `comfy_generate_image(prompt=<增强后的描述>, tier=fast/balanced/quality, width/height 或 area 或 long_side, ...)`——不传尺寸就按画布比例与该档默认面积反解（fast 0.59MP / balanced 1.03MP / quality 2.36MP） |
+| 改图 | `comfy_render(capability='image.image2image', prompt=<改图指令>, ref_nodes=[参考节点], ...)`（`follow-input`：**输出跟随参考图，任何尺寸参数都不改变输出**——`area`/`long_side` 会被忽略并 warning，显式 `width`/`height` 也不改输出） |
+| 抽卡迭代 | `tier=fast`（20 步、默认 0.59MP）试构图/试描述方向，定稿再上 `quality`；**要改输出大小用 `area`/`long_side`，不是升档** |
 | 多镜复用同一段 prompt | `canvas_write_prompt_bank` 写三段（本插件策略：三档同文，换档只变采样） |
 
-**三档只是像素与步数**（长边 1024 / 1344 / 2048，20 / 30 / 40 步）：**描述密度不随档位缩水**，别为了 fast 把 prompt 写短。
+**档位只给默认面积，尺寸是独立轴**（面积守恒，snap 32；步数 20 / 30 / 40 不变）：
+
+| 档位 | 默认面积 | 16:9 默认输出（举例） |
+|---|---|---|
+| `fast` | 0.59MP | 1024 × 576 |
+| `balanced` | 1.03MP | 1344 × 768 |
+| `quality` | 2.36MP | 2048 × 1152 |
+
+- 其它画幅按**同面积反解**（9:16 = 576×1024 / 768×1344 / 1152×2048，1:1 = 768² / 1024² / 1536²），不是按长边拉。
+- 单次可用 `area`（MP，如 `area=2.36`）或 `long_side`（px，如 `long_side=2048`）覆盖，与 `width`/`height` **互斥**（同时给多类报 `size-args-conflict`）；项目级用 `canvas_set_state(imageCanvas='follow-tier'|'area:<像素>'|'longSide:<像素>')` 固定。
+- 推导尺寸超出实现原生区间（qwen/flux 约 0.59–4.19MP）会**按 32 步夹取并给 warning**；显式 `width`/`height` **不夹取**，超区间只 warning（`size-exceeds-native`）。**描述密度不随档位缩水**：别为了 fast 把 prompt 写短。
 
 产物与 prompt 都要落画布（文本节点或提示词库），别只留在对话里。
 

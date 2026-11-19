@@ -6,35 +6,40 @@
 
 | 目的 | 调用 | 关键参数 |
 |---|---|---|
-| 文生图 | `comfy_generate_image(prompt, tier, width, height, seed, count, title, group)` | `prompt` 用增强后的描述；`width`/`height` 缺省由画布 `aspectRatio` × 档位长边推导（snap 32） |
-| 图生图 / 改图 | `comfy_render(capability='image.image2image', tier, prompt, ref_nodes, …)` | **尺寸跟随参考图，不传 `width`/`height`**（传了会收到"未生效"警告） |
+| 文生图 | `comfy_generate_image(prompt, tier, width, height, area, long_side, seed, count, title, group)` | `prompt` 用增强后的描述；尺寸一次只走**一条轴**：`width`/`height` → `long_side` → `area` → 项目 `imageCanvas` → 档位默认面积（都 snap 32）。**三类显式参数互斥**，同时给多类报 `size-args-conflict` |
+| 图生图 / 改图 | `comfy_render(capability='image.image2image', tier, prompt, ref_nodes, …)` | **`follow-input`：输出跟随参考图**——不传任何尺寸参数（`area`/`long_side` 会被忽略并 warning；显式 `width`/`height` 也不改变输出，该实现没有尺寸注入点）。工具按产物真实像素回报 |
 | 角色卡双版本 | `comfy_generate_image(card_variant='three', character=…)` → `image_crop(panel=0, panels=3, card_variant='single', paired_node_id=…)` | 单视图**由裁切得到**，不重新生成 |
-| 抽卡迭代 | `tier='fast'` 试方向 → 定稿 `tier='quality'` | 成本差一个数量级 |
+| 抽卡迭代 | `tier='fast'`（20 步、默认 0.59MP）试方向 → 定稿 `tier='quality'` | 成本差一个数量级；**调尺寸用 `area`/`long_side`，别把档位当分辨率用** |
 | 多镜复用 | `canvas_write_prompt_bank(title, prompts={fast,balanced,quality})` | 本插件策略：**三段同文**，换档只变采样 |
-| 查档位/尺寸 | `comfy_list_workflows()` | 各档实际长边与耗时的唯一权威 |
+| 查档位/尺寸 | `comfy_list_workflows()` | 每档现在返回**默认面积（MP）/ native 区间 / policy（跟参考图）**与耗时——档位不再等于分辨率 |
 
-## 2. 档位口径（图片）
+## 2. 档位口径（图片：档位只给默认面积，尺寸是独立轴）
 
-| 档位 | 长边 | 步数 | 适合 |
-|---|---|---|---|
-| `fast` | 1024 | 20 | 试构图、试描述方向、废稿 |
-| `balanced` | 1344 | 30 | 日常、卡片试版 |
-| `quality` | 2048 | 40 | 定稿、海报、成片素材 |
+| 档位 | 默认面积 | 16:9 默认输出（举例） | 步数 | 适合 |
+|---|---|---|---|---|
+| `fast` | 0.59MP | 1024 × 576 | 20 | 试构图、试描述方向、废稿 |
+| `balanced` | 1.03MP | 1344 × 768 | 30 | 日常、卡片试版 |
+| `quality` | 2.36MP | 2048 × 1152 | 40 | 定稿、海报、成片素材 |
 
-- 实际尺寸 = **画布 `aspectRatio` × 该档长边**，snap 到 32 的倍数；显式 `width`/`height` 可覆盖（只传一边时另一边按比例补）。
-- 三档都是 `cfg=1` ⇒ **没有负向提示词**（这也意味着一件事：档位只改像素与步数，不改"能听指令多少"）。
+- 实际尺寸 = **画布 `aspectRatio` × 目标面积**，面积守恒反解（长边 = snap32(√(面积 × 画幅比))，另一边 = snap32(长边 / 画幅比)）。其它画幅按**同一面积**算，不是按长边拉。
+- **覆盖尺寸的三种写法互斥**：`width`/`height`（精确框，只给一边时另一边按画布比例补）、`area`（MP，如 `area=2.36`）、`long_side`（px，如 `long_side=2048`）；同时给多类报 `size-args-conflict`。
+- **推导尺寸会按实现 native 区间夹取并给 warning**（qwen/flux 约 0.59–4.19MP；16:9 顶到约 2720×1536）；**显式 `width`/`height` 不夹取**，超区间只 warning（`size-exceeds-native`）——如实回报，别声称被改成了别的尺寸。
+- 项目级固定：`canvas_set_state(imageCanvas='follow-tier'|'area:<像素>'|'longSide:<像素>')`，默认 `follow-tier`（沿用各档默认面积）。
+- **i2i 是 `follow-input`**：输出跟随第一张参考图；`area`/`long_side`/`imageCanvas` 一律不生效（warning），显式 `width`/`height` 也不改变输出。
+- 三档都是 `cfg=1` ⇒ **没有负向提示词**（档位只表达采样取舍与默认面积，不改"能听指令多少"）。
 - **描述密度不随档位缩水**：别为了 fast 把 prompt 写短——短 ≠ 快，只是更差。
 
-## 3. 角色卡尺寸表（先三视图、再裁正面格）
+## 3. 角色卡尺寸（按选择只出一版）
 
-| 档位 | 三视图（16:9） | 单视图 = 正面格 |
-|---|---|---|
-| `fast` | 1024 × 576 | 341 × 576 |
-| `balanced` | 1344 × 768 | 448 × 768 |
-| `quality` | 2048 × 1152 | 682 × 1152 |
+| 档位 | 默认面积 | 三视图（16:9） | 单视图 = 正面格（宽/3 向下取整） |
+|---|---|---|---|
+| `fast` | 0.59MP | 1024 × 576 | 341 × 576 |
+| `balanced` | 1.03MP | 1344 × 768 | 448 × 768 |
+| `quality` | 2.36MP | 2048 × 1152 | 682 × 1152 |
 
 - 单格 ≈ **0.59 竖格**，`(0.59 × 3) : 1 ≈ 16:9`——与官方"合成比例 = (单格宽×列):(单格高×行)"一致。**别把三视图改成 1:1**，下游裁切按固定横排。
-- 单视图**不要再单独文生图**（旧 2:3 尺寸已废）：裁切是纯像素操作，两版同源、身份按构造一致。
+- 单视图**独立生成**（比例/面积自由，推荐 2:3、≥1.35MP）；不再从三视图裁切，也不再套旧 2:3 尺寸表。
+- 想要更大的卡就给 `area`/`long_side`（三视图与正面格随之等比放大），**别指望升档**——三档面积只是默认便利值。**卡类合格线 = 覆盖视频参考图预算（≈1.03MP / 1344 长边量级）**：`quality` 的 682×1152（0.79MP）已够用；要单视图短边 ≥1024 只能换 H3-Image 默认面积（8.43MP → 1290×2176）或显式 `width=3072`/`height=1728`（超 qwen 原生 4.19MP 上限，只 warning、不夹取，不推荐常规用）——qwen 顶到原生上限也只有正面格 ≈906×1536，不要声称达标。
 - 视频引用哪一版由 STEP 0 的用户选择驱动（`characterCardVariant=single|three`；`fast` 只能 single）——但那**不影响本 skill 写 prompt**，卡本身照 §五 写。
 
 ## 4. 画布落点（耐用产物不留在对话里）
@@ -70,5 +75,5 @@
 ## 7. 交付给用户时说清三件事
 
 1. **用了哪个能力与档位**（不要报工作流 id）。
-2. **画幅与最终尺寸**，以及它是怎么来的（画布比例 × 长边 / 显式覆盖 / 实现锁定）。
-3. 工具返回的 `warnings` **如实转述**，不要复述一个没生效的档位或尺寸。
+2. **画幅与最终尺寸**，以及它是怎么来的：画布比例 × 档位默认面积 / 显式 `area` / `long_side` / `width`·`height` / 项目 `imageCanvas` / i2i 跟参考图。尺寸以工具返回的 `width`×`height`（产物真实像素）为准。
+3. 工具返回的 `warnings` **如实转述**（推导尺寸被 native 夹取、显式尺寸超原生区间、`follow-input` 忽略了 `area`/`long_side`），不要复述一个没生效的档位或尺寸。

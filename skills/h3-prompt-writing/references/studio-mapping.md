@@ -8,7 +8,7 @@
 
 本映射仅在以下条件**全部成立**时应用：
 
-- 调用 `comfy_generate_video` / `comfy_render`，且解析后的工作流 id 前缀为 `minimax-h3-`（即 H3 系工作流，分档后形如 `minimax-h3-ref2v-quality` / `minimax-h3-i2v-fast`——**判前缀，不判具体档位**，档位由 `tier` 解析）；
+- 调用 `comfy_generate_video` / `comfy_render`，且解析后的工作流 id 前缀为 `minimax-h3-`（即 H3 系工作流，分档后形如 `minimax-h3-ref2v-quality` / `minimax-h3-i2v-fast-pika`——**判前缀，不判具体档位**，档位由 `tier` 解析）；
 - 参考图 / 首末帧来自画布节点或资产 id。
 
 其他工作流（Wan / LTX / CogVideoX / SDXL…）**跳过本映射**，由片型 skill 直接自由格式组装 prompt（模型无关）。
@@ -63,7 +63,8 @@
 - 参考标签（`<Subject N>` / `<Picture N>` / `<Video N>` / `<Audio N>`）跨节保持一致，不重复定义。
 - **r2v 里被参考的「内容」一律用 `<Subject N>`**；`<Picture N>` 只用于**引用来源图**（可以挂在 `<Subject N>` 的定义句中说明「来自 <Picture 1>」，见 ref-en §2），**不要**把 `<Picture N>` 当成被参考内容的标签。
 - 景别、镜头运动（类型 + 幅度 + 速度）、口型纪律全部写进 `detailed_description` / `integrated_multimodal_description`，不留到字段外。
-- 参考图硬规则：**角色卡双版本**（每个角色先出三视图横排、再裁正面格当单视图；视频引用哪一版由 STEP 0 用户选择——项目档位 `fast` 只能单视图，`balanced` / `quality` 可选单视图或三视图；每镜显式 `ref_variant`）、图内零文字、不把多张图临时拼成一张；需要更多角度时分别占不同 `ref_nodes` 槽位。非 fast 档若命中参考图形态类污染，片型 skill 先传 `ref_variant=single` 重渲，再改 prompt。
+- **运镜子句的唯一来源是镜头表的 `CAM:` 行**（由 `camera-direction` 生成）：本 skill 只把它展开成**一句**英文运动句，放在 `[Shot N]` 的构图之后、动作之前，不另起运镜段落、不写第二个运动、不改写运动语义（运动类型 / 幅度 / 速度原样保留）。`CAM:` 缺失（项目关闭运镜或老项目）时按普通自由描述处理。
+- 参考图硬规则：**角色卡按 STEP 0 只出一版**（`single` 或 `three`，不再强制两版、不再裁切派生）；`fast` 用 Pika 系实现（三视图亦可用，需抽帧自检），`balanced` / `quality` 单/三视图皆可。每镜显式传 `ref_variant`，版本缺失按现有卡回退。
 
 ### 3.1 提示词库（三档同文，共用 quality）
 
