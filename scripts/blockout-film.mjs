@@ -21,6 +21,7 @@
 import { existsSync, mkdirSync, readdirSync, copyFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, basename, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { requireTopviewCli } from '../lib/topview.js'
 import { documentFingerprint } from '../lib/blockout.js'
 
 const MAX_FRAMES_PER_CALL = 9 // Topview render 的硬上限："contact sheet requires 1–9 frames"
@@ -259,7 +260,8 @@ function main() {
   }
   const outDir = String(args['out-dir'] || '/tmp/blockout')
   mkdirSync(outDir, { recursive: true })
-  const cli = process.env.TOPVIEW_CLI || 'topview-3d-cli'
+  let cli
+  try { cli = requireTopviewCli().path } catch (e) { console.error(e.message); process.exit(2) }
   const fullDoc = runTopview(cli, ['document', 'get', args.project], 'document get')
   const documentSha256 = documentFingerprint(fullDoc)
   const width = Number(args.width || 832)

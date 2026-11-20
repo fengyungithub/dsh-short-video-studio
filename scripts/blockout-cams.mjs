@@ -19,6 +19,7 @@
 import { writeFileSync, readFileSync, existsSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { parseCam, toTopview, retargetCameraMotion, AMPLITUDES } from '../lib/cam.js'
+import { requireTopviewCli, requireDirectorCli } from '../lib/topview.js'
 
 function parseArgv(argv) {
   const out = { _: [] }
@@ -135,7 +136,6 @@ function main() {
     process.exit(2)
   }
   if (!existsSync(args.project)) { console.error(`找不到工程：${args.project}`); process.exit(2) }
-  const cli = process.env.TOPVIEW_CLI || 'topview-3d-cli'
   let specs
   try { specs = parseShotSpecs(args.shots) } catch (e) { console.error(e.message); process.exit(2) }
 
@@ -150,6 +150,8 @@ function main() {
     const row = { shotId: spec.shotId, cameraId: spec.cameraId, camera: tw.camera, warnings: [...tw.warnings], meters }
 
     if (args.apply) {
+      let cli, nodeCli
+      try { cli = requireTopviewCli().path; nodeCli = requireDirectorCli().path } catch (e) { console.error(e.message); process.exit(2) }
       // 1) add_camera
       const addFile = `/tmp/blockout-cam-${spec.shotId}-add.json`
       writeFileSync(addFile, JSON.stringify({ changes: [{ action: 'add_camera', ...tw.camera }] }))
@@ -161,7 +163,6 @@ function main() {
         document: doc.document, cameraNodeId: spec.cameraId, presetId: tw.motion.presetId,
         frameStart: tw.motion.frameStart, config: tw.motion.config,
       }))
-      const nodeCli = process.env.TOPVIEW_DIRECTOR_CLI || '.tmp-topview/topview-3d-builder-main/editor/packages/director-cli/cli.mjs'
       const br = spawnSync(process.execPath, [nodeCli, 'bake', bakeFile], { encoding: 'utf8' })
       if (br.status !== 0) throw new Error(`${spec.shotId} bake 失败：${(br.stderr || '').slice(0, 300)}`)
       const baked = JSON.parse((br.stdout || '').trim())

@@ -5,6 +5,16 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — Topview 依赖解析与 `topview:doctor`
+
+> 回答「Topview Builder 是否全局安装、怎么调用」：此前脚本默认裸调 `topview-3d-cli`，只有当前仓库的 `.tmp-topview/venv` 能跑；换工作区 / 清理临时目录后必然找不到。
+
+- **新增 `lib/topview.js`**：CLI 解析顺序 `TOPVIEW_CLI` → `PATH` → `~/.local/share/topview-3d-cli/venv/bin/`（Windows `%LOCALAPPDATA%`）→ 仓库 `.tmp-topview/venv/bin/`；`director-cli`（相机 bake）解析 `TOPVIEW_DIRECTOR_CLI` → 仓库 `.tmp-topview/.../editor/packages/director-cli/cli.mjs`。显式 env 指向不存在的文件会报错，不静默回退。
+- **`npm run topview:doctor`**：打印解析到的 CLI / director-cli 路径与来源、CLI 版本、官方 `doctor --json`（Python / Node / runtime / assets / Playwright / Chromium / pnpm）；支持 `--json` 与 `--selftest`（11 项）。
+- **六个 blockout 脚本改用解析器**：不再假设 `topview-3d-cli` 在 PATH；`blockout:cams` 的 `bake` 也走解析器。只有 CLI、没有 director-cli 时，场景 / 代表帧 / 白模视频仍可用，相机运镜不可用（脚本会显式报错）。
+- **文档**：`blockout-3d` skill §2 给出共享安装、`TOPVIEW_CLI` / `TOPVIEW_DIRECTOR_CLI` 与软链写法；USER-MANUAL 同步说明。安装需**完整 checkout**（`scripts/install.sh`），pip 包不含 Node bake。
+- **测试**：`topview-doctor --selftest` 11 项并入 `npm run smoke` 链。
+
 ### Unreleased — 修复新会话绕过 STEP 3.8、先生成场景卡（blockout3d 顺序）
 
 > 实测会话 `session-279f640c`：配置是 `blockout3d`，但 agent 在 08:59 先生成了 3 张场景卡，09:02 才补「空间地理卡」——走回了旧流程。

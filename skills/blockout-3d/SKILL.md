@@ -38,6 +38,34 @@ description: 3D 白模预演（blockout / previz）能力：把地理卡的 3D �
 
 **许可**：官方代码与文档 Apache-2.0；内置角色 / 姿势 CC-BY-4.0——成片需署名 "© Topview, CC BY 4.0"，或换成自有资产。`references/official/` 为只读 vendor，升级时整目录替换，不要手改。
 
+**依赖解析与安装（先看这个）**：
+
+```bash
+npm run topview:doctor          # 打印实际解析到的 CLI / director-cli + doctor 结果
+npm run topview:doctor -- --json
+```
+
+解析顺序（`lib/topview.js`）：
+
+1. `TOPVIEW_CLI`（显式；指向不存在的文件会报错，不静默回退）
+2. `PATH` 上的 `topview-3d-cli`
+3. 共享安装 `~/.local/share/topview-3d-cli/venv/bin/topview-3d-cli`（Windows：`%LOCALAPPDATA%\topview-3d-cli\venv\Scripts\`）
+4. 本仓库开发回退 `<repo>/.tmp-topview/venv/bin/topview-3d-cli`
+
+**相机运镜（bake）**另需 Node 的 `director-cli`：`TOPVIEW_DIRECTOR_CLI` → `<repo>/.tmp-topview/topview-3d-builder-main/editor/packages/director-cli/cli.mjs`。**pip 包不含 bake**，只有完整 checkout 才有；缺它时场景 / 代表帧 / 白模视频仍可用，`blockout:cams --apply` 不可用。
+
+安装（完整 checkout，官方脚本；pip 包不够）：
+
+```bash
+git clone https://github.com/topviewai/topview-3d-builder ~/tools/topview-3d-builder
+cd ~/tools/topview-3d-builder && ./scripts/install.sh
+export TOPVIEW_CLI="$HOME/.local/share/topview-3d-cli/venv/bin/topview-3d-cli"
+export TOPVIEW_DIRECTOR_CLI="$HOME/tools/topview-3d-builder/editor/packages/director-cli/cli.mjs"
+# 或把 CLI 软链到 PATH：ln -s "$TOPVIEW_CLI" ~/.local/bin/topview-3d-cli
+```
+
+> 本仓库的 `.tmp-topview/` 只是**开发回退**（gitignore，换工作区/清理后会消失）；生产或换机器请用共享安装 + 两个环境变量，并先跑 `npm run topview:doctor` 确认 `doctor: ok`。
+
 **本插件封装**（脚本在插件仓库，不在本 skill 目录）：
 
 ```bash
@@ -98,7 +126,7 @@ npm run blockout:film    # 逐镜渲帧 → ffmpeg → mp4（--check-report 校�
 ### 4.1 建 set：墙 / 开口 / 地标 / 道具（**先不放人**）
 
 ```bash
-topview-3d-cli doctor --json
+npm run topview:doctor          # 先确认解析到的 CLI 与 doctor 状态
 topview-3d-cli project init <dir>
 npm run blockout:build -- --card <地理卡导出文件> --no-actors --aspect 16:9               # 只看转换（不落盘）
 npm run blockout:build -- --card <地理卡导出文件> --no-actors --project <dir> --apply      # 只建 set

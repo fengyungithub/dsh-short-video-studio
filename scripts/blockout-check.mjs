@@ -22,6 +22,7 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { documentFingerprint } from '../lib/blockout.js'
+import { requireTopviewCli } from '../lib/topview.js'
 
 const HARD_VIEW_CODES = new Set(['MESH_BELOW_GROUND', 'ORIGIN_BELOW_GROUND'])
 
@@ -179,7 +180,8 @@ function main() {
     console.error(`找不到工程：${args.project}`)
     process.exit(2)
   }
-  const cli = process.env.TOPVIEW_CLI || 'topview-3d-cli'
+  let cli
+  try { cli = requireTopviewCli().path } catch (e) { console.error(e.message); process.exit(2) }
   const frames = String(args.frames || '0,62,124')
   const report = {
     ok: false,

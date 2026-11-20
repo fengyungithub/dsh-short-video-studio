@@ -16,6 +16,7 @@
 
 import { readFileSync, existsSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
+import { requireTopviewCli } from '../lib/topview.js'
 import {
   parseBlockoutBlueprint, blueprintToNodeBatch, posesFromBlueprint, overviewCamera, stagingCamera, sceneFootprint, BLUEPRINT_SHAPE, selectBlueprintParts, documentFingerprint,
 } from '../lib/blockout.js'
@@ -226,7 +227,8 @@ function main() {
     console.error('--apply 需要同时给 --project <topview 工程目录>')
     process.exit(2)
   }
-  const cli = process.env.TOPVIEW_CLI || 'topview-3d-cli'
+  let cli
+  try { cli = requireTopviewCli().path } catch (e) { console.error(e.message); process.exit(2) }
   const run = (cmdArgs, label) => {
     const r = spawnSync(cli, cmdArgs, { encoding: 'utf8' })
     if (r.error) {

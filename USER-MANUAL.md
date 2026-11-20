@@ -1354,6 +1354,8 @@ whenToUse: 适用于……不适用于……
 
 **共用参数**：`sessionId`（缺省当前会话）、`workspaceId`（自动解析）、`title`、`group`（缺省 `ungrouped`）、`nodeId`（传了 = 就地更新而非新增）。
 
+**3D 白模（可选）依赖 Topview**：`npm run topview:doctor` 会打印实际解析到的 `topview-3d-cli` 与 `director-cli`，并跑官方 `doctor`。解析顺序：`TOPVIEW_CLI` → PATH → `~/.local/share/topview-3d-cli/venv/bin/` → 仓库 `.tmp-topview/venv/bin/`；相机运镜另需 `TOPVIEW_DIRECTOR_CLI` 指向完整 checkout 的 `editor/packages/director-cli/cli.mjs`（pip 包不含 bake）。安装：clone `topviewai/topview-3d-builder` 后跑 `./scripts/install.sh`，再导出这两个变量（或把 CLI 软链到 `~/.local/bin/`）。详见 `skills/blockout-3d/SKILL.md` §2。
+
 ### 16.2 关键报错原文 → 含义
 
 | 报错 | 含义 |

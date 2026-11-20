@@ -28,6 +28,7 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
+import { requireTopviewCli } from '../lib/topview.js'
 
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/
 const EASINGS = new Set(['linear', 'bezier'])
@@ -184,7 +185,8 @@ function main() {
     console.error(`找不到工程：${args.project}`)
     process.exit(2)
   }
-  const cli = process.env.TOPVIEW_CLI || 'topview-3d-cli'
+  let cli
+  try { cli = requireTopviewCli().path } catch (e) { console.error(e.message); process.exit(2) }
   console.log('注意：fcurves.set 会整节点替换——本脚本只写 x/z 位移与 yaw；该节点已有的 y / scale 曲线会被覆盖。')
   const tmp = join(tmpdir(), `blockout-actors-${Date.now()}.json`)
   writeFileSync(tmp, JSON.stringify(payload))
