@@ -18,9 +18,10 @@
  * 供之后 comfy_generate_video(ref_video_nodes=[…]) 使用。
  */
 
-import { existsSync, mkdirSync, readdirSync, copyFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, copyFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, basename, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { documentFingerprint } from '../lib/blockout.js'
 
 const MAX_FRAMES_PER_CALL = 9 // Topview render 的硬上限："contact sheet requires 1–9 frames"
 
@@ -81,6 +82,23 @@ export function framesFromRenderOutput(obj) {
     .sort((a, b) => a.frame - b.frame)
 }
 
+/** 校验 blockout:check 报告：ok / 工程 / sceneSequence 三项都要对得上。 */
+export function checkReportProblems(report, { project, sceneSequence, documentSha256 } = {}) {
+  const issues = []
+  if (!report || typeof report !== 'object' || Array.isArray(report)) return ['检查报告不是 JSON 对象']
+  if (report.ok !== true) issues.push('检查报告 ok !== true（先修 blockout:check 里的阻断项）')
+  if (report.project && resolve(String(report.project)) !== resolve(String(project || '.'))) {
+    issues.push(`报告工程 ${report.project} ≠ ${resolve(String(project || '.'))}`)
+  }
+  if (Number.isFinite(Number(sceneSequence)) && Number(report.sceneSequence) !== Number(sceneSequence)) {
+    issues.push(`报告 sceneSequence=${report.sceneSequence} ≠ 当前 ${sceneSequence}（场景改过后要重跑 blockout:check）`)
+  }
+  if (documentSha256 && report.documentSha256 && report.documentSha256 !== documentSha256) {
+    issues.push('报告 documentSha256 ≠ 当前工程（场景内容改过，重跑 blockout:check）')
+  }
+  return issues
+}
+
 // ---------------------------------------------------------------------------
 // 执行
 // ---------------------------------------------------------------------------
@@ -100,7 +118,7 @@ function run(cmd, args, { label, allowFail = false } = {}) {
 }
 
 function runTopview(cli, args, label) {
-  const r = spawnSync(cli, args, { encoding: 'utf8' })
+  const r = spawnSync(cli, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
   if (r.error) throw new Error(`${label} 失败：${r.error.message}（topview-3d-cli 是否已安装？）`)
   const out = (r.stdout || '').trim()
   let j
@@ -199,6 +217,13 @@ function runSelftest() {
   ok(framesFromRenderOutput({}).length === 0, '空输出 → 空数组')
   ok(framesFromRenderOutput({ frames: [{ frame: 1 }] }).length === 0, '无 path 的帧被丢掉')
 
+  console.log('# 检查报告校验')
+  ok(checkReportProblems({ ok: true, project: '/a', sceneSequence: 3 }, { project: '/a', sceneSequence: 3 }).length === 0, '报告对得上 → 通过')
+  ok(checkReportProblems({ ok: false, project: '/a', sceneSequence: 3 }, { project: '/a', sceneSequence: 3 }).length === 1, 'ok=false → 拒绝')
+  ok(checkReportProblems({ ok: true, project: '/b', sceneSequence: 3 }, { project: '/a', sceneSequence: 3 }).some((x) => /工程/.test(x)), '工程不匹配 → 拒绝')
+  ok(checkReportProblems({ ok: true, project: '/a', sceneSequence: 2 }, { project: '/a', sceneSequence: 3 }).some((x) => /sceneSequence/.test(x)), 'seq 过期 → 拒绝')
+  ok(checkReportProblems({ ok: true, project: '/a', sceneSequence: 3, documentSha256: 'x' }, { project: '/a', sceneSequence: 3, documentSha256: 'y' }).some((x) => /documentSha256/.test(x)), 'sha 不匹配 → 拒绝')
+
   console.log(`\n${passed} checks passed, ${failed} failed`)
   if (failed) process.exit(1)
 }
@@ -225,7 +250,7 @@ function main() {
   const args = parseArgv(argv)
 
   if (!args.project || !args.shots) {
-    console.error('用法：node scripts/blockout-film.mjs --project <topview 工程> --shots "S01:cam-s01:0-124,S02:cam-s02:0-124" --out-dir <目录> [--width] [--height] [--step] [--session <sessionId>]')
+    console.error('用法：node scripts/blockout-film.mjs --project <topview 工程> --shots "S01:cam-s01:0-124,S02:cam-s02:0-124" --out-dir <目录> [--check-report <report.json>] [--width] [--height] [--step] [--session <sessionId>]')
     process.exit(2)
   }
   if (!existsSync(args.project)) {
@@ -235,6 +260,8 @@ function main() {
   const outDir = String(args['out-dir'] || '/tmp/blockout')
   mkdirSync(outDir, { recursive: true })
   const cli = process.env.TOPVIEW_CLI || 'topview-3d-cli'
+  const fullDoc = runTopview(cli, ['document', 'get', args.project], 'document get')
+  const documentSha256 = documentFingerprint(fullDoc)
   const width = Number(args.width || 832)
   const height = Number(args.height || 480)
   const step = Number(args.step || 4)
@@ -242,6 +269,31 @@ function main() {
 
   let shots
   try { shots = parseShots(args.shots) } catch (e) { console.error(e.message); process.exit(2) }
+
+  // 渲前检查门：有 --check-report 就必须通过且未过期；没有则只警告（向后兼容）
+  if (args['check-report']) {
+    if (!existsSync(String(args['check-report']))) {
+      console.error(`找不到检查报告：${args['check-report']}`)
+      process.exit(2)
+    }
+    let rep = null
+    try { rep = JSON.parse(readFileSync(String(args['check-report']), 'utf8')) } catch (e) {
+      console.error(`检查报告不是合法 JSON：${e.message}`)
+      process.exit(2)
+    }
+    const doc = runTopview(cli, ['document', 'get', args.project, '--summary'], 'document get')
+    const issues = checkReportProblems(rep, { project: args.project, sceneSequence: doc.sceneSequence, documentSha256 })
+    if (issues.length) {
+      console.error('检查报告未通过：\n- ' + issues.join('\n- '))
+      process.exit(2)
+    }
+    console.log(`检查报告通过（sceneSequence=${doc.sceneSequence}）`)
+  } else if (args.session && !dryRun) {
+    console.error('缺少 --check-report：生产渲染（--session）必须先跑 blockout:check，把报告传进来；否则不允许把白模写进画布')
+    process.exit(2)
+  } else if (!dryRun) {
+    console.log('warning: 未传 --check-report（建议先跑 blockout:check，再把报告传进来）')
+  }
 
   const results = []
   for (const shot of shots) {
@@ -275,7 +327,8 @@ function main() {
     }
   }
 
-  console.log('\n' + JSON.stringify({ ok: true, shots: results }, null, 1))
+  console.log('场景指纹：' + documentSha256)
+  console.log('\n' + JSON.stringify({ ok: true, documentSha256, sceneSequence: fullDoc.sceneSequence ?? null, shots: results }, null, 1))
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) main()

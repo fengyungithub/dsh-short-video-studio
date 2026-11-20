@@ -17,7 +17,7 @@
 import { readFileSync, existsSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import {
-  parseBlockoutBlueprint, blueprintToNodeBatch, posesFromBlueprint, overviewCamera, sceneFootprint, BLUEPRINT_SHAPE,
+  parseBlockoutBlueprint, blueprintToNodeBatch, posesFromBlueprint, overviewCamera, stagingCamera, sceneFootprint, BLUEPRINT_SHAPE, selectBlueprintParts, documentFingerprint,
 } from '../lib/blockout.js'
 
 function parseArgv(argv) {
@@ -86,6 +86,10 @@ function runSelftest() {
   const bp = r1.blueprint
   const changes = blueprintToNodeBatch(bp, { aspect: 16 / 9 })
   ok(changes.length === 3 + 1 + 1 + 1, '3 box + 1 cylinder + 1 actor + 1 鸟瞰机位 = 6', String(changes.length))
+  const setOnly = selectBlueprintParts(bp, { set: true, actors: false })
+  ok(setOnly.actors.length === 0 && setOnly.boxes.length === bp.boxes.length, '--no-actors：只留 set（无人物）')
+  const castOnly = selectBlueprintParts(bp, { set: false, actors: true })
+  ok(castOnly.boxes.length === 0 && castOnly.cylinders.length === 0 && castOnly.actors.length === 1, '--only-actors：只留 cast')
   const floor = changes.find((c) => c.nodeId === 'floor')
   ok(floor.primitive.kind === 'BoxGeometry', 'box → BoxGeometry')
   ok(floor.primitive.parameters.width === 10 && floor.primitive.parameters.depth === 10, 'floor 尺寸 10×10', JSON.stringify(floor.primitive.parameters))
@@ -116,12 +120,44 @@ function runSelftest() {
   ok(Math.abs(ov.view.position.y - want) < 0.01, '鸟瞰高度符合 Topview 公式', `${ov.view.position.y} vs ${want.toFixed(3)}`)
   ok(ov.view.position.z === Number((fp.cz + 0.01).toFixed(3)), '鸟瞰略偏 0.01 避免正下方向量退化')
 
+  console.log('# staging 代表帧机位')
+  const withStaging = parseBlockoutBlueprint(card({ ...good, staging: { lens: '50mm', height: 1.6, from: [3, 2], lookAt: 'north-wall' } }))
+  ok(withStaging.error === null, 'staging 合法解析', String(withStaging.error))
+  const sg = stagingCamera(withStaging.blueprint, { aspect: 16 / 9 })
+  ok(!!sg && sg.nodeId === 'cam-staging', '生成 cam-staging')
+  ok(Math.abs(sg.fov - 26.99) < 0.01, '50mm → 垂直 fov 26.99', String(sg.fov))
+  ok(sg.view.position.x === 3 && sg.view.position.y === 1.6 && sg.view.position.z === 2, 'from [x,z] 作为机位')
+  ok(sg.view.target.z === -5 && sg.view.target.y === 1.6, 'lookAt 地标中心', JSON.stringify(sg.view.target))
+  const ch2 = blueprintToNodeBatch(withStaging.blueprint, { aspect: 16 / 9 })
+  ok(ch2.length === 7 && ch2.some((c) => c.nodeId === 'cam-staging'), 'staging 时多一个相机')
+  ok(blueprintToNodeBatch(withStaging.blueprint, { includeStaging: false }).length === 6, 'includeStaging=false 不加')
+  const sgS = stagingCamera(parseBlockoutBlueprint(card({ ...good, staging: { from: 's', fov: 40 } })).blueprint)
+  ok(!!sgS && sgS.view.position.z > 0, 'from=s 放在 +z 侧')
+  ok(!!sgS && Math.abs(sgS.view.position.y - 1.6) < 1e-9, 'staging 缺省高度 1.6')
+  ok(parseBlockoutBlueprint(card({ ...good, staging: { lens: 'abc' } })).error !== null, 'lens 非法 → error')
+  ok(parseBlockoutBlueprint(card({ ...good, staging: { from: [1] } })).error !== null, 'from 非法 → error')
+  const actorLook = parseBlockoutBlueprint(card({ ...good, staging: { from: [3, 2], lookAt: 'scholar' } })).blueprint
+  const setPart = selectBlueprintParts(actorLook, { set: true, actors: false })
+  const chActor = blueprintToNodeBatch(setPart, { stagingBp: actorLook })
+  const camActor = chActor.find((c) => c.nodeId === 'cam-staging')
+  ok(!!camActor && camActor.view.target.z === -3.9, 'set 阶段 staging 仍能按 actor 地标取景', JSON.stringify(camActor?.view?.target))
+  const unknownLook = parseBlockoutBlueprint(card({ ...good, staging: { lookAt: 'nope' } }))
+  ok(unknownLook.error === null && unknownLook.warnings.some((w) => /lookAt/.test(w)), 'lookAt 未知 id → warning + 场景中心')
+
   console.log('# 姿势')
   const poses = posesFromBlueprint(bp)
   ok(poses.length === 1 && poses[0].nodeId === 'scholar', 'pose batch items 正确')
   const noPose = blueprintToNodeBatch({ ...bp, actors: [{ ...bp.actors[0], pose: '' }] })
   ok(posesFromBlueprint({ actors: [{ id: 'a', pose: '' }] }).length === 0, '没写 pose 的跳过')
   ok(noPose.length === 6, '没写 pose 也照样建场景')
+
+  console.log('# 场景指纹')
+  const fpA = documentFingerprint({ sceneSequence: 1, document: { a: 1 }, fcurves: {} })
+  const fpB = documentFingerprint({ sceneSequence: 1, document: { a: 1 }, fcurves: {} })
+  const fpC = documentFingerprint({ sceneSequence: 2, document: { a: 1 }, fcurves: {} })
+  ok(/^[0-9a-f]{64}$/.test(fpA), '输出 64 位 hex')
+  ok(fpA === fpB, '同内容 → 同指纹')
+  ok(fpA !== fpC, 'seq 变 → 指纹变')
 
   console.log('# 上限')
   const many = { boxes: Array.from({ length: 65 }, (_, i) => ({ id: 'b' + i, x: [0, 1], y: [0, 1], z: [0, 1] })) }
@@ -160,16 +196,25 @@ function main() {
     process.exit(2)
   }
 
+  const setOnly = Boolean(args['no-actors'])
+  const castOnly = Boolean(args['only-actors'])
+  if (setOnly && castOnly) {
+    console.error('--no-actors 与 --only-actors 不能同时给（一个是 set 阶段，一个是 cast 阶段）')
+    process.exit(2)
+  }
+  const part = selectBlueprintParts(blueprint, { set: !castOnly, actors: !setOnly })
   const aspect = aspectToNumber(args.aspect || '16:9')
-  const changes = blueprintToNodeBatch(blueprint, { aspect, overviewFov: 60 })
-  const poses = posesFromBlueprint(blueprint)
+  const changes = blueprintToNodeBatch(part, { aspect, overviewFov: 60, includeOverview: !castOnly, includeStaging: !castOnly, stagingBp: blueprint })
+  const poses = posesFromBlueprint(part)
   const ov = overviewCamera(blueprint, { aspect })
+  const sg = stagingCamera(blueprint, { aspect })
 
   if (args.json) {
-    process.stdout.write(JSON.stringify({ changes, poses, overview: ov, warnings }, null, 2) + '\n')
+    process.stdout.write(JSON.stringify({ changes, poses, overview: ov, staging: sg, warnings }, null, 2) + '\n')
   } else {
-    console.log(`蓝图：${blueprint.boxes.length} box / ${blueprint.cylinders.length} cylinder / ${blueprint.actors.length} actor`)
+    console.log(`蓝图：${part.boxes.length} box / ${part.cylinders.length} cylinder / ${part.actors.length} actor` + (setOnly ? '（--no-actors：只建 set）' : castOnly ? '（--only-actors：只加 cast）' : ''))
     console.log(`鸟瞰机位：y=${ov?.view.position.y} fov=${ov?.fov}`)
+    if (sg) console.log(`代表帧机位：cam-staging pos=(${sg.view.position.x}, ${sg.view.position.y}, ${sg.view.position.z}) fov=${sg.fov}`)
     console.log(`node batch changes：${changes.length} 条；pose batch items：${poses.length} 条`)
     for (const w of warnings) console.log('  warning:', w)
     console.log('\n（加 --json 看完整 payload；加 --apply --project <dir> 真建场景）')

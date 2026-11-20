@@ -40,10 +40,13 @@ dsh-short-video-studio/
 ├── schemas/
 │   └── workflow-manifest.schema.json  # manifest 权威 JSON Schema（外部工具/文档参照）
 ├── skills/
-│   └── story-short-generator/   # 自带 skill（安装时复制到 ~/.dsh/skills/）
-│       ├── SKILL.md             # 流水线散文（Step 0-8、门控纪律、实践要点）
-│       └── references/          # 资产目录 / 参考图契约 / 风格选型 / 镜头表规范 / 分镜指南 / QC 清单 / 失败梯度 / 模型选择
-│           └── styles/          # 七套视觉风格，一风格一文件（含风格锁后缀）
+│   ├── story-short-generator/   # 片型 skill（故事短片；安装时复制到 ~/.dsh/skills/）
+│   │   ├── SKILL.md             # 流水线散文（Step 0-8、门控纪律、实践要点）
+│   │   └── references/          # 资产目录 / 参考图契约 / 风格选型 / 镜头表规范 / 分镜指南 / QC 清单 / 失败梯度 / 模型选择
+│   │       └── styles/          # 七套视觉风格，一风格一文件（含风格锁后缀）
+│   └── blockout-3d/             # 能力 skill（3D 白模预演；与 camera-direction / h3-prompt-writing 同类）
+│       ├── SKILL.md             # 蓝图契约 / 建场 / 代表帧 / 白模视频 / 检查 / 降级
+│       └── references/official/ # vendor 的 Topview 官方 references（只读，含 NOTICE）
 ├── scripts/                     # 冒烟 / e2e / 转换脚本（无 npm scripts 编排，手动执行）
 ├── docs/                        # 设计文档与实验报告
 └── examples/fox/                # 示例片《一只想当宇航员的小狐狸》产物（含反面示例卡）

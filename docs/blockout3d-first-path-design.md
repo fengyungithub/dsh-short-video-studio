@@ -136,11 +136,13 @@ Topview 的 `skills/topview-3d-cli/` 有 SKILL.md + 14 个 references（132 KB�
 
 | 内容 | 处理 |
 |---|---|
-| `references/{layout, add-character, add-prop, pose, camera, checks, asset-selection}.md` | **vendor 成只读参考**，放到 `skills/story-short-generator/references/topview/`，供 STEP 6.1 查阅 |
+| `references/{layout, add-character, add-prop, asset-selection, pose, camera, checks, edit, doctor-browser}.md` | **vendor 成只读参考**，放到 `skills/blockout-3d/references/official/`（含 `NOTICE.md`），供新 skill 查阅 ✅ 2026-11-20 |
 | `references/{generate, video-prompt, doctor-browser}.md` | **只保留 `video-prompt.md` 的七段式模板**（改写为 H3 `<Video 1>` 语法），其余不引入 |
 | 它的 `SKILL.md` | **不引入**；流程由我们自己的 STEP 6.x 承担 |
 
 理由：场景搭建的规范（怎么摆人、怎么选姿势、怎么检查）是真正的知识；流程编排是我们自己的责任。
+
+**落地状态（2026-11-20）**：3D 能力已从 SSG 抽成独立的**能力型 skill** `skills/blockout-3d/`——它拥有蓝图契约、建场 / 相机 / 渲帧 / 检查、产物字段与降级；SSG 只在 STEP 3.8 / STEP 4（L2）/ STEP 6.0–6.1 保留「加载 `blockout-3d` + 本步判据」。「不 vendor 流程」按原决策执行：官方 `SKILL.md`、`generate.md`、`video-prompt.md` 均未收录；契约与 lint 见 `smoke-skill-contract` 的 blockout-3d 段。
 
 ### 3.3 与 P0/P1/P2 的关系（**P0 依然有效，且被强化**）
 
@@ -782,3 +784,32 @@ STEP 8  拼接交付
 - `docs/spatial-consistency-research.md` —— §3.2.8 ReShot、§3.2.9 Topview、§8.8 ComfyBlockout
 - `scripts/spatial-geography-audit.mjs` / `spatial-ledger.mjs` / `spatial-probe.py` / `spatial-blockout-render.mjs`
 - `scripts/fixtures/spatial/greybox-lanruo.obj`（210 顶点测试灰盒）
+
+---
+
+## 15. 拆分记录（2026-11-20，P0+P1）
+
+3D 白模从「SSG 正文里的一串命令」变成「片型 skill + 能力 skill」两层：
+
+| 内容 | 现在的位置 | 说明 |
+|---|---|---|
+| 流程位置、门 2.6、`canvas_approve(target='blockout')`、失败回步 | `skills/story-short-generator/SKILL.md`（STEP 3.8 / 4 / 6.2） | 片型 skill 拥有「什么时候做、谁批准」 |
+| 蓝图契约、建场 / 代表帧 / 相机 / 渲帧 / 检查 / 产物字段 / 降级 | `skills/blockout-3d/SKILL.md` | 能力 skill 拥有「怎么做、怎么查、失败怎么办」 |
+| 官方知识（9 份 references + NOTICE） | `skills/blockout-3d/references/official/` | 只读 vendor；不收录会与门 / 外呼冲突的三份 |
+| 命令封装 | `scripts/blockout-*.mjs` + `package.json` | skill 只引用，不复制代码 |
+
+**为什么不是塞回 SSG**：按 [skill-composition-architecture.md](skill-composition-architecture.md) §2.1 三判据，3D 白模有独立可执行件（脚本 / CLI pin / Chromium）、独立证据（sceneSeq / documentSha256 / 渲染报告）与跨片型复用需求，属于「能力」而非「知识包」；同时它没有独立状态文件与批准门，所以是能力型 skill，不是「层」。
+
+**P2 落地（2026-11-20）**：
+
+| 缺口 | 落地 |
+|---|---|
+| 代表帧 / mp4 挂画布 | 新工具 `canvas_add_media`（工作区内媒体 → 同 kind 节点；默认拷贝进 `canvas/<sid>/`；`params` 可带指纹字段） |
+| 蓝图 `staging` | `lib/blockout.js` 解析 `lens/height/from/lookAt` → 自动生成 `cam-staging`；`blockout:build` 一起下 |
+| 代表帧渲染 | `npm run blockout:still`（`cam-staging` 单帧，`--out` 落盘） |
+| 人物根位移 | `npm run blockout:actors`（`IN → OUT` 世界坐标 → `director.fcurves.set` 的 x/z + yaw） |
+| `inspect views` 自动判定 | `npm run blockout:check`（evaluate + inspect views + 分级报告）；`blockout:film --check-report` 校验 `ok / project / sceneSequence` 后才渲 |
+
+剩余缺口：动作库（肢体动画）、蓝图独立 JSON Schema、代表帧「无人物」的像素级硬判定——见 `blockout-3d` 的「剩余缺口」。
+
+> **批准失效的边界（2026-11-20 核实）**：`approvalIsCurrent` 只对**节点上**的 `documentSha256 + sceneSeq` 做哈希，不读盘上的 Topview 工程。因此「改了场景但没重渲 / 没重新登记」时旧批准仍有效。现在 `blockout:still` / `blockout:film` / `blockout:check` 会输出同一个 `documentSha256`，重渲后重新登记节点即可让旧批准失效；**真正的自动检测**（插件直接读工程文件比对）留到 P3。

@@ -12,7 +12,7 @@ whenToUse: |
 
 当用户想把一句话创意做成完整的故事优先短片时使用本 Skill。流程从创意开发到最终交付，所有主要产物都必须按生产顺序落到画布，并在高成本或关键创意节点用选项卡让用户确认。
 
-核心规则：**先故事、再资产；接到创意后立刻用选项卡确认生产规格（含视觉风格、视频档位、图片档位、字幕开关、片段审查节奏、逐镜自检门与「声线方案」；有对白时门控必须作答：audition / existing / text-only 三选一）；产物按顺序上画布；所有需要用户确认的地方必须用选项卡；角色卡锁定后先做声线试镜（STEP 3.5）、再场景/道具卡；固定顺序为：（`blockout3d` 时）地理卡 3D 蓝图 → 建几何 + 鸟瞰体检（STEP 3.8，**在场景卡之前**）→ 场景卡 → 七列标准镜头表 → 镜头表自检门 → 单文本分镜文档（可视化模式再加铅笔图；`blockout3d` 再加白模相机与视频）→ 逐镜 prompt 分档库 → 逐镜视频生成（门 3 的人工确认按 `reviewMode` 逐镜或批量）→ 交付复查；成片必须清除所有分镜痕迹。**
+核心规则：**先故事、再资产；接到创意后立刻用选项卡确认生产规格（含视觉风格、视频档位、图片档位、字幕开关、片段审查节奏、逐镜自检门与「声线方案」；有对白时门控必须作答：audition / existing / text-only 三选一）；产物按顺序上画布；所有需要用户确认的地方必须用选项卡；角色卡锁定后先做声线试镜（STEP 3.5）、再场景/道具卡；固定顺序为：（`blockout3d` 时）地理卡 3D 蓝图 → 建几何 + 代表帧 + 鸟瞰体检（STEP 3.8，**在场景卡之前**）→ 场景卡 → 七列标准镜头表 → 镜头表自检门 → 单文本分镜文档（可视化模式再加铅笔图；`blockout3d` 再加白模相机与视频）→ 逐镜 prompt 分档库 → 逐镜视频生成（门 3 的人工确认按 `reviewMode` 逐镜或批量）→ 交付复查；成片必须清除所有分镜痕迹。**
 
 参考图硬规则（图内零文字 / 不拼图）由插件工具契约统一定义；入库规则是「单片用户点入库；系列 G-A 批准后 AI 可 asset_ingest」，本文不复述，全流程严格遵守。**角色卡按 STEP 0 选择只出一版**（`single` 或 `three`，见「参考图形态与档位」§1），不再强制两版、也不用裁剪派生；之后需要另一版就 **i2i 以已有卡为参考**派生。`fast` 档不再禁止三视图（非 Pika 的 fast 清单已废弃；Pika 系 fast 实测单角色），但多主体参考图仍要抽帧自检——出现副本/污染就换单视图重渲。
 
@@ -48,7 +48,7 @@ whenToUse: |
 
 | 用途 | 用这个工具 |
 |---|---|
-| 3D 白模路径：地理卡蓝图 → Topview 场景（`npm run blockout:build`）、渲白模视频（`npm run blockout:film`）、CAM 行 → 相机与运镜（`npm run spatial:cam`） | 见 STEP 6「blockout3d 路径」 |
+| 3D 白模路径（蓝图 → 场景 → 代表帧 → 每镜白模视频 → 检查） | 加载 `blockout-3d` skill；流程位置见 STEP 3.8 / STEP 6「blockout3d 路径」 |
 | 生成角色卡 / 场景卡 / 道具卡 / 铅笔分镜图 | `comfy_generate_image`（**显式传 `tier=`；默认 `balanced`**，见 STEP 0 的图片档位；**尺寸按面积口径**：`area`(MP) / `long_side`(px) / `width`+`height` 三选一、互斥，见 STEP 3）。角色卡按 STEP 0 只出一版；`card_variant` 记实际版本，`paired_node_id` 仅在有另一版时填 |
 | 参考图改绘（换装 / 改背景 / 风格迁移 / 角色卡微调） | `comfy_render`（capability=`image.image2image` + `ref_nodes=[原卡节点/资产 id]`） |
 | 生成单镜头视频（自带声音 + 原生字幕——**是否烧字幕按 STEP 0 选择**；三档共用 quality 提示词） | `comfy_generate_video`（传 `prompt_node`，不传 `prompt`） |
@@ -329,47 +329,31 @@ whenToUse: |
 - **单片**：读 `references/voice-audition.md`，按 3.5.1–3.5.5 执行（试镜 → 抽声线 → 听核 → 入库 → 声线清单）。
 - **剧集单集**：不重跑试镜；从台账 `voices[]` 取 `voice:`（`assetMode=library` 时必须是 `voice:`，不能只用 canvas 节点）；缺 id 才回阶段 C 补，不在本集重抽。
 
-## STEP 3.8：建 3D 几何 + 鸟瞰体检（仅 `storyboardMode='blockout3d'`）
+## STEP 3.8：建 3D 几何 + 代表帧 + 鸟瞰体检（仅 `storyboardMode='blockout3d'`）
 
 > **为什么几何要在这里、而不是等到分镜**：3D 场景的「墙在哪里」必须是**场景卡之前**的定论。场景卡是 STEP 4 出、STEP 7 作为 `ref_nodes` 进生成的；如果 3D 几何晚于场景卡，就会变成「场景卡靠模型想象一堵墙 + 白模靠蓝图另造一堵墙」——两个几何不同源的条件会互相污染（A/B/AB 三臂实测：条件冲突时结果比任一单条件都差）。所以**先建几何，再让场景卡从几何派生**。
 >
-> 只建**几何**（墙/开口/地标/道具/人物站位），**先不加相机**——相机要等 STEP 5 的 `CAM:` 行。
+> 只建**几何**（墙/开口/地标/道具/人物站位），**先不加故事相机**——故事相机要等 STEP 5 的 `CAM:` 行；代表帧用本场主景别的 staging 机位（见 §3.8.2）。
+
+**本节先加载 `blockout-3d` skill**（`skill` 工具）——3D 的蓝图契约、建场 / 相机 / 渲帧 / 检查、产物字段与降级全部以它为准；本文只保留「在这里做、做到什么算过、谁批准」。
 
 ### 3.8.1 前置：地理卡必须带 3D 蓝图
 
-画布「空间地理卡」（文本节点）里要有一个 ```json 围栏块，形状：
+画布「空间地理卡」里要有一个 `json` 3D 蓝图块（`boxes` / `cylinders` / `actors` / `overview`）。字段语义、坐标约定与 `staging` 机位示例见 `blockout-3d` 的「输入契约」。
 
-```json
-{
-  "units": "m",
-  "boxes": [{"id": "floor", "x": [-5, 5], "y": [-0.12, 0], "z": [-5, 5], "label": "地面"}],
-  "cylinders": [{"id": "bamboo-1", "x": 3.6, "z": -4.2, "r": 0.06, "y": [0, 3.2]}],
-  "actors": [{"id": "scholar", "character": "Man", "x": 0, "z": -3.9, "yaw": 180, "pose": "a3d_pose_loco-walk-fwd"}],
-  "overview": {"height": 9, "fov": 60}
-}
-```
-
-- 单位米；**+x 东、+y 上、+z 南**；原点 = 场景中心地面。
-- `boxes` 用 `[min,max]` 给三个轴；`cylinders` 用 `x/z/r/y`；`actors` 用 `character`（`Man`/`Female`/`Youth`/`Child`）+ `yaw` + `pose`（Topview 内置 121 个姿势，`move` 类有 `walk-fwd`）。
 - **没有蓝图就不能走 `blockout3d`**：补蓝图，或回 STEP 0 改成分镜模式 `text`。
 
-### 3.8.2 建场景（不加相机）
+### 3.8.2 建几何 + 鸟瞰体检
 
-```bash
-npm run blockout:build -- --card <地理卡导出文件> --aspect 16:9              # 先看转换（不落盘）
-npm run blockout:build -- --card <地理卡导出文件> --project <topview 工程> --apply   # 真建
-```
+按 `blockout-3d` 的「构建」与「检查」执行（建 set → 渲代表帧 → 加 cast → `blockout:check`），本节只判三件事：
 
-自动带一个**鸟瞰检视机位** `cam-overview`（Topview 官方要求每个场景都有 `layout_overview`）。
+1. `blockout:check` 的 `blocking` 为空（非有限坐标 / scale 非正 / 道具穿地 / 渲染失败 / blank / stale）；
+2. 鸟瞰图与蓝图的墙 / 开口 / 地标位置一致；
+3. 代表帧无人物、无文字、2–3 个关键地标在画面内。
 
-### 3.8.3 鸟瞰体检（便宜的自检，先做）
+不对就**改蓝图**再重建（整条链最便宜的修复点），不要改相机去迁就错几何。
 
-1. 渲鸟瞰：`{"frames":[0],"cameraNodeId":"cam-overview"}` → `topview-3d-cli render`；**把图打开看**——墙/开口/地标/两个人物的位置是否与蓝图一致；
-2. 数值检查：`topview-3d-cli inspect views <工程> --camera cam-overview`，看 `numerical.ok` 与 `issues`（`ORIGIN_OUTSIDE_FRUSTUM` 对道具属信息，`MESH/ORIGIN_BELOW_GROUND` 属阻断）；
-3. 不对就**改蓝图**（不是改相机），重跑 3.8.2——这一步改一句 JSON 就够，是整条链最便宜的修复点；
-4. （可选）把鸟瞰图给用户看一眼，确认「房间对不对」。
-
-**通过后再进 STEP 4**：场景卡要按这份几何来画。
+**通过后再进 STEP 4**：场景卡要按这份几何来画（代表帧的用法见 `blockout-3d` 的「与场景卡、生成的关系」）。
 
 ## STEP 4：场景卡
 
@@ -389,11 +373,11 @@ npm run blockout:build -- --card <地理卡导出文件> --project <topview 工�
 2. **与场景设定一致**：主环境布局、关键光态（日景 / 夜景）、情绪子空间与节点描述一致；镜头表 `固定地标` 列要引用的地标真实存在、屏幕位置可读、未被杂物遮挡；整体符合**所选风格锁**。
 3. **失败处置**：任一不过 → 复用同 seed 微调重出或修订节点描述后重出，重跑本自检；**未过自检的场景卡不得弹「锁定」选项卡**。资产库物化复用的卡无需重检。
 
-**`storyboardMode='blockout3d'` 时的额外要求（几何同源）**：场景卡的环境几何必须与 STEP 3.8 建好的 3D 场景一致——否则它会作为 `ref_nodes` 与白模（`ref_videos`）打架。
+**`storyboardMode='blockout3d'` 时的额外要求（几何同源）**：场景卡的环境几何必须与 STEP 3.8 的 3D 场景同源——否则它会作为 `ref_nodes` 与白模（`ref_videos`）打架。
 
-- **推荐（L2）**：从 3D 渲一张「代表机位」的静帧（`render --camera <本场主视角相机>`），用它作 `ref_nodes` 做 **i2i 派生**场景卡；prompt 里写「把灰模场景渲成 <风格> 的实景，保持墙/开口/地标位置」。派生后仍需跑下面的场景卡自检。
+- **推荐（L2）**：用 `blockout-3d` 产出的**代表帧**（`cam-staging`，本场主景别、无人物）作 `ref_nodes` 做 **i2i 派生**；配方与负向见 `blockout-3d`「与场景卡、生成的关系」。**代表帧不是某一镜的故事机位**——不要拿广角总览卡通吃全场。
 - **最低要求（L1）**：仍用文生图，但 prompt 里**写死**蓝图的关键事实（哪面墙有窗、窗占画面多少、矮墙在哪、竹在哪侧），并在自检第 2 项逐条核对。
-- ⚠️ 已知风险：L2 的 i2i 会不会把灰调带进成品卡**未验证**；若出现，退回 L1 并在交付清单记一笔。
+- **实测（实验 2）**：i2i 没有把灰调带进成品卡；真正的风险是**卡会把景别带进生成**（广角 3/4 板把 MCU 镜拉宽）。所以自检加一条「本卡是本场主景别，不是广角通吃」；某镜与卡的景别差两级以上时，该镜 `ref_nodes` 不传场景卡。
 
 自检通过后出选项卡：锁定场景设计并继续（推荐）/ 重新生成场景卡 / 增加另一个场景角度 / 调整光位或布局。用户选「锁定场景设计并继续」后调用 **`canvas_approve(target='assets')`**（`nodeIds` 缺省=当前全部卡片）落账；**存在未批准的角色卡时，插件会 deny 场景卡 / 道具卡的生成**。同样提示人工入库。
 
@@ -586,43 +570,24 @@ space-checkpoints: S01（全景）, S05（全景）
 
 > **为什么值得多做这一步**：白模 15 秒/镜、零推理成本；真视频 balanced 2–3 分钟、quality 15–20 分钟。**改十次白模比改一次真视频便宜**。而且白模是确定几何渲的，空间对账比在成片上判可靠得多。
 
-#### 6.0 加相机与运镜（CAM 行 → Topview）
+#### 6.0 加相机与运镜
 
-几何已在 STEP 3.8 建好，这里按 STEP 5 镜头表每行的 `CAM:` 行加相机。**用一键脚本，不要手工走 bake**：
-
-```bash
-npm run blockout:cams -- --project <topview 工程> --apply \
-  --shots "S01:cam-s01:<CAM行>:<人物x,y,z>:<yaw>:<镜头毫秒>;S02:…"
-```
-
-它一次做完四件事：`add_camera` → `bake` 运镜 → **重定向成精确米数** → `document apply`。映射是受控词表对受控词表，不靠猜；`RollCW/RollCCW` 没有对应预设，会给 warning 并降级为静态，此时要么改用 `Arc`，要么接受静止。
-
-> **为什么不能手工 bake**（实测两个坑，必须知道）：
-> 1. `bake` 的 `config.distance` 是**相对倍率不是米**（实测约 ×3.9），而且相机沿视线移动会把高度一起带走——`small` 幅度写 0.6 实际推了 2.4m 还下沉，`mid` 写 1.4 直接推 5.3m **穿进人物**。`blockout-cams` 会保留烘焙的时间轴与缓动，只把位置端点改成「水平推 N 米、高度不变」，并夹到「到主体距离 − 0.35m」。
-> 2. **提前结束 clip 会让相机弹回基础位姿**（实测 3.6s 后画面瞬回起点）。所以 `settle` 不能靠缩短 clip 实现，而是让 **clip 覆盖全镜、关键帧在 70% 处收住**。`blockout-cams` 已按此处理。
->
-> `node scripts/cam-to-topview.mjs` / `npm run spatial:cam` 只用来**查参数或自测**（输出 camera + motion 的 JSON，不落库）。
-
-跑完自查：`document get` 里每个相机应只有**一段** clip（同一相机挂两段时渲染只用第一段），且 `frameStart=0 / frameEnd=全镜帧数`。
+按 `blockout-3d` 的「加故事相机与运镜」执行（脚本 + 两个 bake 坑 + 一相机一 clip 自查）。本节只核对：每镜一段 clip、`frameStart=0 / frameEnd=全镜帧数`、`RollCW/RollCCW` 的降级已记录。
 
 #### 6.1 渲白模视频
 
-```bash
-npm run blockout:film -- --project <topview 工程> \
-  --shots "S01:cam-s01:0-124,S02:cam-s02:0-124" --out-dir /tmp/blockout --session <sessionId>
-```
-
-按每批 ≤9 帧（Topview 硬上限）分批渲 → 按取样帧数反解编码帧率 → 出 24fps / 5.17s 的 mp4。产物落到画布时**必须带** `params.blockout=true` 与 `params.shotId='Sxx'`，否则门认不出来。
+先按 `blockout-3d` 的「检查」跑 `blockout:check`（报告 `ok=true`），再按「渲白模视频」渲、把报告传给 `blockout:film --check-report`；产物用 `canvas_add_media` 登记成带 `params.blockout=true` 与 `params.shotId='Sxx'` 的画布视频节点，否则门认不出来；场景指纹（`documentSha256 + sceneSeq`）由 `blockout-3d` 的产物契约保证。
 
 #### 6.2 自检 + 用户确认（门 2.6）
 
+0. **查报告**：`blockout:check` 的 `ok=true`、`blocking` 为空；报告里的 sceneSequence 与当前工程一致；
 1. **看鸟瞰图**：人、墙、开口、地标位置与地理卡一致？
 2. **看每镜白模的抽帧**（首/中/末）：构图对不对、人有没有出画、运镜方向对不对；
 3. **跑既有审计**：`npm run spatial:geography`、`node scripts/spatial-ledger.mjs`；
 4. 有问题 → **回 STEP 5 改镜头表 / 地理卡**（不是改白模）：改镜头表重跑 STEP 5.5 再走 6.0–6.1；改**蓝图**则要先回 **STEP 3.8** 重建几何与鸟瞰，再走 6.0–6.1；
 5. 通过 → `canvas_approve(target='blockout', nodeIds=[…])` 落账，出「白模确认」选项卡给用户。
 
-**循环边界很重要**：改的是**计划**（镜头表 / 蓝图），不是白模本身——白模永远是计划的产物。改完场景要重渲，因为白模批准的哈希覆盖 `documentSha256 + sceneSeq`，**改了场景没重渲，旧批准自动作废**。
+**循环边界很重要**：改的是**计划**（镜头表 / 蓝图），不是白模本身——白模永远是计划的产物。改完场景要**重渲并重新登记白模节点**：批准哈希覆盖节点上的 `documentSha256 + sceneSeq`，重新登记后旧批准才失效。**只改场景不重渲时，门无法感知**——这是流程纪律，不是自动保险。
 
 ### 默认路径：单文本分镜文档
 

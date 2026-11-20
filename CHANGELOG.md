@@ -5,6 +5,26 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 3D 白模能力拆分为 `blockout-3d` skill · 契约、lint 与执行闭环（P0+P1+P2）
+
+> 3D 白模从「story 正文里的一串命令」抽成独立的能力 skill：片型流程仍归 `story-short-generator`（SSG），3D 的构建 / 检查 / 产物契约归 `blockout-3d`。SSG 只保留加载点与门。
+
+- **新增 `skills/blockout-3d/`**：能力型 skill（frontmatter + meta.yaml），拥有 3D 蓝图契约（含 `staging` 机位）、建场（先 set、后 cast）、无人物代表帧、CAM → 相机与运镜、逐镜白模视频、数值 / 视觉检查、产物字段（`params.blockout / shotId / documentSha256 / sceneSeq`）、失效链与失败降级。明确**不拥有**镜头表、人工门、批准、tier 与画布 / 生成工具契约。
+- **官方知识 vendor（只读）**：`references/official/` 收录 `layout / add-character / add-prop / asset-selection / pose / camera / checks / edit / doctor-browser` 9 份 + `NOTICE.md`（上游 0.1.8、Apache-2.0、CC-BY 署名）。**不收录**官方 `SKILL.md` / `generate.md` / `video-prompt.md`（阶段边界与外呼生成和本插件门冲突）。
+- **`blockout:build` 支持 set / cast 分阶段**：新增 `--no-actors`（只建墙 / 开口 / 地标 / 道具 + 鸟瞰）与 `--only-actors`（只加人物 + 姿势），让「代表帧必须无人物」可执行；`--no-actors` 与 `--only-actors` 互斥，自测从 29 增至 31 项。
+- **SSG 瘦身**：STEP 3.8 / STEP 4 的 L2 / STEP 6.0–6.1 改为「加载 `blockout-3d` + 本步判据」，移除内联命令与 bake 坑；工具表改指向新 skill。SSG 正文净减约 1.7 KB，3D 规则单源到新 skill。L2 补上实验 2 结论（灰调不外泄；真正的风险是卡把景别带进生成）。
+- **P1 契约 lint**：`smoke-skill-contract` 新增 26 条断言——SSG 有显式加载点且不再内联 `npm run blockout:` / `topview-3d-cli` / bake 坑；新 skill 必备章节、路由词、描述长度、正文行数、meta 版本与来源、降级声明齐全；黑名单禁止实现名 / 工作流 id / 门号 / `canvas_*` / `comfy_*` / 七列复述；9 份 vendor 与 NOTICE 在位，且未收录会冲突的三份。当前 **87 通过 / 0 失败**。
+- **流程位置不变**：分镜模式仍由 STEP 0 的 `storyboardMode` 决定；白模批准仍由插件门账（`canvas_approve(target='blockout')`）承担；片型 skill 不新增人工门。
+- **P2 执行闭环（2026-11-20）**：
+  - **本地媒体 → 画布**：新增工具 `canvas_add_media`（工作区内图片 / 视频 / 音频 → 同 kind 画布节点，默认拷贝进 `canvas/<sid>/`；`params` 可带 `blockout/shotId/documentSha256`）。带路径越界 / 扩展名 / 512MB / kind 不一致校验；替换节点会失效对应批准（blockout / clips / assets）。`smoke-canvas-media` 19 项。
+  - **`staging` 机位落地**：`lib/blockout.js` 解析 `lens/height/from/lookAt`，生成 `cam-staging`（`from` 支持 `[x,z]` 或八方位；`lookAt` 支持地标 id / `[x,y,z]`，未知 id 给 warning）；`blockout:build` 自动带该相机。自测 31 → 47 项。
+  - **代表帧脚本**：`npm run blockout:still`（渲 `cam-staging` 单帧；`--out` 落盘），配合 `canvas_add_media` 一键登记为 `role=scene_plate`。
+  - **人物根位移**：`npm run blockout:actors`（`<nodeId>:<x0>,<z0>:<x1>,<z1>:<yaw0>,<yaw1>:<start>-<end>:<easing>` → `director.fcurves.set` 的 x/z + yaw 曲线；`linear/bezier`；带 `expectedSceneSequence`）。自测 22 项；实测 `document apply` 后 `sceneSequence+1`、首末帧人物位置改变。
+  - **检查门**：`npm run blockout:check`（`evaluate` + `inspect views`，分级阻断：非有限 / scale 非正 / 道具穿地 / `MESH_BELOW_GROUND` / render 失败 / blank / stale；地板共面与 `ORIGIN_OUTSIDE_FRUSTUM` 只 warning），输出带 `sceneSequence` 与 `documentSha256` 的 JSON 报告；`blockout:film --check-report` 校验 `ok / project / sceneSequence / documentSha256` 后才渲（过期报告被拒；`--session` 生产渲染不带报告直接拒绝）。自测 13 + 25 项。
+  - **场景指纹**：`lib/blockout.js` 新增 `documentFingerprint`（对 `document get` 的 `{sceneSequence, document, fcurves}` 做 sha256）；`blockout:check` / `still` / `film` 三处输出同一个 sha，写进节点 params 后批准才能区分重渲前后。
+  - **skill 同步**：§4.2 改用 `blockout:still` + `canvas_add_media`；§4.5 先 `blockout:check` 再 `blockout:film --check-report`；§4.6 改用 `blockout:actors`；§6 产物契约写明登记方式；「已知缺口」收缩为动作库 / 蓝图 schema / 像素级无人物判定。
+- **剩余缺口**：动作库（肢体动画）、蓝图独立 JSON Schema、代表帧「无人物」的像素级硬判定——已写进新 skill 的「剩余缺口」。
+
 ### Unreleased — `story-short-generator` 3.13.0 · 多镜循环实测与 skill 流程修正
 
 > 3 镜实测跑通「蓝图 → 场景 → 白模 → 确认 → 生成 → 拼接」，并据此修正 skill 流程文本。

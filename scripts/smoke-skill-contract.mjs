@@ -10,7 +10,7 @@
  * 用法：node scripts/smoke-skill-contract.mjs
  */
 
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -177,6 +177,38 @@ ok('lib 注册镜头表一致性门', lib.includes('makePlanGateListener') && li
 ok('PROD 有 bgmMode/in-model', prod.includes('bgmMode') && prod.includes('in-model'))
 ok('h3 映射含 bgmMode', h3map.includes('bgmMode'))
 ok('schema 含 bgmMode', !!readJson('schemas/episode-package.schema.json').properties?.params?.properties?.bgmMode)
+
+// ── 4. blockout-3d 能力 skill 的拆分契约（P1） ───────────────────
+const bo = read('skills/blockout-3d/SKILL.md')
+const boDesc = (/^description:\s*(.+)$/m.exec(bo)?.[1] ?? '').slice(0, 500)
+ok('blockout-3d frontmatter name 正确', /^name:\s*blockout-3d$/m.test(bo))
+ok('blockout-3d 前 500 字含路由词', ['白模', '3D', '预演', '机位', 'blockout'].every((k) => boDesc.includes(k)))
+ok('blockout-3d 声明取代官方流程', bo.includes('取代官方 topview-3d-cli skill 的流程部分'))
+const boMeta = read('skills/blockout-3d/meta.yaml')
+ok('blockout-3d description ≤ 500 字', ((/^description:\s*(.+)$/m.exec(bo)?.[1] ?? '').length) <= 500)
+ok('blockout-3d 正文 ≤ 400 行', bo.split('\n').length <= 400, String(bo.split('\n').length))
+ok('blockout-3d meta 版本与来源', /^version:\s*\d+\.\d+\.\d+$/m.test(boMeta) && boMeta.includes('source: self-authored'))
+ok('blockout-3d meta 中英摘要齐全', boMeta.includes('summary-cn:') && boMeta.includes('summary-en:') && boMeta.includes('desc-cn:') && boMeta.includes('desc-en:'))
+const boSections = ['## 3. 输入契约', '## 4. 构建', '## 5. 检查', '## 6. 产物契约', '## 7. 与场景卡', '## 8. 失败与降级', '## 9. 禁止']
+ok('blockout-3d 必备章节齐全', boSections.every((x) => bo.includes(x)), boSections.filter((x) => !bo.includes(x)).join('、'))
+ok('blockout-3d 声明不拥有流程与门', bo.includes('不拥有') && bo.includes('人工门'))
+ok('blockout-3d 给出降级不停线', bo.includes('降级不停线'))
+// SSG：显式加载点 + 不再内联 3D 操作细节（单源在新 skill）
+ok('SSG 有 blockout-3d 显式加载点', /加载\s*`blockout-3d`\s*skill/.test(ssg))
+ok('SSG 不再内联 blockout 命令', !ssg.includes('npm run blockout:') && !ssg.includes('topview-3d-cli'))
+ok('SSG 不再内联 bake 坑', !ssg.includes('config.distance') && !ssg.includes('弹回基础位姿'))
+ok('SSG STEP 3.8 指向代表帧与 cam-staging', ssg.includes('代表帧') && ssg.includes('cam-staging'))
+// 黑名单：新 skill 不写实现名 / 工作流 id / 门号 / 画布与生成工具契约
+const boForbidden = [/minimax/i, /pika/i, /qwen/i, /flux/i, /ltx/i, /comfy_[a-z_]+/, /canvas_(?!add_media)[a-z_]+\(/, /门\s*\d/, /G-[A-Z]\b/, /七列/]
+const boHit = boForbidden.filter((re) => re.test(bo)).map(String)
+ok('blockout-3d 无实现/门号/工具契约复述', boHit.length === 0, boHit.join('；'))
+// 官方 references vendor + 未收录会冲突的流程文件
+for (const f of ['layout', 'add-character', 'add-prop', 'asset-selection', 'pose', 'camera', 'checks', 'edit', 'doctor-browser']) {
+  ok(`vendor ${f}.md`, read(`skills/blockout-3d/references/official/${f}.md`).length > 500)
+}
+const notice = read('skills/blockout-3d/references/official/NOTICE.md')
+ok('vendor NOTICE 含许可与版本', notice.includes('Apache-2.0') && notice.includes('0.1.8'))
+ok('未 vendor 官方 SKILL.md / generate / video-prompt', !existsSync('skills/blockout-3d/references/official/SKILL.md') && !existsSync('skills/blockout-3d/references/official/generate.md') && !existsSync('skills/blockout-3d/references/official/video-prompt.md'))
 
 console.log('')
 if (fail) {

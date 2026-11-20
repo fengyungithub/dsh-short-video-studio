@@ -59,7 +59,7 @@
 - **开场可选的字幕与审查节奏**：画面内字幕 `burned-in`（默认，逐字烧进画面）/ `none`（对白照常发声、无字幕）；片段审查 `per-shot` 逐镜确认 / `batch` 全部渲完一次确认（AI 自检两种模式都逐镜执行）。
 - **输入框生成条**：会话输入框直接写 `/video-generate` / `/image-generate` 斜杠命令，工具条选类型 / 档位 / 比例 / 时长 / 参考图；prompt 写在命令行后，走原生发送键提交。
 - **运镜可自动设计**：`camera-direction` 按剧本节拍与情绪推出景别 / 焦段 / 机位 / 运动 / 幅度 / 速度，写回镜头表 `CAM:` 行 + 一句对齐 H3 官方词表的英文运动句（**不加列、不加人工门、可整片关闭**）。实测 A/B：CAM 臂的运动全部被执行、散文臂机位基本静止。详见[运镜设计](#运镜设计camera-direction-skill)。
-- **可扩展**：内置故事短片（7 套视觉风格）、品牌宣传、短剧系列制片 3 个场景 skill，外加运镜设计 / 三份提示词写作等能力 skill；任何「输入 X → 产出视频」场景都能写一份 `SKILL.md` 复用执行层。
+- **可扩展**：内置故事短片（7 套视觉风格）、品牌宣传、短剧系列制片 3 个场景 skill，外加运镜设计 / 3D 白模预演 / 三份提示词写作等能力 skill；任何「输入 X → 产出视频」场景都能写一份 `SKILL.md` 复用执行层。
 - **画质可上 2K / 4K**：四条路线（生成内两阶段 / 3D latent ×2 / 独立超分 / 独立重生成），详见[分辨率与画质](#分辨率与画质2k--4k)与[社区加速与放大技术](#社区加速与放大技术2026-11-重点)。
 
 ### 🎨 七套内置视觉风格（`story-short-generator`，STEP 0 选定、全流程统一）
@@ -250,7 +250,7 @@ Agent 会按 skill 定义的流程推进：项目简报 → 故事大纲 → 角
 |---|---|
 | 生成 | `comfy_generate_image`（文生图；**传 `ref_nodes` 时走图生图** `image.image2image`）· `comfy_generate_video` · `comfy_generate_music`（BGM）· `comfy_render`（通用入口，模型无关）· `comfy_list_workflows`（查能力/工作流） |
 | 后处理 | `extract_frame`（抽帧）· `extract_audio`（抽音轨，作声线参考）· `image_crop`（图片裁切：画布图片节点 / 图片资产 → 指定矩形或按面板均分；可选工具，**不再是角色卡标准步骤**）· `video_concat`（拼接成片）· `video_refine`（精修：目标分辨率 + keep/cover + preserve/regenerate，一调用换实现）· `video_upscale`（旧，超分）· `video_regenerate`（旧，重画）· `video_interpolate`（补帧：48/60fps，时长与音轨不变） |
-| 画布 | `canvas_list_nodes` · `canvas_write_node` · `canvas_get_node` · `canvas_write_prompt_bank`（每镜分档提示词） · `canvas_get_prompt` · `canvas_group_nodes` · `canvas_reorder` · `canvas_get_state` · `canvas_set_state` |
+| 画布 | `canvas_list_nodes` · `canvas_write_node` · `canvas_add_media`（本地图片/视频/音频 → 画布节点） · `canvas_get_node` · `canvas_write_prompt_bank`（每镜分档提示词） · `canvas_get_prompt` · `canvas_group_nodes` · `canvas_reorder` · `canvas_get_state` · `canvas_set_state` |
 | 资产 | `asset_list`（列出跨会话资产，含 kind）· `asset_to_canvas`（物化回画布：图片/视频/音频→媒体节点，文本→text/table 节点）· `asset_ingest`（系列模式：用户批准清单后，AI 把节点/文件登记进资产库；默认不覆盖同名） |
 
 > 全部工具**模型无关**：capability 由注册表 `preferred` 解析到具体工作流，prompt 与流程里不硬编码模型名。

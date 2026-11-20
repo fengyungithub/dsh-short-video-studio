@@ -1343,6 +1343,7 @@ whenToUse: 适用于……不适用于……
 | `video_refine` | `video_node`（必填）、`target`、`fit`、`strategy`、`tier`、`prompt`、`handoff`、`chunk_frames` | 精修（超分/重画统一入口） |
 | `video_upscale`（旧） | `video_node`、`tier`、`target_width`、`chunk_frames` | 超分（旧别名） |
 | `canvas_list_nodes` / `canvas_get_node` | `nodeId` | 读画布 |
+| `canvas_add_media` | `path`（工作区内）、`title?`、`group?`、`kind?`、`params?`、`copy?` | 本地图片 / 视频 / 音频 → 画布媒体节点（3D 白模代表帧、白模视频等脚本产物） |
 | `canvas_write_node` | `kind`（text\|table）、`title`、`content` | 写文本 / 表格（同时导出 PDF / HTML 供飞书送达） |
 | `canvas_write_prompt_bank` / `canvas_get_prompt` | `prompts{fast,balanced,quality}` / `nodeId`+`tier` | 提示词库：每镜三段落画布；当前策略三段同文 |
 | `canvas_group_nodes` / `canvas_reorder` | `nodeIds[]`、`group` | 归组 / 排序 |
