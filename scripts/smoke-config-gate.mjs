@@ -130,6 +130,25 @@ console.log('# 漂移（configRev < breakingRev）')
   ok(refDeny.kind === 'deny' && refDeny.reason.includes('参考卡'), '旧参考卡 → deny')
 }
 
+// ---- 4c. R13：blockout3d 顺序门（硬门，不降级） ----
+console.log('# R13 blockout3d 顺序门')
+{
+  await applyProjectConfig(root, sid, { storyboardMode: 'blockout3d' }, { source: 'agent' })
+  const agentId = 'order-agent'
+  for (let i = 1; i <= 4; i++) {
+    const r = await gate(exec('comfy_generate_image', { prompt: 'x', title: '场景卡 · 测试' }, agentId), next)
+    ok(r.kind === 'deny', `第 ${i} 次场景卡仍 deny（硬门不降级）`)
+  }
+  const project = JSON.parse(readFileSync(join(root, 'canvas', sid, 'project.json'), 'utf8'))
+  project.nodes.push({
+    id: 'geo-test', kind: 'text', title: '空间地理卡 · 测试', group: 'shot table', status: 'ready', order: 90,
+    content: '## 蓝图\n\n```json\n{"boxes":[{"id":"floor","x":[-5,5],"y":[-0.1,0],"z":[-5,5]}]}\n```',
+  })
+  writeFileSync(join(root, 'canvas', sid, 'project.json'), JSON.stringify(project, null, 2))
+  const allow = await gate(exec('comfy_generate_image', { prompt: 'x', title: '场景卡 · 测试' }, 'order-agent-2'), next)
+  ok(allow.kind === 'allow', '已有 3D 蓝图 → 放行')
+}
+
 // ---- 5. 连续 deny 降级 ----
 console.log('# 防死循环')
 {

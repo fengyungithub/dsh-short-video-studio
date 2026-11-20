@@ -5,6 +5,16 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 修复新会话绕过 STEP 3.8、先生成场景卡（blockout3d 顺序）
+
+> 实测会话 `session-279f640c`：配置是 `blockout3d`，但 agent 在 08:59 先生成了 3 张场景卡，09:02 才补「空间地理卡」——走回了旧流程。
+
+- **根因 1（skill 漏项）**：单片规格卡清单只有 13 项，**漏了 `storyboardMode`**；agent 未问用户、默认写了 `text`，随后直接进 STEP 4。用户后来在画布「⚙ 配置」改成 `blockout3d`，但 agent 没有重读 state。
+- **根因 2（无进门复核）**：STEP 3.8 / 4 / 5 / 6 没有「先 `canvas_get_state()` 复核」的硬要求；用户中途改配置后，agent 仍沿用 STEP 0 的旧决定。
+- **skill 修复**：单片规格卡 13 → **14 项**，新增「分镜模式（必须问，不许 AI 默认）」；STEP 3.8 / 4 / 5 / 6 进门先读 `storyboardMode` 并按当前值分支；STEP 4 发现 `blockout3d` 但 3.8 未完成 → **停下回 3.8**；说明「只改 state 文字不算切换」。
+- **插件修复**：新增 **R13 · blockout3d 顺序门**——`storyboardMode='blockout3d'` 且「空间地理卡」里没有 ```json 3D 蓝图（`boxes/cylinders/actors`）时：① **场景卡图片生成直接 deny**（配置门，硬门，不走「连续 deny 3 次降级」）；② **写七列镜头表直接拒绝**（`canvas_write_node` 返回错误），避免绕过 3.8 继续推进。两处都给出 STEP 3.8 的修法；逃生阀 `DSH_SVS_BLOCKOUT_ORDER_GATE=off`（或整体 `DSH_SVS_CONFIG_GATE=off`）。
+- **测试**：`smoke-blockout-gate` 新增顺序门 9 项（场景卡 7 + 镜头表 2）；`smoke-config-gate` 33 项（含硬门 5 项）；`smoke-skill-contract` 新增「14 张规格卡 / 分镜模式 / 进门读配置」3 项，当前 **89 通过 / 0 失败**。
+
 ### Unreleased — 3D 白模能力拆分为 `blockout-3d` skill · 契约、lint 与执行闭环（P0+P1+P2）
 
 > 3D 白模从「story 正文里的一串命令」抽成独立的能力 skill：片型流程仍归 `story-short-generator`（SSG），3D 的构建 / 检查 / 产物契约归 `blockout-3d`。SSG 只保留加载点与门。

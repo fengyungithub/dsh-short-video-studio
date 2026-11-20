@@ -69,6 +69,11 @@
   - 想要少往返又怕中途跑偏：选 `batch` 时**先按 `fast` 档走通全片**（视频档位允许先 fast 后升档），全片通了一次性升档重出。
   - 选定后**写进项目简报**，并 `canvas_set_state(reviewMode='per-shot'|'batch')` 持久化。**中途可改**：改 state 即生效——`per-shot → batch` 从下一镜起不再逐镜弹卡；`batch → per-shot` 从下一镜起恢复逐镜确认（已渲片段不重做）。
 
+**分镜模式（`storyboardMode`）**：`text`（纯文本分镜，默认）/ `pencil`（文本 + 多宫格铅笔图）/ `blockout3d`（文本 + 3D 白模视频；**在场景卡之前**插 STEP 3.8，需要地理卡 3D 蓝图 + 本机 Topview CLI）。
+  - 同场多镜、走位、上下阶、穿门、隔窗、空间调度复杂 → **推荐 `blockout3d`**；单镜 / 特写 / 纯氛围 / 没有 3D 蓝图 → `text`。
+  - **必须问，不许 AI 用默认值替用户决定**；选定后 `canvas_set_state(storyboardMode=…)` 并写项目简报。
+  - **用户可能在画布「⚙ 配置」里改这一项**：进入 STEP 3.8 / STEP 4 / STEP 5 / STEP 6 时都要重新 `canvas_get_state()` 复核，不要沿用 STEP 0 的旧决定。
+
 **逐镜自检门（`shotGate`，默认开启）**：是否强制每镜自检留痕。
   - **开启（`verdict`，默认推荐）**：每渲完一镜，AI 必须 `extract_frame` 抽首/中/末帧核对，再 `canvas_record_check(nodeId, verdict="pass"|"fail", frames=…)`；**没 pass 的镜头，插件会直接拒绝下一镜生成**；`video_concat` / `video_refine` 是后处理，不受此门约束；`video_refine` 同样不被门拦，但它会重画内容，AI 仍必须抽帧核对并 `canvas_record_check` 留痕。`fail` 复用同一 `nodeId` 重渲。
   - **只要求抽帧（`frames`）**：每镜至少抽一帧（看片），不强制记录结论——插件只拦「没抽帧就开下一镜」。
@@ -101,11 +106,11 @@
 ## 3. 单片门清单（人工确认）
 
 - 查库后（库非空）：复用范围
-- 任何产物之前：视觉风格 / 画面比例 / 总时长 / 音频模式 / 字幕 / 声线方案 / **BGM 模式** / 生成档位（视频）/ 角色卡引用版本 / 图片档位 / 片段审查节奏 / 逐镜自检门 / 交付画质
+- 任何产物之前：视觉风格 / 画面比例 / 总时长 / 音频模式 / 字幕 / 声线方案 / **BGM 模式** / 生成档位（视频）/ 角色卡引用版本 / 图片档位 / 片段审查节奏 / 逐镜自检门 / **分镜模式（`storyboardMode`）** / 交付画质
 - 项目简报后 · 故事大纲后 · 角色卡后 · 场景卡后 · 道具卡后（若建卡）
 - 镜头表后（门 1）· 自检通过后（门 2）· 分镜后 · 渲染参数（仅改规格时）· 片段门（门 3）· 交付后
 - 任何「同一镜连续 3 次失败」的求助点
 
 > **每次人工批准都要落批准账本**（`canvas_approve`，否则下游生成 / 拼接会被插件直接 deny）：角色卡 / 场景卡 / 道具卡锁定后 `canvas_approve(target='assets')`（角色卡锁定传三视图 + 单视图节点）；镜头表十四项自检通过、用户批准后 `canvas_approve(target='shotTable', nodeId=<镜头表节点>)`；分镜批准后 `canvas_approve(target='storyboard', nodeId=<分镜节点>)`；门 3 每镜（`per-shot`）或批量卡（`batch`）批准后 `canvas_approve(target='clips', nodeIds=[...])`。重出卡 / 改表 / 改分镜 / 重渲片段会让对应批准失效，需重新确认再落账；细节见 SKILL 的「批准账本与批准门」。
 
-> 单片默认 `reviewMode=per-shot`、`shotGate=verdict`（自检开启）；默认写 13 张规格卡。完整顺序见 SKILL 的 STEP 3–8。
+> 单片默认 `reviewMode=per-shot`、`shotGate=verdict`（自检开启）；默认写 14 张规格卡。完整顺序见 SKILL 的 STEP 3–8。

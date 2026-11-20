@@ -20,7 +20,7 @@ import { apply, _internals } from '../lib/index.js'
 const {
   makeTools, normalizeSettings,
   isBlockoutNode, blockoutNodeFor, approvalIsCurrent,
-  videoApprovalIssues, makeApprovalGateListener,
+  videoApprovalIssues, makeApprovalGateListener, configIssuesFor,
 } = _internals
 
 let passed = 0
@@ -35,6 +35,22 @@ console.log('# 设置')
 ok(normalizeSettings({}).storyboardMode === 'text', '缺省 text')
 ok(normalizeSettings({ storyboardMode: 'blockout3d' }).storyboardMode === 'blockout3d', 'blockout3d 保留')
 ok(normalizeSettings({ storyboardMode: 'nonsense' }).storyboardMode === 'text', '非法值回落 text')
+
+// ---------- 1b. blockout3d 顺序门 ----------
+console.log('# blockout3d 顺序门')
+const gateBase = (nodes, storyboardMode = 'blockout3d') => ({
+  settings: { configured: true, aspectRatio: '16:9', storyboardMode },
+  nodes,
+})
+const geoCard = (content) => ({ id: 'geo', kind: 'text', title: '空间地理卡 · 兰若寺', content })
+const blueprint = '## 蓝图\n\n```json\n{"boxes":[{"id":"floor","x":[-5,5],"y":[-0.1,0],"z":[-5,5]}]}\n```'
+ok(configIssuesFor(gateBase([]), 'image', { title: '场景卡 · 兰若寺前庭' }).some((x) => /STEP 3.8/.test(x)), 'blockout3d + 无蓝图 + 场景卡 → 拒绝')
+ok(configIssuesFor(gateBase([]), 'image', { group: 'scene cards' }).some((x) => /STEP 3.8/.test(x)), 'group=scene cards 也算场景卡')
+ok(configIssuesFor(gateBase([]), 'image', { title: '宁采臣 角色卡·三视图' }).length === 0, '角色卡不受顺序门影响')
+ok(configIssuesFor(gateBase([geoCard(blueprint)]), 'image', { title: '场景卡 · 兰若寺前庭' }).length === 0, '已有蓝图 → 放行')
+ok(configIssuesFor(gateBase([geoCard('没有 json 的地理卡')]), 'image', { title: '场景卡 · 兰若寺前庭' }).some((x) => /STEP 3.8/.test(x)), '地理卡无 json 蓝图 → 仍拒绝')
+ok(configIssuesFor(gateBase([geoCard(blueprint)], 'text'), 'image', { title: '场景卡 · 兰若寺前庭' }).length === 0, 'text 模式不受影响')
+ok(configIssuesFor(gateBase([geoCard(blueprint)], 'pencil'), 'image', { title: '场景卡 · 兰若寺前庭' }).length === 0, 'pencil 模式不受影响')
 
 // ---------- 2. 节点识别 ----------
 console.log('# 节点识别')
@@ -168,5 +184,18 @@ const p2 = { settings: { storyboardMode: 'blockout3d' }, nodes: [blk('b1', 'S01'
 const iss = videoApprovalIssues(p2, { title: 'S01 片段' })
 ok(iss.some((x) => /白模视频未人工批准/.test(x)), '白模未批准进 issues')
 ok(videoApprovalIssues({ settings: { storyboardMode: 'text' }, nodes: [], approvals: {} }, { title: 'S01 片段' }).length === 0, 'text 模式无 issues')
+
+// ---------- 7. blockout3d 顺序门：镜头表 ----------
+console.log('# blockout3d 顺序门：镜头表')
+const SHOT_TABLE = '| 镜头编号 & 时长 | 连续性衔接 | 续接 | 参考锚点（空间+身份） | Hook 类型 | 镜头描述（每秒指令） | 音频与对白轨 |\n' +
+  '|---|---|---|---|---|---|---|\n' +
+  '| S01 / 5s | 开场 | 起链 | x | setup | 0–5s 推门 | 模式: silent；音效: 门轴 |'
+writeProject([], { storyboardMode: 'blockout3d' })
+let wr = await tools.canvas_write_node.execute({ sessionId: sid, kind: 'table', title: '七列镜头表 · 测试', group: 'shot table', content: SHOT_TABLE }, { agent })
+ok(!!wr.error && /STEP 3.8/.test(wr.error), 'blockout3d + 无蓝图 + 写镜头表 → 拒绝', String(wr.error).slice(0, 80))
+const geoNode = { id: 'geo', kind: 'text', title: '空间地理卡 · 测试', group: 'shot table', status: 'ready', order: 1, content: '```json\n{"boxes":[{"id":"floor","x":[-5,5],"y":[-0.1,0],"z":[-5,5]}]}\n```' }
+writeProject([geoNode], { storyboardMode: 'blockout3d' })
+wr = await tools.canvas_write_node.execute({ sessionId: sid, kind: 'table', title: '七列镜头表 · 测试', group: 'shot table', content: SHOT_TABLE }, { agent })
+ok(!!wr.nodeId && !wr.error, '已有蓝图 → 镜头表可写', String(wr.error))
 
 console.log(`\n${passed} checks passed`)

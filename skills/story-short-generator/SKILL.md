@@ -238,7 +238,7 @@ whenToUse: |
 | `canvas_set_state` | 本 skill 写一次 | production 写；本 skill 只读/校验 |
 | 人工门 | 单片门清单（13 张规格卡 + 阶段卡） | 3 张卡（方案/片段/交付），见系列参考 |
 
-生产规格确认后（**单片由本 skill 写；委托模式由 production 写，本 skill 只校验**；连续短剧分支用集制作包 ⑥ 预填，不再逐项问）用 `canvas_set_state` 持久化：`flow='story'`（委托模式 `flow='series'`）、`aspectRatio`、`duration`、`audioMode`、`mode`（视频档位）、`imageTier`（图片档位）、`delivery`（交付画质）、`characterCardVariant`（角色卡版本）、`voicePlan`（声线方案）、`subtitles`（字幕）、`language`、`style`（视觉风格）、`bgmMode`、`reviewMode`（逐镜/批量）、`shotGate`（verdict/frames/off）、`spaceGate`（跨镜空间对账门，缺省 false）、`geographyGate`（地理门，缺省 false）、`storyboardMode`（分镜模式：`text` 默认 / `pencil` / `blockout3d`），**同一次调用一并传 `groupOrder`**（见下方分组清单），并写入项目简报。**这些参数全部落在画布「项目配置」卡上**（`canvas_get_state` 可读；用户可在画布「⚙ 配置」里改）：插件每次生成时按配置注入缺省值并在生成前做硬门控（未建卡 / 画幅 / 角色卡版本）。项目简报仍写一份给人看，但**以配置卡为准**；用户改配置后按“改动影响”判断哪些产物要重建（画幅 / 风格 / 角色卡版本 / 字幕 / 音频等属破坏性变更）。**不要用 `canvas_write_node` 直接改配置卡**（会被拒绝），改配置走「⚙ 配置」或 `canvas_set_state`。
+生产规格确认后（**单片由本 skill 写；委托模式由 production 写，本 skill 只校验**；连续短剧分支用集制作包 ⑥ 预填，不再逐项问）用 `canvas_set_state` 持久化：`flow='story'`（委托模式 `flow='series'`）、`aspectRatio`、`duration`、`audioMode`、`mode`（视频档位）、`imageTier`（图片档位）、`delivery`（交付画质）、`characterCardVariant`（角色卡版本）、`voicePlan`（声线方案）、`subtitles`（字幕）、`language`、`style`（视觉风格）、`bgmMode`、`reviewMode`（逐镜/批量）、`shotGate`（verdict/frames/off）、`spaceGate`（跨镜空间对账门，缺省 false）、`geographyGate`（地理门，缺省 false）、`storyboardMode`（分镜模式：`text` 默认 / `pencil` / `blockout3d`），**同一次调用一并传 `groupOrder`**（见下方分组清单），并写入项目简报。**这些参数全部落在画布「项目配置」卡上**（`canvas_get_state` 可读；用户可在画布「⚙ 配置」里改）：插件每次生成时按配置注入缺省值并在生成前做硬门控（未建卡 / 画幅 / 角色卡版本）。项目简报仍写一份给人看，但**以配置卡为准**；用户改配置后按“改动影响”判断哪些产物要重建（画幅 / 风格 / 角色卡版本 / 字幕 / 音频等属破坏性变更）。**不要用 `canvas_write_node` 直接改配置卡**（会被拒绝），改配置走「⚙ 配置」或 `canvas_set_state`。**`storyboardMode` 属于 STEP 0 必须问的规格卡，不允许 AI 用默认值替用户决定**；用户之后在 ⚙ 配置里改过时，STEP 3.8 / 4 / 5 / 6 进门都要重新 `canvas_get_state()` 复核，不要沿用旧决定。
 
 > **每镜必须显式传 `type='r2v'` 与 `tier`**（**工具面 `type` 必填**，缺了直接报错；`type` 与参数冲突——如 r2v 带首/末帧——也会报错）。**连续性靠 `continuity_from`，不靠 `type`**：连续镜头传上一镜节点 id，独立镜头不传。「哪些镜是连续镜头」在 STEP 5 的 `续接` 列里定死。
 > `tier=fast|balanced|quality` 同样逐镜显式写，**不要依赖缺省**——缺省是 `quality`（成本最高档）。同一镜头要换档时改 `tier` 重渲，不要靠「隐式默认」蒙。**同一条链内首遍尺寸必须一致**（≈同档：`fast` 832×480、`balanced`/`quality` 1344×768；链上传递的是首遍 latent，不能缩放；不一致会显式报错）。
@@ -331,6 +331,8 @@ whenToUse: |
 
 ## STEP 3.8：建 3D 几何 + 代表帧 + 鸟瞰体检（仅 `storyboardMode='blockout3d'`）
 
+**进门先读配置**：`canvas_get_state()` 取 `storyboardMode`。不是 `blockout3d` → 跳过本节（不要建 3D）；是 `blockout3d` 且画布还没有地理卡 3D 蓝图 → 先补蓝图再继续。**不要沿用 STEP 0 的旧决定**——用户可能在画布「⚙ 配置」里改过。
+
 > **为什么几何要在这里、而不是等到分镜**：3D 场景的「墙在哪里」必须是**场景卡之前**的定论。场景卡是 STEP 4 出、STEP 7 作为 `ref_nodes` 进生成的；如果 3D 几何晚于场景卡，就会变成「场景卡靠模型想象一堵墙 + 白模靠蓝图另造一堵墙」——两个几何不同源的条件会互相污染（A/B/AB 三臂实测：条件冲突时结果比任一单条件都差）。所以**先建几何，再让场景卡从几何派生**。
 >
 > 只建**几何**（墙/开口/地标/道具/人物站位），**先不加故事相机**——故事相机要等 STEP 5 的 `CAM:` 行；代表帧用本场主景别的 staging 机位（见 §3.8.2）。
@@ -356,6 +358,8 @@ whenToUse: |
 **通过后再进 STEP 4**：场景卡要按这份几何来画（代表帧的用法见 `blockout-3d` 的「与场景卡、生成的关系」）。
 
 ## STEP 4：场景卡
+
+**进门先读配置（防止用户在 ⚙ 配置里改过）**：`canvas_get_state()`。若 `storyboardMode='blockout3d'` 且 STEP 3.8 还没完成（没有地理卡 3D 蓝图 / 代表帧）→ **停下回 STEP 3.8**，不要先生成场景卡。用户在 STEP 0 之后改过配置，要在这里重新对齐。
 
 先 `asset_list(type=scene)` 查库，命中就 `asset_to_canvas`，未命中才生成。**场景卡只展示环境，不出现人物、人群、剪影、手、脸或角色客串，画面内同样零文字。**
 
@@ -409,6 +413,8 @@ whenToUse: |
 自检通过后出选项卡：锁定道具设计并继续（推荐）/ 重新生成道具卡 / 调整材质或配色 / 不要道具卡（改用文字描述）。用户确认锁定后调用 **`canvas_approve(target='assets')`**（道具卡与场景卡共用 `assets` 记账）。
 
 ## STEP 5：七列标准镜头表
+
+**进门先读配置**：`canvas_get_state()`。若 `storyboardMode='blockout3d'` 且 STEP 3.8 还没完成 → 回 STEP 3.8；若用户已改回 `text` / `pencil`，本节不再要求白模产物。
 
 角色卡与场景卡锁定后，用 `canvas_write_node(kind=table, group="shot table")` 输出标准化镜头表。本步为强制步骤，不可与分镜或视频生成互换。
 
@@ -550,11 +556,11 @@ space-checkpoints: S01（全景）, S05（全景）
 
 ## STEP 6：分镜产物（文本 / 铅笔图）+ 白模相机与视频
 
-**分镜模式已在 STEP 0 定好**（`storyboardMode`），这里不再问、也不再弹模式卡：
+**本步开始先 `canvas_get_state()` 复核 `storyboardMode`**（用户可能已在 ⚙ 配置里改过）；不再问、也不再弹模式卡：
 - `text` / `pencil` → 本节只生成分镜文本（`pencil` 再加铅笔图）；
 - `blockout3d` → **几何已在 STEP 3.8 建好**，本节只做「加相机 → 渲白模 → 逐镜对账 → 用户确认」；分镜文本照旧要写（文本始终是权威产物）。
 
-若 STEP 0 之后用户改主意要切模式：`canvas_set_state(storyboardMode=…)`，并注意 `blockout3d` 要求回到 **STEP 3.8** 补几何。
+若复核发现模式与已做产物不一致（例如已是 `blockout3d` 但 STEP 3.8 没做）：**停下回 STEP 3.8** 补几何与代表帧；只在文字上改 state 不算完成切换。
 
 （剧集委托模式：分镜模式由集制作包 ⑥ 预填，**不弹卡**，直接按预填值执行。）
 
