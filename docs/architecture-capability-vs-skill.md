@@ -1,0 +1,373 @@
+# 能力面与 skill 的耦合体检：以 shuohao-skills 为参照系的架构升级分析
+
+> 本文是一次**取证 + 归因 + 升级方案**的记录，不是最终设计稿。
+> 取证对象：`shuohao-skills`（外部仓库，7 个自包含 skill）作为「理想 skill」参照，本插件的 12 个自带 skill 作为「现状」。
+> 分析日期：2026-11-23，分支 `shuohao-skills`，基线提交 `38a8462`。
+
+---
+
+## 0. 一句话结论
+
+**漂移的方向是「skill 把能力面的实现细节写进了自己的流程」，但根因不在 skill 写得啰嗦，而在于能力面没有把「模型/实现相关的约束」抽象成可查询的契约——于是 skill 只能靠硬编码去补,而代码又以这些硬编码为存在前提，形成闭环。**
+
+具体地说，有三类问题，严重程度递增：
+
+| 问题 | 现状 | 后果 |
+| --- | --- | --- |
+| **A. 能力面遗漏约束** | `comfy_list_workflows` 不返回帧数步进、提示词分段要求、时长上限 | 外部 skill 按自己的假设产出，进门才发现不匹配（**定向下游失败**） |
+| **B. 门硬编码了某个 skill 的词汇** | 地理门要求「参考锚点/可见墙」；镜头表门要求「七列」；H3 门要求 Ref2VA 六段 | 换一个 skill 就**整片被门拒绝**，而这些门对此类项目本应无辜 |
+| **C. 门主动点名具体 skill** | H3 门的拒绝文案写死「加载 h3-prompt-writing」 | 外部 skill 收到无法执行的修复指引，等于**代码替外部 skill 决定它该怎么改** |
+
+---
+
+## 1. 参照系的基线：shuohao-skills 为什么是「干净的」
+
+选它作参照，是因为它在**完全不知道本插件存在**的前提下实现了完整短剧管线——这本身就是一次天然的兼容性测试。
+
+### 1.1 它对插件零依赖
+
+```
+grep -rn "canvas_|comfy_generate|comfy_render|画布" skills/*/SKILL.md  →  0 结果
+```
+
+7 个 skill 中只有 `character-refs` 提到 ComfyUI，且是作为「用户自己的出图后端」选项之一（与 codex 出图、OpenAI API 并列），不是依赖。
+
+### 1.2 它的自包含是设计出来的，不是碰巧
+
+`AGENTS.md` 第 6 行：
+
+> skill 必须自包含、可单独拷走：不依赖任何第三方 skill（包括官方 skill）。外部方法论学习后内化成本仓库自己的 references 文档，注明学习来源。
+
+**这条约束正是我们缺的。** 它把「方法论复用」和「运行时依赖」分开了：H3 提示词方法论学自官方指南，但内化成 `references/h3-prompt.md`（自带文档），而不是"去加载 h3-prompt-writing skill"。
+
+### 1.3 它的交付物是纯数据契约
+
+每个 skill 都产出一个 `*.json` + Markdown + HTML 报告，脚本是**零依赖的确定性工具**（只用 Node 标准库，无 npm 依赖，不需要 install）。
+
+这意味着：**它的输出可以被任何消费方读取，包括我们的插件。** 理论上 shuohao-skills 的 `storyboard.json` 就应该是本插件的合法输入。
+
+### 1.4 它把「什么是硬门」定义在数据契约里
+
+`novel-storyboard` 有 18 道质量门，全部由脚本确定性检查，**且门检查的是 JSON 结构本身**（节拍全覆盖、每切 2–5 秒、台词装得进分镜、H3 对齐指令逐字对账……），不是"你有没有走我们规定的步骤"。
+
+这是关键区别：
+
+| | shuohao-skills | 本插件 |
+| --- | --- | --- |
+| 门检查什么 | **产物是否合格** | **流程是否被遵守** |
+| 谁来保证 | skill 自带脚本（跟 skill 一起拷走） | 插件代码（全局、无差别） |
+| 换 skill 时 | 各管各的门 | 旧门仍在，拦新 skill |
+
+---
+
+## 2. 现状取证：漂移在哪里
+
+### 2.1 工具耦合密度分布不均，且高度集中
+
+统计各 skill 的 SKILL.md 中出现的插件工具名次数：
+
+| skill | 工具提及 | 判定 |
+| --- | --- | --- |
+| `story-short-generator` | **170** | 🔴 极度耦合 |
+| `brand-promo-video-generator` | 61 | 🟠 高 |
+| `short-drama-series-production` | 44 | 🟠 高 |
+| `image-generate` / `skill-dryrun-debugger` | 18 | 🟡 中（合理：它们就是工具入口） |
+| `video-generate` | 17 | 🟡 中（合理） |
+| `blockout-3d` / `h3-image-prompt-writing` | 4 | 🟢 低 |
+| `h3-prompt-writing` | 2 | 🟢 低 |
+| `camera-direction` / `short-drama-series-writer` | **0** | 🟢 干净 |
+
+**结论：方法论类 skill（运镜、提示词写法）已经很干净；流程类 skill 全部重度耦合。**
+
+这符合直觉：方法论不关心谁执行，流程必须关心。但 `story-short-generator` 的 170 次不是"必须关心"的量级——它是把**每一次工具调用、每一个参数、每一个枚举**都写进了流程正文。
+
+### 2.2 耦合的三种形态
+
+抽查 `story-short-generator/SKILL.md`：
+
+**(a) 硬编码工具名与参数名**
+
+```
+canvas_approve   ×20    canvas_set_state ×15    canvas_get_state ×14
+canvas_record_check ×12  video_refine ×11        video_concat ×11
+comfy_list_workflows ×10 extract_frame ×9        comfy_generate_video ×8
+```
+
+这些本身是**合理的**——工具名是能力面的公开契约。但密度这么高说明能力面的抽象层次不够：一个"出角色卡"的动作需要 skill 记住 `comfy_generate_image(card_variant=..., asset_kind=..., character=..., paired_node_id=..., group=...)` 六个参数和它们的交互。
+
+**(b) 硬编码档位与风格枚举**
+
+```
+fast ×90    balanced ×57    quality ×75        （档位）
+cinematic-live-action / pixar-3d / ghibli / anime / ink-wash / comic / xianxia  （7 套风格）
+```
+
+而工具 schema 里同样写着：
+
+```js
+// lib/index.js:7556
+style: { type: 'string', description: '视觉风格 id（7 套之一，如 cinematic-live-action / pixar-3d）。' }
+```
+
+**同一个枚举在两个地方各自维护。** 更严重的是档位——`comfy_list_workflows` 的注释反复强调"以 comfy_list_workflows 为准，不要预设"，但 skill 里 `fast/balanced/quality` 出现了 222 次，且写死了"fast 832×480、balanced/quality 1344×768"这类**会随实现变化的数字**。
+
+**(c) 硬编码画布分组名**
+
+```
+groupOrder=["story planning","character cards","voice auditions","scene art direction",
+            "scene cards","prop cards","shot table","text storyboards",
+            "shot prompts","shot clips","final delivery"]
+```
+
+分组名**没有进代码**（`grep` 无结果），这是好的——插件确实做到了"分组由 skill 定义"。但这 11 个名字在 SKILL.md 里出现多次且必须精确匹配，属于"skill 内部一致性"，不算漂移。
+
+### 2.3 唯一的实质漂移证据：外部 skill 的输出进不了插件
+
+这是本次分析最重要的发现。用 shuohao-skills 的真实产物做端到端测试。
+
+**测试材料**：`skills/novel-storyboard/examples/渡口-storyboard.json`（《渡口》第 1 集完整分镜，10 段 34 切，是该项目自己的质量基准）。
+
+**测试 1：H3 提示词能否过 Ref2VA 门？**
+
+```
+段 E01-01 时长 15 秒，h3Prompt 实际含 3 段：
+  ✓ overall_soundscape
+  ✓ non_diegetic_music
+  ✓ integrated_multimodal_description
+
+插件 Ref2VA 门要求的 6 段：
+  ✗ subject_definitions    缺失
+  ✗ summary                缺失
+  ✗ retention_analysis     缺失
+  ✗ detailed_description   缺失
+```
+
+→ **必然 deny。** 而且这个 deny 会持续到连续 2 次后降级放行（`H3_GATE_MAX_DENIES = 2`），也就是说**前两段视频会被拒，用户看到两串报错，然后门自己放弃。**
+
+**测试 2：段时长能否对上插件的帧网格？**
+
+插件 `length` 参数步进 17 帧（124 帧 ≈ 5s）。上游按整数秒切段：
+
+```
+E01-01  15s → 360 帧  ✗ 会吸附到 362 帧 (15.08s)
+E01-02  14s → 336 帧  ✗ 会吸附到 328 帧 (13.67s)   ← 差 0.33 秒
+E01-03  12s → 288 帧  ✗ 会吸附到 294 帧 (12.25s)
+E01-04  11s → 264 帧  ✗ 会吸附到 260 帧 (10.83s)
+E01-05  13s → 312 帧  ✗ 会吸附到 311 帧 (12.96s)
+E01-06  12s → 288 帧  ✗ 会吸附到 294 帧 (12.25s)
+E01-07  11s → 264 帧  ✗ 会吸附到 260 帧 (10.83s)
+E01-08  14s → 336 帧  ✗ 会吸附到 328 帧 (13.67s)
+E01-09   9s → 216 帧  ✗ 会吸附到 209 帧 (8.71s)
+E01-10   8s → 192 帧  ✓
+
+9/10 段无法精确匹配
+```
+
+**后果链**：时长漂移 → 上游 H3 提示词里的切点时刻（`Picture 2 … aligns with the 3.00-second mark`）全部错位 → **逐字对账失效** → 音画不同步。而插件的 `comfy_list_workflows` **完全没有告诉调用方"帧数是 17 的步进"这件事**。
+
+这才是真正的漂移：**不是 skill 写错了，是能力面没交代清楚，让一个正确的 skill 必然做错。**
+
+---
+
+## 3. 归因：为什么会漂移
+
+### 3.1 根因一：能力面把「契约」和「实现」混在一起暴露
+
+`comfy_list_workflows` 返回的是：
+
+```
+video.reference2video	档位=fast / balanced / quality
+  [fast] ✓可用 · 长边 832 · 约 20s · 5 个并列实现
+```
+
+它告诉了你**分辨率**和**耗时**，但没告诉你：
+
+- 帧数步进（17）
+- 提示词是否要求特定分段结构
+- 单段最长时长
+- 是否需要参考图、几张
+
+这些恰恰是**下游 skill 必须知道才能产出合规产物**的约束。因为能力面没说，skill 只能靠人肉试验（"fast 832×480"就是这么来的），于是数字被写进 skill 正文，成为随实现变动的硬编码。
+
+**证据**：skill 里写着：
+
+> **同一条链内首遍尺寸必须一致**（≈同档：`fast` 832×480、`balanced`/`quality` 1344×768）
+
+这是从实测中反推出来的规则，被写成了 skill 的知识。一旦换实现（比如 `minimax-h3-ref2v-ctx-2k` 系列），这句话就错了，而 skill 不会自动跟着改。
+
+### 3.2 根因二：门检查「流程词汇」，而非「产物性质」
+
+看地理门的要求：
+
+```
+reason: `地理门未通过：… 修法：补「参考锚点」里的墙位字段，
+        或把地标写进绑定场景卡的可见清单（canvas_write_node 更新「空间地理卡」）`
+```
+
+「参考锚点」「空间地理卡」「可见清单」——这些都是 `story-short-generator` 的词汇。一个用 shuohao-skills 的 `novel-staging` 排站位的项目，**根本没有"参考锚点"这个概念**（它有 `staging.json` 的俯仰平面坐标），门一旦开启就永远过不去。
+
+镜头表一致性门同理，它按 title 里的 `Sxx` 去画布七列镜头表里找行——外部 skill 产出的分镜结构完全不同，找不到行就会 deny。
+
+### 3.3 根因三：门替外部 skill 做了决定
+
+H3 门最典型：
+
+```js
+reason: `H3 结构化 prompt 校验未通过，缺失：${missing}。
+         请调用 skill 工具加载 h3-prompt-writing，
+         按它的 references/studio-mapping.md 把本镜 prompt 重写为 ${expect} 后重新调用。`
+```
+
+一个用 shuohao-skills 的项目被拒时，会收到「去加载 h3-prompt-writing」的指令。这条指令对它是**错误的**——它的 H3 提示词是自己 `references/h3-prompt.md` 的规范，质量可能比 `h3-prompt-writing` 更高（它有 18 道门逐字对账）。
+
+**代码在这里扮演了一个它不该扮演的角色：标准制定者。**
+
+---
+
+## 4. 升级方案
+
+原则：**能力面负责"能不能跑"，skill 负责"好不好看"。** 门的地位下降为"能力面的前提条件"，而不是"流程的合规检查"。
+
+### 4.1 P0：能力面暴露完整约束（补 A 类问题）
+
+`comfy_list_workflows` 增加**机器可读的约束描述**，让 skill 不靠猜：
+
+```js
+{
+  capability: 'video.reference2video',
+  tiers: {
+    balanced: {
+      available: true,
+      delivery: { longSide: 1344 },
+      timing: {
+        frameStep: 17,          // ← 新增：帧数必须是 5 + 17k
+        fps: 24,
+        maxFrames: 362,         // ← 新增：单段上限
+        minFrames: 5,
+      },
+      promptContract: {         // ← 新增：提示词结构要求
+        id: 'minimax-h3-ref2va',
+        requiredSections: ['subject_definitions', 'summary', 'retention_analysis',
+                           'detailed_description', 'overall_soundscape', 'non_diegetic_music'],
+        reference: '@document/minimax-h3-ref2va',   // ← 指向插件自带的规范文档
+      },
+      references: { maxImages: 9, maxVideos: 3, maxAudios: 3 },
+    },
+  },
+}
+```
+
+这样外部 skill 可以在**产出前**查询约束，而不是产出后被门打回。
+
+配套提供一个**预检工具**（纯函数、不渲染、不花钱）：
+
+```js
+check_shot_plan({ shots: [...], capability: 'video.reference2video', tier: 'balanced' })
+// → { ok: false, issues: [
+//      { field: 'E01-02.length', value: 336, message: '帧数 336 不在 5+17k 网格上，最近可用 328 / 345' },
+//      { field: 'E01-01.prompt', message: '缺少 subject_definitions 段（minimax-h3-ref2va 契约）' },
+//    ] }
+```
+
+**这就是把"门"从"执行前打回"变成"执行前自查"**，而且是不消耗采样额度的。
+
+### 4.2 P0：门改为「性质校验」，不再检查流程词汇
+
+把门的判定依据从"你符不符合我的流程"换成"这个产物符不符合能力面契约"：
+
+| 门 | 现状 | 改为 |
+| --- | --- | --- |
+| H3 结构化门 | 硬编码 Ref2VA 六段 | 从 `promptContract.requiredSections` 读取——**契约变了门自动跟着变**，且外部 skill 可用 `promptContract` 声明自己的规范（注册表可插拔） |
+| 地理门 | 要求「参考锚点/可见墙」 | 改为可选的能力：只有项目声明了 `geographyModel` 才启用 |
+| 镜头表门 | 按 `Sxx` 找七列表 | 改为读 `planProvider` 声明的数据源；无声明则跳过 |
+
+关键改动是**门不再点名具体 skill**。拒绝文案改为：
+
+```js
+// 现在
+`…请调用 skill 工具加载 h3-prompt-writing，按它的 references/studio-mapping.md 重写…`
+
+// 改为
+`…缺失段：${missing}。本能力要求的提示词契约见 ${promptContract.id}
+ （可用 comfy_list_workflows 查询全文）。若你的 skill 有自己的规范，
+ 请在 project.json 声明 promptContract 覆盖。`
+```
+
+### 4.3 P1：把 skill 定义的"流程词汇"变成声明而非代码
+
+现在"七列镜头表""空间地理卡""参考锚点"这些词散落在代码的拒绝文案里。应改为**由 skill 在 `canvas_set_state` 时声明自己的词汇表**：
+
+```js
+canvas_set_state({
+  vocabulary: {
+    shotTableColumns: ['镜号', '景别', '运镜', '时长', '台词', '提示词', '续接'],
+    geographyCardTitle: '空间地理卡',
+    shotIdPattern: '^S\\d{2}$',
+  },
+})
+```
+
+门读这些声明来定位数据，而不是硬编码。这样 shuohao-skills 的项目只要声明 `shotIdPattern: '^E\\d{2}-\\d{2}$'` 就能复用计划门。
+
+**这是本次分析里我认为价值最高的改动**：它让"门"从**流程的守卫**变成**能力的护栏**，两者解耦。
+
+### 4.4 P1：skill 与插件的关系改为「输入/输出契约」
+
+参照 shuohao-skills 的做法，把 skill 的产出定义为**纯数据契约**，插件只消费数据：
+
+```
+skill 产出 storyboard.json  →  插件读取（不关心是谁产的）
+                          └→  每段的 cuts/h3Prompt/duration 转成 shot plan
+                          └→  check_shot_plan 预检
+                          └→  逐段生成 → 拼接
+```
+
+这意味着需要一个**通用的分镜数据契约**（比现在的七列镜头表更通用）：集 → 段 → 切，段有时长与提示词，切有构图字段。这恰好就是 shuohao-skills 的 `storyboard.json` 形状。
+
+### 4.5 P2：内置 skill 瘦身
+
+`story-short-generator` 的 170 次工具提及应压缩到方法论层：
+
+- 保留：步骤顺序、什么算做好、失败梯度、用户确认时机
+- 移出：具体参数组合（由能力面 schema + 示例给）、档位数字（由 `comfy_list_workflows` 给）、帧数计算（由 `check_shot_plan` 给）
+
+目标是把流程 skill 从"操作手册"变成"导演手册"。参考 shuohao-skills——它的 `novel-storyboard` 有 190 行 SKILL.md + 2135 行确定性脚本，脚本承担了所有确定性计算，SKILL.md 只讲**为什么这么做**。
+
+---
+
+## 5. 验证计划
+
+本分支的目的就是验证「不同 skill 驱动插件能力」是否可行。建议按这个顺序：
+
+| 阶段 | 做什么 | 通过标准 |
+| --- | --- | --- |
+| **V1** | 用 shuohao-skills 的 `渡口-storyboard.json` 作为输入，把第 1 段转成插件 shot plan，跑 `check_shot_plan` | 能列出全部不兼容点（帧网格 9/10 段、提示词契约 4 段缺失），零渲染 |
+| **V2** | 实现 `promptContract` 可插拔 + `check_shot_plan`，让外部 skill 声明自己的 H3 规范 | 带自定义契约的项目，H3 门零 deny 通过 |
+| **V3** | 用一个 shuohao 分镜段真实生成一次视频 | 时长与提示词切点对得上，无需人工改 prompt |
+| **V4** | 把 shuohao-skills 的一两个 skill 移植到插件侧，测量 SKILL.md 行数变化 | 流程 skill 工具提及数下降 ≥ 50% |
+
+---
+
+## 6. 附件：本次取证的可复现命令
+
+```bash
+# 上游输出 vs Ref2VA 六段契约
+cd ~/Workspace/shuohao-skills/skills/novel-storyboard
+node -e "const d=require('./examples/渡口-storyboard.json');console.log([...d.episodes[0].segments[0].h3Prompt.matchAll(/^([a-z_]+):/gm)].map(m=>m[1]))"
+
+# 段时长 vs 17 帧网格
+node -e "const d=require('./examples/渡口-storyboard.json');
+d.episodes[0].segments.forEach(s=>{const f=Math.round(s.cuts.reduce((a,c)=>a+c.seconds,0)*24);
+console.log(s.id, f, f===(Math.round((f-5)/17)*17+5)?'OK':'OFF')})"
+
+# 本插件 skill 的工具耦合密度
+cd ~/Workspace/short-video/dsh-short-video-studio
+for f in skills/*/SKILL.md; do echo -n "$(basename $(dirname $f)) ";
+grep -oE "comfy_[a-z_]+|canvas_[a-z_]+|extract_[a-z_]+|video_[a-z_]+" "$f" | wc -l; done
+
+# 门里硬编码的流程词汇
+grep -nE "reason: \`[^\`]*(镜头表|分镜|角色卡|场景卡|参考锚点)" lib/index.js
+
+# 门点名 skill
+grep -n "reason: \`" lib/index.js | grep -i skill
+```
