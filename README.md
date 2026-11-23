@@ -95,7 +95,7 @@ dsh plugin --profile web add dsh-short-video-studio
 dsh web   # 重启后会话出现「画布」tab；自带 skill 已自动装到 ~/.dsh/skills/
 ```
 
-安装后自动完成三件事：`skills/` 下 skill 复制到 `~/.dsh/skills/`（**版本戳刷新**：每个副本的 `.dsh-studio-manifest` 记下插件版本 + 内容哈希，内容被你改过就只提示、绝不覆盖，没改过才随插件升级刷新；`DSH_SVS_SKILL_REFRESH=off` 关掉刷新、`=force` 连改过的也覆盖）；Web 设置页新增 **ComfyUI** 配置菜单；会话多出「画布」视图 tab。
+安装后自动完成三件事：`skills/` 下 skill 复制到 `~/.dsh/skills/`（**版本戳刷新**：每个副本的 `.dsh-studio-manifest` 记下插件版本 + 内容哈希，内容被你改过就只提示、绝不覆盖，没改过才随插件升级刷新；`DSH_SVS_SKILL_REFRESH=off` 关掉刷新、`=force` 连改过的也覆盖）。**从 git 工作树加载（开发本插件时）默认不同步 skills**，免得边改边被推到 `~/.dsh/skills` 再撞上「你改过，未覆盖」；要强制同步设 `DSH_SVS_SKILL_SYNC=on`，要彻底关掉设 `DSH_SVS_SKILL_SYNC=off`（旧开关 `DSH_SVS_SKILL_INSTALL=off` 仍然最优先），配置文件里等价键是 `skillSync: auto|on|off`（缺省 `auto`）；Web 设置页新增 **ComfyUI** 配置菜单；会话多出「画布」视图 tab。
 
 开始创作：在会话里说
 

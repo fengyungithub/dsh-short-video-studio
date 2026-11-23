@@ -5,6 +5,23 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — skill 同步可关闭，开发态默认不同步
+
+> 问题：插件从**仓库工作树**加载时（开发本插件），每次重启都把仓库里的 skills 推到
+> `~/.dsh/skills`；随后继续改仓库 skill，下次启动就撞上「内容与安装记录不符（你改过），
+> 本次未覆盖」——既刷屏，又让开发中的 skill 永远不同步。此前只有一个
+> `DSH_SVS_SKILL_INSTALL=off`，但那是给试运行用的，不适合当日常开发默认。
+
+- 新增 **`DSH_SVS_SKILL_SYNC=auto|on|off`**（启动环境变量；配置文件等价键 `skillSync`），缺省 `auto`
+  - `auto` = **从 git 工作树加载就不同步**，安装态（npm/插件目录）照常同步
+  - `on` 强制同步 / `off` 永不同步
+  - 旧开关 `DSH_SVS_SKILL_INSTALL=off` 仍**最优先**（试运行与离线测试继续用它）
+- 跳过时**在启动日志里说明原因**，不再静默——静默会让人以为同步坏了；
+  不想看这行设 `DSH_SVS_SKILL_QUIET=on`
+- 测试：新增 `smoke-skill-sync`（15 项，已并入 `npm run smoke`），覆盖默认策略、
+  四个显式取值、非法值回落、老开关优先级、配置文件生效，以及**端到端断言
+  `apply()` 在 off 时确实不建 `~/.dsh/skills`、on 时确实装出本仓库的 skill**
+
 ### Unreleased — 画布改成卡片墙（点击展开详情）
 
 > 问题：节点全宽竖排，实测 63 个画布 / 1907 个节点，单画布最多 162 节点 13 组。

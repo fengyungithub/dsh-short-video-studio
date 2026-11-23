@@ -139,6 +139,10 @@ dsh web        # 重启后：会话出现「画布」tab，设置页多出 Comfy
    - 内容**被你改过** → **只提示、绝不覆盖**；
    - 源 bundle 里已删除的、且带本插件安装戳的 skill → **孤儿回收**（自动删除）。**没有安装戳的目录永不删**；
    - 环境变量：`DSH_SVS_SKILL_REFRESH=off` 关掉刷新（只做首次安装），`=force` 连你改过的也强制覆盖 / 回收。
+   - **是否同步**（`DSH_SVS_SKILL_SYNC=auto|on|off`，缺省 `auto`；配置文件等价键 `skillSync`）：
+     - `auto`：**从 git 工作树加载（开发本插件）时不同步**；从安装目录加载时同步
+     - `on`：总是同步　`off`：永不同步（等同旧的 `DSH_SVS_SKILL_INSTALL=off`，后者仍最优先）
+     - 跳过时会在启动日志里说明原因；不想看这行提示设 `DSH_SVS_SKILL_QUIET=on`
 2. **设置页新增** 「ComfyUI」配置卡片（DSH 设置 → ComfyUI）。
 3. **会话多出**「画布」视图 tab（默认；可改为挂在右侧栏，见 3.1）。
 
