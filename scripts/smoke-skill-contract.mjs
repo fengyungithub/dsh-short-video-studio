@@ -94,10 +94,10 @@ for (let i = 1; i < fixture.shots.length; i++) {
 }
 
 const canonicalGroups = [
-  'story planning', 'character cards', 'voice auditions', 'scene cards', 'prop cards',
+  'story planning', 'character cards', 'voice auditions', 'scene art direction', 'scene cards', 'prop cards',
   'shot table', 'text storyboards', 'shot prompts', 'shot clips', 'final delivery',
 ]
-eq('fixture groupOrderVersion = 10 组', fixture.params.groupOrderVersion, canonicalGroups)
+eq('fixture groupOrderVersion = 11 组', fixture.params.groupOrderVersion, canonicalGroups)
 
 // ── 3. 三个 SKILL.md 的文本契约 ──────────────────────────────────────
 const ssg = read('skills/story-short-generator/SKILL.md')
@@ -124,7 +124,7 @@ function quotedArrays(text) {
   )
 }
 const lists = [...quotedArrays(ssg), ...quotedArrays(prod), ...quotedArrays(run)]
-ok('三处 groupOrder 都等于 10 组', lists.length >= 3 && lists.every((l) => JSON.stringify(l) === JSON.stringify(canonicalGroups)), `找到 ${lists.length} 处`)
+ok('三处 groupOrder 都等于 11 组', lists.length >= 3 && lists.every((l) => JSON.stringify(l) === JSON.stringify(canonicalGroups)), `找到 ${lists.length} 处`)
 
 const checks = [...pack.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1]))
 ok('PACK 自检 12 项连续编号', JSON.stringify(checks.slice(-12)) === JSON.stringify([1,2,3,4,5,6,7,8,9,10,11,12]))

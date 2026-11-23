@@ -88,7 +88,11 @@ const CHROME_CANDIDATES = [
 ]
 const exe = CHROME_CANDIDATES.find((p) => existsSync(p))
 if (!puppeteer || !exe) {
-  console.error('未安装 puppeteer-core 或未找到 Chrome — 跳过配置面板预览')
+  // 配置面板预览同样需要真实浏览器；缺工具时显式 SKIP，不静默当通过。
+  // puppeteer-core 不是项目依赖（已随 PDF 导出一起移除），需要时本地自行安装。
+  console.error(!puppeteer
+    ? 'SKIP（未做任何断言）：未解析到 puppeteer-core（可选本地工具，不在项目依赖里）'
+    : 'SKIP（未做任何断言）：未找到 Chrome / Chromium')
   server.close()
   process.exit(0)
 }

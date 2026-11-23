@@ -126,6 +126,8 @@
     "shot:check:selftest": "node scripts/check-shot-plan.mjs --selftest",
     "smoke:capability-contract": "node scripts/smoke-capability-contract.mjs",
     "skill:dryrun:shape": "node scripts/skill-dryrun.mjs --skill story-short-generator --scenario scripts/fixtures/skill-dryrun/shot-shape-invariants.json",
-    "skill:dryrun:contract": "node scripts/skill-dryrun.mjs --skill story-short-generator --scenario scripts/fixtures/skill-dryrun/contract-decoupling.json"
+    "skill:dryrun:contract": "node scripts/skill-dryrun.mjs --skill story-short-generator --scenario scripts/fixtures/skill-dryrun/contract-decoupling.json",
+    "wf:gen": "node scripts/make-h3-variants.mjs && node scripts/add-latent-save.mjs",
+    "wf:verify": "node scripts/verify-h3-variants.mjs && node scripts/smoke-regenerate.mjs && node scripts/smoke-ref-video.mjs"
   }
 }

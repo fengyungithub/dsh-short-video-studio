@@ -145,7 +145,12 @@ const CHROME_CANDIDATES = [
 ]
 const exe = CHROME_CANDIDATES.find((p) => existsSync(p))
 if (!puppeteer || !exe) {
-  console.error(!puppeteer ? '未安装 puppeteer-core' : '未找到 Chrome', '— 跳过画布主题预览')
+  // 这些断言需要真实浏览器（要读渲染后的 DOM）。缺工具时**显式 SKIP**，
+  // 不要静默当通过——否则在没装浏览器的机器上，测试会「全绿」却什么都没验。
+  // puppeteer-core 不是项目依赖（已随 PDF 导出一起移除），需要时本地自行安装。
+  console.error(!puppeteer
+    ? 'SKIP（未做任何断言）：未解析到 puppeteer-core（可选本地工具，不在项目依赖里）'
+    : 'SKIP（未做任何断言）：未找到 Chrome / Chromium')
   server.close()
   process.exit(0)
 }

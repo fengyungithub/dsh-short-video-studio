@@ -23,9 +23,9 @@ canvas_set_state(flow="series", aspectRatio="9:16", duration="90 秒（默认；
                  mode="balanced", imageTier="balanced", delivery="native",
                  characterCardVariant="single", voicePlan="existing", subtitles="none", language="zh",
                  style="cinematic-live-action", bgmMode="none", reviewMode="batch", shotGate="verdict",
-                 groupOrder=["story planning","character cards","voice auditions","scene cards",
-                             "prop cards","shot table","text storyboards","shot prompts",
-                             "shot clips","final delivery"])
+                 groupOrder=["story planning","character cards","voice auditions","scene art direction",
+                             "scene cards","prop cards","shot table","text storyboards",
+                             "shot prompts","shot clips","final delivery"])
 ```
 
 > `production-state.json` 的 `stage` 从 `package` 走到 `delivered`，**每步都先写文件再回复用户**。
