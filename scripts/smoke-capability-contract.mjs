@@ -221,6 +221,8 @@ console.log('[9] check_shot_plan 工具')
     },
     effect: (fn) => { try { const d = fn(); return typeof d === 'function' ? d : () => {} } catch { return () => {} } },
   }, { get(target, prop) { return prop in target ? target[prop] : () => () => {} } })
+  // 关掉 skill 安装：本测试只需要工具注册，不该碰 ~/.dsh/skills（沙箱会拦，也属越界副作用）
+  process.env.DSH_SVS_SKILL_INSTALL = 'off'
   apply(mockCtx)
 
   const tools = _internals.makeTools()
@@ -269,6 +271,37 @@ console.log('[9] check_shot_plan 工具')
   // render 不抛
   ok('render 正常输出', typeof t.output.render({}, r1) === 'string' && t.output.render({}, r1).includes('预检'))
   ok('render 在失败时也不抛', typeof t.output.render({}, r4) === 'string')
+}
+
+
+// ---------------------------------------------------------------------------
+// [10] 链约束（「同链各镜必须同档」的代码依据）
+//      SKILL.md 已把这条事实收敛到单一权威落点，数字改为查询；
+//      这里用导出的 chainGraphMismatch 锁住它背后真正的判据：**首遍尺寸一致**。
+// ---------------------------------------------------------------------------
+console.log('[10] 链约束（首遍尺寸判据）')
+{
+  const { chainGraphMismatch } = await import('../lib/index.js')
+  ok('chainGraphMismatch 可取', typeof chainGraphMismatch === 'function')
+
+  // 同首遍尺寸 → 可续接（即便交付尺寸不同：graphWidth 优先于 width）
+  eq('首遍相同、交付不同 → 允许',
+    chainGraphMismatch({ width: 2688, height: 1536, graphWidth: 1344, graphHeight: 768 }, { w: 1344, h: 768 }), null)
+  // 首遍不同（≈跨档）→ 拒绝
+  ok('首遍不同 → 报错',
+    typeof chainGraphMismatch({ width: 832, height: 480 }, { w: 1344, h: 768 }) === 'string')
+  ok('报错信息点明首遍尺寸',
+    /首遍尺寸/.test(chainGraphMismatch({ width: 832, height: 480 }, { w: 1344, h: 768 })))
+  // 旧节点没记尺寸 → 不判死
+  eq('旧节点缺尺寸 → 放行', chainGraphMismatch({}, { w: 100, h: 100 }), null)
+
+  // 与 SKILL.md「同档」说法对齐：fast 与 balanced/quality 的首遍尺寸确实不同
+  const refFast = loadManifest('minimax-h3-ref2v-fast-pika')
+  const refBal = loadManifest('minimax-h3-ref2v-balanced')
+  const longOf = (m) => (m.modes && m.modes[m.tier] && m.modes[m.tier].longSide) || m.resolution?.longSide || null
+  const lf = longOf(refFast)
+  const lb = longOf(refBal)
+  ok(`fast 首遍长边(${lf}) 与 balanced(${lb}) 不同 → 混档必然踩线`, lf !== lb)
 }
 
 console.log(`\n${pass} 通过 / ${fail} 失败`)
