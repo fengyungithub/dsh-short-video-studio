@@ -371,3 +371,103 @@ grep -nE "reason: \`[^\`]*(镜头表|分镜|角色卡|场景卡|参考锚点)" l
 # 门点名 skill
 grep -n "reason: \`" lib/index.js | grep -i skill
 ```
+
+---
+
+## 7. V1 实证结果（已完成）
+
+用 `渡口-storyboard.json`（shuohao-skills 自己的质量基准，1 集 10 段 34 切）跑通预检，零渲染、零成本。
+
+**工具**：`scripts/check-shot-plan.mjs` + `lib/shot-plan-check.js`
+
+```bash
+node scripts/check-shot-plan.mjs --plan <storyboard.json> [--capability <能力>] [--tier <档位>]
+node scripts/check-shot-plan.mjs --selftest     # 25 项
+```
+
+### 7.1 结果：19 个 error，两个独立根因
+
+| 类型 | 数量 | 说明 |
+| --- | --- | --- |
+| `duration-off-grid` | **9/10 段** | 帧网格对不上，平均漂移 **0.319 秒**，最大 **0.625 秒** |
+| `prompt-sections-missing` | **10/10 段** | 走 r2v 路径时缺 4 段；走 i2v 路径则完全合规 |
+
+逐段漂移：
+
+```
+E01-01  360 帧 → 362 帧 (+0.625s)     E01-06  288 帧 → 294 帧 (+0.458s)
+E01-02  336 帧 → 345 帧 (+0.333s)     E01-07  264 帧 → 277 帧 (+0.167s)
+E01-03  288 帧 → 294 帧 (+0.458s)     E01-08  336 帧 → 345 帧 (+0.333s)
+E01-04  264 帧 → 277 帧 (+0.167s)     E01-09  216 帧 → 226 帧 (+0.292s)
+E01-05  312 帧 → 328 帧 (+0.042s)     E01-10  192 帧 ✓
+```
+
+### 7.2 新发现：问题比我原先判断的更深
+
+原分析 §3.2 说「门检查流程词汇而非产物性质」。V1 暴露出一个更精确的形态：
+
+**分镜图是参考图（`Picture 1..N` 锚定切点）→ 语义上就是 r2v；但 shuohao 的提示词结构是 3 段式 → 结构上像 i2v。**
+
+插件的 H3 门**只看 `capability` 不看语义**：
+
+```js
+// lib/index.js:5398-5400
+const isI2V = capability === 'video.image2video'
+const required = isI2V ? H3_I2V_SECTIONS : H3_REF2V_SECTIONS
+```
+
+于是同一份完全正确的提示词：
+
+- 走 `video.image2video` → 零 prompt 错误
+- 走 `video.reference2video` → 10 段全拒
+
+**而 shuohao 的分镜图用法恰恰是 r2v 语义。** 也就是说：它的产物在语义上最该走的那条路径，恰好是插件会拒绝它的那条。这个矛盾不是靠改 skill 能解决的——**是「能力形状」与「提示词契约」两个维度被代码错误地绑定在了一起。**
+
+### 7.3 对升级方案的修正
+
+原方案 §4.2 提议「门从 `promptContract.requiredSections` 读取」——方向对，但不够。V1 表明还需要：
+
+**把「视频形状」（r2v / i2v）与「提示词契约」解耦成两个独立维度。**
+
+```
+视频形状    = 输入怎么给（参考图绑定 / 首末帧串联 / 纯文本）
+提示词契约  = 提示词怎么写（Ref2VA 六段 / I2VA 三段 / 自定义）
+```
+
+当前代码把前者当成了后者的选择依据（`isI2V → required`），这是硬耦合。正确做法：
+
+```js
+// 每个项目/每次调用声明自己的提示词契约，不随形状变
+promptContract: 'minimax-h3-i2va'   // 形状 r2v + 三段式契约 = 合法组合
+```
+
+这样 shuohao 的项目只需声明一次 `promptContract: 'minimax-h3-i2va'`，就能用 r2v 形状（参考图绑定）而保持它自己的三段式提示词。
+
+### 7.4 帧网格这条：需要能力面补机读字段
+
+V1 证实了 §4.1 的核心判断。`comfy_list_workflows` 目前返回：
+
+```
+video.reference2video  [balanced] ✓可用 · 长边 1344 · 约 166s · 11 个并列实现
+```
+
+**没有 `frameStep: 17` / `minFrames: 5` / `maxFrames: 362`。** 外部 skill 不知道网格，就只能按整数秒切段，于是 90% 的段必然漂移。
+
+这也解释了为什么插件自己的 skill 要写「同一条链内首遍尺寸必须一致（fast 832×480…）」——**当能力面不提供约束时，skill 只能靠实测反推再硬编码。** 补上机读字段，这些硬编码就可以从 skill 里删掉。
+
+### 7.5 一个副产品：验证了预检工具本身
+
+`check-shot-plan.mjs --selftest` 的 25 项断言里，有 2 项是**与插件真实实现交叉验证**的：
+
+```js
+// 逐帧对比 1–400 帧，本模块的 snapDuration 必须与 lib/index.js 的 snapLengthToGrid 同结果
+for (let fr = 1; fr <= 400; fr++) {
+  const mine = snapDuration(fr / 24, timing).snapped
+  const theirs = snapLengthToGrid(fr, [17, 5])
+  ...
+}
+```
+
+这项测试在编写过程中**真的抓到了一次 bug**：我最初用「就近取整」，而插件实际是「向上取整」（`lib/index.js:546` 的 `snapLengthToGrid` 用 `Math.ceil`）。两个实现会给出不同的吸附结果，导致预检报告低估漂移。修掉之后逐帧一致。
+
+**这正说明了方案的价值**：预检工具如果不与真实实现绑定，它自己就会成为新的漂移源。`check_shot_plan` 落地时必须带这种 cross-check。
