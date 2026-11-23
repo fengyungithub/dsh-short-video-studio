@@ -5,6 +5,18 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 移除 PDF 导出与 puppeteer 依赖
+
+> 问题：每个文本/表格节点写入时都跑一次 HTML→PDF（puppeteer-core + 本机 Chrome），单节点 3–4s。
+> 一个可选交付形态，换来一个几十 MB 的运行时依赖，且拖慢每一次写节点。
+
+- **`lib/pdf.js` 删除**：连带 `detectPdfTool` / `htmlToPdf` 与三档兜底链（puppeteer → Chrome CLI → soffice → cupsfilter）全部移除
+- **`exportTextNode` 改为只写 .html**：零依赖，直接 `writeFile`。节点 `file` 字段从 `<id>.pdf` 变为 `<id>.html`
+- **`package.json` 移除 `puppeteer-core`**：`dependencies` 清空（本插件现在零运行时依赖）
+- **`smoke-pdf` → `smoke-text-export`**：改测 .html 导出链路（20 项断言：文件存在、是完整 HTML、markdown 渲染、表格渲染、`exportFiles:false` 跳过、无 PDF 残留）
+- **`TEXT_NODE_EXPORT_PDF` → `TEXT_NODE_EXPORT_DELIVERABLE`**：名字不再暗示格式
+- 文档（README / USER-MANUAL / channel-delivery）同步：飞书送达的文本产物从 PDF 变 HTML
+
 ### Unreleased — 批准账本硬化：账本必须能证明「人答过」
 
 > 问题：`canvas_approve` 的账本只有 `by:'canvas_approve'` 一个来源，没有 ask 引用、没有渠道签名——门只防「忘了调工具」，不防「没问过人」。实测会话：策略切到 `never` 后 AI 自批 4 次（note 甚至写「用户已关闭交互确认，由 AI 代为落账」），插件照收；审计 A1 只数 `ask_user_question` 调用、不校验答案，无视频时 A2/A3/A5 真空判 ✓，给出 6/8 的错觉。另有覆盖写 bug：`assets` 批准整表覆盖，批第二张卡时把刚批过的第一张挤出账本，deny 文案还把它伪装成「先出锁定选项卡」。设计稿：[`docs/open-issues.md`](docs/open-issues.md) 的批准账本条目。

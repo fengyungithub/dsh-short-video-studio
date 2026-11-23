@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _internals } from '../lib/index.js'
 
-const { collectUndelivered, deliverPending, makePreAskDeliverListener, markdownToHtml, renderNodeHtml, exportTextNode, deliveryFilename, TEXT_NODE_EXPORT_PDF } = _internals
+const { collectUndelivered, deliverPending, makePreAskDeliverListener, markdownToHtml, renderNodeHtml, exportTextNode, deliveryFilename, TEXT_NODE_EXPORT_DELIVERABLE } = _internals
 
 let passed = 0
 function ok(cond, name) {
@@ -100,8 +100,8 @@ console.log('# collectUndelivered')
       { id: 'a', kind: 'image', media: 'canvas/s/a.png', status: 'ready', order: 2 },
       { id: 'b', kind: 'video', media: 'canvas/s/b.mp4', status: 'ready', params: { deliveredAt: 1 }, order: 3 },
       { id: 'c', kind: 'image', media: '', status: 'ready', order: 4 },
-      { id: 'd', kind: 'text', title: '简报', content: 'x', file: 'canvas/s/d.pdf', status: 'ready', order: 1 },
-      { id: 'e', kind: 'table', content: 'y', file: 'canvas/s/e.pdf', status: 'ready', params: { deliveredAt: 1 }, order: 5 },
+      { id: 'd', kind: 'text', title: '简报', content: 'x', file: 'canvas/s/d.html', status: 'ready', order: 1 },
+      { id: 'e', kind: 'table', content: 'y', file: 'canvas/s/e.html', status: 'ready', params: { deliveredAt: 1 }, order: 5 },
       { id: 'f', kind: 'image', media: 'canvas/s/f.png', status: 'pending', order: 6 },
       { id: 'g', kind: 'audio', media: 'canvas/s/g.mp3', status: 'ready', order: 7 },
     ],
@@ -111,8 +111,8 @@ console.log('# collectUndelivered')
   ok(paths.includes('canvas/s/a.png'), 'image 未送达 → 收集')
   ok(!paths.includes('canvas/s/b.mp4'), 'video 已送达 → 跳过')
   ok(!paths.includes(''), '无 media → 跳过')
-  ok(paths.includes('canvas/s/d.pdf'), `text 有 file 未送达 → 收集 (TEXT_NODE_EXPORT_PDF=${TEXT_NODE_EXPORT_PDF})`)
-  ok(!paths.includes('canvas/s/e.pdf'), 'table 已送达 → 跳过')
+  ok(paths.includes('canvas/s/d.html'), 'text 有 file 未送达 → 收集')
+  ok(!paths.includes('canvas/s/e.html'), 'table 已送达 → 跳过')
   ok(!paths.includes('canvas/s/f.png'), '非 ready → 跳过')
   ok(paths.includes('canvas/s/g.mp3'), 'audio 未送达 → 收集')
   ok(pending[0].node.id === 'd', '按 order 升序（d 先于 a）')

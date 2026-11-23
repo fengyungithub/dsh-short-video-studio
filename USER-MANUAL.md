@@ -77,7 +77,7 @@
 | 视频超分 | 对画布上**已有的视频节点**做像素空间 ×2 / ×4 放大，音轨原样带回 |
 | 画布 | 文本 / 表格 / 图片 / 视频节点的预览、编辑、分组、排序、作废、删除 |
 | 资产库 | 图片 / 视频 / 文本跨会话复用；图片类可直接作参考图 |
-| 多渠道交付 | Web 画布 / TUI 绝对路径 / 飞书自动送达（文本转 PDF） |
+| 多渠道交付 | Web 画布 / TUI 绝对路径 / 飞书自动送达（文本转 HTML） |
 
 ### 1.3 它不能做什么（重要）
 
@@ -111,7 +111,6 @@
 | ComfyUI | 已在本机（或可达的主机）运行，默认 `http://localhost:8188` | 生成全部在它上面跑 |
 | 模型权重 | 至少装齐你要用的那套（见 2.3） | 内置默认 = FLUX 2（图片）+ MiniMax H3（视频） |
 | 可选：ffmpeg | 有则拼接走零重编码 | 没有会自动退化到 ComfyUI 纯节点链路，功能不缺失 |
-| 可选：Chrome / Chromium | 文本节点导出 PDF（飞书交付）用 | 没有会退化为 .html |
 
 ### 2.2 安装插件
 
@@ -1102,13 +1101,13 @@ STEP 8 会：**拼接全片**（`video_concat`，含音轨）→（按开场选�
 |---|---|---|
 | **Web** | ✅ | 画布内直接预览；媒体经宿主内网路由伺服 |
 | **TUI** | ❌ | 工具返回**绝对路径**，你自己打开 / 拷贝 |
-| **飞书（dsh-lark）** | ❌ | **每次提问前自动送达**：媒体发原文件，文本导出 **PDF** |
+| **飞书（dsh-lark）** | ❌ | **每次提问前自动送达**：媒体发原文件，文本导出 **HTML** |
 
 ### 12.1 飞书自动送达的工作方式
 
 - 触发时机：**每次 `ask_user_question` 执行前**，插件把画布中**未送达**的产物发出去。
-- **媒体**（图片 / 视频 / 音频）直接发原文件；**文本 / 表格**节点在写入画布时就已导出 PDF（puppeteer-core → Chrome CLI → soffice → cupsfilter 逐级兜底；全都没有则兜底 **.html**），随同送达——**飞书可直接预览 PDF**。
-- **文件名取自节点标题**（如 `主角卡.png`、`简报.pdf`、`S01-片段.mp4`）——所以**给节点起有意义的名字**（「S01 片段」而不是「视频1」）。
+- **媒体**（图片 / 视频 / 音频）直接发原文件；**文本 / 表格**节点在写入画布时就已导出 **.html**（零依赖，直接写文件），随同送达。
+- **文件名取自节点标题**（如 `主角卡.png`、`简报.html`、`S01-片段.mp4`）——所以**给节点起有意义的名字**（「S01 片段」而不是「视频1」）。
 - 成功会记 `params.deliveredAt` 去重；失败记 `params.deliveryError`，**下次 ask 前自动重试**。
 - **群聊**会先弹**审批卡**再出选项卡，由你在飞书里确认（这是渠道的安全设计，不可绕过）。
 - **单文件上限默认 20 MiB（可配）**：超限的产物送达失败并记录原因，改用 fast 档 / 更短镜头 / 分镜分开发，或到画布取。
@@ -1116,7 +1115,7 @@ STEP 8 会：**拼接全片**（`video_concat`，含音轨）→（按开场选�
 ### 12.2 三条纪律
 
 1. **不要手动调 `send_file`**——自动送达已经做了，手动调会重复发送。
-2. **文本要点同时写进回复**：简报 / 大纲 / 镜头表 / 分镜除 PDF 文件外，Agent 会把要点写进回复正文，飞书回复本身即可读。
+2. **文本要点同时写进回复**：简报 / 大纲 / 镜头表 / 分镜除 .html 文件外，Agent 会把要点写进回复正文，飞书回复本身即可读。
 3. **没有 `send_file` 的渠道（Web / TUI）不会推送**，产物已在画布 / 工作区，无需额外操作。
 
 ### 12.3 飞书创作的实际体验
@@ -1365,7 +1364,7 @@ node scripts/skill-dryrun.mjs --skill my-niche-skill --scenario my-scenario.json
 | `video_upscale`（旧） | `video_node`、`tier`、`target_width`、`chunk_frames` | 超分（旧别名） |
 | `canvas_list_nodes` / `canvas_get_node` | `nodeId` | 读画布 |
 | `canvas_add_media` | `path`（工作区内）、`title?`、`group?`、`kind?`、`params?`、`copy?` | 本地图片 / 视频 / 音频 → 画布媒体节点（3D 白模代表帧、白模视频等脚本产物） |
-| `canvas_write_node` | `kind`（text\|table）、`title`、`content` | 写文本 / 表格（同时导出 PDF / HTML 供飞书送达） |
+| `canvas_write_node` | `kind`（text\|table）、`title`、`content` | 写文本 / 表格（同时导出 .html 供飞书送达） |
 | `canvas_write_prompt_bank` / `canvas_get_prompt` | `prompts{fast,balanced,quality}` / `nodeId`+`tier` | 提示词库：每镜三段落画布；当前策略三段同文 |
 | `canvas_group_nodes` / `canvas_reorder` | `nodeIds[]`、`group` | 归组 / 排序 |
 | `canvas_get_state` / `canvas_set_state` | `flow` / `aspectRatio` / `duration` / `audioMode` / `mode` / `imageTier` / `delivery` / `characterCardVariant` / `voicePlan` / `subtitles` / `language` / `style` / `bgmMode` / `reviewMode` / `shotGate` / `spaceGate` / `groupOrder` | 读写项目设置；写入会同步「项目配置」卡（rev +1） |
@@ -1418,7 +1417,7 @@ node scripts/skill-dryrun.mjs --skill my-niche-skill --scenario my-scenario.json
   "nodes": [{
     "id": "…", "kind": "video", "title": "S01 片段",
     "media": "canvas/<sid>/<uuid>.mp4",
-    "file": "canvas/<sid>/<nodeId>.pdf",     // 文本 / 表格节点的导出件
+    "file": "canvas/<sid>/<nodeId>.html",    // 文本 / 表格节点的导出件
     "group": "shot clips", "status": "ready",
     "order": 3, "createdAt": 1730000000000,
     "params": { "tier": "quality", "workflow": "…", "seed": 123, "width": 1344, "height": 768,

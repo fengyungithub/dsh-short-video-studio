@@ -51,7 +51,7 @@
 
 - **完全本地 · 零云端成本**：默认图片 FLUX 2、视频 MiniMax H3 **AV 模型**（带声音、参考图绑定、画面内原生字幕），全部跑本地 ComfyUI；所有模型都只是内置默认，可整体替换为任何 ComfyUI 工作流。
 - **能力注册表 · 受控三档**：Agent 只表达能力（capability）与档位（`fast` / `balanced` / `quality`），实现由配置解析；**工具面不接受 `workflow=`**，换模型 = 加一份 JSON。
-- **画布 + 飞书**：每个会话一个画布 tab（简报 / 卡片 / 镜头表 / 分镜 / 片段 / 成片），文本实时 markdown、媒体内嵌；飞书里远程对话创作，产物自动送达（文本导出 PDF）。
+- **画布 + 飞书**：每个会话一个画布 tab（简报 / 卡片 / 镜头表 / 分镜 / 片段 / 成片），文本实时 markdown、媒体内嵌；飞书里远程对话创作，产物自动送达（文本导出 HTML）。
 - **同场景续接**：`continuity_from=上一镜节点 id` 把上一镜的服务端 latent 钉进本镜（画面逐帧接住结尾、音频从接缝继续），r2v / i2v 双侧支持、可跨形状续接。
 - **通用后处理**：抽帧 / 抽音轨 / 裁切 / 拼接 / **超分**（像素 · SeedVR2 · RelayVSR）/ **重生成**（Open-H3）/ **补帧**（RIFE）/ BGM（Music 3）——一条龙出片。
 - **归档可搬走**：给画布配一个归档路径（本地盘 / NAS），DSH 里归档会话时把这个会话的 `canvas/<sessionId>` 整体搬过去、取消归档再搬回；跨盘自动拷贝+删源、冲突留 `.dup`、绝不覆盖，留空则完全等同旧行为。
@@ -177,7 +177,6 @@ Agent 会按 skill 定义的流程推进：项目简报 → 故事大纲 → 角
 │   ├── convert.js        # ComfyUI「导出 API」JSON → workflow manifest 转换器
 │   ├── assets.js         # 跨会话资产库（type=角色/场景/风格锚点/片段/文本 × kind=image/video/text）
 │   ├── archive-move.js   # 会话归档时搬迁画布目录（跨盘拷贝+删源、冲突留 .dup）
-│   ├── pdf.js            # 文本节点 → PDF（puppeteer-core 优先，CLI 兜底）
 │   └── client.js         # 浏览器半：画布 tab + ComfyUI 设置页
 ├── studio/               # 画布页（自包含 HTML/CSS/JS，无构建）
 ├── workflows/            # 内置工作流清单（数据，非代码）
@@ -419,7 +418,7 @@ node scripts/import-comfy.mjs exported.json \
 
 > 前置：飞书渠道 dsh-lark 是 **web profile 插件**，需 `dsh plugin --profile web add dsh-lark-channel@latest`（与 dsh web 共用同一 profile，见[飞书集成](#-飞书集成远程操控工作台创作)）。
 
-「画布」tab 只在 Web 可见；跑在 **TUI / 飞书**时，插件在每次提问（`ask_user_question`）前自动把画布未送达产物发到飞书：**媒体文件直接发，文本/表格节点自动导出 PDF**（文件名取节点标题，如 `主角卡.png` / `简报.pdf`）。群聊会先弹审批卡、再出选项卡。Web / TUI 无此通道，产物在画布/工作区，按工具返回的绝对路径自取。详见 [`docs/channel-delivery.md`](https://github.com/fengyungithub/dsh-short-video-studio/blob/main/docs/channel-delivery.md)。
+「画布」tab 只在 Web 可见；跑在 **TUI / 飞书**时，插件在每次提问（`ask_user_question`）前自动把画布未送达产物发到飞书：**媒体文件直接发，文本/表格节点自动导出 HTML**（文件名取节点标题，如 `主角卡.png` / `简报.html`）。群聊会先弹审批卡、再出选项卡。Web / TUI 无此通道，产物在画布/工作区，按工具返回的绝对路径自取。详见 [`docs/channel-delivery.md`](https://github.com/fengyungithub/dsh-short-video-studio/blob/main/docs/channel-delivery.md)。
 
 ## 实战要点（沉淀自真实生产）
 
