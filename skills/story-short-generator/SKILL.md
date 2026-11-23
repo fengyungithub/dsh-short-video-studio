@@ -240,9 +240,8 @@ whenToUse: |
 
 生产规格确认后（**单片由本 skill 写；委托模式由 production 写，本 skill 只校验**；连续短剧分支用集制作包 ⑥ 预填，不再逐项问）用 `canvas_set_state` 持久化：`flow='story'`（委托模式 `flow='series'`）、`aspectRatio`、`duration`、`audioMode`、`mode`（视频档位）、`imageTier`（图片档位）、`delivery`（交付画质）、`characterCardVariant`（角色卡版本）、`voicePlan`（声线方案）、`subtitles`（字幕）、`language`、`style`（视觉风格）、`bgmMode`、`reviewMode`（逐镜/批量）、`shotGate`（verdict/frames/off）、`spaceGate`（跨镜空间对账门，缺省 false）、`geographyGate`（地理门，缺省 false）、`storyboardMode`（分镜模式：`text` 默认 / `pencil` / `blockout3d`），**同一次调用一并传 `groupOrder`**（见下方分组清单），并写入项目简报。**这些参数全部落在画布「项目配置」卡上**（`canvas_get_state` 可读；用户可在画布「⚙ 配置」里改）：插件每次生成时按配置注入缺省值并在生成前做硬门控（未建卡 / 画幅 / 角色卡版本）。项目简报仍写一份给人看，但**以配置卡为准**；用户改配置后按“改动影响”判断哪些产物要重建（画幅 / 风格 / 角色卡版本 / 字幕 / 音频等属破坏性变更）。**不要用 `canvas_write_node` 直接改配置卡**（会被拒绝），改配置走「⚙ 配置」或 `canvas_set_state`。**`storyboardMode` 属于 STEP 0 必须问的规格卡，不允许 AI 用默认值替用户决定**；用户之后在 ⚙ 配置里改过时，STEP 3.8 / 4 / 5 / 6 进门都要重新 `canvas_get_state()` 复核，不要沿用旧决定。
 
-> **每镜必须显式传 `type='r2v'` 与 `tier`**（**工具面 `type` 必填**，缺了直接报错；`type` 与参数冲突——如 r2v 带首/末帧——也会报错）。**连续性靠 `continuity_from`，不靠 `type`**：连续镜头传上一镜节点 id，独立镜头不传。「哪些镜是连续镜头」在 STEP 5 的 `续接` 列里定死。
-> `tier=fast|balanced|quality` 同样逐镜显式写，**不要依赖缺省**——缺省是 `quality`（成本最高档）。同一镜头要换档时改 `tier` 重渲，不要靠「隐式默认」蒙。**同一条链内首遍尺寸必须一致**（≈同档：`fast` 832×480、`balanced`/`quality` 1344×768；链上传递的是首遍 latent，不能缩放；不一致会显式报错）。
-> **两处例外用 i2v**：跨场景转场镜与锚点式重渲传 `type='i2v'` + `first_frame_node`（+ 可选 `last_frame_node`）——i2v 工作流没有参考图注入点，**同时传 `ref_nodes` 会直接报错**。
+> **每镜显式传 `type` 与 `tier`**（`tier` 缺省 `quality`，最贵——别蒙成本）。**连续性靠 `continuity_from` 传上一镜节点 id，不靠 `type`**；哪几镜连续在 STEP 5「续接」列定死。**跨场景转场镜与锚点式重渲用 `type='i2v'`**（i2v 没有参考图注入点）。
+> **同链各镜必须同档**——链上流的是首遍 latent，不能缩放，不一致会显式报错。**尺寸与帧数不要背**：`comfy_list_workflows` 每档带 `longSide` 与 `timing`（帧网格 / 单段上限），或跑 `check_shot_plan` 预检整份计划。
 > **链式能力取决于选中的实现**：有些实现**支持续接**（产物可作下游 `continuity_from` 的源，自己也能传 `continuity_from`），有些不支持（**不能作续接源**，下游接它会报「上一镜没有链式序号」）。r2v 与 i2v 两种形状都各自有支持续接的实现——**当前哪些可用用 `comfy_list_workflows` 查，不要凭 id 猜**。
 
 画布产物按以下顺序创建，每产出一个立刻上画布，不要把长篇生产内容只丢在对话里：

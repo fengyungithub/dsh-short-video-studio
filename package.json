@@ -124,7 +124,9 @@
     "shot:plan:selftest": "node scripts/shot-plan.mjs --selftest",
     "shot:check": "node scripts/check-shot-plan.mjs",
     "shot:check:selftest": "node scripts/check-shot-plan.mjs --selftest",
-    "smoke:capability-contract": "node scripts/smoke-capability-contract.mjs"
+    "smoke:capability-contract": "node scripts/smoke-capability-contract.mjs",
+    "skill:dryrun:shape": "node scripts/skill-dryrun.mjs --skill story-short-generator --scenario scripts/fixtures/skill-dryrun/shot-shape-invariants.json",
+    "skill:dryrun:contract": "node scripts/skill-dryrun.mjs --skill story-short-generator --scenario scripts/fixtures/skill-dryrun/contract-decoupling.json"
   },
   "dependencies": {
     "puppeteer-core": "^25.9.0"
