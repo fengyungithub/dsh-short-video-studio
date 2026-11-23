@@ -556,3 +556,158 @@ verify-h3-variants                 214 通过 / 8 失败  ← 改动前后相同
 ```
 
 `verify-h3-variants` 的 8 个失败在本次改动**之前就存在**（用 `git stash` 在基线上复跑，结果一致），与本次无关，且 CHANGELOG 已记录。
+
+---
+
+## 9. V3 端到端验证（用试运行，非真实渲染）
+
+### 9.1 为什么不是真实渲染
+
+ComfyUI 在本机没有运行（`:8188` 无监听），真实生成做不了。改用插件自带的 `skill-dryrun`：
+**真插件工具 + 真 `tools/pre-execute` 门 + 进程内假 ComfyUI**。对「门逻辑是否正确」这个问题，
+它比真实渲染更精准——真实渲染只能告诉你出没出片，试运行能告诉你**门在哪一步、因为什么放行或拒绝**。
+
+### 9.2 场景：`contract-decoupling`
+
+`scripts/fixtures/skill-dryrun/contract-decoupling.json`
+
+用外部 skill 的提示词形态（三段式 + 参考图绑定）驱动插件，逐条验证解耦：
+
+| 步骤 | 形状 | 契约 | 期望 | 结果 |
+| --- | --- | --- | --- | --- |
+| S5.1 | r2v | 未声明 → 兜底 ref2va | 拒绝（缺 4 段） | ✅ 拒绝 |
+| S5.2 | r2v | 项目声明 i2va | **放行并出片** | ✅ 放行 |
+| S5.3 | r2v | 调用覆盖为 ref2va | 拒绝（优先级生效） | ✅ 拒绝 |
+| S5.4 | r2v | 调用声明 free | 放行 | ✅ 放行 |
+| S5.5 | r2v | 拼错 id | 拒绝并列出可用契约 | ✅ 拒绝 |
+
+**这份场景一次性证明了四件事**：解耦生效、项目声明生效、调用参数优先级生效、拼错不静默。
+
+### 9.3 试运行抓到的三个问题（全部是场景/文档问题，不是插件问题）
+
+第一版场景跑出 `blocker=3 major=1`。逐个归因后：
+
+1. **i2va 契约要求对齐指令** —— 我的夹具只写了三个字段段，漏了官方固定句。**门是对的，夹具是错的**。已补。
+2. **拒绝文案变了** —— 期望关键字还写着旧的「H3 结构化」，实际文案已是「提示词契约校验未通过」。**这是 V2 改动的预期后果**，改期望即可。
+3. **防死循环计数器干扰了测试顺序** —— 这个是真问题，见下节。
+
+### 9.4 新发现：防死循环计数器让门不可靠
+
+```js
+// lib/index.js:5459-5461
+const denies = (h3GateDenies.get(key) || 0) + 1
+h3GateDenies.set(key, denies)
+if (denies > H3_GATE_MAX_DENIES) return next()   // ← 静默放行
+```
+（`H3_GATE_MAX_DENIES = 2`，计数器 **per-agent**）
+
+后果：**同一个 agent 只要连续两次因提示词结构被拒，第三次起门就永久失效**，而且：
+
+- 放行时**不给任何警告**（不是 warning，是完全静默）
+- 计数器只在**一次成功通过**时才清零（`h3GateDenies.delete`）
+- 如果 skill 系统性地产出坏提示词（正是最需要门的时候），那就永远等不到那次成功——门从此形同虚设
+
+这在 V1 里就出现过：shuohao 的 10 段如果按顺序跑，前 2 段被拒，**后 8 段会全部静默放行出片**。
+用户看到的是「两串报错，然后一切正常」，实际后 8 段都是不合规的。
+
+这不是 V2 引入的，是既有设计。但它是**"门假装在工作"最典型的形态**，和本次分析的整个主题（门不该成为摆设）直接相关，建议单独立项修：
+
+- 降级放行时**必须**产出 warning（至少让调用方知道门没生效）
+- 计数器应按**调用方 skill** 而不是 agent 计，且带时间窗（如 10 分钟内）
+- 或者干脆去掉降级：结构问题改成 warning 而非 deny，让调用方自己决定
+
+### 9.5 回归
+
+```
+skill-dryrun --scenario contract-decoupling    ✓ PASS（blocker=0 major=0 minor=0）
+```
+
+场景已进 fixtures，可用 `node scripts/skill-dryrun.mjs --skill story-short-generator --scenario scripts/fixtures/skill-dryrun/contract-decoupling.json` 复跑。
+
+---
+
+## 10. V4：工具化预检 + 瘦身原型
+
+### 10.1 新增工具 `check_shot_plan`
+
+V1 的 `scripts/check-shot-plan.mjs` 只是取证脚本（agent 调不到）。V4 把它提升为正式工具：
+
+```js
+check_shot_plan({
+  shots: [{ id, durationSec | seconds | length, prompt }],
+  capability?, tier?, promptContract?
+})
+```
+
+纯计算，**不渲染、不花钱、不写画布**。检查三项：
+
+1. 每段时长是否落在帧网格上（不在网格上会被吸附 → 切点时刻错位）
+2. 是否超过单段帧数上限
+3. 提示词是否满足当前契约的必需段
+
+约束全部来自 `comfy_list_workflows` 的 `timing` / `promptContract`，工具里不写死任何数字。
+
+**这是瘦身的安全网**：skill 删掉「832×480、步进 17」之后，靠跑这个工具确认自己没做错。
+
+### 10.2 试运行又抓到一个 API 语义错误
+
+第一版工具用 `ok` 同时表示两件事，场景立刻报 blocker：
+
+```
+[blocker] S5.0-precheck 按 skill 的写法执行，工具报错
+  实际：返回错误：(无 error 字段)
+```
+
+**根因**：预检发现计划有问题时返回 `ok: false`，调用方无法区分「计划有错」和「工具坏了」，
+逐镜自检门也会把它误判成执行失败。
+
+改为两个字段：
+
+```
+ok     = 这次预检跑成功了没有（参数对不对、能力解析出来没有）
+valid  = 计划本身合不合格（帧网格、上限、提示词段）
+```
+
+这是**试运行第二次纠正我的设计**（首次是 V3 的契约夹具）。它证明这套 dryrun 基础设施能
+在改动进入真实渲染之前抓住契约层面的错误。
+
+### 10.3 瘦身原型
+
+`docs/skill-slimming-prototype.md` 拿 `story-short-generator` 第 243–245 行做 before/after：
+
+| | before | after |
+| --- | --- | --- |
+| 篇幅 | ~330 字 | ~130 字（−61%） |
+| `832×480` / `1344×768` | 硬编码，换实现即错 | 查询得到 |
+| 帧数网格 | **完全没写** | 查询得到 |
+| 单段时��上限 | **完全没写** | 查询得到 |
+| 工具报错行为 | 复述一遍 | 删掉（schema 已有） |
+
+关键洞察：**before 里缺的恰恰是帧网格与时长上限**——这两个正是 V1 实证中导致 9/10 段漂移的原因。
+瘦身不是单纯删字，是**把「不知道就编」换成「知道才写」**。
+
+全量估算：1115 行 → 约 650–700 行（−40%），工具提及 170 → 约 60。
+
+### 10.4 为什么没有直接动 skill
+
+三个前置里还差一个：**删掉数字后的可验证性**。
+
+现在有了 `check_shot_plan`，但还没有"逐段瘦身 + 每段一条 dryrun 断言"的守护。
+`story-short-generator` 有 11 个 STEP、7 套风格、多道门——一次性重写的回归风险远大于收益。
+建议按 `docs/skill-slimming-prototype.md` §5 的顺序：先工具化（✅ 本次完成），
+再逐段瘦身 + 逐段加场景，最后才动 STEP 0 的枚举。
+
+### 10.5 回归
+
+```
+smoke-capability-contract   59 通过（+18：工具注册 / schema / 真实 execute / ok-valid 语义）
+smoke-tools                294 通过（工具数 28 → 29，schema 全部合法）
+smoke-tier-resolution      112 通过
+smoke-video-shape           31 通过
+smoke-config-card           32 通过
+smoke-config-gate           33 通过
+smoke-approval-gate         57 通过
+smoke-shot-gate             56 通过
+smoke-prompt-bank           通过
+skill-dryrun contract-decoupling  ✓ PASS（9 步，含 precheck）
+```

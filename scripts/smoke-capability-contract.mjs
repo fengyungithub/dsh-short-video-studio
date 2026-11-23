@@ -164,7 +164,7 @@ eq('i2v 清单默认契约独立',
 // [7] 与插件 snapLengthToGrid 交叉验证（防本模块与真实实现漂移）
 // ---------------------------------------------------------------------------
 console.log('[7] 与真实实现交叉验证')
-const { _internals } = await import('../lib/index.js')
+const { _internals, apply } = await import('../lib/index.js')
 const snap = _internals?.snapLengthToGrid
 ok('snapLengthToGrid 可取得', typeof snap === 'function')
 if (typeof snap === 'function') {
@@ -196,6 +196,80 @@ for (const f of files) {
 }
 ok(`H3 清单 ${h3WithTiming}/${h3Total} 能推出 timing`, h3Total > 0 && h3WithTiming / h3Total > 0.9,
   noTiming.length ? `缺 lengthGrid：${noTiming.slice(0, 5).join(', ')}…` : '')
+
+// ---------------------------------------------------------------------------
+// [9] check_shot_plan 工具：注册、schema、纯计算行为
+// ---------------------------------------------------------------------------
+console.log('[9] check_shot_plan 工具')
+{
+  // 用最小 mock ctx 走真实 execute（同 e2e-interpolate 的模式）：验证工具层而不碰真实画布
+  const os = await import('node:os')
+  const fsmod = await import('node:fs')
+  const pmod = await import('node:path')
+  const tmpRoot = fsmod.mkdtempSync(pmod.join(os.tmpdir(), 'svs-contract-'))
+  const sid = 'selftest-contract'
+  fsmod.mkdirSync(pmod.join(tmpRoot, 'canvas', sid), { recursive: true })
+  const mockCtx = new Proxy({
+    baseUrl: 'http://127.0.0.1:1',
+    log: { info() {}, warn() {}, error() {}, debug() {} },
+    webServer: { register: () => () => {} },
+    tools: { register: () => () => {}, get: () => undefined, execute: async () => ({}) },
+    systemPrompt: { section: () => () => {} },
+    workspaceRegistry: {
+      get: () => ({ id: 'ws', path: tmpRoot, sessionIds: [sid] }),
+      list: () => [{ id: 'ws', path: tmpRoot, sessionIds: [sid] }],
+    },
+    effect: (fn) => { try { const d = fn(); return typeof d === 'function' ? d : () => {} } catch { return () => {} } },
+  }, { get(target, prop) { return prop in target ? target[prop] : () => () => {} } })
+  apply(mockCtx)
+
+  const tools = _internals.makeTools()
+  const t = tools.find((x) => x.name === 'check_shot_plan')
+  ok('工具已注册', Boolean(t))
+  ok('schema 里 shots 必填', JSON.stringify(t?.parameters?.required || []) === '["shots"]')
+  ok('暴露 capability/tier/promptContract',
+    ['capability', 'tier', 'promptContract'].every((k) => t?.parameters?.properties?.[k]))
+  ok('有 output.render', typeof t?.output?.render === 'function')
+
+  // 直接驱动 execute：不渲染、不写画布、不碰 ComfyUI
+  const six = 'subject_definitions: a\nsummary: b\nretention_analysis: c\ndetailed_description: d\noverall_soundscape: e\nnon_diegetic_music: f'
+  const r1 = await t.execute({
+    shots: [
+      { id: 'A', length: 124, prompt: six },          // 124 帧 = 5+17*7，在网格上
+      { id: 'B', durationSec: 10, prompt: six },      // 240 帧，不在网格上
+      { id: 'C', durationSec: 20, prompt: six },      // 480 帧，超上限
+    ],
+  }, { agent: { id: sid, session: { id: sid, meta: { cwd: tmpRoot } } } })
+  ok('execute 返回 ok（=跑成功）与 valid（=计划合格）两个字段', r1.ok === true && r1.valid === false)
+  eq('三段的统计', r1.stats.shots, 3)
+  eq('只有 A 在网格上', r1.stats.onGrid, 1)
+  ok('B 报 off-grid', r1.issues.some((i) => i.shotId === 'B' && i.code === 'duration-off-grid'))
+  ok('C 报 over-max', r1.issues.some((i) => i.shotId === 'C' && i.code === 'duration-over-max'))
+  ok('timing 来自清单', r1.timing && r1.timing.frameStep === 17 && r1.timing.minFrames === 5)
+  ok('契约来自形状兜底', r1.promptContract === 'minimax-h3-ref2va')
+  eq('契约来源标记', r1.contractSource, 'shape-default')
+
+  // promptContract 覆盖
+  const three = 'For the target video, at 0.00 seconds, <Picture 1> is fully referenced.\nintegrated_multimodal_description: x\noverall_soundscape: y\nnon_diegetic_music: z'
+  const r2 = await t.execute({
+    shots: [{ id: 'S', length: 124, prompt: three }],
+    promptContract: 'minimax-h3-i2va',
+  }, { agent: { id: sid, session: { id: sid, meta: { cwd: tmpRoot } } } })
+  eq('声明 i2va 后三段式通过', r2.issues.length, 0)
+  ok('r2v 形状 + i2va 契约 = valid', r2.ok === true && r2.valid === true)
+
+  // 拼错契约
+  const r3 = await t.execute({ shots: [{ id: 'X', length: 124, prompt: 'x' }], promptContract: 'nope' }, { agent: { id: sid, session: { id: sid, meta: { cwd: tmpRoot } } } })
+  ok('拼错契约返回明确错误', r3.ok === false && /未知的提示词契约/.test(r3.error))
+
+  // 空 shots
+  const r4 = await t.execute({ shots: [] }, { agent: { id: sid, session: { id: sid, meta: { cwd: tmpRoot } } } })
+  ok('空 shots 报错', r4.ok === false && /shots 为空/.test(r4.error))
+
+  // render 不抛
+  ok('render 正常输出', typeof t.output.render({}, r1) === 'string' && t.output.render({}, r1).includes('预检'))
+  ok('render 在失败时也不抛', typeof t.output.render({}, r4) === 'string')
+}
 
 console.log(`\n${pass} 通过 / ${fail} 失败`)
 process.exit(fail === 0 ? 0 : 1)

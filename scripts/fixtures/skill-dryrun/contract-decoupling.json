@@ -1,0 +1,198 @@
+{
+  "schemaVersion": 1,
+  "skill": "story-short-generator",
+  "name": "contract-decoupling",
+  "description": "验证能力面契约解耦（V2）：同一份三段式提示词，走 r2v 形状时默认被拒绝；项目声明 promptContract=minimax-h3-i2va 后放行。用外部 skill（shuohao-skills 形态）的提示词结构驱动插件能力。",
+  "session": {
+    "id": "dryrun-contract-decoupling"
+  },
+  "vars": {
+    "title": "契约解耦验证",
+    "threeSection": "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n\nintegrated_multimodal_description:\n[Shot 1] The ferryman rows at dusk, mist over the water.\noverall_soundscape: Oars creak rhythmically; water laps against the hull.\nnon_diegetic_music: Sparse guqin, slow tempo.",
+    "refVariant": "single"
+  },
+  "steps": [
+    {
+      "id": "S0.1",
+      "kind": "tool",
+      "tool": "canvas_set_state",
+      "source": "SKILL.md#STEP 0",
+      "note": "建立项目配置卡。注意这里**不**声明 promptContract——先用默认形状兜底契约。",
+      "args": {
+        "flow": "story",
+        "aspectRatio": "16:9",
+        "mode": "fast",
+        "imageTier": "fast",
+        "reviewMode": "batch",
+        "shotGate": "off",
+        "characterCardVariant": "single"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "S5.1-baseline",
+      "kind": "tool",
+      "tool": "comfy_generate_video",
+      "source": "SKILL.md#STEP 6",
+      "note": "基线：三段式提示词 + r2v 形状，项目未声明契约 → 按形状兜底成 ref2va 六段式 → 必然被 H3 门拒。这一步是修复前的失败形态，必须被拒。",
+      "args": {
+        "type": "r2v",
+        "tier": "fast",
+        "title": "S01 片段（基线·应被拒）",
+        "prompt": "${threeSection}",
+        "length": 124,
+        "persist_prompt": false
+      },
+      "expect": {
+        "deny": "提示词契约校验未通过"
+      },
+      "optional": false
+    },
+    {
+      "id": "S0.2",
+      "kind": "tool",
+      "tool": "canvas_set_state",
+      "source": "SKILL.md#STEP 0",
+      "note": "声明提示词契约：本项目的 skill 用三段式（H3 I2VA 口径），但生成走参考图绑定（r2v 形状）——这是 V2 解耦后合法、V2 之前不可能的组合。",
+      "args": {
+        "promptContract": "minimax-h3-i2va"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "S0.3",
+      "kind": "tool",
+      "tool": "canvas_get_state",
+      "source": "SKILL.md#STEP 0",
+      "note": "确认项目设置里读得回契约声明。",
+      "args": {},
+      "expect": {
+        "ok": true,
+        "contains": "minimax-h3-i2va"
+      }
+    },
+    {
+      "id": "S5.0-precheck",
+      "kind": "tool",
+      "tool": "check_shot_plan",
+      "source": "SKILL.md#STEP 5",
+      "note": "瘦身安全网：出片前预检。skill 不再需要把帧网格与提示词分段背进正文，跑这一下就知道对不对。（用帧数 124 = 5+17*7，落在网格上）",
+      "args": {
+        "capability": "video.reference2video",
+        "tier": "fast",
+        "promptContract": "minimax-h3-i2va",
+        "shots": [
+          {
+            "id": "S01",
+            "length": 124,
+            "prompt": "${threeSection}"
+          }
+        ]
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "S5.2-declared",
+      "kind": "tool",
+      "tool": "comfy_generate_video",
+      "source": "SKILL.md#STEP 6",
+      "note": "同一份三段式提示词，同一 r2v 形状。声明契约后应当放行并真的出片。",
+      "args": {
+        "type": "r2v",
+        "tier": "fast",
+        "title": "S01 片段（声明契约）",
+        "prompt": "${threeSection}",
+        "length": 124,
+        "persist_prompt": false
+      },
+      "save": {
+        "clip": ""
+      },
+      "expect": {
+        "ok": true,
+        "mediaKind": "videos"
+      }
+    },
+    {
+      "id": "S5.3-call-override",
+      "kind": "tool",
+      "tool": "comfy_generate_video",
+      "source": "SKILL.md#STEP 6",
+      "note": "单次调用覆盖契约：项目声明的是 i2va，本次调用显式改用 ref2va → 三段式又不够了，必须被拒。验证「调用 > 项目」的优先级真实生效。（注意：H3 门有 per-agent 防死循环计数器，连续 deny 超过 2 次会降级放行；所以本步必须排在一次成功调用之后——那次成功会把计数器清零。这个计数器本身是个待修的设计问题，见 docs 记录。）",
+      "args": {
+        "type": "r2v",
+        "tier": "fast",
+        "title": "S02 片段（调用覆盖为 ref2va·应被拒）",
+        "prompt": "${threeSection}",
+        "length": 124,
+        "persist_prompt": false,
+        "prompt_contract": "minimax-h3-ref2va"
+      },
+      "expect": {
+        "deny": "提示词契约校验未通过"
+      }
+    },
+    {
+      "id": "S5.4-free",
+      "kind": "tool",
+      "tool": "comfy_generate_video",
+      "source": "SKILL.md#STEP 6",
+      "note": "free 契约：任意结构都放行。验证「不校验结构」这条通道可用，且不需再往 prompt 首行塞 [PROMPT_FALLBACK] 魔术字符串。",
+      "args": {
+        "type": "r2v",
+        "tier": "fast",
+        "title": "S03 片段（free 契约）",
+        "prompt": "任意格式的自由提示词，不做结构化分段。",
+        "length": 124,
+        "persist_prompt": false,
+        "prompt_contract": "free"
+      },
+      "expect": {
+        "ok": true,
+        "mediaKind": "videos"
+      }
+    },
+    {
+      "id": "S5.5-typo",
+      "kind": "tool",
+      "tool": "comfy_generate_video",
+      "source": "SKILL.md#STEP 6",
+      "note": "契约 id 拼错：不静默当 free 放行，而是明确拒绝并列出可用契约。",
+      "args": {
+        "type": "r2v",
+        "tier": "fast",
+        "title": "S04 片段（契约拼错·应被拒）",
+        "prompt": "${threeSection}",
+        "length": 124,
+        "persist_prompt": false,
+        "prompt_contract": "minimax-h3-i2vaa"
+      },
+      "expect": {
+        "deny": "未知的提示词契约"
+      }
+    }
+  ],
+  "checks": [
+    {
+      "kind": "node-exists",
+      "title": "S01 片段（声明契约）",
+      "note": "声明契约后真的落了视频节点"
+    },
+    {
+      "kind": "settings",
+      "path": "promptContract",
+      "equals": "minimax-h3-i2va",
+      "note": "契约声明持久化在项目设置里"
+    },
+    {
+      "kind": "no-real-comfy",
+      "note": "全程走进程内假 ComfyUI，没有碰真实采样"
+    }
+  ]
+}
