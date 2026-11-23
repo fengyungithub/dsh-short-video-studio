@@ -1,0 +1,17 @@
+display-name-zh: Skill 试运行调试器
+version: 1.0.0
+tag-en: Skill Tooling
+tag-cn: 技能工具
+complete-tags-en:
+  - Skill / Debugging
+  - Skill / Contract Testing
+  - Agent / Regression
+complete-tags-cn:
+  - 技能 / 调试
+  - 技能 / 契约测试
+  - Agent / 回归
+summary-en: Debug a dsh-short-video-studio skill without rendering anything — static lint (scripts/skill-check.mjs), then a scenario that turns each skill STEP into the concrete tool call or user choice it prescribes, executed in a throwaway sandbox against REAL plugin tools and REAL pre-execute gates with a MOCK ComfyUI; failures are attributed to a skill bug, a scenario bug, or a plugin bug with line-level evidence.
+summary-cn: 不真渲染地调试本插件自带的 skill：先静态检查（scripts/skill-check.mjs），再把 skill 的每个 STEP 写成它规定的具体工具调用或用户选择，在一次性沙箱 + 假 ComfyUI 里用真插件工具、真 pre-execute 门执行；失败按 SKILL 缺陷 / 场景缺陷 / 插件缺陷三方归因，证据落到行号。
+desc-en: The debugging half of the plugin's skill tooling. Static pass lints front-matter, meta.yaml, manifest, tool names, parameter names, enum literals, reference paths, STEP numbering and cross-skill pointers against the live tool registry. Dynamic pass executes a v1 scenario JSON in an isolated sandbox (temp workspace, in-process mock ComfyUI, DSH_SVS_DRYRUN=1 disables ffmpeg) so every gate the plugin enforces — config card, creative-approval ledger, shot-table consistency, per-shot self-check, H3 structured prompt, production/geography/blockout — is exercised for real while sampling, encoding and media bytes are faked. Produces report.json / report.md / comfy-trace.jsonl and a verdict that only counts blocker+major. It does not generate real media, never touches the user's canvas or ComfyUI, does not evaluate creative quality, and does not modify scripts/ or lib/.
+desc-cn: 插件 skill 工具链里的「调试半边」。静态检查覆盖 front-matter、meta.yaml、安装标记、工具名、参数名、枚举字面量、references 路径、STEP 编号与跨 skill 指针，全部对照运行中的工具注册表。动态检查在隔离沙箱里执行 v1 场景 JSON（临时工作区 + 进程内假 ComfyUI + DSH_SVS_DRYRUN=1 关掉 ffmpeg），让插件真正强制的每道门——配置卡、创作批准账本、镜头表一致性、逐镜自检、H3 结构化 prompt、制片 / 地理 / 白模——都真实触发，而采样、编码与媒体字节是假的。产出 report.json / report.md / comfy-trace.jsonl，判定只看 blocker+major。不产生真媒体、不碰用户画布与真 ComfyUI、不评价创作质量、不改 scripts/ 与 lib/。
+source: bundled

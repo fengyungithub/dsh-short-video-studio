@@ -1,0 +1,647 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://dsh.local/schemas/skill-dryrun-scenario.schema.json",
+  "title": "Skill Dry-run Scenario（contract v1）",
+  "description": "dsh-short-video-studio 的 skill 试运行场景格式（v1）。一份场景 = 一个 skill 的一段执行逻辑：每一步都是该 skill 明确要求的**具体**工具调用或用户选择，在一次性沙箱 + 假 ComfyUI 里经**真插件工具、真 pre-execute 门**执行，只有采样 / 编码 / 媒体字节是假的。校验对象：node scripts/skill-dryrun.mjs --skill <skill> --scenario <this>。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "skill",
+    "steps"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "可选：指向本 schema，便于编辑器补全。"
+    },
+    "$comment": {
+      "type": "string",
+      "description": "可选：作者备注，引擎忽略。"
+    },
+    "schemaVersion": {
+      "const": 1,
+      "description": "场景格式版本。当前只有 1；未知版本应被引擎拒绝（exit 2）。"
+    },
+    "skill": {
+      "type": "string",
+      "minLength": 1,
+      "description": "被调试 skill 的目录名（skills/<skill>/），必须与 SKILL.md front-matter 的 name 一致。引擎用它解析 skill 正文与 STEP 标题。"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+      "description": "可选（推荐写上）：场景名，进报告与产物目录。缺省由文件名推导。建议 kebab-case，如 minimal-30s。"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 400,
+      "description": "一行说明本场景覆盖 skill 的哪条路径（含档位 / 画幅 / 审查节奏等关键选择）。"
+    },
+    "session": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "可选：沙箱会话设置。**只**写进一次性沙箱的 canvas/<id>/，不碰真实画布。",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "沙箱会话 id。缺省由引擎按 skill+scenario 名推导；显式给出便于在不同次运行间对照画布节点（--session 也可覆盖）。"
+        }
+      }
+    },
+    "vars": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "可选：场景变量。步骤 args 里的 ${var} / ${var.path} 从这里（以及前面步骤的 save 别名）取值。"
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "description": "按 skill 的执行顺序排列的步骤。一步 = skill 的一句指令降维成的一次具体动作。",
+      "items": {
+        "$ref": "#/definitions/step"
+      }
+    },
+    "checks": {
+      "type": "array",
+      "description": "执行完后对沙箱世界做的断言（节点 / 批准 / 设置 / mock 轨迹 / 文件 / 提示词库 / 覆盖 / 隔离）。强烈建议非空：没有 checks 的场景只验证「这一步没被门拒绝」，不验证「产物真的落下了」。",
+      "items": {
+        "$ref": "#/definitions/check"
+      }
+    }
+  },
+  "definitions": {
+    "severity": {
+      "enum": [
+        "blocker",
+        "major",
+        "minor",
+        "info"
+      ],
+      "description": "严重级：blocker 按 skill 字面执行必然失败 / 产物落不下；major 能跑但与 skill 声称不符（含静默忽略）；minor 表述与引用问题；info 观察。"
+    },
+    "interpolation": {
+      "type": "string",
+      "description": "字符串内可用 ${var} 与 ${var.path.to.field}。语义：整串就是一个引用时保留原类型（数字 / 布尔 / 数组 / 对象原样传入）；引用嵌在文本里时按字符串拼接。变量来自顶层 vars，以及前面步骤 save 写入的别名。"
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "步骤 id（报告与 finding 里引用它，必须唯一）。建议带 skill 的 STEP 前缀，如 S3.1 / S7.2 / N1。"
+        },
+        "kind": {
+          "enum": [
+            "tool",
+            "user",
+            "host",
+            "note"
+          ],
+          "description": "tool=经真工具 + 真门执行；user=只记录用户决策（不调工具）；host=skill 要求但由宿主完成的一步（如加载另一个 skill），只记录；note=自由备注。引擎允许省略（有 tool 按 tool、否则 note），本 schema 要求显式写——省略会让「这步到底要不要执行」看不出来。"
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "description": "这一步依据的 skill 章节：'STEP 3' 或 'SKILL.md#STEP 3'。coverage 检查按它算覆盖率；没有 source 的步骤在报告里记为 unmapped。"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "description": "人读说明（如用户点了哪个选项卡选项、为什么这一步这么建模）。"
+        },
+        "tool": {
+          "type": "string",
+          "minLength": 1,
+          "description": "插件工具名（必须真实注册，如 canvas_set_state / comfy_generate_image / canvas_approve）。kind='tool' 时必填。"
+        },
+        "args": {
+          "type": "object",
+          "description": "工具参数，原样喂给工具（会先做 ${var} 插值）。参数名必须与工具 schema 一致——写错参数名会被工具层静默忽略，这正是这类调试最想抓的失败模式。",
+          "additionalProperties": true
+        },
+        "save": {
+          "type": "object",
+          "description": "把本次结果写进变量表：{ 别名: '点路径' }。点路径为空串表示整个结果（通常是 nodeId）；别名并入 vars，后续步骤用 ${别名} / ${别名.path} 读取。",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "expect": {
+          "$ref": "#/definitions/expect"
+        },
+        "optional": {
+          "type": "boolean",
+          "description": "true = 这一步被跳过（mock 不支持 / 缺前置产物）不算失败，报告里 status=skipped。用于需要真媒体或引擎明确不覆盖的能力（如 video_refine 吃真 mp4 解码）。"
+        },
+        "ask": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "仅 kind='user'：模拟用户答了一道 ask_user_question（问题 + 选择）。引擎用插件自己的 tools/post-execute 监听器把它记进 project.askLedger，后续 canvas_approve 才能绑定这条人工凭据（否则会因「没问过人」被拒）。",
+          "required": [
+            "questions",
+            "answers"
+          ],
+          "properties": {
+            "callId": {
+              "type": "string",
+              "minLength": 1,
+              "description": "模拟的 ask 工具调用 id（缺省 dryrun-<步骤 id>）；报告的 actual 里会打出来，便于核对 canvas_approve 绑到了哪条。"
+            },
+            "questions": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "question"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "header": {
+                    "type": "string"
+                  },
+                  "question": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "options": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "label"
+                      ],
+                      "properties": {
+                        "label": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "description": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "answers": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "selected"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "selected": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "custom": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "tool"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "tool",
+              "args"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ask": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "ask"
+            ]
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "user"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          }
+        }
+      ]
+    },
+    "expect": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "description": "对本次步骤结果的期望。不写 expect = 只要有结果就算过（弱断言，不建议）。实际与期望不符 → 产出一条 finding。",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "期望工具成功（true，缺省即此）/ 失败（false，等价于写 error）。不匹配的缺省级别 blocker（失败时 major 的 expected-error）。"
+        },
+        "deny": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ],
+          "description": "期望被 pre-execute 门拒绝：true，或门拒理由的子串（如 '创作批准门' / '逐镜自检门' / '镜头表一致性门' / '配置门' / 'H3 结构化' / '制片门' / '地理门'）。写 false = 关闭该期望。缺省级别 blocker（gate-not-enforced）；被拒但理由不含子串 → unexpected-deny，缺省级别 major。"
+        },
+        "error": {
+          "type": "string",
+          "minLength": 1,
+          "description": "期望工具返回错误的子串（用于「这个调用应该报错」的负向用例）。缺省级别 blocker。"
+        },
+        "contains": {
+          "type": "string",
+          "minLength": 1,
+          "description": "期望结果 JSON 里出现该子串（宽松断言，如确认返回带 warnings 提示）。缺省级别 minor。"
+        },
+        "warnings": {
+          "type": "string",
+          "minLength": 1,
+          "description": "期望 result.warnings 里出现该子串（常见用法：验证「缺版本按现有卡回退 + warning」这类软契约）。缺省级别 minor。"
+        },
+        "mediaKind": {
+          "enum": [
+            "images",
+            "videos",
+            "audio"
+          ],
+          "description": "期望 mock 轨迹里新出现的媒体类别，用于确认产物真的是「视频 / 图片 / 音频」而不是别的节点类型。缺省级别 blocker。"
+        },
+        "severity": {
+          "$ref": "#/definitions/severity",
+          "description": "覆盖本条期望不满足时的严重级（缺省见各字段说明）。把「已知但不阻塞」的偏差降成 minor 要在这里写明理由。"
+        }
+      }
+    },
+    "check": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "description": "节点存在断言：按 title / nodeId / group / nodeKind / params 定位沙箱画布节点。",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "description": "check id（报告里用，与目标节点无关）。"
+            },
+            "kind": {
+              "const": "node-exists"
+            },
+            "nodeId": {
+              "type": "string",
+              "minLength": 1,
+              "description": "目标节点 id（沙箱画布内唯一）。"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "description": "节点标题（**包含**匹配：给定串是节点标题的子串即命中）。推荐用它定位——标题是 skill 自己规定的产物名，id 是运行时才有的。"
+            },
+            "group": {
+              "type": "string",
+              "minLength": 1,
+              "description": "节点分组（自由字符串，如 'character cards'）。"
+            },
+            "nodeKind": {
+              "enum": [
+                "image",
+                "video",
+                "audio",
+                "text",
+                "table"
+              ],
+              "description": "节点类型过滤。"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "节点 params 上的键值过滤：给定的每个键都要与节点 params 相等（如 {\"blockout\": true} / {\"promptBank\": true} / {\"shot\": true}）。"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "description": "节点计数断言：按 nodeKind（可选再按 group）限定范围统计节点数。",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "description": "check id（报告里用）。"
+            },
+            "kind": {
+              "const": "node-count"
+            },
+            "nodeKind": {
+              "enum": [
+                "image",
+                "video",
+                "audio",
+                "text",
+                "table"
+              ],
+              "description": "只统计该类型节点；不给则统计全部类型。"
+            },
+            "group": {
+              "type": "string",
+              "minLength": 1,
+              "description": "只统计该分组。不给则统计整张沙箱画布。"
+            },
+            "min": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "max": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "target"
+          ],
+          "description": "批准账本断言：沙箱 project.approvals 里该目标已留下批准记录（canvas_approve 的产物）。",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "description": "check id（报告里用）。"
+            },
+            "kind": {
+              "const": "approval"
+            },
+            "target": {
+              "enum": [
+                "assets",
+                "shotTable",
+                "storyboard",
+                "blockout",
+                "clips"
+              ],
+              "description": "与 canvas_approve 的 target 同名同义。"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "path",
+            "equals"
+          ],
+          "description": "项目设置断言：读画布 project.settings 的点路径并比对值。path **相对 settings**（如 aspectRatio = '9:16'）。",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "description": "check id（报告里用）。"
+            },
+            "kind": {
+              "const": "settings"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "description": "相对 settings 的点路径：aspectRatio / characterCardVariant / shotGate / mode。不要写 settings. 前缀（会取成 settings.settings.*）。"
+            },
+            "equals": {
+              "description": "期望值（字符串 / 数字 / 布尔 / null / 数组 / 对象）。"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "description": "mock 轨迹断言：数 comfy-trace.jsonl 里 kind='prompt' 的假采样条目（即真的走到 /prompt 的生成调用），可按媒体类别过滤。用来证明「这次运行真的生成了 N 个视频」。",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "description": "check id（报告里用）。"
+            },
+            "kind": {
+              "const": "trace"
+            },
+            "mediaKind": {
+              "enum": [
+                "images",
+                "videos",
+                "audio"
+              ],
+              "description": "只数该类媒体的采样条目；不给则数全部采样条目。"
+            },
+            "min": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "缺省 1。"
+            },
+            "max": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "缺省不限。"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "path"
+          ],
+          "description": "产物文件断言：沙箱工作区里存在该文件（用于确认画布 project.json / 导出的提示词库 / mock 产物等真的写出来了）。",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "description": "check id（报告里用）。"
+            },
+            "kind": {
+              "const": "file-exists"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "description": "相对**沙箱工作区** `<out>/workspace` 的路径（如 canvas/<sid>/project.json）；也接受绝对路径。<out> 自身的文件（如 report.json）不在这个基目录下，需要用绝对路径。"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "title",
+            "tiers"
+          ],
+          "description": "提示词库断言：画布上该标题的提示词库节点存在，且这三个档位段都非空（验证 skill 要求的「三档都写」真的落下了）。",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "description": "check id（报告里用）。"
+            },
+            "kind": {
+              "const": "prompt-bank"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "description": "提示词库节点标题，如 'S01 提示词（分档）'。"
+            },
+            "tiers": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "fast",
+                  "balanced",
+                  "quality"
+                ]
+              },
+              "description": "必须都已写好的档位段。"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "stepId"
+          ],
+          "description": "负向门断言：该步骤的最终 status 必须是 denied。用来把「门确实拦住了」变成一条与顺序无关的 check（步骤级的 expect.deny 只证明「这一步被拒」，check 证明「这一处必须被拒」）。",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "description": "check id（报告里用）。"
+            },
+            "kind": {
+              "const": "expect-denied"
+            },
+            "stepId": {
+              "type": "string",
+              "minLength": 1,
+              "description": "目标步骤 id（步骤的 id 字段）。"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "require"
+          ],
+          "description": "覆盖率断言：skill 的每个 STEP 标题都必须至少被一步 source 引用到。它只证明「这个 STEP 被走过」，不证明走对了。require 支持 'STEP 3' / 'SKILL.md#STEP 3' / 范围 'STEP 1–2'；skill 里不存在的 STEP 标识会让该 check 失败。",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "description": "check id（报告里用）。"
+            },
+            "kind": {
+              "const": "coverage"
+            },
+            "require": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "要求的 STEP 标识（如 'STEP 0' / 'STEP 5.5' / 'STEP 7' / 'STEP 1–2'）。"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "description": "隔离断言：整场运行没有碰真 ComfyUI（只走了 mock URL）。这是安全不变量，不应省略。",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "description": "check id（报告里用）。"
+            },
+            "kind": {
+              "const": "no-real-comfy"
+            }
+          }
+        }
+      ]
+    }
+  }
+}
