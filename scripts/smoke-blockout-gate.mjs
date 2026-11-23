@@ -77,11 +77,17 @@ const sid = 'sid-blockout'
 const canvasDir = join(root, 'canvas', sid)
 mkdirSync(canvasDir, { recursive: true })
 
+// 白模批准需要「人答过」的凭据：预置一条已答复的 ask（真实链路由 post-execute 监听器落账）
+const whiteAsk = {
+  callId: 'ask-blockout', at: 0,
+  questions: [{ id: 'q', header: '白模确认', question: '白模预演可以批准吗？', options: ['批准白模', '重渲白模'] }],
+  answers: [{ id: 'q', selected: ['批准白模'] }],
+}
 function writeProject(nodes, settings = {}) {
   const project = {
     schemaVersion: 1, sessionId: sid,
     settings: { flow: 'story', configured: true, ...settings },
-    approvals: {}, nodes,
+    approvals: {}, askLedger: [whiteAsk], nodes,
   }
   writeFileSync(join(canvasDir, 'project.json'), JSON.stringify(project, null, 2))
   return project
@@ -107,7 +113,7 @@ const approve = tools.canvas_approve
 const agent = { id: sid, session: { id: sid, meta: { cwd: root } } }
 
 writeProject([])
-let r = await approve.execute({ sessionId: sid, target: 'blockout' }, { agent })
+let r = await approve.execute({ sessionId: sid, target: 'blockout', askId: 'ask-blockout' }, { agent })
 ok(r.ok === false && /没有可批准的白模视频/.test(r.error), '画布上没有白模 → 拒绝', r.error)
 
 writeProject([blk('b1', 'S01'), { id: 'v1', kind: 'video', title: 'S01 片段', params: { shot: true } }])
@@ -120,7 +126,7 @@ r = await approve.execute({ sessionId: sid, target: 'blockout', nodeIds: ['nosho
 ok(r.ok === false && /没有镜头号/.test(r.error), '缺镜头号 → 拒绝', r.error)
 
 writeProject([blk('b1', 'S01', { documentSha256: 'aaa', sceneSeq: 12 }), blk('b2', 'S02', { documentSha256: 'aaa', sceneSeq: 12 })])
-r = await approve.execute({ sessionId: sid, target: 'blockout' }, { agent })
+r = await approve.execute({ sessionId: sid, target: 'blockout', askId: 'ask-blockout' }, { agent })
 ok(r.ok === true, '显式批准两条白模', r.error)
 ok(Array.isArray(r.nodeIds) && r.nodeIds.length === 2, '返回 2 个节点')
 ok(readProject().approvals.blockout?.nodeIds?.length === 2, '批准落盘')
@@ -167,7 +173,7 @@ ok(r.kind === 'deny' && /白模视频未人工批准/.test(r.reason), 'blockout3
 
 // 批准后放行
 writeProject([blk('b1', 'S01', { documentSha256: 'aaa', sceneSeq: 3 })], { storyboardMode: 'blockout3d' })
-await approve.execute({ sessionId: sid, target: 'blockout' }, { agent })
+await approve.execute({ sessionId: sid, target: 'blockout', askId: 'ask-blockout' }, { agent })
 r = await gate(genExec('S01 片段'), next)
 ok(r.kind === 'allow', 'blockout3d + 白模已批准 → 放行')
 

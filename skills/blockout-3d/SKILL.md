@@ -117,7 +117,7 @@ npm run blockout:film    # 逐镜渲帧 → ffmpeg → mp4（--check-report 校�
 
 ### 3.3 画幅与尺寸
 
-- 与目标档**逐像素同尺寸**：`fast` 832×480；`balanced` / `quality` 1344×768（16:9）。竖屏按画布比例翻转。
+- **白模视频**与目标档**逐像素同尺寸**：`fast` 832×480；`balanced` / `quality` 1344×768（16:9）。竖屏按画布比例翻转。⚠ 这条**只适用于白模视频**（它走 `ref_videos`，尺寸与档位无关但时长受约束）；**代表帧的尺寸另按 §4.2 的图片档位口径**——两者不要混同。
 - 白模视频 2–15s（进 `ref_videos` 的硬约束）；我们的镜头 124 帧 ≈ 5.17s，正好在区间内。
 - 分辨率与画幅由片型 skill 的画布配置决定，本 skill 不自定。
 
@@ -144,11 +144,11 @@ npm run blockout:build -- --card <地理卡导出文件> --no-actors --project <
 
 - 机位规则：**不是**某一镜的故事机位，也不是鸟瞰。文戏 / 对话场用 `MS` 或 `MCU`、平视 50mm；环境建立场用 `WS`、24–35mm、略高。目标是**保住 2–3 个关键地标**（窗、门、矮墙、台座…），而不是好看。
 - **蓝图给了 `staging` 就自动生成 `cam-staging`**：`blockout:build` 会按 `lens`/`from`/`lookAt` 算出机位并一起下（`--no-actors` 阶段也会下）。没给 `staging` 时才手工加相机（`camera.json` 用 `add_camera`，`view.mode=world` + `fov`；`presetId` 可留 `forty-five`）。
-- 渲一帧（`width`/`height` 用目标档尺寸）：
+- 渲一帧。**尺寸按 STEP 0 图片档位的默认目标面积 × 画布比例反解**（32 对齐、面积守恒），不是固定 1344×768：`balanced`≈1.03 MP（16:9 → 1344×768；9:16 → 768×1344）、`quality`≈2.36 MP（16:9 → 2048×1152；9:16 → 1152×2048）。原因：**场景卡走 i2i，实际分辨率 = 代表帧分辨率**（image2image 跟随参考图，`area`/`long_side` 不生效）——代表帧渲小了，STEP 0 选的 quality 图片档对卡完全不生效（钳制，见 §7）。片型 skill 把画布比例与图片档位传进来。**CLI 的尺寸上限未实测**：渲完以产物实际像素记账（`canvas_add_media` 后核对节点记录），CLI 若内部夹取到更低尺寸，如实记进场景工程卡 `warnings` 并告知片型 skill（卡的清晰度上限由此决定）：
 
   ```bash
   npm run blockout:still -- --project <dir> --camera cam-staging \
-    --width 1344 --height 768 --out /tmp/plate.png
+    --width <按档位面积反解的宽> --height <对应高> --out /tmp/plate.png
   ```
 
 - 登记成画布图片节点（默认拷贝进 `canvas/<sid>/`）：
@@ -272,17 +272,33 @@ topview-3d-cli renders list <dir>            # 或 renders show <dir> <runId> --
 ## 7. 与场景卡、生成的关系
 
 - **白模是几何投影，场景卡是美术投影**：白模管"人在哪、墙在哪、镜头怎么走"，场景卡管"表面 / 材质 / 光色 / 地标外观"。两者必须**同源**（同一 3D 工程、同一套墙/开口：代表帧取自 set 阶段的 `cam-staging`，白模取自同一工程加 cast/相机后的状态）。**同源 ≠ sha 相同**：set 阶段与最终阶段的 `documentSha256` 本来就不同；只有改了 set 几何，才需要两边都重做。
-- **代表帧 → 场景卡（i2i）配方**：
+  - **几何权威不在这张卡**：进生成时几何由 `<Video 1>`（白模）+ 地理卡蓝图 + `geographyGate` / `spaceGate` 三重锁定，场景卡在几何上是**冗余的第二道锁**。它被要求"不许改建筑"是防御性重复，不是唯一锁——所以**卡的美术自由度可以放开**（见下面的配方 v2）。⚠ 前提：该镜同时传了白模 `ref_videos`；L1 纯文生图路线（没有白模进生成）不适用放松。
+- **代表帧 → 场景卡（i2i）配方 v2**（正面锁定清单 + 授权式美术任务；替代旧版"Change only the surface and light"的 retexture 口径）：
   ```text
-  Render this grey 3D blockout into a realistic <风格> still of <场景描述>.
-  Keep the geometry exactly as laid out: <逐条列墙/开口/地标在画面里的位置>.
-  Same camera angle, same proportions, same horizon.
-  Change only the surface and light: <材质> + <光位/色调/空气>.
-  Do not move, resize, add or remove any architectural element.
-  Do NOT copy the flat grey shading or the sky-blue background.
+  Source: a grey 3D blockout still of <场景>（<本场主景别>, camera cam-staging）.
+  Task: art-direct this into a <风格> environment plate for <本片>.
+
+  HARD LOCK — geometry & identity, keep exactly as laid out:
+  - <逐条正面列出：哪面墙有什么开口、在画面哪一侧、占画面高度比例；地标在画面里的位置；地面层级>
+  - Same camera height, same lens, same horizon line.
+  These facts are verified against the 3D set: do not relocate, resize, add or remove any
+  architectural element or opening.
+
+  ART DIRECTION — this is the job, decide it, do not average it:
+  - Surface: at least 3 named materials with their texture and wear (e.g. <wet bluestone>,
+    <oxidised brass>, <cracked plaster over brick>).
+  - Light: at least 3 sources with direction, colour temperature and hardness.
+  - Furnishings & life: add 4–8 props that explain who lives/works here and what time it is;
+    props must not occlude the HARD LOCK items.
+  - Atmosphere & palette: <time of day / weather / air>, one dominant hue + one accent hue,
+    mood in one sentence. Take the art direction from the approved direction sheet（美术方向卡）.
+
+  Do NOT copy the blockout's flat grey shading or sky-blue background — replace them entirely
+  with the materials and lighting above.
   No people, no figures, no silhouettes, no hands. No text, no watermark, no border, single image.
   ```
-  「同角度 + 同比例 + 同地平线」保几何；「只改表面与光」保"不重画房间"；负向点名"平灰 / 天蓝"去灰调。
+  读法：**HARD LOCK 是白名单**（逐条正面陈述"什么必须原样"），其余一切默认开放；ART DIRECTION 写成**带最低数量的任务**而不是许可——"可以改材质光影"这种泛泛授权实测不产出内容，"≥3 材质 / ≥3 光源 / ≥4 陈设"才产出。灰调必须**点名 + 正向替代**（只否定不给替代方案，模型会保留低频色先验 → "像给灰盒上色"）。
+- **卡的实际分辨率 = 代表帧的分辨率**：`image.image2image` 的实现跟随参考图（policy=follow-input），`area` / `long_side` 不生效——**想要高清卡，高清必须渲在代表帧上**。代表帧尺寸按 §4.2 的目标面积口径渲。
 - **实测结论（实验 2）**：i2i 没把灰调带进成品卡；但卡会把**景别**一起带进生成——广角 3/4 板会把 MCU 镜拉宽。所以：
   - staging 机位要按**本场主景别**定，不要随手一张广角通吃；
   - 片型 skill 按**镜别距离**决定这一镜要不要把卡放进参考图：同景别 / 差一级 → 放；差两级以上（WS 对 CU）→ **不放**，只传角色卡（当前建议；实验 2 只覆盖 MCU 单镜，不是定论）；
