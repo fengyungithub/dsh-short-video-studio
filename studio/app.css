@@ -345,7 +345,184 @@ body { display: flex; flex-direction: column; }
   gap: 22px;
 }
 
-.group {}
+.group { /* 容器：卡片墙 / 单行横滑两种排列都套在这里 */ }
+
+/* 排列方式切换（顶栏小开关） */
+.switch {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.switch-btn {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 6px 12px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+/* 选中态照抄 .btn-accent 的做法：半透明 accent 底 + --accent-ink 前景。
+   用实心 accent 底 + --on-accent 在浅色主题只有 3.3:1，达不到 AA（被 theme 冒烟卡住）。 */
+.switch-btn.on {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.switch-btn:not(.on):hover { color: var(--accent-ink); }
+
+
+/* ---- 卡片墙（默认视图） ----
+   一屏能扫完一组产出；细节一律进详情遮罩。媒体按项目画幅出缩略图
+   （--thumb-ar 由 app.js 按 settings.aspectRatio 设置），所以竖屏项目不会有左右黑边。 */
+.canvas-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--card-min, 220px), 1fr));
+  gap: 12px;
+}
+/* 单行横滑：每组一行，组内左右滑 */
+.canvas-row {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 10px;
+  scroll-snap-type: x proximity;
+  align-items: stretch;
+}
+.canvas-row .node-thumb {
+  flex: 0 0 var(--card-w, 220px);
+  scroll-snap-align: start;
+}
+.canvas-row::-webkit-scrollbar { height: 8px; }
+.canvas-row::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
+
+.node-thumb {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  transition: border-color .15s;
+}
+.node-thumb:hover { border-color: var(--accent); }
+.node-thumb.deprecated { opacity: .55; }
+.node-thumb.config { border-color: var(--accent); }
+.node-thumb .thumb {
+  aspect-ratio: var(--thumb-ar, 16 / 9);
+  background: var(--media-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+}
+.node-thumb .thumb img,
+.node-thumb .thumb video { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+.node-thumb .thumb .text-preview {
+  color: var(--media-fg);
+  font-size: 11.5px;
+  line-height: 1.5;
+  padding: 10px 12px;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: var(--panel-2);
+}
+.node-thumb .thumb .mini-table { width: 100%; padding: 8px; height: 100%; overflow: hidden; background: var(--panel-2); }
+.node-thumb .thumb .mini-table table { width: 100%; border-collapse: collapse; font-size: 10.5px; color: var(--muted); }
+.node-thumb .thumb .mini-table td {
+  border: 1px solid var(--border);
+  padding: 2px 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  max-width: 90px;
+}
+.node-thumb .thumb .audio-ph { color: var(--media-fg); font-size: 28px; }
+.node-thumb .thumb .kind-badge,
+.node-thumb .thumb .dur-badge {
+  position: absolute;
+  bottom: 8px;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--media-bg) 62%, transparent);
+  color: var(--media-fg);
+}
+.node-thumb .thumb .kind-badge { left: 8px; }
+.node-thumb .thumb .dur-badge { right: 8px; }
+.node-thumb .info { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 6px; }
+.node-thumb .name {
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.node-thumb .tags { display: flex; gap: 5px; flex-wrap: wrap; }
+.node-thumb .tag {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.node-thumb .tag.warn { color: var(--warn); border-color: var(--warn); }
+.node-thumb .tag.ok { color: var(--ok); border-color: var(--ok); }
+/* 提示词条：镜头的提示词是**属性**不是独立节点，所以贴在产物卡上 */
+.node-thumb .prompt-strip {
+  margin: 0 10px 10px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--panel-2);
+  border: 1px dashed var(--border);
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.node-thumb .prompt-strip b { color: var(--text); font-weight: 600; }
+
+/* 组头折叠 */
+.group-title .caret { display: inline-block; transition: transform .15s; margin-right: 4px; }
+.group.collapsed .caret { transform: rotate(-90deg); }
+.group.collapsed .canvas-grid,
+.group.collapsed .canvas-row { display: none; }
+.group-title .row-hint { margin-left: auto; font-weight: 400; font-size: 11px; color: var(--muted); }
+
+/* ---- 详情遮罩：点卡片后展开，内容就是原来的全宽卡片 ---- */
+.detail-dialog { width: min(1080px, 94vw); max-height: 92vh; display: flex; flex-direction: column; }
+.detail-dialog .detail-scroll { overflow: auto; }
+.detail-dialog .node { margin: 0; border: 0; border-radius: 0; }
+.detail-dialog .detail-prompt {
+  margin: 0 14px 14px;
+  background: var(--panel-2);
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text);
+}
+.detail-dialog .detail-prompt-label {
+  font-size: 12px;
+  font-weight: 600;
+  margin: 0 0 6px;
+  color: var(--text);
+}
+.detail-dialog .detail-prompt-label span { font-weight: 400; color: var(--muted); }
+
 .group-title {
   position: sticky;
   top: 0;
@@ -564,7 +741,7 @@ table.node-table { width: 100%; border-collapse: collapse; font-size: 12px; }
   25% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 50%, transparent); border-color: var(--accent); }
   70% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 12%, transparent); border-color: var(--accent); }
 }
-.node.flash { animation: node-flash 1.3s ease; }
+.node.flash, .node-thumb.flash { animation: node-flash 1.3s ease; }
 
 /* ---- iframe 内自绘的小模态（app.js 的 modal / assetRegisterBox）----
    这两处原先写的是白色内联样式，深色主题下会跳出一块白板；改走调色板。 */

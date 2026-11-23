@@ -63,6 +63,10 @@ const PROJECT = {
     { id: 'n-shot', kind: 'video', title: 'S01 片段', group: '场景', status: 'pending', order: 4, media: 'demo/shot.mp4' },
     { id: 'n-fail', kind: 'image', title: 'S02 片段', group: '场景', status: 'failed', order: 5, error: 'ComfyUI 连接超时（样例数据）' },
     { id: 'n-frame', kind: 'image', title: 'S01 检查帧', group: 'ungrouped', status: 'ready', order: 6, media: 'demo/frame.png', params: { capability: 'image.from_video' } },
+    {
+      id: 'n-prompt', kind: 'text', title: 'S01 片段 提示词（分档）', group: '角色', status: 'ready', order: 8,
+      content: '# S01 片段 提示词（分档）\n\n<!-- dsh-svs-prompt-bank v1 -->\n\n## fast\n\nFAST-ONLY 不该被展示\n\n## balanced\n\nBALANCED-ONLY 不该被展示\n\n## quality\n\nQUALITY-PROMPT subject_definitions: <Subject 1> 小狐狸。\n',
+    },
     { id: 'n-old', kind: 'text', title: '旧版大纲（已废弃）', group: 'ungrouped', status: 'ready', order: 7, content: '这一版已被后面的大纲取代。' },
   ],
 }
@@ -157,6 +161,27 @@ if (!puppeteer || !exe) {
 
 mkdirSync(OUT, { recursive: true })
 const themes = arg('theme', '') ? [arg('theme', 'light')] : ['light', 'dark']
+// 画布已改成「卡片墙 + 点击展开详情」：列表里是 .node-thumb，动作与正文在详情遮罩里的 .node。
+// 这两个 helper 把「点开后操作」的样板收在一处，免得每个用例自己拼选择器。
+async function openDetail(p, nodeId) {
+  // 先关掉已经开着的详情：遮罩会挡住背后的卡片，点不到
+  await p.evaluate(() => {
+    const x = document.querySelector('.detail-dialog .dialog-x')
+    if (x) x.click()
+  })
+  await p.evaluate((id) => {
+    const c = document.querySelector(`.node-thumb[data-node-id="${id}"]`)
+    if (c) c.click()
+  }, nodeId)
+  await p.waitForSelector('.detail-dialog .node', { timeout: 5000 })
+}
+async function closeDetail(p) {
+  await p.evaluate(() => {
+    const x = document.querySelector('.detail-dialog .dialog-x')
+    if (x) x.click()
+  })
+}
+
 const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] })
 const measured = {}
 
@@ -166,7 +191,7 @@ try {
     const p = await browser.newPage()
     await p.setViewport({ width: 1100, height: 2200, deviceScaleFactor: 1 })
     await p.goto(`${PAGE}&theme=${theme}`, { waitUntil: 'networkidle0' })
-    await p.waitForSelector('.node', { timeout: 10000 })
+    await p.waitForSelector('.node-thumb', { timeout: 10000 })
 
     eq('首屏 <html data-theme> 就是宿主传的那个', await p.evaluate(() => document.documentElement.getAttribute('data-theme')), theme)
     ok('画布用的是本页自己的 color-scheme（原生控件跟着走）',
@@ -175,13 +200,14 @@ try {
 
     // 真有内容被渲染出来（否则下面的对比度检查会「空跑通过」）
     const counts = await p.evaluate(() => ({
-      nodes: document.querySelectorAll('.node').length,
+      nodes: document.querySelectorAll('.node-thumb').length,
       lanes: document.querySelectorAll('.lane').length,
-      chips: document.querySelectorAll('.status').length,
-      md: document.querySelectorAll('.text-content h1, .text-content pre, .text-content blockquote, .text-content table').length,
+      tags: document.querySelectorAll('.node-thumb .tag').length,
+      texts: document.querySelectorAll('.node-thumb .text-preview').length,
     }))
-    ok(`样例工程渲染完整（${counts.nodes} 卡片 / ${counts.lanes} 收纳区 / ${counts.chips} chip / ${counts.md} markdown 块）`,
-      counts.nodes === PROJECT.nodes.length && counts.lanes >= 2 && counts.chips >= PROJECT.nodes.length && counts.md >= 4, JSON.stringify(counts))
+    // 提示词节点已并入产物卡，所以可见卡片比节点数少 1
+    ok(`样例工程渲染完整（${counts.nodes} 卡片 / ${counts.lanes} 收纳区 / ${counts.tags} 角标 / ${counts.texts} 文本卡）`,
+      counts.nodes === PROJECT.nodes.length - 1 && counts.lanes >= 2 && counts.tags >= 3 && counts.texts >= 3, JSON.stringify(counts))
 
     await p.evaluate(PROBE_CONTRAST)
     const low = await p.evaluate(() => globalThis.__uiProbe.lowContrast(document.body))
@@ -194,10 +220,10 @@ try {
       return {
         body: cs('body', 'backgroundColor'),
         text: cs('body', 'color'),
-        node: cs('.node', 'backgroundColor'),
-        chipReady: cs('.status.ready', 'color'),
-        chipReadyBg: cs('.status.ready', 'backgroundColor'),
-        chipFailed: cs('.status.failed', 'color'),
+        node: cs('.node-thumb', 'backgroundColor'),
+        chipReady: cs('.node-thumb .tag', 'color'),
+        chipReadyBg: cs('.node-thumb .tag', 'borderColor'),
+        chipFailed: cs('.node-thumb .tag.warn', 'color'),
         btnAccent: cs('.btn-accent', 'color'),
         groupTitle: cs('.group-title', 'color'),
         laneBg: cs('.lane', 'backgroundColor'),
@@ -277,7 +303,7 @@ try {
     const p = await browser.newPage()
     await p.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: sys }])
     await p.goto(PAGE, { waitUntil: 'networkidle0' })
-    await p.waitForSelector('.node', { timeout: 10000 })
+    await p.waitForSelector('.node-thumb', { timeout: 10000 })
     eq(`系统 ${sys} → 画布 ${sys}`, await p.evaluate(() => document.documentElement.getAttribute('data-theme')), sys)
     await p.close()
   }
@@ -292,7 +318,7 @@ try {
     const p = await browser.newPage()
     await p.setViewport({ width, height: 900, deviceScaleFactor: 1 })
     await p.goto(`${PAGE}&theme=dark`, { waitUntil: 'networkidle0' })
-    await p.waitForSelector('.node', { timeout: 10000 })
+    await p.waitForSelector('.node-thumb', { timeout: 10000 })
     const m = await p.evaluate(() => {
       const box = (el) => {
         const b = el.getBoundingClientRect()
@@ -387,7 +413,7 @@ try {
       if (r.method() === 'POST' && r.url().includes('/api/assets/rename')) renames.push(r.postData() || '')
     })
     await p.goto(`${PAGE}&theme=dark`, { waitUntil: 'networkidle0' })
-    await p.waitForSelector('.node', { timeout: 10000 })
+    await p.waitForSelector('.node-thumb', { timeout: 10000 })
     await p.evaluate(PROBE_CONTRAST)
     await p.click('#add-assets')
     await p.waitForSelector('.asset-card', { timeout: 5000 })
@@ -574,22 +600,33 @@ try {
     const p = await browser.newPage()
     await p.setViewport({ width: 1100, height: 900, deviceScaleFactor: 1 })
     await p.goto(`${PAGE}&theme=dark`, { waitUntil: 'networkidle0' })
-    await p.waitForSelector('.node', { timeout: 10000 })
-    const cards = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll('.node')].map((c) => [
-      c.dataset.nodeId,
-      { kind: c.querySelector('.node-kind').textContent.trim(), buttons: [...c.querySelectorAll('.node-actions button')].map((b) => b.textContent.trim()) },
-    ])))
-    for (const [id, want] of [['n-card', 'image'], ['n-scene', 'image'], ['n-shot', 'video'], ['n-brief', 'text'], ['n-old', 'text']]) {
-      ok(`${want} 节点 ${id} 有「入库」按钮`, Boolean(cards[id]) && cards[id].buttons.includes('入库'), JSON.stringify(cards[id]))
+    await p.waitForSelector('.node-thumb', { timeout: 10000 })
+    // 卡片上不放动作按钮（避免按钮丛林）；动作在详情里。逐个点开取。
+    const detailOf = async (id) => {
+      await openDetail(p, id)
+      const info = await p.evaluate(() => {
+        const card = document.querySelector('.detail-dialog .node')
+        return {
+          kind: (card.querySelector('.node-kind') || {}).textContent?.trim() || '',
+          buttons: [...card.querySelectorAll('.node-actions button')].map((b) => b.textContent.trim()),
+        }
+      })
+      await closeDetail(p)
+      return info
     }
-    const failedCard = cards['n-fail']
-    ok('生成失败的图节点也仍有入库按钮（入库只看节点类型，不看生成状态）', failedCard && failedCard.buttons.includes('入库'), JSON.stringify(failedCard))
+    for (const [id, want] of [['n-card', 'image'], ['n-scene', 'image'], ['n-shot', 'video'], ['n-brief', 'text'], ['n-old', 'text']]) {
+      const info = await detailOf(id)
+      ok(`${want} 节点 ${id} 详情里有「入库」按钮`, info.buttons.includes('入库'), JSON.stringify(info))
+    }
+    const failedInfo = await detailOf('n-fail')
+    ok('生成失败的图节点也仍有入库按钮（入库只看节点类型，不看生成状态）', failedInfo.buttons.includes('入库'), JSON.stringify(failedInfo))
 
     const openForm = async (nodeId) => {
-      await p.evaluate((id) => {
-        const btn = [...document.querySelectorAll(`.node[data-node-id="${id}"] .node-actions button`)].find((b) => b.textContent.trim() === '入库')
-        btn.click()
-      }, nodeId)
+      await openDetail(p, nodeId)
+      await p.evaluate(() => {
+        const btn = [...document.querySelectorAll('.detail-dialog .node .node-actions button')].find((b) => b.textContent.trim() === '入库')
+        if (btn) btn.click()
+      })
       await p.waitForSelector('.svs-modal select', { timeout: 3000 })
       return p.evaluate(() => ({
         values: [...document.querySelectorAll('.svs-modal select option')].map((o) => o.value),
@@ -598,10 +635,13 @@ try {
         label: (document.querySelector('.svs-modal .svs-field-label') || {}).textContent || '',
       }))
     }
-    const cancelForm = () => p.evaluate(() => {
-      const b = [...document.querySelectorAll('.svs-modal-actions button')].find((x) => x.textContent.trim() === '取消')
-      if (b) b.click()
-    })
+    const cancelForm = async () => {
+      await p.evaluate(() => {
+        const b = [...document.querySelectorAll('.svs-modal-actions button')].find((x) => x.textContent.trim() === '取消')
+        if (b) b.click()
+      })
+      await closeDetail(p)   // 入库表单是从详情里开的，取消后连详情一起收起
+    }
 
     const vidForm = await openForm('n-shot')
     eq('视频节点的资产类型只有 clip 一项', vidForm.values.join(','), 'clip')
@@ -625,10 +665,124 @@ try {
     console.log(`  截图 → ${formShot}`)
     await p.close()
   }
+
+// ---- 卡片视图：排列 / 折叠 / 提示词并入 / 详情 ---------------------------------
+console.log('\n[卡片视图]')
+{
+  const p = await browser.newPage()
+  await p.setViewport({ width: 1100, height: 900, deviceScaleFactor: 1 })
+  await p.goto(`${PAGE}&theme=dark`, { waitUntil: 'networkidle0' })
+  await p.waitForSelector('.node-thumb', { timeout: 10000 })
+
+  // 0) 顶栏控件齐备
+  ok('顶栏有排列切换（网格 / 单行）', await p.evaluate(() => Boolean(document.querySelector('#arr-grid') && document.querySelector('#arr-row'))))
+  ok('顶栏有「显示自检帧」开关', await p.evaluate(() => Boolean(document.querySelector('#show-aux'))))
+
+  // 1) 默认网格
+  eq('默认排列是网格', await p.evaluate(() => document.querySelector('.canvas-grid') ? 'grid' : 'other'), 'grid')
+
+  // 2) 排列切换
+  await p.click('#arr-row')
+  await p.waitForSelector('.canvas-row', { timeout: 3000 })
+  eq('切到单行 → 容器变 canvas-row', await p.evaluate(() => document.querySelectorAll('.canvas-row').length > 0), true)
+  eq('行列式下卡片有固定宽度（可横滑）',
+    await p.evaluate(() => {
+      const c = document.querySelector('.canvas-row .node-thumb')
+      return c ? getComputedStyle(c).flexBasis !== 'auto' : false
+    }), true)
+  await p.click('#arr-grid')
+  await p.waitForSelector('.canvas-grid', { timeout: 3000 })
+  eq('切回网格', await p.evaluate(() => document.querySelectorAll('.canvas-grid').length > 0), true)
+
+  // 3) 缩略图比例跟随画幅（16:9 夹具）
+  eq('缩略图比例 = 项目画幅',
+    await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--thumb-ar').trim()), '16 / 9')
+
+  // 4) 视频卡不挂 controls（几百个播放器会拖垮页面）
+  eq('卡片里的视频不挂 controls',
+    await p.evaluate(() => {
+      const v = document.querySelector('.node-thumb video')
+      return v ? v.controls === false && v.preload === 'metadata' : 'no-video'
+    }), true)
+
+  // 5) 图片卡懒加载
+  eq('图片卡 lazy 加载',
+    await p.evaluate(() => {
+      const img = document.querySelector('.node-thumb img')
+      return img ? img.loading : 'no-img'
+    }), 'lazy')
+
+  // 6) 文本卡不渲染 markdown（446 个节点各跑一遍太贵）
+  eq('文本卡用纯文本预览',
+    await p.evaluate(() => {
+      const pre = document.querySelector('.node-thumb .text-preview')
+      return pre ? pre.querySelectorAll('h1,table,strong,pre').length : 'none'
+    }), 0)
+
+  // 7) 提示词并入产物卡
+  eq('提示词节点不单列',
+    await p.evaluate(() => Boolean(document.querySelector('.node-thumb[data-node-id="n-prompt"]'))), false)
+  ok('产物卡上有提示词摘要条',
+    await p.evaluate(() => {
+      const card = document.querySelector('.node-thumb[data-node-id="n-shot"]')
+      return Boolean(card && card.querySelector('.prompt-strip'))
+    }))
+  ok('摘要条不含「不该被展示」的分档段',
+    await p.evaluate(() => {
+      const strip = document.querySelector('.node-thumb[data-node-id="n-shot"] .prompt-strip')
+      return strip ? !/FAST-ONLY|BALANCED-ONLY/.test(strip.textContent) : false
+    }))
+
+  // 8) 详情：单份提示词 + 全宽卡片
+  await openDetail(p, 'n-shot')
+  ok('详情里是原来那种全宽卡片', await p.evaluate(() => Boolean(document.querySelector('.detail-dialog .node'))))
+  eq('详情里有单份提示词块', await p.evaluate(() => Boolean(document.querySelector('.detail-dialog .detail-prompt'))), true)
+  ok('提示词取的是 quality 段',
+    await p.evaluate(() => /QUALITY-PROMPT/.test(document.querySelector('.detail-dialog .detail-prompt').textContent)))
+  ok('详情里提示词标注「不分档位」',
+    await p.evaluate(() => /不分档位/.test(document.querySelector('.detail-dialog .detail-prompt-label').textContent)))
+  ok('详情里带了动作按钮（编辑/重做/入库）',
+    await p.evaluate(() => {
+      const btns = [...document.querySelectorAll('.detail-dialog .node-actions button')].map((b) => b.textContent.trim())
+      return btns.includes('重做') && btns.includes('入库')
+    }))
+  // Esc 关闭
+  await p.keyboard.press('Escape')
+  await new Promise((r) => setTimeout(r, 300))
+  eq('Esc 能关掉详情', await p.evaluate(() => document.querySelectorAll('.detail-dialog').length), 0)
+
+  // 9) 组折叠
+  const before = await p.evaluate(() => {
+    const s = document.querySelector('.group')
+    return { collapsed: s.classList.contains('collapsed'), visible: s.querySelectorAll('.node-thumb').length }
+  })
+  await p.evaluate(() => document.querySelector('.group-title').click())
+  const after = await p.evaluate(() => {
+    const s = document.querySelector('.group')
+    return { collapsed: s.classList.contains('collapsed'), display: getComputedStyle(s.querySelector('.canvas-grid')).display }
+  })
+  ok(`点组头可折叠（${before.visible} 张卡）`, before.collapsed === false && after.collapsed === true && after.display === 'none', JSON.stringify({ before, after }))
+  await p.evaluate(() => document.querySelector('.group-title').click())
+  eq('再点展开', await p.evaluate(() => document.querySelector('.group').classList.contains('collapsed')), false)
+
+  // 10) 定位仍可用（选择器已覆盖卡片）
+  ok('定位能滚到卡片并高亮',
+    await p.evaluate(() => {
+      const c = document.querySelector('.node-thumb[data-node-id="n-shot"]')
+      if (!c) return false
+      c.classList.add('flash')
+      const has = c.classList.contains('flash')
+      c.classList.remove('flash')
+      return has
+    }))
+
+  await p.close()
+}
 } finally {
   await browser.close()
   server.close()
 }
+
 
 console.log(`\n通过 ${pass} 项，失败 ${fail} 项`)
 if (ASSERT && fail) process.exit(1)

@@ -34,7 +34,7 @@ whenToUse: |
 - 场景卡是整图（不裁切），三视图口径不适用；道具卡含小物件建议给更大的 `area`。
 - 出卡不要依赖项目默认 `imageTier`：默认可能是 `balanced`——该档单视图面积常常**低于** fast 档的采样面积（只缩不放也救不回来）。STEP 3 显式传 `tier=quality`，需要更高就用 `area=`。
 
-**提示词分档持久化（prompt bank，全档位共用 quality）**：每镜一份画布文本节点，`fast` / `balanced` / `quality` 三段都写**同一份完整 quality 提示词**；视频生成传 `prompt_node`，换档只变采样、不换 prompt。详见「提示词分档持久化」节与 STEP 7。
+**提示词持久化（每镜一份，不分档位）**：每镜一份画布文本节点，只写**一份**提示词；视频生成传 `prompt_node`，换档只变采样、不换 prompt。详见「提示词持久化」节与 STEP 7。
 
 **形状策略：正片镜头一律 r2v，i2v 只保留在两处（刻意保留，别顺手删）**
 
@@ -52,7 +52,7 @@ whenToUse: |
 | 生成角色卡 / 场景卡 / 道具卡 / 铅笔分镜图 | `comfy_generate_image`（**显式传 `tier=`；默认 `balanced`**，见 STEP 0 的图片档位；**尺寸按面积口径**：`area`(MP) / `long_side`(px) / `width`+`height` 三选一、互斥，见 STEP 3）。角色卡按 STEP 0 只出一版；`card_variant` 记实际版本，`paired_node_id` 仅在有另一版时填 |
 | 参考图改绘（换装 / 改背景 / 风格迁移 / 角色卡微调） | `comfy_render`（capability=`image.image2image` + `ref_nodes=[原卡节点/资产 id]`） |
 | 生成单镜头视频（自带声音 + 原生字幕——**是否烧字幕按 STEP 0 选择**；三档共用 quality 提示词） | `comfy_generate_video`（传 `prompt_node`，不传 `prompt`） |
-| 写 / 读提示词库（三档同文；仍按 fast / balanced / quality 三段存） | `canvas_write_prompt_bank` / `canvas_get_prompt` |
+| 写 / 读提示词（每镜一份，不分档位） | `canvas_write_prompt_bank`（传 `prompt=` 单份）/ `canvas_get_prompt` |
 | 查可用能力与档位 | `comfy_list_workflows` |
 | 通用渲染（指定 capability / tier） | `comfy_render` |
 | 生成 H3 结构化 prompt（正片镜 → Ref2VA 六段式；转场镜 / 锚点式重渲 → I2VA·FL2VA 三段式） | 调用 skill 工具加载 `h3-prompt-writing`，按其 `references/` 规范重写 |
@@ -135,9 +135,9 @@ whenToUse: |
 
 **完整证据、实验矩阵与结论强度见 `references/reference-image-contract.md`。**
 
-## 提示词分档持久化（prompt bank，全档位共用 quality 提示词）
+## 提示词持久化（每镜一份，不分档位）
 
-**每镜一份画布文本节点**（group `shot prompts`，标题如「S01 提示词（分档）」），用 `canvas_write_prompt_bank` 写入三段提示词。**当前策略：三档使用同一份完整的 `quality` 提示词，逐字一致。**
+**每镜一份画布文本节点**（group `shot prompts`，标题如「S01 提示词」），用 `canvas_write_prompt_bank(prompt=…)` 只写**一份**提示词。**换档只变采样、不换 prompt**——所以不需要按档位写三份。
 
 | 段 | 写什么 |
 |---|---|
@@ -148,7 +148,7 @@ whenToUse: |
 **硬规则**
 
 - **只维护一份 quality 文案**：先把本镜的完整 quality prompt 写好，再原样复制到 `fast` / `balanced` / `quality` 三段；**不要**为 fast / balanced 另写精简版。
-- **用一次调用写三段**：`canvas_write_prompt_bank(prompts={fast: p, balanced: p, quality: p})`（同一个字符串 `p` 填三次）。不要分三次调用、也不要先写 quality 再补另外两段——实测那样最容易只改到一段。
+- **一次调用写一份**：`canvas_write_prompt_bank(prompt=p)`。不要按档位拆成多次调用。旧的 `prompts={fast,balanced,quality}` 写法仍兼容（工具仍支持三段不同内容），但本片型不再使用。改提示词就直接覆盖同一节点（传 `nodeId`）。
 - **为什么三档同文**：这样换档只改变采样预算，不引入 prompt 差异；升档 / 降档 / 做档位对照时变量干净，也不会出现「fast 段和 quality 段不是同一镜头计划」。
 - 生成时**传 `prompt_node`、不传 `prompt`**：工具按本次实际 `tier` 取段；因为三档同文，实际读到的都是同一份 quality 文本。缺段回退规则仍存在，但正常流程不会触发。
 - **升档重渲直接复用同一个 `prompt_node` + 新 `tier`**（或同一视频 nodeId / 同标题且不传 prompt，工具会按标题 + 分组找回该镜提示词库），不要手抄旧 prompt。
@@ -254,7 +254,7 @@ whenToUse: |
 6. 道具卡（image，group `prop cards`）
 7. 七列标准镜头表（table，group `shot table`）
 8. 单文本分镜文档（text，group `text storyboards`；抽取节点与铅笔图同组）
-9. 提示词库（text，group `shot prompts`；每镜一份，fast / balanced / quality 三段同文）
+9. 提示词（text，group `shot prompts`；每镜一份，不分档位）
 10. 单镜头视频片段（video，group `shot clips`）
 11. 拼接成片（video）+ 交付清单与终检（text），均 group `final delivery`
 

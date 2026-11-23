@@ -105,11 +105,26 @@ try {
   await page.goto(`${ORIGIN}${ROUTE_ROOT}/?sessionId=s-preview&workspaceId=w-preview&theme=dark`, { waitUntil: 'networkidle0' })
 
   ok('顶栏有「⚙ 配置」按钮', await page.$('#config') !== null)
-  ok('配置卡有「编辑配置」按钮', await page.evaluate(() => [...document.querySelectorAll('.node')].some((n) => n.dataset.nodeId === 'cfg-s-preview' && [...n.querySelectorAll('button')].some((b) => b.textContent.includes('编辑配置')))))
+  // 画布改成卡片墙后，卡片上不带动作按钮；配置卡的「⚙ 编辑配置」在详情里。
+  ok('配置卡在画布上以卡片形式出现', await page.evaluate(() => Boolean(document.querySelector('.node-thumb[data-node-id="cfg-s-preview"]'))))
+  await page.evaluate(() => {
+    const c = document.querySelector('.node-thumb[data-node-id="cfg-s-preview"]')
+    if (c) c.click()
+  })
+  await page.waitForSelector('.detail-dialog .node', { timeout: 5000 })
+  ok('配置卡详情里有「编辑配置」按钮', await page.evaluate(() => {
+    const n = document.querySelector('.detail-dialog .node')
+    return [...n.querySelectorAll('button')].some((b) => b.textContent.includes('编辑配置'))
+  }))
   ok('配置卡没有裸文本「编辑」按钮', await page.evaluate(() => {
-    const n = [...document.querySelectorAll('.node')].find((x) => x.dataset.nodeId === 'cfg-s-preview')
+    const n = document.querySelector('.detail-dialog .node')
     return ![...n.querySelectorAll('button')].some((b) => b.textContent.trim() === '编辑')
   }))
+  // 收起详情，后面的步骤要操作顶栏
+  await page.evaluate(() => {
+    const x = document.querySelector('.detail-dialog .dialog-x')
+    if (x) x.click()
+  })
   ok('顶栏摘要显示 rev / 片型', await page.evaluate(() => document.getElementById('meta').textContent.includes('片型 story') && document.getElementById('meta').textContent.includes('rev 4')))
 
   await page.click('#config')

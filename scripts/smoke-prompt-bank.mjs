@@ -410,6 +410,28 @@ eq('三视图卡生成成功', card2.ok, true, card2.error)
   eq('三视图卡回指单视图', b.params.pairedNodeId, card1.nodeId)
 }
 
+
+// ---- 单份提示词（不分档位）----
+console.log('\n# 单份提示词（prompt 参数，不分档位）')
+{
+  const w = await tools.canvas_write_prompt_bank.execute({
+    ...base, title: 'S09 提示词', group: 'shot prompts',
+    prompt: 'SUBJECT: 一个镜头描述。\nSTYLE: 3D 动画。',
+  }, exec)
+  eq('返回 single 模式', w.mode, 'single')
+  eq('tiers 标记为 single', w.tiers.join(','), 'single')
+  const node = project().nodes.find((n) => n.id === w.nodeId)
+  const bank = parsePromptBank(node.content)
+  eq('正文里没有 ## 分段', Object.keys(bank.tiers).length, 0)
+  eq('raw 就是提示词本身（不含标题与标记）', bank.raw, 'SUBJECT: 一个镜头描述。\nSTYLE: 3D 动画。')
+  const anyTier = resolvePromptForTier(bank, 'fast')
+  eq('任意档位都取到同一份', anyTier.prompt, 'SUBJECT: 一个镜头描述。\nSTYLE: 3D 动画。')
+  eq('tierUsed 是 raw', anyTier.tierUsed, 'raw')
+
+  const bad = await tools.canvas_write_prompt_bank.execute({ ...base, title: 'x', note: 'y' }, exec)
+  ok('既没 prompt 也没 prompts → 报错', /prompt/.test(bad.error || ''), bad.error)
+}
+
 server.close()
 rmSync(root, { recursive: true, force: true })
 rmSync(HOME, { recursive: true, force: true })

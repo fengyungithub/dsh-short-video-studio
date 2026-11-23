@@ -49,6 +49,8 @@ import { markdownToHtml } from './markdown.js'
     followToggle: document.getElementById('follow-toggle'),
     showAux: document.getElementById('show-aux'),
     showAuxToggle: document.getElementById('show-aux-toggle'),
+    arrGrid: document.getElementById('arr-grid'),
+    arrRow: document.getElementById('arr-row'),
     addUpload: document.getElementById('add-upload'),
     addAssets: document.getElementById('add-assets'),
   }
@@ -59,6 +61,36 @@ import { markdownToHtml } from './markdown.js'
   // 最新主线节点 id（渲染时记录，供空白点击 / 顶部按钮 / 跟随模式定位）
   let latestMainNodeId = null
   // 跟随最新模式（checkbox）：勾选后进入画布自动定位 + 停留在画布时轮询新主线节点自动跟随
+  // 排列方式：网格（默认）/ 单行横滑。都是卡片视图，只换排法。
+  const ARR_KEY = 'dsh-svs-arrangement:' + sessionId
+  let arrangement = 'grid'
+  try { arrangement = localStorage.getItem(ARR_KEY) === 'row' ? 'row' : 'grid' } catch (e) {}
+
+  // 组折叠状态（按会话 + 分组名记忆）
+  const COLLAPSE_KEY = 'dsh-svs-collapsed-groups:' + sessionId
+  function collapsedGroups() {
+    try {
+      const raw = localStorage.getItem(COLLAPSE_KEY)
+      const arr = raw ? JSON.parse(raw) : []
+      return new Set(Array.isArray(arr) ? arr : [])
+    } catch (e) { return new Set() }
+  }
+  function saveCollapsedGroups(set) {
+    try { localStorage.setItem(COLLAPSE_KEY, JSON.stringify([...set])) } catch (e) {}
+  }
+
+  /** 缩略图比例跟随项目画幅：竖屏不会有左右黑边，列宽也随画幅调。 */
+  function applyAspectVars(project) {
+    const m = String((project && project.settings && project.settings.aspectRatio) || '16:9').split(/[:x/]/)
+    const rw = Number(m[0]) || 16
+    const rh = Number(m[1]) || 9
+    const portrait = rh > rw
+    const root = document.documentElement
+    root.style.setProperty('--thumb-ar', rw + ' / ' + rh)
+    root.style.setProperty('--card-min', portrait ? '150px' : '220px')
+    root.style.setProperty('--card-w', portrait ? '176px' : '260px')
+  }
+
   // 是否在画布上显示「自检帧」辅助产物（默认不显示：它们只是门的证据，不是交付内容）
   const AUX_KEY = 'dsh-svs-show-aux:' + sessionId
   let showAux = false
@@ -162,6 +194,50 @@ import { markdownToHtml } from './markdown.js'
   const DEPRECATED_TITLE_RE = /(废弃|作废|已弃用|superseded|obsolete)/i
   const TRUTHY = new Set([true, 1, 'true', '1', 'yes'])
 
+  // ---- 提示词：不分档位，作为「镜头的属性」并入产物卡 ----
+  // 真实数据里提示词库节点标题 = 产物标题 +「 提示词（分档）」，内容带 <!-- dsh-svs-prompt-bank --> 标记。
+  // 展示时取一份（优先 quality 段）；已有产物的提示词节点不再单列。
+  const PROMPT_TITLE_SUFFIX = /\s*提示词（分档）\s*$/
+  function isPromptBank(node) {
+    if (!node) return false
+    if (typeof node.content === 'string' && node.content.includes('dsh-svs-prompt-bank')) return true
+    return PROMPT_TITLE_SUFFIX.test(node.title || '')
+  }
+  /** 从分档提示词库里取一份（优先 quality；只有一档就用它；无分档标记则去掉标题/注释）。 */
+  function singlePrompt(content) {
+    const text = String(content || '')
+    const re = /^##\s+(fast|balanced|quality)\s*$/m
+    if (re.test(text)) {
+      const sections = {}
+      const parts = text.split(re)
+      for (let i = 1; i < parts.length; i += 2) sections[parts[i].trim()] = (parts[i + 1] || '').trim()
+      return sections.quality || sections.balanced || sections.fast || ''
+    }
+    return text.split(/\r?\n/)
+      .filter((l) => !/^#\s/.test(l) && !l.includes('dsh-svs-prompt-bank'))
+      .join('\n').trim()
+  }
+  /** 产物标题 → 该镜提示词；已并吞的提示词节点 id 集合。 */
+  function buildPromptIndex(nodes) {
+    const byTitle = new Map()
+    const mergedIds = new Set()
+    for (const n of nodes) {
+      if (!isPromptBank(n)) continue
+      byTitle.set(String(n.title || '').replace(PROMPT_TITLE_SUFFIX, ''), singlePrompt(n.content))
+    }
+    for (const n of nodes) {
+      if (!isPromptBank(n)) continue
+      const t = String(n.title || '').replace(PROMPT_TITLE_SUFFIX, '')
+      if (nodes.some((o) => !isPromptBank(o) && (o.title || '') === t)) mergedIds.add(n.id)
+    }
+    return { byTitle, mergedIds }
+  }
+  function promptForNode(node, promptIndex) {
+    if (!node) return ''
+    if (isPromptBank(node)) return singlePrompt(node.content)
+    return promptIndex.byTitle.get(String(node.title || '')) || ''
+  }
+
   /** 辅助产物（自检抽帧）：是门的证据，不是画布内容——默认不进任何列表。 */
   function isAuxNode(node) {
     return Boolean(node && node.params && node.params.auxiliary)
@@ -255,7 +331,7 @@ import { markdownToHtml } from './markdown.js'
     document.body.appendChild(host)
     const close = () => host.remove()
     x.addEventListener('click', close)
-    return { body, foot, close }
+    return { body, foot, close, box }
   }
 
   function dialogBtn(text, onClick, cls) {
@@ -925,6 +1001,167 @@ import { markdownToHtml } from './markdown.js'
     return parts.join(' · ')
   }
 
+  /** 卡片缩略图内容：按 kind 分派。视频**不挂 controls**（419 个播放器会拖垮页面），靠 preload=metadata 取首帧当海报。 */
+  function thumbContent(node, prompt) {
+    if (node.kind === 'video' && node.media) {
+      const v = document.createElement('video')
+      v.preload = 'metadata'
+      v.muted = true
+      v.playsInline = true
+      v.src = mediaUrl(node.media)
+      return v
+    }
+    if (node.kind === 'image' && node.media) {
+      const img = document.createElement('img')
+      img.loading = 'lazy'
+      img.decoding = 'async'
+      img.src = mediaUrl(node.media)
+      img.alt = node.title || ''
+      return img
+    }
+    if (node.kind === 'audio') {
+      const d = document.createElement('div')
+      d.className = 'audio-ph'
+      d.textContent = '🎧'
+      return d
+    }
+    if (node.kind === 'table' && node.content) {
+      // 表格给 3×3 预览，比纯文本更容易认出「这是镜头表」
+      const wrap = document.createElement('div')
+      wrap.className = 'mini-table'
+      const table = document.createElement('table')
+      const rows = String(node.content).split(/\r?\n/)
+        .filter((l) => l.trim().startsWith('|'))
+        .filter((l) => !/^\s*\|?[\s:|-]+\|?\s*$/.test(l))
+        .slice(0, 3)
+      for (const r of rows) {
+        const tr = document.createElement('tr')
+        for (const c of r.split('|').slice(1, -1).slice(0, 3)) {
+          const td = document.createElement('td')
+          td.textContent = c.trim()
+          tr.appendChild(td)
+        }
+        table.appendChild(tr)
+      }
+      wrap.appendChild(table)
+      return wrap
+    }
+    const pre = document.createElement('div')
+    pre.className = 'text-preview'
+    const text = prompt || node.content || ''
+    pre.textContent = String(text).replace(/\s+/g, ' ').trim().slice(0, 220) || '（空）'
+    return pre
+  }
+
+  const KIND_ICON = { image: '🖼', video: '🎬', audio: '🎧', text: '📄', table: '📊' }
+
+  /** 卡片墙 / 单行横滑用的小卡：缩略图 + 标题 + 角标 + 提示词摘要。点开进详情。 */
+  function nodeThumb(node, promptIndex) {
+    const prompt = promptForNode(node, promptIndex)
+    const card = document.createElement('div')
+    card.className = 'node-thumb'
+    card.dataset.nodeId = node.id
+    const lane = nodeLane(node)
+    if (lane === 'discard') card.classList.add('deprecated')
+    if (node.params && node.params.configCard) card.classList.add('config')
+
+    const thumb = document.createElement('div')
+    thumb.className = 'thumb'
+    thumb.appendChild(thumbContent(node, prompt))
+
+    const kind = document.createElement('span')
+    kind.className = 'kind-badge'
+    kind.textContent = (KIND_ICON[node.kind] || '📄') + ' ' + (node.kind || 'text')
+    thumb.appendChild(kind)
+
+    const secs = node.params && node.params.fps && node.params.length
+      ? +(node.params.length / node.params.fps).toFixed(1)
+      : (node.params && node.params.duration) || null
+    if (secs && (node.kind === 'video' || node.kind === 'audio')) {
+      const dur = document.createElement('span')
+      dur.className = 'dur-badge'
+      dur.textContent = secs + 's'
+      thumb.appendChild(dur)
+    }
+    card.appendChild(thumb)
+
+    const info = document.createElement('div')
+    info.className = 'info'
+    const name = document.createElement('div')
+    name.className = 'name'
+    name.textContent = node.title || '(无标题)'
+    info.appendChild(name)
+
+    const tags = []
+    if (node.params && node.params.configCard) tags.push(['⚙ 配置卡', 'ok'])
+    if (lane === 'discard') tags.push(['作废', 'warn'])
+    if (node.params && node.params.assetId) tags.push(['已入库', 'ok'])
+    if (node.status && node.status !== 'ready') tags.push([node.status, 'warn'])
+    if (node.params && node.params.width && node.params.height) {
+      tags.push([node.params.width + '×' + node.params.height, ''])
+    }
+    if (node.params && node.params.length) tags.push([node.params.length + ' 帧', ''])
+    if (tags.length) {
+      const row = document.createElement('div')
+      row.className = 'tags'
+      for (const [text, cls] of tags) {
+        const t = document.createElement('span')
+        t.className = 'tag' + (cls ? ' ' + cls : '')
+        t.textContent = text
+        row.appendChild(t)
+      }
+      info.appendChild(row)
+    }
+    card.appendChild(info)
+
+    if (prompt) {
+      const strip = document.createElement('div')
+      strip.className = 'prompt-strip'
+      const b = document.createElement('b')
+      b.textContent = '📝 提示词 '
+      strip.appendChild(b)
+      strip.appendChild(document.createTextNode(String(prompt).replace(/\s+/g, ' ').slice(0, 120) + '…'))
+      card.appendChild(strip)
+    }
+
+    card.onclick = () => openNodeDetail(node, promptIndex)
+    return card
+  }
+
+  /**
+   * 详情遮罩：**内容就是原来那张全宽卡片**（nodeCard），所以编辑 / 入库 / 重做 / 下载
+   * 全部原样可用，不存在两套渲染路径。提示词作为附加块挂在下面。
+   */
+  function openNodeDetail(node, promptIndex) {
+    const prompt = promptForNode(node, promptIndex)
+    const dlg = openDialog(node.title || '(无标题)')
+    dlg.box.classList.add('detail-dialog')
+    // Esc 关闭（遮罩层很多人在列表里用键盘翻，不该只能点 ✕）
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return
+      document.removeEventListener('keydown', onKey, true)
+      dlg.close()
+    }
+    document.addEventListener('keydown', onKey, true)
+
+    const scroll = document.createElement('div')
+    scroll.className = 'detail-scroll'
+    const card = nodeCard(node)
+    scroll.appendChild(card)
+    if (prompt) {
+      const box = document.createElement('div')
+      box.className = 'detail-prompt'
+      const label = document.createElement('div')
+      label.className = 'detail-prompt-label'
+      label.innerHTML = '📝 提示词 <span>（单份，不分档位）</span>'
+      box.appendChild(label)
+      box.appendChild(document.createTextNode(prompt))
+      scroll.appendChild(box)
+    }
+    dlg.body.appendChild(scroll)
+    dlg.foot.appendChild(dialogBtn('关闭', () => dlg.close()))
+  }
+
   function nodeCard(node) {
     const card = document.createElement('div')
     card.className = 'node'
@@ -1218,6 +1455,8 @@ import { markdownToHtml } from './markdown.js'
       else main.push(n)
     }
 
+    applyAspectVars(project)
+
     el.meta.textContent = '画幅 ' + (project.settings?.aspectRatio || '16:9')
       + (project.settings?.duration ? ' · 时长 ' + project.settings.duration : '')
       + ' · 音频 ' + (project.settings?.audioMode || 'silent')
@@ -1269,15 +1508,42 @@ import { markdownToHtml } from './markdown.js'
     knownGroups = [...groups.keys()]
     renderGroupDatalist()
 
+    // 提示词节点并入产物卡：已有产物的提示词不再单列；产物还没出的提示词保留成卡
+    const promptIndex = buildPromptIndex(nodes)
+    const collapsed = collapsedGroups()
     for (const [group, groupNodes] of groups) {
       if (groupNodes.length === 0) continue
+      const visible = groupNodes.filter((n) => !promptIndex.mergedIds.has(n.id))
+      if (visible.length === 0) continue
       const section = document.createElement('section')
-      section.className = 'group'
+      section.className = 'group' + (collapsed.has(group) ? ' collapsed' : '')
+      section.dataset.group = group
       const h = document.createElement('h2')
       h.className = 'group-title'
-      h.textContent = groupTitle(group) + ' · ' + groupNodes.length
+      h.title = '点击折叠 / 展开该组'
+      const caret = document.createElement('span')
+      caret.className = 'caret'
+      caret.textContent = '▾'
+      h.appendChild(caret)
+      h.appendChild(document.createTextNode(groupTitle(group) + ' · ' + visible.length))
+      if (arrangement === 'row') {
+        const hint = document.createElement('span')
+        hint.className = 'row-hint'
+        hint.textContent = '← 左右滑动 →'
+        h.appendChild(hint)
+      }
+      h.onclick = () => {
+        const now = new Set(collapsedGroups())
+        if (now.has(group)) now.delete(group)
+        else now.add(group)
+        saveCollapsedGroups(now)
+        section.classList.toggle('collapsed')
+      }
       section.appendChild(h)
-      for (const n of groupNodes) section.appendChild(nodeCard(n))
+      const wall = document.createElement('div')
+      wall.className = arrangement === 'row' ? 'canvas-row' : 'canvas-grid'
+      for (const n of visible) wall.appendChild(nodeThumb(n, promptIndex))
+      section.appendChild(wall)
       el.canvas.appendChild(section)
     }
 
@@ -1311,7 +1577,9 @@ import { markdownToHtml } from './markdown.js'
     det.appendChild(sum)
     const body = document.createElement('div')
     body.className = 'lane-body'
-    for (const n of list) body.appendChild(nodeCard(n))
+    const promptIndex = buildPromptIndex(list)
+    body.className = 'lane-body ' + (arrangement === 'row' ? 'canvas-row' : 'canvas-grid')
+    for (const n of list) body.appendChild(nodeThumb(n, promptIndex))
     det.appendChild(body)
     return det
   }
@@ -1351,7 +1619,9 @@ import { markdownToHtml } from './markdown.js'
 
   /** 平滑滚动到指定节点并在卡片上闪一下。 */
   function locateNode(nodeId) {
-    const card = el.canvas.querySelector('.node[data-node-id="' + nodeId + '"]')
+    // 卡片墙里是 .node-thumb；收纳区/详情里仍是 .node。两处都能定位。
+    const card = el.canvas.querySelector('.node-thumb[data-node-id="' + nodeId + '"]')
+      || el.canvas.querySelector('.node[data-node-id="' + nodeId + '"]')
     if (!card) return
     const c = el.canvas
     const rect = card.getBoundingClientRect()
@@ -1379,6 +1649,25 @@ import { markdownToHtml } from './markdown.js'
     if (sessionId) {
       try { followEnabled = localStorage.getItem(FOLLOW_KEY) === '1' } catch { followEnabled = false }
     }
+    // 排列方式：网格 / 单行横滑（按会话记住）
+    const syncArr = () => {
+      if (el.arrGrid) el.arrGrid.classList.toggle('on', arrangement === 'grid')
+      if (el.arrRow) el.arrRow.classList.toggle('on', arrangement === 'row')
+    }
+    syncArr()
+    if (el.arrGrid) el.arrGrid.onclick = () => {
+      arrangement = 'grid'
+      try { localStorage.setItem(ARR_KEY, 'grid') } catch (e) {}
+      syncArr()
+      if (currentProject) render(currentProject)
+    }
+    if (el.arrRow) el.arrRow.onclick = () => {
+      arrangement = 'row'
+      try { localStorage.setItem(ARR_KEY, 'row') } catch (e) {}
+      syncArr()
+      if (currentProject) render(currentProject)
+    }
+
     if (el.showAux) {
       el.showAux.checked = showAux
       el.showAux.addEventListener('change', () => {
