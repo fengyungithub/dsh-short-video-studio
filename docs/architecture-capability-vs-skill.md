@@ -471,3 +471,88 @@ for (let fr = 1; fr <= 400; fr++) {
 这项测试在编写过程中**真的抓到了一次 bug**：我最初用「就近取整」，而插件实际是「向上取整」（`lib/index.js:546` 的 `snapLengthToGrid` 用 `Math.ceil`）。两个实现会给出不同的吸附结果，导致预检报告低估漂移。修掉之后逐帧一致。
 
 **这正说明了方案的价值**：预检工具如果不与真实实现绑定，它自己就会成为新的漂移源。`check_shot_plan` 落地时必须带这种 cross-check。
+
+---
+
+## 8. V2 实施结果（已完成）
+
+### 8.1 改了什么
+
+| 改动 | 位置 | 解决的问题 |
+| --- | --- | --- |
+| 新增 `lib/capability-contract.js` | 纯函数，无 I/O | 契约与形状两个维度的统一解析入口 |
+| H3 门改用契约解析 | `lib/index.js` 门逻辑 | 不再 `isI2V → required` 硬绑 |
+| `promptContract` 进项目设置 | `canvas_set_state` / `get_state` | 项目可声明自己的提示词规范 |
+| `prompt_contract` 进工具参数 | `comfy_generate_video` / `comfy_render` | 单次调用可覆盖 |
+| 注册表暴露 `timing` | `describeTierMatrix` / `tierInfo` | 帧网格不再只藏在实现里 |
+| 预检工具改为从清单推导 | `check-shot-plan.mjs` | 不再照抄数字，换实现自动跟上 |
+| 拒绝文案不再点名 skill | H3 门 | 代码不再替外部 skill 定标准 |
+
+### 8.2 契约解析优先级
+
+```
+调用参数 prompt_contract  >  项目设置 promptContract  >  清单 promptContract  >  按形状兜底
+        (call)                    (project)                (manifest)         (shape-default)
+```
+
+最后一级"按形状兜底"就是旧行为，保证零回归——不声明任何东西的项目，行为与改动前完全一致。
+
+拼错契约 id **不会静默当 free 放行**，而是明确报错并列出可用契约（拼写错误是这类配置最常见的失败形态）。
+
+### 8.3 V1 的问题已修复
+
+对同一份 shuohao `渡口-storyboard.json`：
+
+```
+修复前（默认契约 ref2va）    错误 19  →  10 个提示词错误 + 9 个时长错误
+修复后（声明 i2va）         错误  9  →   0 个提示词错误 + 9 个时长错误
+```
+
+**提示词这一半彻底解决了。** 剩下的 9 个全是时长，属于下一节的新发现。
+
+### 8.4 新发现：连"正确"的 skill 也会超出实现能力
+
+解决了提示词问题后，剩下的时长错误分成两类：
+
+```
+duration-over-max  4 段    ← E01-01(15s) E01-02(14s) E01-05(13s) E01-08(14s)
+duration-off-grid  5 段    ← E01-03 E01-04 E01-06 E01-07 E01-09
+```
+
+`duration-over-max` 是**这次才暴露出来的**：shuohao 的 `params.maxSegmentSeconds` 默认 15 秒（H3 官方口径），但这个实现的清单声明 `constraints.maxDurationFrames: 310`，即 **12.92 秒**。
+
+也就是说：
+
+> **一个完全按官方口径写对的 skill，在这个具体实现上仍然有 40% 的段拍不出来。**
+
+这不是 skill 的错，也不该让 skill 去猜。**正确的做法是让 skill 在使用前查询能力面。** 这正是 `timing` 字段存在的意义：
+
+```js
+comfy_list_workflows()
+// → [balanced] ✓可用 · 长边 1344 · 约 166s · 11 个并列实现
+//      ↳ 帧数 = 5 + 17k ≤ 310（24fps） · 提示词契约 minimax-h3-ref2va
+```
+
+skill 读到 `maxFrames: 310` 就知道单段上限是 12.92 秒，不必再用 15 秒这个会随实现变动的数字。
+
+### 8.5 一个必须说明的边界
+
+`comfy_list_workflows` 的 **tool 文本输出**在本会话里看不到新字段——因为本会话加载的是 `~/.dsh` 里已安装的插件副本，不是工作区代码。数据层已验证（`describeTierMatrix` 的每组档位描述都带 `timing` 与 `promptContract`），重新安装插件后文本层即生效。
+
+这不是缺陷，但**验证方式要说清楚**：本次 V2 的正确性由 `scripts/smoke-capability-contract.mjs`（41 项）保证，而不是靠肉眼读工具输出。
+
+### 8.6 回归
+
+```
+smoke-capability-contract          41 通过 / 0 失败   ← 新增
+check-shot-plan --selftest         25 通过 / 0 失败
+smoke-tier-resolution             112 通过 / 0 失败
+smoke-video-shape                  31 通过 / 0 失败
+smoke-config-card                  32 通过 / 0 失败
+smoke-approval-gate                57 通过 / 0 失败
+smoke-audit-session                69 通过 / 0 失败
+其余 20+ 个门/画布/资源 smoke        全部 OK
+verify-h3-variants                 214 通过 / 8 失败  ← 改动前后相同，既有遗留
+```
+
+`verify-h3-variants` 的 8 个失败在本次改动**之前就存在**（用 `git stash` 在基线上复跑，结果一致），与本次无关，且 CHANGELOG 已记录。

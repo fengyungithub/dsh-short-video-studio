@@ -15,46 +15,52 @@
  */
 
 import { readFileSync, existsSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { resolve, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { checkPlan, snapDuration } from '../lib/shot-plan-check.js'
 import { _internals } from '../lib/index.js'
 
 const snapLengthToGrid = _internals?.snapLengthToGrid
 
 // ---------------------------------------------------------------------------
-// 能力面探针：这里的数字**照抄自插件的实际行为**，是本次取证的被测对象。
-// 将来应由 comfy_list_workflows 返回，本脚本改为读工具返回值（见 V2）。
+// 能力面探针：**从清单实时推导**，不再照抄数字（V2 起 timing / 契约由清单决定，
+// 这样换实现或改 lengthGrid 时本工具自动跟上，不会成为新的漂移源）。
 // ---------------------------------------------------------------------------
 
-const PROBES = {
-  'video.reference2video': {
-    // H3 系能力：length 步进 17 帧、从 5 帧起；24fps
-    timing: { frameStep: 17, minFrames: 5, maxFrames: 362, fps: 24 },
-    promptContract: {
-      id: 'minimax-h3-ref2va',
-      requiredSections: [
-        'subject_definitions',
-        'summary',
-        'retention_analysis',
-        'detailed_description',
-        'overall_soundscape',
-        'non_diegetic_music',
-      ],
-    },
-    references: { images: 9, videos: 3, audios: 3 },
-  },
-  'video.image2video': {
-    timing: { frameStep: 17, minFrames: 5, maxFrames: 362, fps: 24 },
-    promptContract: {
-      id: 'minimax-h3-i2va',
-      requiredSections: [
-        'integrated_multimodal_description',
-        'overall_soundscape',
-        'non_diegetic_music',
-      ],
-    },
-    references: {},
-  },
+import { readdirSync } from 'node:fs'
+import { resolvePromptContract, timingFromManifest } from '../lib/capability-contract.js'
+
+const REF_BUDGET = {
+  'video.reference2video': { images: 9, videos: 3, audios: 3 },
+  'video.image2video': {},
+}
+
+/** 取该能力某档位的一个代表实现（与注册表「档位 → 实现」同源）。 */
+function pickManifest(capability, tier) {
+  const dir = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'workflows')
+  let best = null
+  for (const f of readdirSync(dir)) {
+    if (!f.endsWith('.json')) continue
+    let m
+    try { m = JSON.parse(readFileSync(resolve(dir, f), 'utf8')) } catch { continue }
+    if (!m.capability || m.capability !== capability) continue
+    if (m.tier !== tier && m.tier !== undefined) continue
+    if (!best || (m.priority || 0) > (best.priority || 0)) best = m
+  }
+  return best
+}
+
+/** 构造探针：timing 与契约都从清单来；契约可用 override 覆盖（V2 解耦点）。 */
+function buildProbe(capability, tier, override) {
+  const man = pickManifest(capability, tier)
+  return {
+    capability,
+    tier,
+    timing: man ? timingFromManifest(man) : null,
+    promptContract: resolvePromptContract({ capability, manifest: man, override }),
+    references: REF_BUDGET[capability] || {},
+    _manifestId: man?.id || null,
+  }
 }
 
 /**
@@ -127,6 +133,7 @@ function parseArgv(argv) {
     else if (a === '--plan') out.plan = argv[++i]
     else if (a === '--capability') out.capability = argv[++i]
     else if (a === '--tier') out.tier = argv[++i]
+    else if (a === '--contract') out.contract = argv[++i]
   }
   return out
 }
@@ -194,9 +201,9 @@ function runSelftest() {
   eq('无法识别时 shots 为空', normalizePlan({ foo: 1 }).shots.length, 0)
 
   // --- checkPlan：帧网格报 error ---
-  const probe = PROBES['video.reference2video']
-  const offGrid = checkPlan({ shots: [{ id: 'E01-02', durationSec: 14, prompt: 'subject_definitions: x\nsummary: y\nretention_analysis: z\ndetailed_description: w\noverall_soundscape: s\nnon_diegetic_music: n' }] }, probe)
-  ok('14s 段报 duration-off-grid', offGrid.issues.some((i) => i.code === 'duration-off-grid'))
+  const probe = buildProbe('video.reference2video', 'balanced')
+  const offGrid = checkPlan({ shots: [{ id: 'E01-02', durationSec: 10, prompt: 'subject_definitions: x\nsummary: y\nretention_analysis: z\ndetailed_description: w\noverall_soundscape: s\nnon_diegetic_music: n' }] }, probe)
+  ok('10s 段报 duration-off-grid', offGrid.issues.some((i) => i.code === 'duration-off-grid'))
   ok('off-grid 是 error 不是 warning', offGrid.issues.find((i) => i.code === 'duration-off-grid')?.severity === 'error')
   eq('六段齐全时无 prompt 问题', offGrid.issues.filter((i) => i.code.startsWith('prompt-')).length, 0)
 
@@ -249,7 +256,7 @@ function main() {
 
   const args = parseArgv(argv)
   if (!args.plan) {
-    console.error('用法：node scripts/check-shot-plan.mjs --plan <storyboard.json> [--capability <能力>] [--tier <档位>] [--json]')
+    console.error('用法：node scripts/check-shot-plan.mjs --plan <storyboard.json> [--capability <能力>] [--tier <档位>] [--contract <契约>] [--json]')
     console.error('      node scripts/check-shot-plan.mjs --selftest')
     process.exit(2)
   }
@@ -273,13 +280,24 @@ function main() {
   }
 
   const capability = args.capability || guessContract(doc)
-  if (!capability || !PROBES[capability]) {
-    console.error(`无法确定能力：${capability ?? '(提示词里没有可识别的契约段)'}。用 --capability 显式指定。`)
-    console.error(`可选：${Object.keys(PROBES).join(' / ')}`)
+  if (!capability) {
+    console.error(`无法确定能力：提示词里没有可识别的契约段。用 --capability 显式指定。`)
+    console.error(`可选：video.reference2video / video.image2video`)
     process.exit(2)
   }
+  const tier = args.tier ?? 'balanced'
+  const probe = buildProbe(capability, tier, args.contract)
+  if (!probe.timing) {
+    console.error(`能力 ${capability} 在 ${tier} 档找不到声明 lengthGrid 的清单，无法校验时长。`)
+    process.exit(2)
+  }
+  if (probe.promptContract?.unknown) {
+    console.error(`未知的契约 id「${args.contract}」。可选：minimax-h3-ref2va / minimax-h3-i2va / free`)
+    process.exit(2)
+  }
+  if (args.contract) notes.push(`提示词契约由 --contract 覆盖为 ${probe.promptContract.id}`)
+  notes.push(`时序：帧数 = ${probe.timing.minFrames} + ${probe.timing.frameStep}k` + (probe.timing.maxFrames ? ` ≤ ${probe.timing.maxFrames}` : ''))
 
-  const probe = { ...PROBES[capability], capability, tier: args.tier ?? 'balanced' }
   const result = checkPlan({ shots }, probe)
 
   if (args.json) {
