@@ -93,31 +93,77 @@ for (const n of nodes) {
 const groups = [...groupMap.entries()].filter(([, list]) => list.length)
 
 /** 给前端用的数据（媒体路径预先算好）。 */
+// ---- 提示词节点：不分档位，只取一份，并与产物合并成一张卡 ----
+// 真实数据里提示词节点标题 = 产物标题 + " 提示词（分档）"，内容是分档提示词库：
+//   <!-- dsh-svs-prompt-bank v1 --> ## fast … ## balanced … ## quality …
+// 设计意图：**提示词是镜头的属性，不是独立节点**。所以合并成一张卡，不再单列。
+const PROMPT_SUFFIX = /\s*提示词（分档）\s*$/
+const isPromptBank = (n) => typeof n.content === 'string' && n.content.includes('dsh-svs-prompt-bank')
+  || /提示词（分档）/.test(n.title || '')
+
+/** 从分档提示词库里取一份（优先 quality；只有一档时就是它）。 */
+function singlePrompt(content) {
+  const text = String(content || '')
+  const parts = text.split(/^##\s+(fast|balanced|quality)\s*$/m)
+  if (parts.length >= 3) {
+    const sections = {}
+    for (let i = 1; i < parts.length; i += 2) sections[parts[i]] = parts[i + 1].trim()
+    return sections.quality || sections.balanced || sections.fast || ''
+  }
+  // 没有分档标记：去掉标题行与注释标记，剩什么就是什么
+  return text.split(/\r?\n/).filter((l) => !/^#\s/.test(l) && !/dsh-svs-prompt-bank/.test(l)).join('\n').trim()
+}
+
+const promptByOutputTitle = new Map()
+const promptNodes = nodes.filter(isPromptBank)
+for (const n of promptNodes) {
+  const outTitle = String(n.title || '').replace(PROMPT_SUFFIX, '')
+  promptByOutputTitle.set(outTitle, singlePrompt(n.content))
+}
+
+const oneLine = (t, n = 120) => {
+  const flat = String(t || '').split(/\s+/).filter(Boolean).join(' ')
+  return flat.length > n ? flat.slice(0, n) : flat
+}
+
+function nodeView(n) {
+  const isPrompt = isPromptBank(n)
+  return {
+    id: n.id,
+    kind: n.kind || 'text',
+    title: n.title || '(无标题)',
+    status: n.status || 'ready',
+    media: mediaHref(n.media),
+    file: mediaHref(n.file),
+    content: n.content || '',
+    textPreview: n.kind === 'table' ? '' : plainPreview(n.content),
+    table: n.kind === 'table' ? tablePreview(n.content) : null,
+    isConfig: Boolean(n.params && n.params.configCard),
+    isPromptOnly: isPrompt,
+    prompt: isPrompt ? singlePrompt(n.content) : (promptByOutputTitle.get(String(n.title || '').replace(PROMPT_SUFFIX, '')) || ''),
+    promptOneLine: oneLine(isPrompt ? singlePrompt(n.content) : (promptByOutputTitle.get(String(n.title || '').replace(PROMPT_SUFFIX, '')) || ''), 140),
+    deprecated: Boolean(n.params && n.params.deprecated) || n.status === 'deprecated',
+    assetId: (n.params && n.params.assetId) || '',
+    duration: (n.params && (n.params.duration || (n.params.fps && n.params.length ? +(n.params.length / n.params.fps).toFixed(1) : null))) || null,
+    w: (n.params && n.params.width) || null,
+    h: (n.params && n.params.height) || null,
+    frames: (n.params && n.params.length) || null,
+  }
+}
+
+// 提示词节点若已有对应产物 → 不再单列；仍孤立的（产物还没出）保留为一张「仅提示词」卡
+const mergedAway = new Set(nodes.filter((n) => isPromptBank(n)
+  && nodes.some((o) => !isPromptBank(o) && o.title === String(n.title || '').replace(PROMPT_SUFFIX, ''))).map((n) => n.id))
+
 const payload = {
   sessionId: sid,
   aspectRatio: settings.aspectRatio || '16:9',
   nodeCount: nodes.length,
+  mergedPromptCount: promptNodes.length - nodes.filter((n) => !mergedAway.has(n.id) && isPromptBank(n)).length,
   groups: groups.map(([name, list]) => ({
     name,
-    nodes: list.map((n) => ({
-      id: n.id,
-      kind: n.kind || 'text',
-      title: n.title || '(无标题)',
-      status: n.status || 'ready',
-      media: mediaHref(n.media),
-      file: mediaHref(n.file),
-      content: n.content || '',
-      textPreview: n.kind === 'table' ? '' : plainPreview(n.content),
-      table: n.kind === 'table' ? tablePreview(n.content) : null,
-      isConfig: Boolean(n.params && n.params.configCard),
-      deprecated: Boolean(n.params && n.params.deprecated) || n.status === 'deprecated',
-      assetId: (n.params && n.params.assetId) || '',
-      duration: (n.params && (n.params.duration || (n.params.fps && n.params.length ? +(n.params.length / n.params.fps).toFixed(1) : null))) || null,
-      w: (n.params && n.params.width) || null,
-      h: (n.params && n.params.height) || null,
-      frames: (n.params && n.params.length) || null,
-    })),
-  })),
+    nodes: list.filter((n) => !mergedAway.has(n.id)).map(nodeView),
+  })).filter((g) => g.nodes.length),
 }
 
 const html = `<!doctype html>
@@ -242,6 +288,26 @@ code { font-family: ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px;
 .node-card .tag.warn { color:var(--warn); border-color:var(--warn); }
 .node-card .tag.ok { color:var(--ok); border-color:var(--ok); }
 
+/* 提示词条：镜头的提示词是**属性**不是独立节点，所以放在产物卡里 */
+.node-card .prompt-strip {
+  margin: 0 10px 10px; padding: 6px 8px; border-radius: 6px;
+  background: var(--panel-2); border: 1px dashed var(--border);
+  font-size: 11px; color: var(--muted); line-height: 1.45;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.node-card .prompt-strip b { color: var(--text); font-weight: 600; }
+
+/* 视图二：组内排成一行，左右横滑 */
+.canvas-row {
+  display: flex; gap: 12px; overflow-x: auto; padding-bottom: 10px;
+  scroll-snap-type: x proximity; scrollbar-width: thin;
+}
+.canvas-row { align-items: stretch; }
+.canvas-row .node-card { flex: 0 0 var(--card-w, 220px); scroll-snap-align: start; }
+.canvas-row::-webkit-scrollbar { height: 8px; }
+.canvas-row::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
+.row-hint { font-size: 11px; color: var(--muted); margin-left: auto; font-weight: 400; }
+
 /* ===== 原视图（对照用，复刻今天的渲染） ===== */
 .canvas-legacy { padding:16px; }
 .canvas-legacy .group-title { position:static; }
@@ -291,6 +357,10 @@ code { font-family: ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px;
 .detail-body .media-wrap img,
 .detail-body .media-wrap video { width: 100%; height: 100%; object-fit: contain; display: block; }
 .detail-body .media-plain { display:block; margin:0 auto; max-width:100%; border-radius:8px; background:var(--media-bg); }
+/* 竖屏内容：媒体与文字左右分栏，避免大片空白 */
+.detail-body.split { display:grid; grid-template-columns: minmax(240px, 40%) 1fr; gap:18px; align-items:start; }
+.detail-body.split .col-text { min-width:0; }
+.detail-body.split .col-text > .md:first-child { margin-top:0 !important; }
 .detail-foot { padding:12px 16px; border-top:1px solid var(--border); display:flex; gap:8px; flex-wrap:wrap; }
 .detail-nav { color:var(--muted); font-size:12px; }
 </style>
@@ -300,6 +370,10 @@ code { font-family: ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px;
 <header class="topbar">
   <div class="brand">🎬 短视频画布</div>
   <div class="meta" id="meta"></div>
+  <div class="switch" id="arr-switch">
+    <button id="arr-grid" class="on" type="button">▦ 网格</button>
+    <button id="arr-row" type="button">▬ 单行横滑</button>
+  </div>
   <div class="switch">
     <button id="mode-cards" class="on" type="button">卡片视图（新）</button>
     <button id="mode-legacy" type="button">原视图（对照）</button>
@@ -370,6 +444,8 @@ function cardHtml(n, idx) {
     thumb = '<div class="audio-ph">🎧</div>';
   } else if (n.kind === 'table' && n.table && n.table.length) {
     thumb = '<div class="mini-table"><table>' + n.table.map(r => '<tr>' + r.map(c => '<td>' + esc(c) + '</td>').join('') + '</tr>').join('') + '</table></div>';
+  } else if (n.prompt) {
+    thumb = '<div class="text-preview">' + esc((n.promptOneLine || '') + '…') + '</div>';
   } else if (n.kind === 'text' || n.kind === 'table') {
     thumb = '<div class="text-preview">' + esc(n.textPreview) + '</div>';
   } else {
@@ -383,13 +459,16 @@ function cardHtml(n, idx) {
   if (n.status && n.status !== 'ready') tags.push('<span class="tag warn">' + esc(n.status) + '</span>');
   if (n.w && n.h) tags.push('<span class="tag">' + n.w + '×' + n.h + '</span>');
   if (n.frames) tags.push('<span class="tag">' + n.frames + ' 帧</span>');
+  const promptStrip = n.prompt
+    ? '<div class="prompt-strip"><b>📝 提示词</b> ' + esc(n.promptOneLine) + '</div>'
+    : '';
   return '<div class="node-card' + (n.isConfig ? ' config' : '') + (n.deprecated ? ' deprecated' : '') + '" data-idx="' + idx + '">'
     + '<div class="thumb">' + thumb
     + '<span class="kind-badge">' + (ICON[n.kind] || '📄') + ' ' + (LABEL[n.kind] || n.kind) + '</span>'
     + dur + '</div>'
     + '<div class="info"><div class="name">' + esc(n.title) + '</div>'
     + (tags.length ? '<div class="tags">' + tags.join('') + '</div>' : '')
-    + '</div></div>';
+    + '</div>' + promptStrip + '</div>';
 }
 
 function legacyHtml(n) {
@@ -415,16 +494,17 @@ let mode = 'cards';
 function renderCards() {
   flat = [];
   const parts = [];
+  const rowMode = arrangement === 'row';
   for (const g of DATA.groups) {
-    const inner = [];
-    for (const n of g.nodes) { flat.push(n); }
-    for (let i = 0; i < g.nodes.length; i++) {
-      inner.push(cardHtml(g.nodes[i], flat.length - g.nodes.length + i));
-    }
+    for (const n of g.nodes) flat.push(n);
+    const base = flat.length - g.nodes.length;
+    const inner = g.nodes.map((n, i) => cardHtml(n, base + i));
+    const wrapCls = rowMode ? 'canvas-row' : 'canvas-grid';
+    const hint = rowMode ? '<span class="row-hint">← 左右滑动 →</span>' : '';
     parts.push('<section class="group" data-group="' + esc(g.name) + '">'
       + '<h2 class="group-title"><span class="caret">▾</span>' + esc(g.name)
-      + ' <span class="count">' + g.nodes.length + '</span></h2>'
-      + '<div class="canvas-grid">' + inner.join('') + '</div></section>');
+      + ' <span class="count">' + g.nodes.length + '</span>' + hint + '</h2>'
+      + '<div class="' + wrapCls + '">' + inner.join('') + '</div></section>');
   }
   document.getElementById('root').innerHTML = '<div class="canvas-cards">' + parts.join('') + '</div>';
   document.querySelectorAll('.group-title').forEach((h) => {
@@ -454,15 +534,31 @@ function openDetail(idx) {
   document.getElementById('d-kind').textContent = (ICON[n.kind] || '📄') + ' ' + n.kind;
   document.getElementById('d-title').textContent = n.title;
   document.getElementById('d-nav').textContent = (cur + 1) + ' / ' + flat.length;
-  let body = '';
+  let mediaHtml = '';
   if (n.media) {
-    if (n.kind === 'video') body += '<div class="media-wrap"><video controls muted playsinline src="' + esc(n.media) + '"></video></div>';
-    else if (n.kind === 'image') body += '<div class="media-wrap"><img src="' + esc(n.media) + '" alt=""></div>';
-    else if (n.kind === 'audio') body += '<audio class="media-plain" controls src="' + esc(n.media) + '"></audio>';
+    if (n.kind === 'video') mediaHtml = '<div class="media-wrap"><video controls muted playsinline src="' + esc(n.media) + '"></video></div>';
+    else if (n.kind === 'image') mediaHtml = '<div class="media-wrap"><img src="' + esc(n.media) + '" alt=""></div>';
+    else if (n.kind === 'audio') mediaHtml = '<audio class="media-plain" controls src="' + esc(n.media) + '"></audio>';
   }
-  if (n.content) body += '<div class="md" style="margin-top:14px">' + md(n.content) + '</div>';
-  if (!body) body = '<p style="color:var(--muted)">（该节点没有媒体或正文）</p>';
-  document.getElementById('d-body').innerHTML = body;
+  let textHtml = '';
+  if (n.content) textHtml += '<div class="md">' + md(n.content) + '</div>';
+  if (n.prompt) {
+    textHtml += '<div style="margin-top:' + (textHtml ? '16px' : '0') + '"><div style="font-weight:600;font-size:13px;margin-bottom:6px">📝 提示词'
+      + '<span style="font-weight:400;color:var(--muted);font-size:11px">（单份，不分档位）</span></div>'
+      + '<pre style="white-space:pre-wrap;background:var(--panel-2);border:1px solid var(--border);'
+      + 'border-radius:8px;padding:10px;font-size:12px;line-height:1.55;margin:0">' + esc(n.prompt) + '</pre></div>';
+  }
+  if (!mediaHtml && !textHtml) textHtml = '<p style="color:var(--muted)">（该节点没有媒体或正文）</p>';
+  // 竖屏项目：媒体与文字左右分栏（否则竖屏媒体两侧大片空白）
+  const isPortrait = (function(){ var q = String(DATA.aspectRatio||'16:9').split(':'); return Number(q[1]) > Number(q[0]) })();
+  const bodyEl = document.getElementById('d-body');
+  if (mediaHtml && textHtml && isPortrait) {
+    bodyEl.className = 'detail-body split';
+    bodyEl.innerHTML = '<div>' + mediaHtml + '</div><div class="col-text">' + textHtml + '</div>';
+  } else {
+    bodyEl.className = 'detail-body';
+    bodyEl.innerHTML = mediaHtml + (textHtml ? '<div style="margin-top:14px">' + textHtml + '</div>' : '');
+  }
   document.getElementById('d-foot').innerHTML =
     '<button class="btn">编辑</button><button class="btn">重做</button><button class="btn">入库</button><button class="btn">下载</button>'
     + '<span style="flex:1"></span><span class="detail-nav">← → 翻页 · Esc 关闭</span>';
@@ -474,10 +570,21 @@ function closeDetail() {
   if (v) { v.pause(); v.removeAttribute('src'); }
 }
 
+let arrangement = 'grid';
+
+function setArrangement(a) {
+  arrangement = a;
+  document.getElementById('arr-grid').classList.toggle('on', a === 'grid');
+  document.getElementById('arr-row').classList.toggle('on', a === 'row');
+  if (mode === 'cards') renderCards();
+  updateHint();
+}
+
 function setMode(m) {
   mode = m;
   document.getElementById('mode-cards').classList.toggle('on', m === 'cards');
   document.getElementById('mode-legacy').classList.toggle('on', m === 'legacy');
+  document.getElementById('arr-switch').style.display = m === 'cards' ? 'flex' : 'none';
   if (m === 'cards') renderCards(); else renderLegacy();
   updateHint();
 }
@@ -485,14 +592,19 @@ function updateHint() {
   const n = DATA.nodeCount;
   const el = document.getElementById('hint');
   if (mode === 'cards') {
-    el.innerHTML = '<b>卡片视图</b>：' + DATA.groups.length + ' 组 / ' + n + ' 个节点。'
-      + '点卡片看详情，点组头可折叠，悬停有高亮。<b>这一屏之后的滚动长度由卡片高度决定（约 190px/张）</b>。';
+    el.innerHTML = '<b>卡片视图 · ' + (arrangement === 'grid' ? '网格' : '单行横滑') + '</b>：'
+      + DATA.groups.length + ' 组 / ' + n + ' 个节点'
+      + (DATA.mergedPromptCount ? '（其中 ' + DATA.mergedPromptCount + ' 个提示词节点已并入对应产物卡，不再单列）' : '')
+      + '。点卡片看详情，点组头可折叠。'
+      + (arrangement === 'grid' ? '' : '<b>每组排成一行，左右滑动查看。</b>');
   } else {
     el.innerHTML = '<b>原视图（对照）</b>：' + n + ' 个节点全宽竖排，图片按原尺寸、视频自带播放器、文本整篇渲染。'
       + '<b>往下滚一滚，感受一下长度</b>。';
   }
 }
 
+document.getElementById('arr-grid').onclick = () => setArrangement('grid');
+document.getElementById('arr-row').onclick = () => setArrangement('row');
 document.getElementById('mode-cards').onclick = () => setMode('cards');
 document.getElementById('mode-legacy').onclick = () => setMode('legacy');
 document.getElementById('d-close').onclick = closeDetail;
@@ -520,6 +632,8 @@ document.getElementById('theme').onclick = () => {
   // 列宽目标：让卡片在常见宽度下每行 5–7 张，同时竖屏卡片不至于过宽
   const portrait = rh > rw;
   root.style.setProperty('--card-min', portrait ? '150px' : '220px');
+  // 横滑模式下卡片的固定宽度（比网格略宽，一屏能露出下一张的边缘提示可滑）
+  root.style.setProperty('--card-w', portrait ? '176px' : '260px');
 })();
 
 document.getElementById('meta').textContent =
