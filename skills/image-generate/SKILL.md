@@ -94,9 +94,9 @@ Keep the flying pig exactly as it is, only change the sky from daytime blue to a
 - 多张（count>1）用于挑图：prompt 不变，种子由工作流内部随机。
 - 画布/资产库已有角色卡、场景卡想照着出图时：选 i2i 路径，参考图用资产 id 或画布节点 id，**单张整图传入**——三视图卡就喂那张三视图卡本身，不要再另拼一张。
 - **角色卡按 STEP 0 选择只出一版**：`card_variant=three` 出 16:9 三视图横排，或 `card_variant=single` 出一图一人正面全身竖版（比例/面积自由，推荐 2:3 / 3:4、≥1.35MP）。**不再强制两版、不再用 `image_crop` 裁单视图**；需要另一版时用 i2i 以已有卡为参考派生。尺寸走面积口径（`area` / `long_side`），视频引用版本由 STEP 0 选择，缺失版本按现有卡回退。
-- **卡片硬规格（出图后自检，不合格重出）**：单主体、纯底、**零文字**（含标题 / 水印 / 编号）、禁多格拼图与拼贴。卡只做身份 / 环境锚定，不承担海报排版。**给视频当参考时尺寸要够**：视频 ref 预算是 1344 长边（≈1.03MP），qwen/flux `quality` 单视图 682×1152、H3-Image `area=4.04` 的 896×1504 已可用；要短边 ≥1024 就用 H3-Image 默认 8.43MP（1290×2176），qwen/flux 只能显式 `width=3072, height=1728`（超 native 仅 warning，非常规推荐）。
+- **卡片硬规格（出图后自检，不合格重出）**：单主体、纯底、**零文字**（含标题 / 水印 / 编号）、禁多格拼图与拼贴。卡只做身份 / 环境锚定，不承担海报排版。**给视频当参考时尺寸要够**：判据是 `卡面积 ≥ 该档采样面积`（查 `comfy_list_workflows` 的 `video.*` 各档 `longSide`，规则见 `story-short-generator` 的「卡片面积 ↔ 视频档位」）；qwen/flux `quality` 单视图、H3-Image `area=4.04` 单视图通常已可用；要短边 ≥1024 就用 H3-Image 默认 8.43MP（1290×2176），qwen/flux 只能显式 `width=3072, height=1728`（超 native 仅 warning，非常规推荐）。
 - **出图前先确认生效家族**：`comfy_list_workflows` 看 `image.text2image` / `image.image2image` 各档解析到的实现家族（或读设置页「图片档位」），再按家族选提示词 skill——两套规范不通用，别混写。
-- **给视频用的卡按「实际喂的版本」判面积**：`fast` 只喂**单视图**（预算 0.40MP）、`balanced`/`quality` 喂**三视图**（预算 1.03MP），`match` 只缩不放。⇒ fast 用 qwen·flux quality 的单视图（0.79MP）够；balanced/quality 用三视图（qwen·flux quality 2.36MP）也够；**i2v 首帧**才需要 ≥1.03MP（qwen·flux quality 单视图 0.79MP 不够，H3 4.04 单视图 1.35MP 够）。详见 `story-short-generator` 的「卡片面积 ↔ 视频档位」。
+- **给视频用的卡按「实际喂的版本」判面积**：只有一条判据——`卡面积 ≥ 该档采样面积`（`match` 只缩不放）。两侧都可查：采样面积看 `comfy_list_workflows` 的 `video.*` 各档 `longSide`（按画布比例反解），卡面积看 `image.text2image` 各档 `area`。**规则全文与实测结论见 `story-short-generator` 的「卡片面积 ↔ 视频档位」**，本处不复述数字。
 - **按家族选提示词 skill**：家族是 `minimax-h3-image-*` ⇒ `h3-image-prompt-writing`（完整画面描述 / `<Picture N>` 编辑段落、无负向通道、比例不进 prompt）；家族是 `qwen-image-21-*` ⇒ `qwen-image-prompt-writing`（八步骨架 / `<imageN>` 属性解耦）。两者都带机械检查器 `scripts/check_prompt.mjs`。
 
 ## 参考图硬规则（i2i 同样遵守）

@@ -304,5 +304,64 @@ console.log('[10] 链约束（首遍尺寸判据）')
   ok(`fast 首遍长边(${lf}) 与 balanced(${lb}) 不同 → 混档必然踩线`, lf !== lb)
 }
 
+
+// ---------------------------------------------------------------------------
+// [11] 卡片面积 ↔ 视频档位：断言「判据两侧都可查」
+//      SKILL.md 已把该事实的权威落点收到 story-short-generator 一处，
+//      三个 skill 的硬编码 MP 数字清零。这里锁住「可查」这个前提本身——
+//      如果哪天注册表不再暴露 longSide / area，那些指向就会失效。
+// ---------------------------------------------------------------------------
+console.log('[11] 卡片面积判据两侧可查')
+{
+  const desc = await _internals.describeWorkflowsApi(undefined, { probe: false })
+  const vid = desc.capabilities.find((c) => c.capability === 'video.reference2video')
+  const img = desc.capabilities.find((c) => c.capability === 'image.text2image')
+
+  // 视频侧：每档都必须能推出采样面积（longSide 或 area）
+  const vidOk = (vid?.tiers || []).every((t) => {
+    const g = (vid.groups || []).find((x) => x.tiers?.[t])
+    const w = g?.tiers?.[t]?.[0]
+    return Boolean(w && (w.longSide || w.area))
+  })
+  ok('视频侧每档都能推出采样面积（longSide/area）', vidOk)
+
+  // 图片侧：每档都必须给默认面积
+  const imgOk = (img?.tiers || []).every((t) => {
+    const g = (img.groups || []).find((x) => x.tiers?.[t])
+    const w = g?.tiers?.[t]?.[0]
+    return Boolean(w && w.area)
+  })
+  ok('图片侧每档都给默认面积（area）', imgOk)
+
+  // 采样面积确实等于「预算」——用 fast 档交叉验证（0.40MP 那个数）
+  const gFast = (vid.groups || []).find((x) => x.tiers?.fast)
+  const wFast = gFast?.tiers?.fast?.[0]
+  if (wFast?.longSide) {
+    // 16:9 下 long × snap32(long*9/16)
+    const long = wFast.longSide
+    const short = Math.round((long * 9) / 16 / 32) * 32
+    const mp = (long * short) / 1e6
+    ok(`fast 采样面积 ≈0.40MP（实际 ${mp.toFixed(2)}MP, ${long}×${short}）`, Math.abs(mp - 0.4) < 0.02)
+  }
+
+  // 三个 skill 的硬编码 MP 数字应为 0（权威落点唯一化的回归）
+  const targets = [
+    ['story-short-generator', 'skills/story-short-generator/SKILL.md'],
+    ['image-generate', 'skills/image-generate/SKILL.md'],
+    ['brand-promo-video-generator', 'skills/brand-promo-video-generator/SKILL.md'],
+  ]
+  for (const [name, rel] of targets) {
+    const txt = readFileSync(join(root, rel), 'utf8')
+    // 「实测证据」段允许保留测量值；其余不得再出现预算数字
+    const normative = txt.replace(/\*\*实测结论[\s\S]*?(?=\n\n)/, '')
+    // 只查「视频参考预算」这个事实：它总是与 longSide / 预算 / 采样面积 一起出现。
+    // 图片档位默认面积（另一事实，见 image-generate 的档位表）不在此列。
+    const budgetLines = normative.split('\n').filter((l) => /预算|采样面积|ref 预算/.test(l)
+      && /0\.40MP|0\.79MP/.test(l) && !/实测/.test(l))
+    ok(`${name} 无「视频参考预算」硬编码`, budgetLines.length === 0,
+      budgetLines.length ? `发现：${budgetLines[0].slice(0, 80)}…` : '')
+  }
+}
+
 console.log(`\n${pass} 通过 / ${fail} 失败`)
 process.exit(fail === 0 ? 0 : 1)
