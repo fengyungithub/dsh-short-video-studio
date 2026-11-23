@@ -5,6 +5,20 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 自检抽帧不再上画布
+
+> 问题：每镜自检抽 1–3 帧，实测 1907 个画布节点里 image 占 962（50%），其中大量是自检帧。
+> 它们不是交付内容，却和产物混在一起，把卡片墙和节点计数都撑大了。
+
+- **`extract_frame` 新增 `purpose`**：`'check'`（缺省）= 自检证据 → **只落文件、不进画布**；
+  `'anchor'` = 首/末帧锚点 → 建画布节点（续接镜、转场镜必须用）
+- **辅助产物机制**：自检帧标 `params.auxiliary`，从画布展示、`canvas_list_nodes`、未送达收集、
+  节点计数里排除；`includeAux: true` 可显式取回。节点仍在 project.json 里——自检门与跨镜
+  空间对账门要靠它记住 `sourceVideo`，删了就断证
+- **画布 topbar 加「显示自检帧」开关**（缺省关，按会话记忆），人工核对证据时展开
+- **skill 同步**：转场镜的两处锚点抽帧显式传 `purpose='anchor'`；自检抽帧说明默认不进画布
+- 测试：新增 `smoke-aux-frames`（21 项），已并入 `npm run smoke`
+
 ### Unreleased — 移除 PDF 导出与 puppeteer 依赖
 
 > 问题：每个文本/表格节点写入时都跑一次 HTML→PDF（puppeteer-core + 本机 Chrome），单节点 3–4s。

@@ -367,3 +367,57 @@ subject_definitions: …
 从根上不让前端跑正则。这条与上一轮 §3.2 的 `\d` 被吃是同一类问题，已合并记为一条经验：
 
 > **生成器里不要给浏览器端写带反斜杠的正则**；能预计算就预计算。
+
+---
+
+## 9. 自检抽帧不上画布（已实现）
+
+### 9.1 问题
+
+每镜自检要抽 1–3 帧（首/中/末，长镜更多），全片下来数量可观：**实测 1907 个画布节点里
+image 占 962（50%）**，其中相当一部分是自检帧。它们不是给人看的内容，却和交付物混在一起。
+
+### 9.2 为什么不能直接「不建节点」
+
+自检门与跨镜空间对账门都依赖这些帧**记得自己出自哪一镜**：
+
+```js
+// spaceGate：证伪「拿别镜的帧充数」
+const paired = frames.find((fid) => {
+  const f = project.nodes.find((n) => n.id === fid)
+  return f?.params?.sourceVideo === prev.id
+})
+```
+
+`extract_frame` 走的 `image.from_video` 必然落节点，没有「只出文件」的选项。
+所以不能删节点，只能**不把它当画布内容**。
+
+### 9.3 做法：辅助产物（auxiliary）
+
+- `extract_frame` 新增 `purpose`：**`'check'`（缺省）= 自检证据**、`'anchor'` = 首末帧锚点
+- `check` 帧标 `params.auxiliary = true` + `auxKind='self-check-frame'`，**仍留在 project.json**
+- 从这四个地方排除：**画布展示**、**`canvas_list_nodes`**（`includeAux:true` 可看）、
+  **未送达收集**（不推给用户）、**节点计数**
+- `anchor` 帧不标记 —— 它要被 `first_frame_node` / `last_frame_node` 引用，必须是正常画布节点
+- 画布 topbar 加「显示自检帧」开关（默认关、按会话记 localStorage），需要人工核对时展开
+
+### 9.4 为什么选「隐藏」而不是「真不建节点」
+
+`runRender` 是「渲染 + 落节点」一体，没有跳过落节点的选项；要支持「只出文件」得把它拆开，
+影响面远大于收益。而 `auxiliary` 方案：
+
+- 自检门/空间对账门**零改动**（它们直接读 project.json，本来就绕过 UI 过滤）
+- 已有项目零迁移（老的自检帧没有 auxiliary 标记 → 行为不变）
+- 风险可回退（一个布尔标记）
+
+代价：`project.json` 仍会增长。如果将来这个体积成问题，再考虑把帧挪到独立目录。
+
+### 9.5 测试
+
+`scripts/smoke-aux-frames.mjs`（21 项，已并入 `npm run smoke`）锁住：
+
+- 标记与识别（含 `"0"` 不算真值）
+- `canvas_list_nodes` 默认隐藏 + `includeAux` 取回 + `hiddenAux` 计数
+- 未送达收集跳过自检帧、但照常收集 anchor 帧
+- 自检帧仍在 project.json 且保留 `sourceVideo` / `frameIndex`（门能溯源）
+- `extract_frame` 的 `purpose` 枚举与 `onCanvas` 输出字段

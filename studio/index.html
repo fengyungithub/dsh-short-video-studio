@@ -17,7 +17,7 @@
       document.documentElement.setAttribute('data-theme', t)
     })()
   </script>
-  <link rel="stylesheet" href="./app.css?v=9">
+  <link rel="stylesheet" href="./app.css?v=10">
 </head>
 <body>
   <script>window.__DSH_SVS_TOKEN__ = "__DSH_SVS_TOKEN_VALUE__";</script>
@@ -37,12 +37,16 @@
         <input type="checkbox" id="autofollow">
         <span>跟随最新</span>
       </label>
+      <label class="follow" id="show-aux-toggle" title="自检抽帧是自检门的证据，不是交付内容：默认不上画布。勾选后作为「抽帧」折叠区显示，便于人工核对。">
+        <input type="checkbox" id="show-aux">
+        <span>显示自检帧</span>
+      </label>
       <button class="btn" id="locate" type="button" title="定位到最新主线节点（主线资产优先展示）">📍 最新主线</button>
       <button class="btn" id="refresh" type="button">刷新</button>
     </div>
   </header>
   <main id="canvas" class="canvas"></main>
   <button id="jump" class="jump-btn" type="button" title="返回顶端">↑ TOP</button>
-  <script type="module" src="./app.js?v=9"></script>
+  <script type="module" src="./app.js?v=10"></script>
 </body>
 </html>

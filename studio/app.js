@@ -47,6 +47,8 @@ import { markdownToHtml } from './markdown.js'
     jump: document.getElementById('jump'),
     autofollow: document.getElementById('autofollow'),
     followToggle: document.getElementById('follow-toggle'),
+    showAux: document.getElementById('show-aux'),
+    showAuxToggle: document.getElementById('show-aux-toggle'),
     addUpload: document.getElementById('add-upload'),
     addAssets: document.getElementById('add-assets'),
   }
@@ -57,6 +59,11 @@ import { markdownToHtml } from './markdown.js'
   // 最新主线节点 id（渲染时记录，供空白点击 / 顶部按钮 / 跟随模式定位）
   let latestMainNodeId = null
   // 跟随最新模式（checkbox）：勾选后进入画布自动定位 + 停留在画布时轮询新主线节点自动跟随
+  // 是否在画布上显示「自检帧」辅助产物（默认不显示：它们只是门的证据，不是交付内容）
+  const AUX_KEY = 'dsh-svs-show-aux:' + sessionId
+  let showAux = false
+  try { showAux = localStorage.getItem(AUX_KEY) === '1' } catch (e) {}
+
   const FOLLOW_KEY = 'dsh-svs-autofollow:' + sessionId
   let followEnabled = false
   let followInited = false
@@ -154,6 +161,11 @@ import { markdownToHtml } from './markdown.js'
   const FRAME_TITLE_RE = /(检查帧|抽帧|帧检查)/
   const DEPRECATED_TITLE_RE = /(废弃|作废|已弃用|superseded|obsolete)/i
   const TRUTHY = new Set([true, 1, 'true', '1', 'yes'])
+
+  /** 辅助产物（自检抽帧）：是门的证据，不是画布内容——默认不进任何列表。 */
+  function isAuxNode(node) {
+    return Boolean(node && node.params && node.params.auxiliary)
+  }
 
   function nodeLane(node) {
     const p = node.params || {}
@@ -1189,7 +1201,11 @@ import { markdownToHtml } from './markdown.js'
 
   function render(project) {
     el.canvas.innerHTML = ''
-    const nodes = [...(project.nodes || [])].sort((a, b) => (a.order || 0) - (b.order || 0))
+    const allNodes = [...(project.nodes || [])].sort((a, b) => (a.order || 0) - (b.order || 0))
+    // 自检抽帧是辅助产物：默认不出现在画布上（勾选「显示自检帧」才展开到页尾折叠区）
+    const auxNodes = allNodes.filter((n) => isAuxNode(n))
+    const nodes = showAux ? allNodes : allNodes.filter((n) => !isAuxNode(n))
+    const auxCount = auxNodes.length
 
     // 分区：主线（确认/待确认的现行资产）优先；抽帧与作废各自收纳到页尾折叠区
     const main = []
@@ -1216,6 +1232,7 @@ import { markdownToHtml } from './markdown.js'
       + (project.settings?.storyboardMode === 'blockout3d' ? ' · 3D 白模' : '')
       + ' · 节点 ' + nodes.length
       + (nodes.length ? '（主线 ' + main.length + (frames.length ? ' · 抽帧 ' + frames.length : '') + (discards.length ? ' · 作废 ' + discards.length : '') + '）' : '')
+      + (auxCount ? ' · 自检帧 ' + auxCount + '（' + (showAux ? '已显示' : '不上画布') + '）' : '')
 
     if (nodes.length === 0) {
       const empty = document.createElement('div')
@@ -1362,6 +1379,15 @@ import { markdownToHtml } from './markdown.js'
     if (sessionId) {
       try { followEnabled = localStorage.getItem(FOLLOW_KEY) === '1' } catch { followEnabled = false }
     }
+    if (el.showAux) {
+      el.showAux.checked = showAux
+      el.showAux.addEventListener('change', () => {
+        showAux = el.showAux.checked
+        try { localStorage.setItem(AUX_KEY, showAux ? '1' : '0') } catch (e) {}
+        load()
+      })
+    }
+
     if (el.autofollow) {
       el.autofollow.checked = followEnabled
       el.autofollow.addEventListener('change', () => {

@@ -61,7 +61,7 @@ whenToUse: |
 | 归组 / 排序 | `canvas_group_nodes` / `canvas_reorder` |
 | 读写项目设置（含角色卡引用版本 `characterCardVariant`、片段审查节奏 `reviewMode`、逐镜自检门 `shotGate`、跨镜空间对账门 `spaceGate`、地理门 `geographyGate`） | `canvas_get_state` / `canvas_set_state` |
 | 查跨会话资产库 / 物化资产到画布 | `asset_list` / `asset_to_canvas` |
-| 抽帧（自检关键帧；转场镜的前末帧锚点） | `extract_frame` |
+| 抽帧（自检关键帧 = 不上画布；转场/续接锚点 = 上画布） | `extract_frame`（`purpose='check'` 缺省 / `'anchor'` 要上画布） |
 | **记录逐镜自检结论（自检门放行凭据）** | `canvas_record_check(nodeId, verdict="pass"\|"fail", frames?, notes?)` |
 | **用户批准后落批准账本（批准门放行凭据，见「批准账本与批准门」）** | `canvas_approve(target='assets'\|'shotTable'\|'storyboard'\|'blockout'\|'clips', nodeIds?, nodeId?, askId?, unattended?, note?)` |
 | 拼接全片（含音轨） | `video_concat` |
@@ -837,7 +837,7 @@ space-checkpoints: S01（全景）, S05（全景）
    - 每镜必抽 **首帧 / 中段帧（约 1/2 处）/ 末帧** 三帧；**抽帧不可判读时**（纯色占位、黑帧、解码失败）`checks` 对应项写 `na` 并在 `notes` 记原因，**不得写 `pass` 冒充已核**（实验装置里 mock 帧全是占位图，写成 pass 会让整道门变成橡皮图章）；镜长 ≥5s 或动作密集镜按 ~1.5–2s 间距加抽，单镜上限 5–6 帧；
    - `dialogue` 镜在说话时间窗内加抽 1–2 帧查口型；带字幕镜（字幕=`burned-in` 且有对白）抽说话窗帧核对字幕文字；字幕=`none` 时同一帧改为核对「画面里没有任何字幕 / 烧录文字」；
    - 转场镜**必抽中段帧**（实测：短 length + fast 档中段易糊 / 建筑形变）；
-   - 末帧必抽：既用于本镜核对，也是**与下游续接镜接缝的一致性依据**——下游标 `接 本镜` 时，它开场约 0.9s 就是这里的延续，可对照确认没有突变（构图/光位/人物位置突然跳变就是接缝失败）。抽出的检查帧归 `shot clips` 组作中间产物，终检不计入镜头数。
+   - 末帧必抽：既用于本镜核对，也是**与下游续接镜接缝的一致性依据**——下游标 `接 本镜` 时，它开场约 0.9s 就是这里的延续，可对照确认没有突变（构图/光位/人物位置突然跳变就是接缝失败）。**自检抽帧默认不上画布**（`purpose='check'`，缺省）：只落文件、记进本镜 `params.checkFrames` 作为自检门与跨镜空间对账的证据，不会出现在卡片墙/节点列表/自动送达里。**只有要被 `first_frame_node` / `last_frame_node` 引用时才传 `purpose='anchor'`**（续接镜拿上一镜末帧、转场镜拿首末帧），那种帧是正式产物，会建画布节点。
    - **跨镜空间对账（必做，排在末帧核对之后；同场景相邻镜逐对做）**：把**上一镜末帧 `L_N`** 与**本镜首帧 `F_N`** 并排看。两张通常都在手——`L_N` 在上一镜自己的 `params.checkFrames` 里（没有就 `extract_frame(上一镜, -1)` 现抽一次；再抽一次不会重置它的自检、也不失效它的片段批准），`F_N` 就是本镜刚抽的首帧。**只问六个闭式问题，每问只答一个事实、点名参照物**（不要问「看起来连不连续」）：
      - **Q1 支撑面**：脚下直接接触的是什么？`第 N 级踏步` / `平台` / `地面` / `台面` / `看不见`（**最稳健**）；
      - **Q2 地标序**：两个 `space:` 点名地标与**髋 / 头**的上下序，各记一个 `<` / `=` / `>`（投影不变量，换机位后仍成立）；
@@ -908,8 +908,8 @@ space-checkpoints: S01（全景）, S05（全景）
 > **增强选项（实测可用）**：若该档解析到的 i2v 实现**支持续接**，**同一次调用再加 `continuity_from=前一场景尾镜节点 id`** 就能同时拿到「尾部画面 + 音频的连续性」与「末帧精确落点」。实测行为：**续接的 i2v 会丢弃 `first_frame_node`**——也就是说开头由上一镜尾部决定、落点由末帧决定，**这是转场镜的当前最优解**；只传首末帧（普通 i2v）是它的降级版。
 
 1. 触发条件：相邻两镜的场景卡不同。正片片段**自检通过并获批准**后补转场镜（`per-shot`：逐镜批准后；`batch`：正片渲完即可，转场镜并入同一张批量审查卡）。
-2. `extract_frame(video_node=前一场景尾镜节点, frame_index=-1)` → 前一镜末帧。
-3. `extract_frame(video_node=下一场景首镜节点, frame_index=0)` → 后一镜首帧。
+2. `extract_frame(video_node=前一场景尾镜节点, frame_index=-1, purpose='anchor')` → 前一镜末帧（**要当 `first_frame_node` 用，必须 `anchor`**）。
+3. `extract_frame(video_node=下一场景首镜节点, frame_index=0, purpose='anchor')` → 后一镜首帧（**要当 `last_frame_node` 用，必须 `anchor`**）。
 4. `comfy_generate_video(type='i2v', tier=档位, first_frame_node=末帧节点, last_frame_node=首帧节点, length=…, prompt=过渡意图, group="shot clips", title="S07 转场（S06→S08）")` —— **FL2VA 双端生成**，模型自己补出中间的运动，**收尾精确落回后一镜首帧**（镜头表 `续接` 列标 `锚定 S0x↔S0y`）。工具会自动把过渡 prompt 持久化为提示词库节点并返回 `promptNodeId`；升档重出转场镜时用 `prompt_node=<该 id>` + 新 tier 复用同一 prompt。
 5. 转场镜作为**普通片段**参与 Step 8 的拼接顺序，插在两镜之间；下一场景的第一镜标 `起链`（它自己不续接，连续性由这个转场镜给）。
 
