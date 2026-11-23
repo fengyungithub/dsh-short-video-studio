@@ -107,10 +107,10 @@
 
 - 查库后（库非空）：复用范围
 - 任何产物之前：视觉风格 / 画面比例 / 总时长 / 音频模式 / 字幕 / 声线方案 / **BGM 模式** / 生成档位（视频）/ 角色卡引用版本 / 图片档位 / 片段审查节奏 / 逐镜自检门 / **分镜模式（`storyboardMode`）** / 交付画质
-- 项目简报后 · 故事大纲后 · 角色卡后 · 场景卡后 · 道具卡后（若建卡）
+- 项目简报后 · 故事大纲后 · 角色卡后 · **场景卡前：美术方向 4 选 1（STEP 3.9，可跳过）** · 场景卡后 · 道具卡后（若建卡）
 - 镜头表后（门 1）· 自检通过后（门 2）· 分镜后 · 渲染参数（仅改规格时）· 片段门（门 3）· 交付后
 - 任何「同一镜连续 3 次失败」的求助点
 
-> **每次人工批准都要落批准账本**（`canvas_approve`，否则下游生成 / 拼接会被插件直接 deny）：角色卡 / 场景卡 / 道具卡锁定后 `canvas_approve(target='assets')`（角色卡锁定传三视图 + 单视图节点）；镜头表十四项自检通过、用户批准后 `canvas_approve(target='shotTable', nodeId=<镜头表节点>)`；分镜批准后 `canvas_approve(target='storyboard', nodeId=<分镜节点>)`；门 3 每镜（`per-shot`）或批量卡（`batch`）批准后 `canvas_approve(target='clips', nodeIds=[...])`。重出卡 / 改表 / 改分镜 / 重渲片段会让对应批准失效，需重新确认再落账；细节见 SKILL 的「批准账本与批准门」。
+> **每次人工批准都要先用选项卡问、再落批准账本**（`canvas_approve`，否则下游生成 / 拼接会被插件直接 deny；**没问过人的 `canvas_approve` 会被拒**——插件在 `ask_user_question` 得到答案后自动记录问询账本，批准时按「主体匹配 + 答复为锁定/批准 + 晚于这一版产物」绑定；确认后产物又改过的要重新问。无人值守只能显式 `unattended:true`，账本记 `autoApproved`、审计判红）：角色卡 / 场景卡 / 道具卡锁定后 `canvas_approve(target='assets')`（角色卡锁定传三视图 + 单视图节点）；镜头表十四项自检通过、用户批准后 `canvas_approve(target='shotTable', nodeId=<镜头表节点>)`；分镜批准后 `canvas_approve(target='storyboard', nodeId=<分镜节点>)`；门 3 每镜（`per-shot`）或批量卡（`batch`）批准后 `canvas_approve(target='clips', nodeIds=[...])`。重出卡 / 改表 / 改分镜 / 重渲片段会让对应批准失效，需重新确认再落账；细节见 SKILL 的「批准账本与批准门」。
 
 > 单片默认 `reviewMode=per-shot`、`shotGate=verdict`（自检开启）；默认写 14 张规格卡。完整顺序见 SKILL 的 STEP 3–8。

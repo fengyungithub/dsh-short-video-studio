@@ -5,6 +5,45 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 批准账本硬化：账本必须能证明「人答过」
+
+> 问题：`canvas_approve` 的账本只有 `by:'canvas_approve'` 一个来源，没有 ask 引用、没有渠道签名——门只防「忘了调工具」，不防「没问过人」。实测会话：策略切到 `never` 后 AI 自批 4 次（note 甚至写「用户已关闭交互确认，由 AI 代为落账」），插件照收；审计 A1 只数 `ask_user_question` 调用、不校验答案，无视频时 A2/A3/A5 真空判 ✓，给出 6/8 的错觉。另有覆盖写 bug：`assets` 批准整表覆盖，批第二张卡时把刚批过的第一张挤出账本，deny 文案还把它伪装成「先出锁定选项卡」。设计稿：[`docs/open-issues.md`](docs/open-issues.md) 的批准账本条目。
+
+- **`canvas_approve` 绑定人工问询凭据**：新增 `tools/post-execute` 监听器，把每次 `ask_user_question` 的**已答复结果**（问题 / 选项 / 用户选择）落进 `project.askLedger`；`canvas_approve` 现在必须绑定一条「主体匹配 + 答复为锁定/批准 + 晚于这一版产物」的 ask，否则拒绝，并分流说明是「没问过人 / 问了没答 / 答的不是批准 / 确认早于这一版」。`askId` 可选（模型看不到自己的 callId，缺省自动绑定最近一条；显式传入会校验存在性与主体）。`unattended:true` 是**唯一自批通道**：账本记 `autoApproved`，`audit:session --strict` 判红并 exit 2。
+- **`assets` / `clips` / `blockout` 改合并写**：逐节点记 `nodeAsks`（各自绑定的 ask），批第二张卡不再挤掉第一张；重出卡 / 换媒体只摘掉该节点的凭据，其余保留。顺带修掉 `canvas_add_media` 换卡时整表清空批准的同类问题。
+- **批准有效性新增「人工凭据」维度**：`approvalIsCurrent` / `approvedAssetIds` 要求每个节点都有 `nodeAsks` 凭据；旧账本（无 askId/nodeAsks）判为「账本不完整」，按提示重新出一次选项卡即可恢复——**不需要重做产物**。节点新增 `updatedAt`：重出卡 / 换媒体会刷新它，**旧确认不能给重出后的新画面背书**（否则「确认后再重出」能借旧 ask 蒙过门）。
+- **deny 文案分流**（`approvalPatchHint`）：区分 missing（没问过人）/ stale（配置版本变了）/ no-proof（旧账本或自批）/ 内容或节点集合变了，不再把账本损坏伪装成「没问过人」。
+- **审计器硬化**：A1/A2 改为「ask 已答复且选择为批准」；无对应产物时改 SKIP（打印 `-`、不计入分母）；新增 A7「批准账本有人工凭据」（读 `canvas/<sid>/project.json`，逐 target 核 askId/nodeAsks 是否落在本会话且答复为批准；`autoApproved` 判红）；`--strict` 对 critical 项 exit 2；保留「找不到会话 exit 2」与 `--json`。
+- **`canvas_get_state`**：`approvals` 摘要新增 `autoApproved` / `hasAskProof`，一眼看出账本是不是靠自批撑起来的。
+- **试运行（dry-run）同步支持人工确认**：`user` 步骤可带 `ask`（问题 + 用户选择），引擎用插件自己的 `tools/post-execute` 监听器落进 `project.askLedger`，后续 `canvas_approve` 在沙箱里走**同一套**人证校验；不写 `ask` 的 user 步骤只留痕、不会让批准过门。`scenario-format.md` / JSON Schema 同步；`smoke-skill-dryrun` 108→112（新增 1b 组断言）。
+- **CAM / 白模脚本**：`parseCam` 接受 `Static` 的 5/6 token（幅度/速度可省，返回值用 `implicit` 标出补项；非 Static 仍要 7 token，报错同时给两条示例）；`blockout:still` 渲染后读回实际帧尺寸，与请求不一致时 stderr 告警并把 `requested` / `actual` / `warnings` 写进输出（不再静默交付被夹小的图）。
+- **测试**：`smoke-approval-gate` 42→57（无 ask 拒绝自批、pending 不记账、重出答复拒绝、合并写、旧账本/确认过早文案、unattended 标记、显式 askId 校验）；`smoke-audit-session` 11→69（覆盖答案校验 / SKIP 不计分母 / `--strict` / A7）；`blockout-cams` selftest 16→37、`blockout-still` 4→17。`smoke-blockout-gate` 补 ask 账本 fixture。
+
+### Unreleased — 场景卡创作空间松绑：美术方向前置（STEP 3.9）+ 配方 v2 + `asset_kind`
+
+> 问题：`blockout3d` 下场景卡从白模代表帧 i2i 派生，几何一致了，但配方把改动范围限成 retexture（"Change only the surface and light"）、一张广角代表帧通吃全场带来景别污染、卡一进批准账本改卡就贵——三条叠起来，成片场景死板。取证还发现：几何权威本来就不在卡上（`<Video 1>` 白模 + 地理卡蓝图 + geographyGate/spaceGate 三重锁定），卡是冗余的第二道锁；且 `image.image2image` 是 policy=follow-input——**卡的实际分辨率被代表帧钳制**，quality 图片档对卡不生效。设计稿：[`docs/scene-card-creative-freedom-plan.md`](docs/scene-card-creative-freedom-plan.md)。
+> 做法：几何锁还给几何通道，创作自由前置到批准之前。
+
+- **新增 `asset_kind` 入参**（`comfy_generate_image` / `comfy_render` 图片能力）：`character|scene|prop` = 契约产物（进 `approvals.assets`）；**`none` = 非契约产物**（美术方向卡、色彩脚本等）——不进批准账本、不受逐张锁定批准门约束、不入库。显式声明优先于标题/分组正则（措辞不再是门契约）；重出同一 nodeId 漏传时继承该节点上次声明（params 记账 + 回写不翻转）。`scripts/smoke-approval-gate.mjs` +12 断言（30→42）。
+- **story 新增 STEP 3.9 美术方向前置**：新建场景卡前每场出 **4 张 fast t2i 方向卡**（`asset_kind='none'`，两轴差异：时段×天气光态 / 美术浓度；**禁止 i2i**——实验 2 实测构图压不住源图）→ 对比板 4 选 1（可混合，上限 1 轮；可跳过）→「美术方向定稿」文本 → STEP 4 定稿卡的 ART DIRECTION 段逐字来源。成本 ~24s/场，对照一次改卡连锁重渲（balanced ~166s/镜）。分组新增 `scene art direction`（story 十一个分组；production / runbook / single-film-mode / USER-MANUAL 同步）。委托模式并入 G-A 总览卡的附加问题，不新增人工卡。
+- **`blockout-3d` §7 配方 v2**：HARD LOCK 正面清单（只锁建筑构件与开口）+ ART DIRECTION 带最低数量的必交付任务（材质 ≥3 / 光源 ≥3 / 陈设 ≥4）+ 灰调"点名 + 正向替代"；写明放松前提（该镜必须传白模 `ref_videos`，L1 无白模仍锁死）。**story STEP 4 自检新增第 3 项「美术交付完整度」**（防"合格但死板"退化成橡皮章）。
+- **代表帧尺寸修复**：`blockout:still` 的 `--width/--height` 从写死 1344×768 改为**按 STEP 0 图片档位默认目标面积 × 画布比例反解**（balanced≈1.03MP、quality≈2.36MP）——i2i 跟随参考图，不修这条 quality 档永远到不了卡上。`blockout-3d` §3.3 拆分白模视频尺寸（逐像素同档位）与代表帧尺寸（图片档位面积口径）。
+- **dryrun fixture 扩到 40 步**：STEP 3.9 五步（含反向护栏：**同一未锁状态下 `asset_kind='none'` 放行、漏声明+标题含「场景卡」deny**——豁免来自声明不来自措辞，经真 pre-execute 门验证）+ checks C33–C35。
+- 已知遗留（非本次改动引入，`npm run smoke` 可见）：`verify-h3-variants` 3 项失败——多数 balanced 清单没有 `OpenH3SaveRefinedLatent`（仅 5 个 solattn/solvae 清单有）；与本次无关，B 方案交接照常按 handoff=video 回退。
+
+### Unreleased — Skill 自动调试工具：试运行（dry-run）+ 假 ComfyUI
+
+> 问题：skill 是纯文本契约，改完不知道「按字面执行还能不能过门」；真跑一遍要烧采样。于是「参数名写错被静默忽略」「漏了 `canvas_approve`」「门没按文档生效」这几类坏法，只能等真渲染才暴露。
+> 做法：把 skill 的每个 STEP **降维成场景 JSON**（一句指令 = 一次具体工具调用 / 用户选择），在一次性沙箱里用**真插件工具 + 真 pre-execute 门**跑一遍；只把 ComfyUI 采样、ffmpeg 编码、媒体字节换成假的。
+
+- **新增 `scripts/skill-dryrun.mjs` + `scripts/skill-dryrun/`**：场景装载/校验（`${var}` 插值、`save` 记账、exit 2 报场景错）、按真实 waterfall 顺序跑全部 `tools/pre-execute` 门、复刻宿主的参数校验（required / 类型 / 枚举；`additionalProperties` 开放的未知参数单独记 `unknown-arg`）、逐步骤对账 `expect`、跨步骤 `checks`（节点 / 批准 / settings / trace / 文件 / 提示词库 / 覆盖 / 隔离）、覆盖度（`## STEP n` ↔ `source`）、`report.json` + `report.md`。CLI：`--list-steps` / `--list-tools` / `--scaffold` / `--json` / `--out` / `--force-clean`；退出码 0 pass、1 有 blocker/major、2 用法或场景错。
+- **新增 `scripts/lib/mock-comfy-core.mjs`**：把实验用假 ComfyUI 抽成可复用内核——`/prompt` 收完整 graph，`/history` 立即 completed，`/view` 返回**按 graph 推导**的假媒体（PNG 真尺寸；MP4 有 ftyp+moov，`probeMp4` 能读出宽高/帧数/时长/音轨；WAV 静音），上传落盘并回真实文件名（`LoadVideo.file` 对得上），端口 0 避免冲突。`scripts/experiment/mock-comfy.mjs` 改为薄 CLI（行为与 trace 格式不变，`npm run experiment:selftest` 仍 7/7 变异杀死）。
+- **新增 `scripts/skill-check.mjs`**（静态、零执行）：front-matter / `meta.yaml` 必备键 / manifest；工具名与参数名对照真实注册表（未知工具给最近名提示）；字面调用里的枚举；`references/` 死链（跨 skill 引用降为 info）；STEP 重复与跳号；描述预算与触发词；`--json` / `--selftest`（28 项）。全仓 13 个 skill 无 blocker/major，单 skill < 160ms。
+- **新增 `skills/skill-dryrun-debugger/`**：agent 侧流程（STEP 0 定范围 → 静态检查 → 造场景 → 试运行 → **三方归因**（skill bug / 场景 bug / 插件 bug）→ 报告与可选修复 → 回归），含 `references/scenario-format.md`（字段 / 插值 / expect / check 词表 / 两个可跑示例）与 `references/findings-and-triage.md`（严重级、finding code、决策表、补丁写法）。插件启动时随其它自带 skill 一起分发。
+- **新增 `schemas/skill-dryrun-scenario.schema.json`、`docs/skill-dryrun-debugger.md`、`scripts/fixtures/skill-dryrun/`（story 35 步全流程 + video 最小 + 角色卡版本回退回归）、`docs/skill-dryrun-first-run.md`**（首次运行结论：5 条 skill 文档漂移、5 道批准门/计划门/H3 门/spaceGate 的实测正面结论、本轮不验证清单）。
+- **隔离从纪律变成可断言**：`DSH_SVS_DRYRUN=1` 关闭本地 ffmpeg 探测（假 MP4 没有码流）与文本节点 PDF/HTML 导出（puppeteer 每个节点 3–4s，交付件不属于门禁正确性）；`DSH_SVS_SKILL_INSTALL=off` 让试运行不碰 `~/.dsh/skills`；`--out` 落在当前工作区且只清理带 `.skill-dryrun-sandbox` 标记的目录。`no-real-comfy` check 自证「URL 指向进程内假 server + ffmpeg 被关」。
+- **测试**：`scripts/smoke-skill-dryrun.mjs` 105 条断言（happy / 未知工具 / 未知参数 / 非法枚举 / 缺必填 / 门未生效 / 期望拒绝 / 覆盖失败 / exit 2 / `--json` 纯净 / 隔离 / 假媒体 probe / optional 降级 / 并发），已并入 `npm run smoke`；实测 story 全流程 fixture 3.5s（35 步 / 9 次假采样 / 8 次门禁拒绝），video fixture 3.0s，回归套件 12.4s。
+
 ### Unreleased — Topview 依赖解析与 `topview:doctor`
 
 > 回答「Topview Builder 是否全局安装、怎么调用」：此前脚本默认裸调 `topview-3d-cli`，只有当前仓库的 `.tmp-topview/venv` 能跑；换工作区 / 清理临时目录后必然找不到。

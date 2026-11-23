@@ -101,7 +101,7 @@ style=cinematic-live-action
 bgmMode=none             # none / in-model
 reviewMode=batch
 shotGate=verdict         # 逐镜自检门：默认开启；off=关闭，frames=只要求抽帧
-groupOrder=[主会话] 或 [story skill 的十个分组（含 voice auditions）]
+groupOrder=[主会话] 或 [story skill 的十一个分组（含 voice auditions / scene art direction）]
 ```
 
 **切换成本**：改画幅 / 改档位 / 改字幕开关 = 已产集作废、需重渲；改风格 = 全部卡片与片段作废。逐项都要显式确认，不许静默改。
@@ -253,10 +253,11 @@ groupOrder=[主会话] 或 [story skill 的十个分组（含 voice auditions）
 
 - **主会话**：`canvas_set_state(groupOrder=["series bible","episode plan","production ledger","series delivery"])`
   - `series bible`（圣经 + 资产台账）· `episode plan`（分集目录 + 集制作包索引）· `production ledger`（集进度/成本表）· `series delivery`（整季交付清单）
-- **每集会话**：用 `story-short-generator` 的十个分组
-  `["story planning","character cards","voice auditions","scene cards","prop cards","shot table","text storyboards","shot prompts","shot clips","final delivery"]`
+- **每集会话**：用 `story-short-generator` 的十一个分组
+  `["story planning","character cards","voice auditions","scene art direction","scene cards","prop cards","shot table","text storyboards","shot prompts","shot clips","final delivery"]`
   - 集制作包文本节点放 `story planning`（与它的简报/大纲同组，避免新增未声明分组）。
-  - **`groupOrder` 以 story skill 的十个分组为准**，本 skill 不再自写一套；每集开场由本 skill 写入一次，story 进入时只校验不自写。
+  - **`groupOrder` 以 story skill 的十一个分组为准**，本 skill 不再自写一套；每集开场由本 skill 写入一次，story 进入时只校验不自写。
+  - `scene art direction`（story STEP 3.9 的美术方向卡与方向定稿文本）是**非契约产物**（`asset_kind='none'`）：方向选择作为附加问题并入当轮人工卡（EP01 → G-A 总览卡；后续集新场景 → 该集方案卡 G-P），不新增弹卡次数；**不进资产台账、不落 `approvals.assets`、不入库、跨集不复用**——每集新场景才重出。
 
 ---
 
@@ -293,9 +294,9 @@ groupOrder=[主会话] 或 [story skill 的十个分组（含 voice auditions）
 
 **目标**：全季身份与环境**只建一次**，之后每集只做「物化 + 复刻」，不重画。
 
-**在哪做**：**EP01 会话（首个集会话）**——该会话已声明 story 的十个分组，卡片与 `voice auditions` 都有落点。主会话只保留圣经 / 目录 / 台账，**不建卡**（否则节点会掉进未声明分组）。
+**在哪做**：**EP01 会话（首个集会话）**——该会话已声明 story 的十一个分组，卡片与 `voice auditions` 都有落点。主会话只保留圣经 / 目录 / 台账，**不建卡**（否则节点会掉进未声明分组）。
 
-> **分工（必须照做）**：本阶段 = **本 skill 主持 + 委托 `story-short-generator` 执行生成与 AI 自检**（STEP 3 角色卡 / 3.5 声线 / 4 场景卡 / 4.5 道具卡；人工锁卡并入 G-A 总览卡 + 入库）。**注意批准门按卡拦**：每张新角色卡在生成下一张前必须已 `canvas_approve(target='assets')`（同角色重出除外），所以角色锁定确认按卡收、按卡落账，G-A 总览卡再做全量收口（见 §6.4）。本 skill 只负责：资产清单、资产总览卡、入库清单、`asset_ingest`、台账。**本 skill 全程不调用任何图片 / 视频生成工具。**
+> **分工（必须照做）**：本阶段 = **本 skill 主持 + 委托 `story-short-generator` 执行生成与 AI 自检**（STEP 3 角色卡 / 3.5 声线 / 3.9 美术方向（非契约，不进 G-A 与台账）/ 4 场景卡 / 4.5 道具卡；人工锁卡并入 G-A 总览卡 + 入库）。**注意批准门按卡拦**：每张新角色卡在生成下一张前必须已 `canvas_approve(target='assets')`（同角色重出除外），所以角色锁定确认按卡收、按卡落账，G-A 总览卡再做全量收口（见 §6.4）。本 skill 只负责：资产清单、资产总览卡、入库清单、`asset_ingest`、台账。**本 skill 全程不调用任何图片 / 视频生成工具。**
 >
 > 委托时**必须**声明两句，否则会死循环：①「本会话为**阶段 C 资产建卡**」；②「**跳过门 0 与 E-STEP 0**，不建本集镜头表、不弹规格卡」。原因：此时 EP01 的 `package.md` 还没建，story 的入口探测会判「有圣经缺本集包」→ 反过来加载本 skill 补包 ⇒ `PROD → SSG → PROD` 循环。
 
@@ -332,7 +333,7 @@ groupOrder=[主会话] 或 [story skill 的十个分组（含 voice auditions）
 
 批准后把资产 id 与 `voice:` 写进 `production-state.json` 的 `assets`（含 `voices[]`），并在主会话 `series bible` 组写一张资产台账表（角色/状态/场景/道具/声线 → 资产 id → 适用集范围）。**未批准的条目不得入库**；`asset_ingest` 默认拒绝覆盖同名。
 
-**G-A 批准同时落批准账本**：由执行方（`story-short-generator`，委托建卡的会话里它负责生成与 AI 自检）调用 `canvas_approve(target='assets')`。**委托模式下生成由 story skill 执行，批准留痕也由执行方调用**——production 只主持清单 / 总览卡 / 入库 / 台账，不代调。角色卡在 STEP 3 已按人落过账的，这里再全量收口一次即可；**未落账的卡会拦住后续镜头表与片段生成**（若 G-A 只批准选中项，未批准卡要么补批准、要么本集不引用）。
+**G-A 批准同时落批准账本**：由执行方（`story-short-generator`，委托建卡的会话里它负责生成与 AI 自检）调用 `canvas_approve(target='assets')`。**G-A 选项卡必须先出、用户先答**：插件把 ask 的答复记进问询账本，`canvas_approve` 只绑定真实答复为「锁定/批准」的那一条；没问过人就落账会被拒（无人值守必须显式 `unattended:true`，审计判红）。**委托模式下生成由 story skill 执行，批准留痕也由执行方调用**——production 只主持清单 / 总览卡 / 入库 / 台账，不代调。角色卡在 STEP 3 已按人落过账的，这里再全量收口一次即可；**未落账的卡会拦住后续镜头表与片段生成**（若 G-A 只批准选中项，未批准卡要么补批准、要么本集不引用）。
 
 ---
 
@@ -359,7 +360,7 @@ groupOrder=[主会话] 或 [story skill 的十个分组（含 voice auditions）
 
 1. **读状态**：`series/production-state.json` → 当前集 / stage / doneShots / 资产台账（含 `voices[]`）。
 2. **读输入**：`episodes/epNNN.md` + 分集目录该行 + `series/bible.md` 相关段（不要全读，按需）。
-3. **写画布设置**：`canvas_set_state` 一次写全（§1 代码块：`flow=series` / `9:16` / 目标时长（80–110s，默认 90 秒）/ `dialogue-led` / `balanced` / 图片档位 / 交付画质 / `single` / 声线方案 / 字幕 / 语言 / 风格 / BGM / `batch` / `verdict`（自检门）/ 十个分组）。**这是 `reviewMode`、`shotGate`、`groupOrder` 与「图片尺寸基准」的唯一写入点**——**必须先写 state 再物化/建卡**：图片尺寸 = 档位默认面积 × 画布 `aspectRatio`（可再用 `area`/`long_side`/`imageCanvas` 覆盖），`aspectRatio` 缺省是 16:9，9:16 项目若先建卡再写 state，角色卡/场景卡会按横版生成（L1 实测踩过）；story 进入后只读、校验、缺值告警，不重写。**漏了这一步 = story 读不到 `reviewMode`：每集从 3 张卡变成「1 张方案 + 18 张片段 + 1 张交付」（≈20 张）。**
+3. **写画布设置**：`canvas_set_state` 一次写全（§1 代码块：`flow=series` / `9:16` / 目标时长（80–110s，默认 90 秒）/ `dialogue-led` / `balanced` / 图片档位 / 交付画质 / `single` / 声线方案 / 字幕 / 语言 / 风格 / BGM / `batch` / `verdict`（自检门）/ 十一个分组）。**这是 `reviewMode`、`shotGate`、`groupOrder` 与「图片尺寸基准」的唯一写入点**——**必须先写 state 再物化/建卡**：图片尺寸 = 档位默认面积 × 画布 `aspectRatio`（可再用 `area`/`long_side`/`imageCanvas` 覆盖），`aspectRatio` 缺省是 16:9，9:16 项目若先建卡再写 state，角色卡/场景卡会按横版生成（L1 实测踩过）；story 进入后只读、校验、缺值告警，不重写。**漏了这一步 = story 读不到 `reviewMode`：每集从 3 张卡变成「1 张方案 + 18 张片段 + 1 张交付」（≈20 张）。**
 4. **物化资产**：只从台账/集制作包的 **asset id** 物化——`asset_list` 校验 → `asset_to_canvas(id=…)` 把本集用到的角色/状态/场景/道具/声线取回画布（复用也要可见）。**不要用上一集的 node id**；`asset_to_canvas` 会在节点写 `params.assetId`，可据此校验来源。
 5. **写本集规格卡**：`canvas_write_node(kind="text", group="story planning", title="EP00X 本集规格", content=…)`，只读展示 `9:16 / 目标时长 / dialogue-led / 视频档位 / 图片档位 / 单视图 / batch / 字幕 none / 交付画质（native/upscale…）/ 风格 / 声线方案 / assetMode`，并附**当前节点数（动态，主线/总）**。**它不是新参数来源**：参数来源是系列圣经 §1 + 集制作包 ⑥；节点数只是画布状态。
 6. **建集制作包**：按 §10 生成 `package.md`，同时写该集画布文本节点（group `story planning`）。量产集 `params.assetMode=library`；EP01/试产才用 `draft`。

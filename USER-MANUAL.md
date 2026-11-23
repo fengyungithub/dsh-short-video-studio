@@ -658,6 +658,7 @@ Skill 会**先用选项卡问清规格**，然后才动第一张图。每一项�
 | STEP 1 | **项目简报**（text） | `story planning` | 确认方向 / 修订前提 |
 | STEP 2 | **故事大纲**（text） | `story planning` | 批准故事 / 修订节拍 |
 | STEP 3 | **角色卡**（image，按 STEP 0 选择只出一版） | `character cards` | 逐张确认「锁定角色设计」 |
+| STEP 3.9 | **美术方向卡**（image ×4 + 定稿 text，fast 档；**不进批准/入库**） | `scene art direction` | 4 选 1（或混合 1 次 / 跳过自给美术指令）——在卡锁定之前把美术自由度用掉 |
 | STEP 4 | **场景卡**（image，单视图、无人物） | `scene cards` | 确认场景（含「连续性地标」） |
 | STEP 4.5 | **道具卡**（image，可选） | `prop cards` | 确认签名道具 |
 | STEP 5 | **七列标准镜头表**（table） | `shot table` | 门 1：批准表格 |
@@ -667,7 +668,7 @@ Skill 会**先用选项卡问清规格**，然后才动第一张图。每一项�
 | STEP 7 | **逐镜片段**（video，含转场镜） | `shot clips` | 门 3：按审查节奏确认（逐镜 / 批量） |
 | STEP 8 | **拼接成片** + **交付清单 / 终检** | `final delivery` | 批准交付 / 要求补做 |
 
-**每张卡都有强制 AI 自检**（在交给你确认之前）：角色卡查形态与设定一致性、场景卡查「无人物 / 零文字 / 地标可读」、道具卡查单件与材质。**没过自检的卡不会弹「锁定」选项卡。**
+**每张卡都有强制 AI 自检**（在交给你确认之前）：角色卡查形态与设定一致性、场景卡查「无人物 / 零文字 / 地标可读 / **美术交付完整度**（材质 ≥3、光源 ≥3、陈设 ≥4——防止场景卡退化成给灰盒上色）」、道具卡查单件与材质。**没过自检的卡不会弹「锁定」选项卡。**
 
 ### 5.5 七列镜头表长什么样
 
@@ -708,8 +709,12 @@ Skill 会**先用选项卡问清规格**，然后才动第一张图。每一项�
 
 **辅助审计工具（只读，不替代门 3 结论）**：`node scripts/spatial-ledger.mjs <镜头表.md>` 检查镜头表里声明的 `IN → OUT` 链（`--json` / `--selftest`）；`python3 scripts/spatial-probe.py --prev L.png --next F.png --template landmark.png` 用多尺度地标模板匹配量两张静帧里的位移（`--selftest`；任一侧命中分 < 0.5 报 `UNEVIDENCED`）。两者都只是**辅助证据**，不是 pass/fail 判据。
 
-**创作批准必须落账（插件代码硬门，story / series）**：用户在角色卡锁定、场景/道具卡锁定、镜头表批准、分镜批准、片段批准上的选择，必须由 AI 在**当场**调用 `canvas_approve(target=…)` 写进批准账本，否则下一步会被插件直接拒绝：
-- `assets`：角色卡/场景卡/道具卡锁定（每张/每组一次；场景/道具卡必须在角色卡锁定之后才能生成）
+**创作批准必须落账（插件代码硬门，story / series）**：用户在角色卡锁定、场景/道具卡锁定、镜头表批准、分镜批准、白模批准、片段批准上的选择，必须由 AI 在**当场**调用 `canvas_approve(target=…)` 写进批准账本，否则下一步会被插件直接拒绝。
+
+**账本要能证明「你答过」**：插件会把每次 `ask_user_question` 的**答案**记进问询账本（`project.askLedger`）；`canvas_approve` 只接受「问句/选项对得上主体 + 你选的是锁定/批准 + 确认晚于这一版产物」的那条确认，否则拒绝并告诉 AI 是「没问过人 / 问了没答 / 答的不是批准 / 确认早于这一版」。**AI 自己批准自己不再可行**：确实无人值守时才允许显式 `unattended:true`，账本会标 `autoApproved`，`npm run audit:session --strict` 判红并 exit 2。`assets` / `clips` / `blockout` 是**合并写**，逐卡/逐镜记各自绑定的确认，不会因为后一次批准把前一张挤出账本。
+
+**旧账本兼容**：本版之前落的批准没有 ask 凭据，升级后会被判「账本不完整」——按提示重新出一次选项卡确认即可（不是重做产物）。
+- `assets`：角色卡/场景卡/道具卡锁定（每张/每组一次；场景/道具卡必须在角色卡锁定之后才能生成）。**例外**：STEP 3.9 的美术方向卡是非契约产物（生成时 `asset_kind='none'`），不进账本、不受逐张批准门约束、不入库——豁免来自声明，不来自措辞
 - `shotTable`：七列镜头表批准（表顶必须已有 `shot-table self-check: passed` 戳）
 - `storyboard`：分镜批准
 - `clips`：门 3 片段批准（per-shot 每镜一次 / batch 批量一次；片段必须已 `canvas_record_check(pass)`）
@@ -1315,7 +1320,23 @@ whenToUse: 适用于……不适用于……
 - 你自己放在 `~/.dsh/skills/` 里的 skill 不受影响（**无安装戳的目录永不删**）。
 - 想拿插件新版：删除 `~/.dsh/skills/<name>` 后重启；想强制覆盖：`DSH_SVS_SKILL_REFRESH=force` 重启。
 
-### 15.4 你可以直接参考的实现
+### 15.4 改完 skill 先试运行（不真生成）
+
+skill 是契约文本，最容易坏在「参数名写错（工具静默忽略）/ 漏了一步门 / 门没按文档生效」。这两步都不需要一次真实采样：
+
+```bash
+# ① 静态：工具名 / 参数名 / 枚举 / references 死链 / STEP 编号
+node scripts/skill-check.mjs my-niche-skill
+
+# ② 试运行：把 skill 的每个 STEP 写成场景 JSON，在一次性沙箱里用真工具 + 真门跑一遍
+node scripts/skill-dryrun.mjs --skill my-niche-skill --list-steps
+node scripts/skill-dryrun.mjs --skill my-niche-skill --scaffold > my-scenario.json   # 把每个 note 填成 tool/args
+node scripts/skill-dryrun.mjs --skill my-niche-skill --scenario my-scenario.json
+```
+
+只有 ComfyUI 采样是假的（进程内假 server；PNG 尺寸、MP4 帧数/时长按 graph 造；ffmpeg 关闭）；配置门、批准门、镜头表一致性门、逐镜自检门、H3 结构化门一律**真跑**。产物是 `report.md` / `report.json`，退出码 `0` 通过、`1` 有 blocker/major、`2` 场景或用法错。**它验证「指令落不落得下去」，不验证观感、模型质量、真实耗时。** 详见 [docs/skill-dryrun-debugger.md](docs/skill-dryrun-debugger.md)，agent 侧流程见 `skill-dryrun-debugger` skill。
+
+### 15.5 你可以直接参考的实现
 
 | skill | 看点 |
 |---|---|
@@ -1608,6 +1629,9 @@ node scripts/e2e-upscale.mjs               # 超分端到端
 node scripts/preview-canvas.mjs --assert   # 真浏览器画布走查
 node scripts/preview-settings.mjs          # 设置页走查
 node scripts/preview-toolbar.mjs --assert  # 输入框参数条结构断言
+node scripts/skill-check.mjs story-short-generator  # 静态检查单个 skill
+npm run skill:dryrun:story                          # 真工具 + 真门 + 假采样的试运行
+npm run smoke:skill-dryrun                          # 试运行引擎的回归套件
 ```
 
 > 这些脚本面向开发者，会写入 `e2e-out/`。**普通用户不需要跑它们**——出问题时把报错原文给 Agent，让它按第 17 章排查即可。

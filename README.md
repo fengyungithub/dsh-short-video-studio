@@ -294,6 +294,26 @@ whenToUse: 适用于……不适用于……
 
 3. **关键节点用选项卡确认**（`ask_user_question`），把耐用产物全部落画布。
 
+## 调试 skill：试运行（dry-run，不真生成）
+
+skill 是契约文本，最容易坏在「参数名写错 / 漏了一步门 / 门没按文档生效」——这些都能在**不花一次采样**的前提下测出来。`scripts/skill-dryrun.mjs` 把 skill 的每个 STEP 降维成一份**场景 JSON**（每步 = skill 要求的一次具体工具调用或用户选择），在一次性沙箱里用**真插件工具 + 真 pre-execute 门**跑一遍；只有 ComfyUI 采样是假的（进程内假 server，PNG 尺寸 / MP4 帧数时长按 graph 造，ffmpeg 由 `DSH_SVS_DRYRUN=1` 关掉）。
+
+```bash
+node scripts/skill-check.mjs story-short-generator     # ① 静态：工具名 / 参数 / 枚举 / 引用 / STEP 编号
+node scripts/skill-dryrun.mjs --skill story-short-generator --list-steps
+node scripts/skill-dryrun.mjs --skill story-short-generator --scaffold > /tmp/story.json
+node scripts/skill-dryrun.mjs --skill story-short-generator --scenario /tmp/story.json
+```
+
+产物：`report.md`（人读）/ `report.json`（机器读）/ `comfy-trace.jsonl`（每次 `/prompt` 的完整 graph）/ `workspace/canvas/<sid>/project.json`（沙箱画布）。退出码 `0` 通过、`1` 有 blocker/major、`2` 用法或场景错。
+
+- **能验证**：工具 / 参数 / 枚举是否真实；每道门在「不满足前置」时是否真的拒（配置门 / 创作批准门 / 镜头表一致性门 / 逐镜自检门 / H3 结构化门 / 制片门…）；按 skill 顺序执行后节点 / 批准 / settings 是否落下；H3 prompt 段是否齐全。
+- **不能验证**：观感、角色一致性、口型、字幕、模型质量、真实耗时；ffmpeg 真机路径。⇒ mock 不是「更快的渲染」，是**契约测试**。
+- **隔离**：`no-real-comfy` check 自证 URL 指向假 server 且 ffmpeg 被关；工作区是 `<out>/workspace`，不读写用户画布；`DSH_SVS_SKILL_INSTALL=off` 让试运行不碰 `~/.dsh/skills`。
+- **agent 侧流程**：`skill-dryrun-debugger` skill（STEP 0–6：定范围 → 静态检查 → 造场景 → 试运行 → 三方归因 → 报告 / 可选修复）。
+- **设计与字段**：[docs/skill-dryrun-debugger.md](docs/skill-dryrun-debugger.md)、[场景格式](skills/skill-dryrun-debugger/references/scenario-format.md)、[finding 分级与归因](skills/skill-dryrun-debugger/references/findings-and-triage.md)。
+- **示例与回归**：`scripts/fixtures/skill-dryrun/`（story 35 步全流程 / video 最小 / 角色卡版本回退）、`docs/skill-dryrun-first-run.md`（首次运行实测结论与 5 条 skill 文档漂移）、`npm run smoke:skill-dryrun`。
+
 ## 扩展：导入你自己的 ComfyUI workflow
 
 三种途径，任选其一：
@@ -510,14 +530,25 @@ MiniMax 官方为 H3-Image 提供了写作指南（`t2i` / `edit` 两份）。�
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
-### Unreleased — 运镜设计 skill · 图片分辨率契约 v2 · MiniMax-H3-Image 家族 · 统一精修契约 v1.1
+### Unreleased — 批准账本硬化：账本必须能证明「人答过」
 
-> 四项都已落地待发版，细节见 [`CHANGELOG.md`](https://github.com/fengyungithub/dsh-short-video-studio/blob/main/CHANGELOG.md)。
+> 问题：`canvas_approve` 的账本只有 `by:'canvas_approve'` 一个来源，证明不了用户真的答过——门只防「忘了调工具」，不防「没问过人」。实测会话里 AI 自批 4 次、插件照收，审计又只数 ask 调用、无产物时真空判 ✓。细节见 [`CHANGELOG.md`](https://github.com/fengyungithub/dsh-short-video-studio/blob/main/CHANGELOG.md)。
+
+> ① **`tools/post-execute` 落「问询账本」**（`project.askLedger`）：每次 `ask_user_question` 的**已答复**结果（问题/选项/用户选择）被记下；`canvas_approve` 必须绑定「主体匹配 + 答复为锁定/批准 + 晚于产物创建」的那一条，否则拒绝并分流说明（没问过人 / 问了没答 / 答的不是批准 / 确认早于这一版）。
+> ② **自批只剩显式通道**：`unattended:true` 才会落账并记 `autoApproved`，`audit:session --strict` 判红、exit 2。`canvas_get_state` 的 approvals 摘要新增 `autoApproved` / `hasAskProof`。
+> ③ **`assets` / `clips` / `blockout` 改合并写**：逐节点记 `nodeAsks`，批第二张卡不再把第一张挤出账本（旧版覆盖写是「刚批过的卡又被 deny」的直接原因）。
+> ④ **审计器**：A1/A2 校验答案、无产物改 SKIP（不计分母）、新增 A7「账本有人工凭据」、`--strict` exit 2。
+> ⑤ **顺带修**：`parseCam` 容忍 `Static` 5/6 token；`blockout:still` 读回实际尺寸，被 CLI 夹小时 stderr 告警并在输出里给 `requested`/`actual`/`warnings`（不再静默交付 1024×576）。
+
+### Unreleased — 运镜设计 skill · 图片分辨率契约 v2 · MiniMax-H3-Image 家族 · 统一精修契约 v1.1 · 场景卡创作空间松绑
+
+> 五项都已落地待发版，细节见 [`CHANGELOG.md`](https://github.com/fengyungithub/dsh-short-video-studio/blob/main/CHANGELOG.md)。
 >
 > ① **`camera-direction` 运镜 skill**（`story-short-generator` 3.11.0）：按 beat + 情绪四轴推出景别 / 焦段 / 机位 / 运动 / 幅度 / 速度，写回镜头表 `CAM:` 行；默认开启、不加列不加门、可整片关闭。11 镜实测 CAM 臂运动全部被执行、散文臂机位基本静止。
 > ② **图片「档位 × 分辨率」契约 v2**：分辨率成为独立轴（`area`(MP) / `long_side`(px) / 项目 `imageCanvas` / 显式 w/h，互斥 + native 区间夹取 + warning）；输入框出图条新增分辨率下拉；H3-Image 收敛为 `quality` 单清单（默认 8.4MP，分辨率走面积轴）。**视频本期不动**。
 > ③ **MiniMax-H3-Image 图片家族** + `h3-image-prompt-writing` skill：33.1B DiT、6 步蒸馏、CFG=1（无负向提示词），`comfy_generate_image(ref_nodes=…)` 传参考图即走 i2i。
 > ④ **统一精修契约 v1.1**：`video_refine`（`target` + `fit` keep/cover + `strategy` preserve/regenerate）收敛超分与重生成，清单声明 `sizing` / `redraw` / `chunking` 三轴；`settings.delivery` 第一次有代码消费；`video_concat(conform=…)` 成片统一尺寸。
+> ⑤ **场景卡创作空间松绑**（`blockout3d` 场景"死板"的根治）：取证发现几何权威本就不在场景卡（白模 `<Video 1>` + 地理卡蓝图 + geographyGate/spaceGate 三重锁定），卡却被要求 retexture——**新增 STEP 3.9 美术方向前置**（每场 4 张 fast t2i 方向卡 4 选 1，选完整进定稿卡；成本 ~24s/场，对照改卡连锁重渲 ~166s/镜）+ `blockout-3d` §7 **配方 v2**（HARD LOCK 正面清单只锁建筑构件，材质 ≥3 / 光源 ≥3 / 陈设 ≥4 写成必交付任务）+ 自检新增「美术交付完整度」。配套**新工具参数 `asset_kind`**：`none` = 非契约产物（方向卡/色彩脚本等），不进批准账本、不受逐张批准门约束、不入库；声明优先于标题正则、重出同节点自动继承。顺带修一处钳制：`image.image2image` 跟随参考图，**代表帧现在按 STEP 0 图片档位面积渲**（否则 quality 图片档对场景卡完全不生效）。设计稿 `docs/scene-card-creative-freedom-plan.md`。
 
 ### v1.20.0 — Open-H3-Regenerate-2K-IC（Ref2VA 上下文重生成）
 

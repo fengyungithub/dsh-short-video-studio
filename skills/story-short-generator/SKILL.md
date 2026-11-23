@@ -3,7 +3,7 @@ name: story-short-generator
 description: |
   将故事创意做成完整短片，并承担**连续短剧的单集生产**：开场先探测系列上下文（画布 → 资产库 → 工作区），有「系列圣经 + 本集制作包」就直接进**委托模式**、不弹片型门；没有才问片型——`短视频故事`（单片 30–180 秒）或 `连续短剧`（多集竖屏微短剧）。选连续短剧时本 skill 只做单集拍摄（角色卡 → 七列镜头表 → 分镜 → 逐镜 → 拼接 → 终检），系列层（系列圣经 / 分集剧本 / 集制作包 / 资产台账）转 `short-drama-series-production`，剧本创作转 `short-drama-series-writer`。触发词：一句话故事做短片、故事短片、连续短剧的某一集、第 N 集、已有分集剧本要拍成片、角色一致性、镜头续接、声线、字幕开关、逐镜审查 / 批量审查。
 
-  内置 7 套视觉风格（皮克斯感 3D / 电影真人写实 / 吉卜力 2D 手绘 / 日式二次元赛璐璐 / 水墨东方古风 / 欧美漫画半调 / 国风仙侠 3D）。流程：项目简报 → 故事大纲 → 角色卡（按 STEP 0 选择只出一版）→ 声线试镜（试镜片段 → 抽声线 → `voice:` 资产）→ 场景卡 / 道具卡 → 七列镜头表（含续接列）→ 十四项自检 → 文本分镜（可选铅笔图）+（`blockout3d` 时）白模相机与视频 → 每镜提示词库（三档同文）→ 逐镜视频（AV 模型自带声音，画面内字幕可开关）→ 拼接 → 终检交付。开场确认：片型、视觉风格、画幅、时长、音频模式、声线方案（有对白必答）、字幕、视频档位、图片档位、角色卡引用版本、交付画质、片段审查节奏（per-shot / batch）、**分镜模式（`text` 默认 / `pencil` / `blockout3d`——选 `blockout3d` 会在场景卡之前插一步建 3D 几何，见 STEP 3.8）**。**交付画质可选：原生 / 逐镜精修 1080p–4K（`video_refine`，`fit=keep` 保比例、`fit=cover` 精确框）/ 逐镜重生成 1080p–4K（`strategy='regenerate'`，会重画内容）/ 生成内放大；可叠加 48fps 逐镜补帧。**参考图按通用形态规则（零文字/不拼图；角色三视图合法）自检；出现角色副本或版面污染时先换单视图卡重渲。不适用于单张图片、简单修图、单一独立镜头、纯剧本创作、实拍素材剪辑。
+  内置 7 套视觉风格（皮克斯感 3D / 电影真人写实 / 吉卜力 2D 手绘 / 日式二次元赛璐璐 / 水墨东方古风 / 欧美漫画半调 / 国风仙侠 3D）。流程：项目简报 → 故事大纲 → 角色卡（按 STEP 0 选择只出一版）→ 声线试镜（试镜片段 → 抽声线 → `voice:` 资产）→ 美术方向前置（STEP 3.9，出方向卡让用户选美术语言）→ 场景卡 / 道具卡 → 七列镜头表（含续接列）→ 十四项自检 → 文本分镜（可选铅笔图）+（`blockout3d` 时）白模相机与视频 → 每镜提示词库（三档同文）→ 逐镜视频（AV 模型自带声音，画面内字幕可开关）→ 拼接 → 终检交付。开场确认：片型、视觉风格、画幅、时长、音频模式、声线方案（有对白必答）、字幕、视频档位、图片档位、角色卡引用版本、交付画质、片段审查节奏（per-shot / batch）、**分镜模式（`text` 默认 / `pencil` / `blockout3d`——选 `blockout3d` 会在场景卡之前插一步建 3D 几何，见 STEP 3.8）**。**交付画质可选：原生 / 逐镜精修 1080p–4K（`video_refine`，`fit=keep` 保比例、`fit=cover` 精确框）/ 逐镜重生成 1080p–4K（`strategy='regenerate'`，会重画内容）/ 生成内放大；可叠加 48fps 逐镜补帧。**参考图按通用形态规则（零文字/不拼图；角色三视图合法）自检；出现角色副本或版面污染时先换单视图卡重渲。不适用于单张图片、简单修图、单一独立镜头、纯剧本创作、实拍素材剪辑。
 whenToUse: |
   用户想把一个故事创意做成完整、连贯的短片（含角色/场景/道具设定、镜头表、分镜、逐镜视频、交付），或要求「口型安全 / 对白字幕 / 角色一致性 / 镜头连续性（连续镜头续接、独立镜头起链）」「指定某种视觉风格（皮克斯感 3D / 电影真人写实 / 吉卜力 2D 手绘 / 日式二次元赛璐璐 / 水墨东方古风 / 欧美漫画半调）」「每镜确认 / 全部渲完一次确认（审查节奏）」「要不要画面内字幕」「声音一致性 / 声线方案 / 角色声线」，或「做连续短剧的某一集 / 已有分集剧本要拍成片」等短片生产流程时使用（连续短剧会先查剧本，必要时转 `short-drama-series-production`）。
 ---
@@ -12,7 +12,7 @@ whenToUse: |
 
 当用户想把一句话创意做成完整的故事优先短片时使用本 Skill。流程从创意开发到最终交付，所有主要产物都必须按生产顺序落到画布，并在高成本或关键创意节点用选项卡让用户确认。
 
-核心规则：**先故事、再资产；接到创意后立刻用选项卡确认生产规格（含视觉风格、视频档位、图片档位、字幕开关、片段审查节奏、逐镜自检门与「声线方案」；有对白时门控必须作答：audition / existing / text-only 三选一）；产物按顺序上画布；所有需要用户确认的地方必须用选项卡；角色卡锁定后先做声线试镜（STEP 3.5）、再场景/道具卡；固定顺序为：（`blockout3d` 时）地理卡 3D 蓝图 → 建几何 + 代表帧 + 鸟瞰体检（STEP 3.8，**在场景卡之前**）→ 场景卡 → 七列标准镜头表 → 镜头表自检门 → 单文本分镜文档（可视化模式再加铅笔图；`blockout3d` 再加白模相机与视频）→ 逐镜 prompt 分档库 → 逐镜视频生成（门 3 的人工确认按 `reviewMode` 逐镜或批量）→ 交付复查；成片必须清除所有分镜痕迹。**
+核心规则：**先故事、再资产；接到创意后立刻用选项卡确认生产规格（含视觉风格、视频档位、图片档位、字幕开关、片段审查节奏、逐镜自检门与「声线方案」；有对白时门控必须作答：audition / existing / text-only 三选一）；产物按顺序上画布；所有需要用户确认的地方必须用选项卡；角色卡锁定后先做声线试镜（STEP 3.5）、再场景/道具卡；固定顺序为：（`blockout3d` 时）地理卡 3D 蓝图 → 建几何 + 代表帧 + 鸟瞰体检（STEP 3.8，**在场景卡之前**）→ 美术方向前置（STEP 3.9，出新场景卡前）→ 场景卡 → 七列标准镜头表 → 镜头表自检门 → 单文本分镜文档（可视化模式再加铅笔图；`blockout3d` 再加白模相机与视频）→ 逐镜 prompt 分档库 → 逐镜视频生成（门 3 的人工确认按 `reviewMode` 逐镜或批量）→ 交付复查；成片必须清除所有分镜痕迹。**
 
 参考图硬规则（图内零文字 / 不拼图）由插件工具契约统一定义；入库规则是「单片用户点入库；系列 G-A 批准后 AI 可 asset_ingest」，本文不复述，全流程严格遵守。**角色卡按 STEP 0 选择只出一版**（`single` 或 `three`，见「参考图形态与档位」§1），不再强制两版、也不用裁剪派生；之后需要另一版就 **i2i 以已有卡为参考**派生。`fast` 档不再禁止三视图（非 Pika 的 fast 清单已废弃；Pika 系 fast 实测单角色），但多主体参考图仍要抽帧自检——出现副本/污染就换单视图重渲。
 
@@ -63,7 +63,7 @@ whenToUse: |
 | 查跨会话资产库 / 物化资产到画布 | `asset_list` / `asset_to_canvas` |
 | 抽帧（自检关键帧；转场镜的前末帧锚点） | `extract_frame` |
 | **记录逐镜自检结论（自检门放行凭据）** | `canvas_record_check(nodeId, verdict="pass"\|"fail", frames?, notes?)` |
-| **用户批准后落批准账本（批准门放行凭据，见「批准账本与批准门」）** | `canvas_approve(target='assets'\|'shotTable'\|'storyboard'\|'clips', nodeIds?, nodeId?, note?)` |
+| **用户批准后落批准账本（批准门放行凭据，见「批准账本与批准门」）** | `canvas_approve(target='assets'\|'shotTable'\|'storyboard'\|'blockout'\|'clips', nodeIds?, nodeId?, askId?, unattended?, note?)` |
 | 拼接全片（含音轨） | `video_concat` |
 | 从试镜片段抽声线（STEP 3.5） | `extract_audio(video_node=…)` → 画布 audio 节点；**单片**由用户点「入库」；**剧集**在 G-A 资产总览批准后由 production 调 `asset_ingest` 登记为 `voice:` |
 | 提分辨率 / 超分（STEP 0 已问；见 STEP 0 与 STEP 8） | `video_refine`（对**单个片段**放大） |
@@ -250,17 +250,18 @@ whenToUse: |
 1. 项目简报（text，group `story planning`）
 2. 故事大纲（text，group `story planning`）
 3. 角色卡（image，每个角色按 STEP 0 选择只出一版，group `character cards`）
-4. 场景卡（image，group `scene cards`）
-5. 道具卡（image，group `prop cards`）
-6. 七列标准镜头表（table，group `shot table`）
-7. 单文本分镜文档（text，group `text storyboards`；抽取节点与铅笔图同组）
-8. 提示词库（text，group `shot prompts`；每镜一份，fast / balanced / quality 三段同文）
-9. 单镜头视频片段（video，group `shot clips`）
-10. 拼接成片（video）+ 交付清单与终检（text），均 group `final delivery`
+4. 美术方向卡 ×4/场景 + 方向定稿文本（image/text，group `scene art direction`；**STEP 3.9，非契约产物**）
+5. 场景卡（image，group `scene cards`）
+6. 道具卡（image，group `prop cards`）
+7. 七列标准镜头表（table，group `shot table`）
+8. 单文本分镜文档（text，group `text storyboards`；抽取节点与铅笔图同组）
+9. 提示词库（text，group `shot prompts`；每镜一份，fast / balanced / quality 三段同文）
+10. 单镜头视频片段（video，group `shot clips`）
+11. 拼接成片（video）+ 交付清单与终检（text），均 group `final delivery`
 
 > **剧集委托模式**：跳过 1/2（用「本集简报」代替），从 3 开始；交付清单/终检由 production 汇总，本 skill 只写终检与片段清单。
 
-**分组名由本 Skill 定义**（插件本身不预设任何片型词汇）。在 Step 0 用 `canvas_set_state(flow='story', groupOrder=["story planning","character cards","voice auditions","scene cards","prop cards","shot table","text storyboards","shot prompts","shot clips","final delivery"])` 一次性声明展示顺序，画布即按此顺序渲染分组（委托模式传 `flow='series'`）。之后所有 `group` 参数必须用这十个精确名字；未声明的分组会排在末尾。
+**分组名由本 Skill 定义**（插件本身不预设任何片型词汇）。在 Step 0 用 `canvas_set_state(flow='story', groupOrder=["story planning","character cards","voice auditions","scene art direction","scene cards","prop cards","shot table","text storyboards","shot prompts","shot clips","final delivery"])` 一次性声明展示顺序，画布即按此顺序渲染分组（委托模式传 `flow='series'`）。之后所有 `group` 参数必须用这十一个精确名字；未声明的分组会排在末尾。`scene art direction` = STEP 3.9 的美术方向卡与方向定稿文本（**非契约产物，`asset_kind='none'`**）。
 
 ## STEP 1–2：简报 / 大纲（单片）
 
@@ -357,6 +358,24 @@ whenToUse: |
 
 **通过后再进 STEP 4**：场景卡要按这份几何来画（代表帧的用法见 `blockout-3d` 的「与场景卡、生成的关系」）。
 
+## STEP 3.9：美术方向前置（每次建**新**场景卡前；可显式跳过）
+
+> **为什么要有这步**：场景卡一旦进 `canvas_approve(assets)` 就成了锁定契约——改卡 = 批准作废 + 连锁重渲。这使「出保守的卡」在流程上局部最优、「出有主张的卡」变成风险，成片场景因此死板（尤其 `blockout3d` 下从灰模代表帧派生时，模型只做 retexture）。**把创作自由前置到批准之前**：先用便宜的 fast 档出 4 张方向、用户选定美术语言，再一次性出定稿卡——自由发生在锁之前。本节改动对应设计稿 `docs/scene-card-creative-freedom-plan.md`（其中编号 4a）。
+
+**触发**：本项目将**新建**场景卡（STEP 4 `asset_list(type=scene)` 全部命中复用 → 跳过本节）。`storyboardMode='blockout3d'` 时在 STEP 3.8 通过之后。**每个物理场景一组 4 张**；用户明确要「跳过方向探索直接定稿」时可跳（写进交付清单：场景美术未经对比选择）。
+
+1. **出 4 张方向卡（t2i，fast 档）**：`comfy_generate_image(tier='fast', asset_kind='none', group='scene art direction', title='<场景名> · 方向 <A-D>（<一句话美术概括>）')`。
+   - **`asset_kind='none'` 必传**：方向卡是**非契约产物**——不进 `approvals.assets` 账本、不受逐张锁定批准门约束、不入库。靠命名躲门是脆弱契约，靠声明才是契约。
+   - **必走 t2i、禁止 i2i**：i2i 的构图天然贴参考图（实验 2 实测「压不住，源图才是决定因素」），方向卡要的恰恰是**自由构图 + 自由光**。
+   - 每张带**几何事实白名单**（正面陈述"画面里必须有什么、在哪"，不含坐标细节）：`blockout3d` 取自蓝图（哪面墙有什么开口、2–3 个关键地标）；`text` 模式取自大纲/地理卡的场景描述。
+   - 风格取用同场景卡：**锁 A + 锁 C、不带锁 B**；无人物、零文字（方向卡也一样不许出现人物和标注）。
+   - **两轴拉开差异**（4 张覆盖不同组合，不要 4 张同质）：轴 1 = 时段 × 天气光态（日/夜 × 晴/雨等）；轴 2 = 美术浓度（简素 / 丰富陈设与生活痕迹 / 风格化强调）。
+2. **对比板 + 选项卡（人工门）**：4 张并排已在画布同一分组，出 `ask_user_question` 选项：方向 A / B / C / D（各附一句话差异：主色温、光态、浓度）/ **混合（写明取哪个方向的光、哪个的陈设）→ 重出一轮 4 张，上限 1 次**，第 2 轮引导用户改选主方向 / **跳过（用户自己给美术指令）**。方向选择 ≠ 换风格：想换风格回 STEP 0（破坏性）。
+3. **把选定方向的美术语言写成文本节点「<场景名> · 美术方向定稿」**（group `scene art direction`）：材质清单（≥3）、光源方案（≥3：方向/色温/硬度）、主色+强调色、陈设与生活痕迹清单（≥4）、情绪一句话。STEP 4 出定稿卡时把它作为 ART DIRECTION 段的**唯一文案来源**逐字带入 prompt。
+4. **成本护栏**：方向卡走 `fast` t2i 只用于对比（~4s/张、0.59 MP）；**定稿一律 STEP 0 图片档位**（见 STEP 4）。fast 产物不得直接当定稿——方向卡本就不锁定，不冲突，但严禁把方向卡 id 传进 `ref_nodes` 或镜头表 `绑定`。
+
+> 剧集委托模式：本节由 story 执行，但**不单独弹「4 选 1」选项卡**——按 `references/series-delegated-mode.md` 的门合并纪律，把每场 4 张方向卡 + story 推荐的那一张作为**附加问题**并入本轮的人工卡一起问（EP01 资产阶段 → production 的 **G-A 资产总览卡**；后续集出现新场景 → 本集的**方案卡 G-P**）；用户选了非推荐项 → story 按选定方向重出该场定稿卡（同 nodeId 重出不受批准门限制）。方向卡本身 `asset_kind='none'`，**不进资产台账、不落 `approvals.assets`、不入库、跨集不复用**（每集新场景才重出）。
+
 ## STEP 4：场景卡
 
 **进门先读配置（防止用户在 ⚙ 配置里改过）**：`canvas_get_state()`。若 `storyboardMode='blockout3d'` 且 STEP 3.8 还没完成（没有地理卡 3D 蓝图 / 代表帧）→ **停下回 STEP 3.8**，不要先生成场景卡。用户在 STEP 0 之后改过配置，要在这里重新对齐。
@@ -374,13 +393,14 @@ whenToUse: |
 每张**新建**的场景卡生成后、出「锁定」选项卡之前，AI 必须先用当前模型自身视觉读生成图自检（当前模型不支持图片输入时回退 `describe_image`），任一不过不许交人工：
 
 1. **参考图硬规则合规**：画面内零文字；只展示环境，无人物 / 人群 / 剪影 / 手 / 脸 / 角色客串。
-2. **与场景设定一致**：主环境布局、关键光态（日景 / 夜景）、情绪子空间与节点描述一致；镜头表 `固定地标` 列要引用的地标真实存在、屏幕位置可读、未被杂物遮挡；整体符合**所选风格锁**。
-3. **失败处置**：任一不过 → 复用同 seed 微调重出或修订节点描述后重出，重跑本自检；**未过自检的场景卡不得弹「锁定」选项卡**。资产库物化复用的卡无需重检。
+2. **与场景设定一致**：主环境布局、关键光态（日景 / 夜景）、情绪子空间与节点描述一致；镜头表 `固定地标` 列要引用的地标真实存在、屏幕位置可读、未被杂物遮挡；整体符合**所选风格锁**。`blockout3d` 时 HARD LOCK 清单逐项与蓝图对账（位置/占比/层级）。
+3. **美术交付完整度（防"合格但死板"）**：对照「<场景名> · 美术方向定稿」文本节点逐项数——可辨材质 **≥3**（各有纹理/磨损）、光源 **≥3**（方向或色温有实际差异，不是一个主光加俩假补）、陈设/生活痕迹 **≥4** 且不遮挡地标、有可读的主色+强调色与时间感。任一不足 = 模型只做了 retexture ⇒ 强化 ART DIRECTION 段措辞（把缺的项点名）同 seed 重出，**不许直接进锁定选项卡**。（STEP 3.9 被跳过、没有方向定稿节点时，按本项的最低计数直接判，不放宽。）
+4. **失败处置**：任一不过 → 复用同 seed 微调重出或修订节点描述后重出，重跑本自检；**未过自检的场景卡不得弹「锁定」选项卡**。资产库物化复用的卡无需重检。
 
 **`storyboardMode='blockout3d'` 时的额外要求（几何同源）**：场景卡的环境几何必须与 STEP 3.8 的 3D 场景同源——否则它会作为 `ref_nodes` 与白模（`ref_videos`）打架。
 
-- **推荐（L2）**：用 `blockout-3d` 产出的**代表帧**（`cam-staging`，本场主景别、无人物）作 `ref_nodes` 做 **i2i 派生**；配方与负向见 `blockout-3d`「与场景卡、生成的关系」。**代表帧不是某一镜的故事机位**——不要拿广角总览卡通吃全场。
-- **最低要求（L1）**：仍用文生图，但 prompt 里**写死**蓝图的关键事实（哪面墙有窗、窗占画面多少、矮墙在哪、竹在哪侧），并在自检第 2 项逐条核对。
+- **推荐（L2）**：用 `blockout-3d` 产出的**代表帧**（`cam-staging`，本场主景别、无人物）作 `ref_nodes` 做 **i2i 派生**，按 `blockout-3d` §7 的**配方 v2** 写 prompt：HARD LOCK 段逐条正面列出蓝图几何，ART DIRECTION 段**逐字带入 STEP 3.9「美术方向定稿」文本节点的文案**（材质/光源/色彩/陈设/情绪）——不是"只换表面与光"。代表帧按 §3.8 的档位面积渲（**卡的实际分辨率 = 代表帧分辨率**，i2i 跟随参考图，想要高清卡必须高清渲代表帧）。**代表帧不是某一镜的故事机位**——不要拿广角总览卡通吃全场。
+- **最低要求（L1）**：仍用文生图，但 prompt 里**写死**蓝图的关键事实（哪面墙有窗、窗占画面多少、矮墙在哪、竹在哪侧），ART DIRECTION 段同样逐字带入「美术方向定稿」文本；并在自检第 2 项逐条核对。
 - **实测（实验 2）**：i2i 没有把灰调带进成品卡；真正的风险是**卡会把景别带进生成**（广角 3/4 板把 MCU 镜拉宽）。所以自检加一条「本卡是本场主景别，不是广角通吃」；某镜与卡的景别差两级以上时，该镜 `ref_nodes` 不传场景卡。
 
 自检通过后出选项卡：锁定场景设计并继续（推荐）/ 重新生成场景卡 / 增加另一个场景角度 / 调整光位或布局。用户选「锁定场景设计并继续」后调用 **`canvas_approve(target='assets')`**（`nodeIds` 缺省=当前全部卡片）落账；**存在未批准的角色卡时，插件会 deny 场景卡 / 道具卡的生成**。同样提示人工入库。
@@ -1018,7 +1038,7 @@ space-checkpoints: S01（全景）, S05（全景）
 
 每生成一个耐用产物立刻上画布并归组（生成工具自动上画布的不重复写）。本 Skill 的分组词汇（已在 Step 0 通过 `groupOrder` 声明）：
 
-`story planning`（简报 + 大纲）· `character cards` · `voice auditions`（试镜片段 + 抽出的声线节点 + 声线清单）· `scene cards` · `prop cards` · `shot table` · `text storyboards`（分镜文档 + 抽取节点 + 铅笔图）· `shot prompts`（每镜提示词库，三档同文）· `shot clips`（片段 + 检查帧 + 转场镜）· `final delivery`（交付清单 + 终检）
+`story planning`（简报 + 大纲）· `character cards` · `voice auditions`（试镜片段 + 抽出的声线节点 + 声线清单）· `scene art direction`（STEP 3.9 的美术方向卡 + 方向定稿文本；**非契约产物，不进批准/台账/入库**）· `scene cards` · `prop cards` · `shot table` · `text storyboards`（分镜文档 + 抽取节点 + 铅笔图）· `shot prompts`（每镜提示词库，三档同文）· `shot clips`（片段 + 检查帧 + 转场镜）· `final delivery`（交付清单 + 终检）
 
 一轮生成产出 2 个或更多产物时立刻 `canvas_group_nodes` 归组并起清晰标题。顺序错乱时用 `canvas_reorder` 修正。
 
@@ -1035,11 +1055,15 @@ space-checkpoints: S01（全景）, S05（全景）
 
 ## 批准账本与批准门（代码强制）
 
-「用户口头说好」不算批准：**每一次人工批准都要用 `canvas_approve` 落成账本**，否则下游生成会被插件直接 deny。工具只有一个入口：`canvas_approve(target, nodeIds?, nodeId?, note?)`；账本按 **4 个 target** 记账（`assets` / `shotTable` / `storyboard` / `clips`），对应下面**5 道批准门**。
+「用户口头说好」不算批准：**每一次人工批准都要先用选项卡问、再用 `canvas_approve` 落成账本**，否则下游生成会被插件直接 deny。工具只有一个入口：`canvas_approve(target, nodeIds?, nodeId?, askId?, unattended?, note?)`；账本按 **5 个 target** 记账（`assets` / `shotTable` / `storyboard` / `blockout` / `clips`），对应下面**5 道批准门**。
+
+**账本要能证明「人答过」**：插件在 `ask_user_question` 拿到答案后，会把「问题 + 用户选择」记进问询账本（`project.askLedger`）；`canvas_approve` 自动绑定最近一条「主体匹配 + 答复是锁定/批准 + 晚于这一版产物」的 ask（`askId` 可选，只在多张选项卡并存时显式指定）。**没有这样的确认就拒绝落账**，并说清是「没问过人 / 问了没答 / 答的不是批准 / 确认早于这一版」——这四种的修法不同，照 deny 文案做。**绝不允许 AI 自己批准自己**：无人值守（如夜间批量跑、无人可答）必须显式传 `unattended:true`，账本会记 `autoApproved`，`npm run audit:session --strict` 直接判红并 exit 2。
+
+`assets` / `clips` / `blockout` 是**合并写**：本次只传新批准的节点时，此前已批准的卡/片段不会被覆盖（回归：旧版覆盖写会把刚批过的卡挤出账本，导致下一张卡被误 deny）。
 
 | target | 记什么 | 什么时候调 |
 |---|---|---|
-| `assets` | 角色卡 / 场景卡 / 道具卡已锁定（`nodeIds` 可省略，缺省=当前全部卡片） | STEP 3 每锁一个角色（传三视图 + 单视图节点）；STEP 4 / 4.5 锁场景 / 道具后 |
+| `assets` | 角色卡 / 场景卡 / 道具卡已锁定（`nodeIds` 可省略，缺省=当前全部卡片；**合并写**，逐卡记 `nodeAsks` 凭据） | STEP 3 每锁一个角色（传三视图 + 单视图节点）；STEP 4 / 4.5 锁场景 / 道具后 |
 | `shotTable` | 七列镜头表已获批（**必传 `nodeId`**；表顶须已有 `shot-table self-check: passed at <时间戳>` 戳） | STEP 5.5 十四项自检通过 + 用户批准后 |
 | `storyboard` | 分镜文档已获批（**必传 `nodeId`**） | STEP 6 分镜批准后 |
 | `clips` | 指定片段已人工确认（`nodeIds`=本次获批的视频节点；这些节点必须已 `canvas_record_check(pass)`） | 门 3：`per-shot` 每镜一次；`batch` 批量卡一次 |
@@ -1059,6 +1083,8 @@ space-checkpoints: S01（全景）, S05（全景）
 - 逃生阀：环境变量 `DSH_SVS_APPROVAL_GATE=off` 可整体关闭批准门。**只在排障 / 试跑时用**，定稿交付前必须开着复核一遍。
 
 > **没调用 `canvas_approve` 时，视频生成与拼接会被插件直接 deny**——deny 信息会指出缺哪个 target 的批准，补批准（必要时重跑对应自检）再继续，**不要原样重试或连续重试硬闯**。
+>
+> **没问过人、或确认早于这一版产物时，`canvas_approve` 自己也会被拒**（不是门的问题，是账本没有凭据）。这时唯一正确的动作是**重新出选项卡让用户确认当前版本**；不要改 `note`、不要传 `unattended:true` 蒙混，也不要重试同一调用。
 
 ## 重生成与最新资产纪律
 
