@@ -6,10 +6,20 @@ node_modules/
 e2e-out/
 .tmp-workspace/
 canvas/
-# 会话中的临时提示词草稿（不入库）
+
+# 本地临时工作目录（统一前缀 .tmp-*：会话草稿 / 调试脚本 / 下载缓存 / 试运行沙箱，
+# 体量可达 GB 级且随时可再生，一律不入库）
+.tmp-*/
+# 兼容旧写法（.tmp-* 已覆盖，保留以免误改）
 .tmp-prompt/
 .tmp-topview/
 .tmp-research/
+
+# skill 模拟器运行报告（每次执行新建 sim-<时间戳>-<hash>/，非源码）
+.dsh-skill-simulator/
+
+# 白模 / 预演调试工作区（blockout:build / blockout:still 等的产物：场景、代表帧、白模视频、检查 JSON）
+blockout/
 
 # 包管理器本地缓存（pnpm 在本仓库默认把 store 建在项目根，内容寻址、可再生）
 .pnpm-store/
