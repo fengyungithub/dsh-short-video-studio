@@ -5,6 +5,22 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 自带 skill 的门声明 + 确认规则细化
+
+- **三份 `gates.json` 随 skill 分发**：`story-short-generator`（story 画像 + 额外打开
+  production，一份声明覆盖单片与连载委托两条流程）、`short-drama-series-production`
+  （与 series 完全一致）、`brand-promo-video-generator`（与 brand 完全一致，显式关掉
+  plan/approval 因为它自带六列镜头表与硬确认卡）。三者都不声明 geography/space——
+  那是项目级开关，skill 不替用户决定。
+- **不给轻量入口与方法论 skill 写**：`video-generate` / `image-generate` 能在任何项目里用，
+  带声明会覆盖宿主项目的门策略；纯文本 skill 不触发生成，声明无意义。已落成断言。
+- **确认规则细化**（写自带声明时暴露的问题）：原规则「采纳即需确认」会让与 flow 等价的声明
+  每次都弹一次，纯摩擦。改为**只有「关掉 flow 本来会开的门」才需人工确认**；等价或纯加严
+  自动确认并记账（`autoConfirmed` + `autoReason`），`canvas_get_state` 回读
+  `needsConfirm` / `autoConfirmed`，状态不悬空。
+- 测试：`smoke-skill-gates` 33 → 48 项，新增「自带 skill 的声明与 flow 画像不得漂移」
+  （防 GATE_PROFILES 改了而 json 没跟着改）与「这六个 skill 不该带 gates.json」。全量 smoke EXIT=0。
+
 ### Unreleased — skill 声明式门控（阶段 2–4）
 
 > 设计见 `docs/skill-gate-manifest-design.md`。阶段 1（统一解析层）已在前一个提交完成。

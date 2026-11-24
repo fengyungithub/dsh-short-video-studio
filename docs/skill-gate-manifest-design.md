@@ -371,6 +371,41 @@ node /tmp/probe-noconfig.mjs        # 见文中 2.1 的输出
   （有配置卡）的项目生效；没有配置卡时天然不注入。再按「门关了就停注入」会造成
   「有配置卡却不用」的怪状态，收益为负
 
+### 阶段 5：自带 skill 的声明（已完成）
+
+三份 `gates.json` 随 skill 分发：
+
+| skill | 声明 | 与 flow 画像 |
+| --- | --- | --- |
+| `story-short-generator` | h3 plan shot config approval **production** | 与 `story` 等价 + 额外打开 production（单片下该门因无 state 文件而空转，连载委托模式下才真正生效——一份声明覆盖两条流程） |
+| `short-drama-series-production` | h3 plan shot config approval production | 与 `series` **完全一致** |
+| `brand-promo-video-generator` | h3 config shot（显式关 plan/approval/production） | 与 `brand` **完全一致**；显式关是因为它有自己的一套「六列镜头表 + 硬确认卡」 |
+
+`geography` / `space` **三份都不声明**——它们是项目级开关（默认关），skill 不替用户决定。
+
+#### 为什么不给其它 skill 写
+
+- **轻量入口**（`video-generate` / `image-generate`）：它们能在**任何**项目里用，
+  一旦带声明就会覆盖宿主项目的门策略（例如在 story 项目里关掉 plan），弊大于利。
+- **纯文本 / 方法论**（`camera-direction` / `h3-prompt-writing` / `qwen-image-prompt-writing` /
+  `short-drama-series-writer` / `blockout-3d` / `skill-dryrun-debugger`）：它们不触发生成，
+  声明没有意义。
+
+这条落成了断言（`smoke-skill-gates` [8]）：**这六个 skill 不该有 gates.json**，
+防止以后有人顺手加一个然后把宿主项目的门关掉。
+
+#### 新增的确认规则（由这次实施暴露）
+
+写自带声明时发现：如果声明与 flow 默认**等价**，每次采纳都会弹一次确认——纯摩擦，而且会让用户
+不信任这套机制。所以细化成：
+
+> **只有「关掉 flow 画像本来会开的门」才需要人工确认。**
+> 等价、或纯「加严」（把默认不开的门打开）→ 自动确认，并把依据写进账本
+> （`autoConfirmed: true` + `autoReason`）。
+
+这与决策 2（首次确认）和决策 4（允许加严）一致：加严只增加保护，不该付摩擦成本。
+`canvas_get_state().gates` 同时回读 `needsConfirm` 与 `autoConfirmed`，状态不悬空。
+
 ### 阶段 4（已完成，门测试证）
 
 `smoke-skill-gates` 的 [7] 用**真实 shuohao-skills 的《渡口》E01-10** 做证：

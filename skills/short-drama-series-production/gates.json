@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "gates": {
+    "h3": {
+      "on": true
+    },
+    "plan": {
+      "on": true
+    },
+    "shot": {
+      "on": true
+    },
+    "config": {
+      "on": true
+    },
+    "approval": {
+      "on": true
+    },
+    "production": {
+      "on": true
+    }
+  },
+  "reason": "系列量产的总控流程：每集都要过镜头表(plan)、逐镜自检(shot)、创作批准(approval)、项目配置卡(config)、H3 提示词契约(h3)，并且必须有制片门(production)校验 series/production-state.json 的阶段与包版本——这是系列模式区别于单片的核心约束，不能关。地理门(geography)与空间对账门(space)是项目级开关（默认关），本 skill 不替用户决定。",
+  "note": "与 flow=series 的默认画像完全一致，无需人工确认。"
+}

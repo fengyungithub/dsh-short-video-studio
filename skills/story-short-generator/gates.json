@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "gates": {
+    "h3": {
+      "on": true
+    },
+    "plan": {
+      "on": true
+    },
+    "shot": {
+      "on": true
+    },
+    "config": {
+      "on": true
+    },
+    "approval": {
+      "on": true
+    },
+    "production": {
+      "on": true
+    }
+  },
+  "reason": "本 skill 同时承担「单片故事」与「连续短剧单集」两条流程：单片要镜头表(plan)、逐镜自检(shot)、资产/镜头表/分镜/片段的人工批准(approval)、项目配置卡(config)、H3 提示词契约(h3)；连载委托模式下再加制片门(production)。制片门只有在工作区存在 series/production-state.json 时才真正生效，单片项目里是空转，所以这里一并开成超集，两条流程共用一份声明。地理门(geography)与空间对账门(space)不在此声明——它们是项目级开关（默认关），本 skill 不替用户决定是否开。",
+  "note": "与 flow=story 的默认画像等价，并额外打开 production（单片下空转）；不关任何默认开启的门，因此无需人工确认。"
+}
