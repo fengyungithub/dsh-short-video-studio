@@ -4,7 +4,8 @@
 > 没声明的按现有 flow 画像走。这样外部 skill 不被插件流程门误伤，插件的门也不对它们失效——
 > 真正把「流程」还给 skill，把「护栏」留在能力面。
 >
-> 状态：**调研 + 设计，未实施**。本文所有现状数字与代码位置均经实测核对。
+> 状态：**决策已拍板（§8）；阶段 1 已实施**（统一解析层，行为零变化，见 §10）。
+> 本文所有现状数字与代码位置均经实测核对。
 
 ---
 
@@ -276,18 +277,44 @@ canvas_set_state(shotGate='frames')
 
 ---
 
-## 8. 需要拍板的问题
+## 8. 已拍板的决策
 
-1. **声明文件放哪**：`skills/<name>/gates.json`（随 skill 走）还是集中到插件侧
-   `~/.dsh/gate-profiles/<name>.json`（便于运维统一管）？前者符合「skill 可单独拷走」，倾向前者。
-2. **采纳是否自动**：agent 读到 skill 的 `gates.json` 后**自动** `canvas_set_state`，
-   还是必须人工确认一次？自动更顺，但等于让 skill 单方面关掉护栏；
-   折中：自动采纳 + 在项目配置卡上显著标注 + 首次采纳弹一次选项卡。
-3. **全关是否要二次确认**：`gates` 全 `false` 时是否要求用户明确点头？
-4. **是否开放「加严」**：允许 skill 打开插件默认不给它的门（例如 `brand` 流里打开 `plan`）？
-   倾向允许——门是护栏，宁可多一道。
-5. **`h3` 门与 `promptContract` 的关系**：关掉 `h3` 门与设置 `promptContract='free'`
-   现在效果相同，是否合并成一个概念？
+> 以下 5 条已由使用者确认，实现按此执行。
+
+| # | 问题 | **决定** | 实现含义 |
+| --- | --- | --- | --- |
+| 1 | 声明文件放哪 | **`skills/<name>/gates.json`，随 skill 走** | 插件从 skill 目录读；集中式 `~/.dsh/gate-profiles/` 不做 |
+| 2 | 采纳时机 | **自动采纳 + 首次弹一次选项卡确认** | 首次 `gatesFromSkill` 后项目记 `confirmed:false`；首个生成请求前由 agent 问一次，确认后写 `confirmed:true` 才放行 |
+| 3 | 全关二次确认 | **不确认，只打印警告** | 全 `false` 时启动/采纳各打一行醒目警告，不阻断 |
+| 4 | 是否允许加严 | **允许** | skill 可以打开插件默认不给它的门（如 brand 流里打开 plan/approval） |
+| 5 | `h3` 门与 `promptContract` | **合并成一个概念** | 两者统一为「提示词契约」：`gates.h3 = { on, contract }`；`promptContract` 成为它的兼容写法 |
+
+### 8.1 由决策 5 带来的简化
+
+原来有两条轴（门开不开 / 契约是什么），合并后只剩一条：
+
+```
+gates.h3 = { on: true,  contract: 'minimax-h3-i2va' }   ← 开且校验这个契约
+gates.h3 = { on: false }                                ← 不校验（等价旧的 contract='free'）
+```
+
+`settings.promptContract` 保留为**兼容写法**，解析时映射成 `gates.h3`，回读时两个都显示并注明谁在生效。
+
+### 8.2 由决策 2 带来的实现约束（重要）
+
+「首次弹一次选项卡确认」**不能由插件自己弹**——`ask_user_question` 是 agent 的工具。
+插件能做的是**把未确认变成一个硬前置**：
+
+```jsonc
+// project.settings.gates
+{ "source": "skill:novel-storyboard", "confirmed": false, "hash": "sha256:…" }
+```
+
+未确认时，**首次生成请求被拒一次**，deny 文案给出可执行步骤：
+「本项目门策略采纳自 `<skill>`（3 开 / 5 关，理由：…）。先用 `ask_user_question` 向用户确认，
+用户同意后调用 `canvas_set_state(gatesConfirmed=true)`」。
+
+这条与既有「批准账本」同构：**门只在有人的答复后才放行**。
 
 ---
 
@@ -304,3 +331,26 @@ grep -n "function geographyGateOn\|function spaceGateOn\|const CONFIG_GATE\|cons
 # 3) 复现「无配置卡被拦」
 node /tmp/probe-noconfig.mjs        # 见文中 2.1 的输出
 ```
+
+---
+
+## 10. 实施记录
+
+### 阶段 1（已完成）
+
+- 新增 `resolveGatePlan(project)` / `gateEnabled(project, id)` / `GATE_IDS`（`lib/index.js`）
+- **8 处开关调用点全部收口**，逐一替换：`gateOn` ×4、`geographyGateOn`、`spaceGateOn`、
+  `CONFIG_GATE`、`H3_PROMPT_GATE`
+- 解析结果**逐位复刻改造前的规则**（h3/config 恒开、流程门按 flow、geography/space 读布尔）
+- `resolveContractForGate` 接受已加载的 project，消掉 h3 门里一次的重复读盘
+- 验收：`smoke-gate-plan` 用**旧规则函数做对照**，把 7 种 flow × 4 种开关 × 8 道门
+  = **224 个组合逐一比对**，全部一致；全量 smoke EXIT=0
+
+### 后续阶段（未实施）
+
+- **阶段 2**：`skills/<name>/gates.json` 读取 + `canvas_set_state(gatesFromSkill|gatePlan)` +
+  首次采纳未确认时拒绝一次 + `canvas_get_state` 回读（`source` / `resolved` / `reason` / `hash`）
+- **阶段 3**：`config.on=false` 时停用项目级缺省注入并给警告；`shotGate`/`spaceGate`/
+  `geographyGate`/`promptContract` 兼容映射；`skill-check.mjs` 加声明一致性检查
+- **阶段 4**：给 `novel-storyboard` 写 `gates.json`，用《渡口》真实数据跑「无配置卡 /
+  无镜头表 / flow 不设」的出片 e2e

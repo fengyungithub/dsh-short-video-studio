@@ -5,6 +5,25 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 门控统一入口（阶段 1，行为零变化）
+
+> 为「skill 声明式门控」铺路（设计稿 `docs/skill-gate-manifest-design.md`）。
+> 此前门有 4 种互不统一的开关来源：常量（h3/config）、flow 画像表（plan/shot/
+> approval/production）、独立 settings 布尔（geographyGate/spaceGate）、环境变量各打各的。
+> 要支持 skill 声明，得先让所有门过同一个入口。
+
+- 新增 `resolveGatePlan(project)` / `gateEnabled(project, id)` 与门 id 白名单 `GATE_IDS`
+- **8 处开关调用点全部收口**：`gateOn` ×4（plan/shot/approval/production）、
+  `geographyGateOn`、`spaceGateOn`（在 canvas_record_check 内）、`CONFIG_GATE`、`H3_PROMPT_GATE`
+- 期一的解析**逐位复刻旧规则**：h3/config 仍恒开、流程门仍按 flow、geography/space 仍读布尔。
+  这一期不改任何门的检查逻辑，也不改「哪道门生效」
+- 顺带：`resolveContractForGate` 接受已加载的 project，省掉 h3 门里一次重复读盘
+
+测试：`smoke-gate-plan`（13 项，已并入 `npm run smoke`）——用**旧规则函数**做对照，
+覆盖 7 种 flow 值 × 4 种开关组合 × 8 道门 = **224 个组合逐一比对**；外加
+「未知 id 不因拼错而放行」「解析是纯函数」「异常输入不抛」。
+全量 smoke EXIT=0（零回归）。
+
 ### Unreleased — 门不再决定命名：镜号成为数据而非语法
 
 > 反馈「用 shuohao-skills 时被强制必须用 Sxxx 命名」。核实结论：**没有这样一道门**
