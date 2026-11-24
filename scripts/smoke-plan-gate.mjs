@@ -159,9 +159,15 @@ try {
   let r = await gate(gen({ prompt: '0–1s Mia 推门，沉默。' }), next)
   ok(r.kind === 'deny' && String(r.reason).includes('台词'), 'prompt 缺台词：拒绝')
 
-  writeProject([tableNode('t1', 1, SUB_TABLE)])
+  // 字幕逐字只在项目**要烧字幕**时查（2026-11 改）：subtitles='none' 时把字幕文本
+  // 塞进 prompt 反而是错的——会诱导模型在画面里写字。所以先开 burned-in 再测拦截。
+  writeProject([tableNode('t1', 1, SUB_TABLE)], { subtitles: 'burned-in' })
   r = await gate(gen({ prompt: '0–1s Mia 推门，说：“我不去。” <Audio 1>: reference - Mia。' }), next)
-  ok(r.kind === 'deny' && String(r.reason).includes('字幕'), 'prompt 缺字幕（字幕文本与台词不同）：拒绝')
+  ok(r.kind === 'deny' && String(r.reason).includes('字幕'), 'prompt 缺字幕（项目烧字幕时）：拒绝')
+
+  writeProject([tableNode('t1', 1, SUB_TABLE)], { subtitles: 'none' })
+  r = await gate(gen({ prompt: '0–1s Mia 推门，说：“我不去。” <Audio 1>: reference - Mia。' }), next)
+  ok(r.kind === 'allow', '项目不烧字幕时，字幕文本不进 prompt 也不该拒（不再逼模型写字）')
 
   writeProject([tableNode('t1', 1)])
   r = await gate(gen({ audio_ref_nodes: [] }), next)

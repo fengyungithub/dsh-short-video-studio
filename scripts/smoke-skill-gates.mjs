@@ -284,5 +284,77 @@ console.log('[8] 自带 skill 的 gates.json 与 flow 画像不得漂移')
   }
 }
 
+
+console.log('[9] 插件到底会不会「自动」读 skill 的门设定？（核实结论）')
+{
+  // 造一个独立工作区：skills/demo-x/gates.json 存在，但**不调用 gatesFromSkill**
+  const R3 = mkdtempSync(join(tmpdir(), 'svs-auto-'))
+  const S3 = 'auto'
+  mkdirSync(join(R3, 'canvas', S3), { recursive: true })
+  mkdirSync(join(R3, 'skills', 'demo-x'), { recursive: true })
+  writeFileSync(join(R3, 'skills', 'demo-x', 'gates.json'), JSON.stringify({
+    schemaVersion: 1,
+    gates: { h3: { on: true, contract: 'minimax-h3-i2va' }, plan: { on: false }, config: { on: false } },
+    reason: '这是一份**明确关掉 plan/config** 的声明，用来证明「不采纳就不生效」',
+  }, null, 2))
+  writeFileSync(join(R3, 'canvas', S3, 'project.json'), JSON.stringify({
+    schemaVersion: 1, sessionId: S3, settings: { flow: 'story', configured: false }, nodes: [],
+  }, null, 2))
+
+  const L3 = [], REG3 = []
+  const ws3 = { id: 'w3', path: R3, sessionIds: [S3] }
+  apply({
+    webServer: { register: () => () => {} },
+    tools: { register: (t) => { REG3.push(t); return () => {} } },
+    systemPrompt: { section: () => () => {} },
+    workspaceRegistry: { get: () => ws3, list: () => [ws3] },
+    on: (ev, fn, opts) => { if (ev === 'tools/pre-execute') L3.push({ fn, opts: opts || {} }); return () => {} },
+    effect: (fn) => { const d = fn(); return typeof d === 'function' ? d : () => {} },
+  })
+  const T3 = Object.fromEntries(REG3.map((t) => [t.name, t]))
+  const e3 = { agent: { id: S3, session: { id: S3, meta: { cwd: R3 } } } }
+  const c3 = (n, a) => T3[n].execute({ sessionId: S3, workspaceId: 'w3', ...a }, e3)
+  const run3 = async (tool, args) => {
+    const order = [...L3.filter((l) => l.opts.prepend).reverse(), ...L3.filter((l) => !l.opts.prepend)]
+    const e = { name: tool, arguments: { sessionId: S3, workspaceId: 'w3', ...args }, agent: e3.agent }
+    let i = 0
+    const next = async () => {
+      if (i >= order.length) return { kind: 'allow' }
+      const { fn } = order[i++]
+      try { return await fn(e, next) } catch { return { kind: 'allow' } }
+    }
+    return next()
+  }
+
+  // (a) 工作区里**有** gates.json，但没采纳 → 仍按 flow 画像（story = config 开）
+  const before = await c3('canvas_get_state', {})
+  eq('未采纳时 source 是 flow', before.gates.source, 'flow')
+  eq('未采纳时 config 仍按 flow 开着（证明没有偷偷读文件）', before.gates.resolved.config, true)
+  ok('文件确实在那儿（否则上面两条不算证明）', (await import('node:fs')).existsSync(join(R3, 'skills', 'demo-x', 'gates.json')))
+  const deniedNoAdopt = await run3('comfy_generate_video', {
+    type: 'r2v', tier: 'fast', title: 'x', length: 124, persist_prompt: false,
+    prompt: 'For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n\nintegrated_multimodal_description:\nx\noverall_soundscape: y\nnon_diegetic_music: z',
+  })
+  ok('未采纳时仍被配置门拦（无配置卡）', deniedNoAdopt.kind === 'deny' && /配置门/.test(deniedNoAdopt.reason),
+    String(deniedNoAdopt.reason || '').slice(0, 100))
+
+  // (b) 显式采纳 → 声明生效
+  const adopt = await c3('canvas_set_state', { gatesFromSkill: 'demo-x' })
+  ok('显式采纳成功', adopt.ok === true, adopt.error)
+  const after = await c3('canvas_get_state', {})
+  eq('采纳后 source 记成 skill:demo-x', after.gates.source, 'skill:demo-x')
+  eq('采纳后 config 被声明关掉', after.gates.resolved.config, false)
+  eq('采纳后 plan 被声明关掉', after.gates.resolved.plan, false)
+  eq('采纳后 h3 契约来自声明', after.settings.promptContract, 'minimax-h3-i2va')
+
+  // (c) 确认后放行
+  await c3('canvas_set_state', { gatesConfirmed: true })
+  const allowed = await run3('comfy_generate_video', {
+    type: 'r2v', tier: 'fast', title: 'x', length: 124, persist_prompt: false,
+    prompt: 'For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n\nintegrated_multimodal_description:\nx\noverall_soundscape: y\nnon_diegetic_music: z',
+  })
+  ok('采纳 + 确认后，同一请求放行（无配置卡也能生成）', allowed.kind !== 'deny', String(allowed.reason || '').slice(0, 120))
+}
+
 console.log(`\n${pass} 通过 / ${fail} 失败`)
 process.exit(fail === 0 ? 0 : 1)

@@ -5,6 +5,35 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 修镜头表门的 3 个误判（由 session-388ff2a7 的真实拒绝反推）
+
+> 用会话记录（`~/.dsh/sessions/.../session.v4.jsonl.zstd`）逐条核对那次测试里的门拒绝：
+> 文案命中 14 处，其中 2 处是 `bash` 读到源码不是真拒绝 → **12 次真实拒绝**。
+> 批准门 6 次、配置门 2 次判定正确；**镜头表门 4 次里有 3 次是误判**，代价是 agent 把
+> 「无语（…）」「成片统一叠加」这类备注整段塞进了提示词、并把 promptContract 设成 free
+> 放弃了 H3 结构——**门逼着产出降级**。
+
+- **`isNoneRef` 容忍括号注释**：真实表格写成 `声线参考: none（text-only，不锁声线）`，
+  旧实现只认精确 `none` → 被当成"有真声线参考"误拒。改为先剥括号（与 `cleanPlanDialogue` 对齐）
+- **`cleanPlanDialogue` 剥每一处说话人前缀**（不只第一个）并归一 `/` `|` `／` 分隔符：
+  旧实现留着句中的人名，而 H3 契约**禁止 prompt 出现角色名** → 「逐字」要求的是规范上
+  不允许出现的字符串，几乎永远无法满足
+- **台词/字幕只在能无歧义解析时才逐字对账**：新增 `planDialogueForCheck()`——
+  单元格是 `无台词/无语/无对白` 或制作备注（统一叠加 / 留到成片 / 后期…）时**跳过**，
+  不再逼 agent 把备注塞进提示词
+- **改按句对账**：新增 `dialogueSegments()` / `missingDialogueSegments()`。整段子串匹配
+  永远不成立（每句台词各自在一个 `<d>` 块里，中间隔着标记），改为逐句检查、点出缺哪句
+- **字幕检查按项目设置门控**：只在 `settings.subtitles==='burned-in'` 时查；
+  项目不烧字幕时把字幕文本塞进 prompt 反而会诱导模型在画面里写字（`smoke-plan-gate` 同步更新）
+- 新增 `smoke-plan-dialogue`（21 项，用那次会话的**原始表格行**做夹具）：
+  三种曾被误拒的调用现在放行，且**真缺一句时仍拒**（防止把门改松成橡皮章）
+
+另外**核实了门声明的读取链路**（`smoke-skill-gates` [9] 新增 5 项断言）：
+工作区里存在 `skills/<name>/gates.json` 时，**不调用 `gatesFromSkill` 就不会被读**
+（`source` 仍是 `flow`、`config` 仍按画像开着、配置门照样拦）；显式采纳后声明才生效。
+⇒ 这不是 bug 而是契约：插件不认识"当前哪个 skill 在跑"。为把决策 2 的"自动采纳"落地，
+GUIDANCE 补了一条：**加载 skill 后若它带 `gates.json`，立刻 `canvas_set_state(gatesFromSkill=…)`**。
+
 ### Unreleased — 自带 skill 的门声明 + 确认规则细化
 
 - **三份 `gates.json` 随 skill 分发**：`story-short-generator`（story 画像 + 额外打开
