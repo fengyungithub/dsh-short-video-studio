@@ -618,6 +618,11 @@ space-checkpoints: S01（全景）, S05（全景）
 
 生成一个画布文本节点，命名 `<标题> text storyboards`（group `text storyboards`），一个文档包含所有分镜。
 
+> **镜号由本 skill 决定，门不规定命名。** 本 skill 用 `S01…S99`，但那是本 skill 的选择，
+> 不是插件的要求——你换任何命名（`E01-10` / `镜头-12`）都成立。**每镜生成时显式传 `shot_id=<镜头编号>`**，
+> 门的对账就按这个 id 精确匹配；不传时插件退回「表内镜号出现在标题里」与「标题里的 Sxx」两种兼容识别
+> （本 skill 的 `Sxx` 命名正好命中后者，所以历史项目不受影响）。
+
 **文档头部块**：项目标题、画面比例、生成档位（视频）、图片档位、音频模式、分镜模式、自检状态戳；一段目录列出每镜的 hook、`续接` 状态（`起链` / `接 S0x`）与章节锚点（`S01`、`S02`…）。
 
 **每镜章节结构**（每个 `##` 标题对应一镜，按镜头顺序，字段顺序固定）：
@@ -767,13 +772,13 @@ space-checkpoints: S01（全景）, S05（全景）
 **正片镜头 = r2v + 参考绑定**：`type='r2v'`, `ref_nodes=[本镜全部在屏角色卡（按 STEP 0 版本选择；fast 也可用 three）, 场景卡]`（角色卡可传画布节点 id，也可传资产 id 如 `character:luna`），`prompt_node=<本镜提示词库 id>`。**差别只在续接**：
 
 - **`起链` 的镜 → 不传 `continuity_from`**：场景第一镜、换场景后的新场景第一镜。
-  `comfy_generate_video(type='r2v', tier=档位, prompt_node=…, ref_nodes=[说话人角色卡, 场景卡], audio_ref_nodes=['voice:<id>'], title=…)`（`audio_ref_nodes` 仅在方案 `audition` / `existing` 时传；`text-only` 时删掉）
+  `comfy_generate_video(type='r2v', tier=档位, shot_id='S03', prompt_node=…, ref_nodes=[说话人角色卡, 场景卡], audio_ref_nodes=['voice:<id>'], title=…)`（`audio_ref_nodes` 仅在方案 `audition` / `existing` 时传；`text-only` 时删掉）
 - **渲染前声线门（按 STEP 0 的方案执行）**：单片读项目简报里的声线方案；**连续短剧委托模式读集制作包 ⑥ 与 `production-state.json` 的 `voices[]`，不重问、不重抽**。
   - 方案是 `audition` / `existing`：`dialogue` 镜若 `声线参考` 没有任何可解析的音频引用（`voice:<id>` 已入库，或 `assetMode=draft` 下的 `canvas:<音频节点 id>`）→ **不许提交渲染**，回 STEP 3.5 补样本/复用；渲染命令必须带 `audio_ref_nodes=['voice:<id>']`，产物自检第 5 项核对 `params.audio_ref_nodes`。
   - 方案是 `text-only`：**照常渲染，但不要传 `audio_ref_nodes`**（传了反而会触发“参考音频为空绑定/只有文本”的误导）；`声线参考` 全为 `none`，交付清单记录“音色无保证”。
 - **方案为 `audition` / `existing` 时，对白镜必须带声线参考**（来源 STEP 3.5）：`audio_ref_nodes=['voice:<id>']`（≤3 段、每段 2–15s、总 ≤15s）；`text-only` 时不传（并在 prompt 里只保留文本音色描述）。prompt 必须写 `<Audio 1> is the voice-timbre reference for <Subject 1> (S1).` + `<Audio 1>: reference - …`，否则工具会警告「参考可能只被当环境音」。只有 `type='r2v'` 支持；`i2v` / 2K / hires 实现会报 `audio-ref-unsupported`；`fast` 档会警告 turbo 削弱参考。参考音频管「是谁的声音」，续接管「接缝不断」——两者同镜可并用。
 - **`接 S0x` 的镜 → 传 `continuity_from=上一镜节点 id`**：同场景内的后续镜、跨场景转场镜。
-  `comfy_generate_video(type='r2v', tier=档位, prompt_node=…, ref_nodes=[本镜全部角色卡, 场景卡], continuity_from=上一镜节点 id, title=…)`
+  `comfy_generate_video(type='r2v', tier=档位, shot_id='S03', prompt_node=…, ref_nodes=[本镜全部角色卡, 场景卡], continuity_from=上一镜节点 id, title=…)`
   效果：消费上一镜的服务端 latent，**逐帧钉住它的结尾**（约 22 帧 ≈0.9s 画面 + 1 秒音频），音频从接缝继续；画质无损，**不需要上传任何上一镜的图或视频**（参考图照常上传，负责身份与环境）。实测接缝画面差 2.6–7.0（同 seed 不续接对照 32–68）。
 - **`硬切` 的镜 → 不传 `continuity_from`**：按 `起链` 同样独立生成；它有自己的 latent，下游标 `接 本镜` 可照常续接。同场景硬切必须在 `连续性衔接` 写明 `HARD CUT — 原因`。
 - **跨场景的镜绝不直接续接**：跨场景的连续由**转场镜**承担（它自己续接前一场景的尾镜），下一场景的第一镜一律 `起链`。
