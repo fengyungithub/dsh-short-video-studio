@@ -12,7 +12,10 @@
 - [`analysis/image-tier-resolution-contract.md`](analysis/image-tier-resolution-contract.md) — **图片「档位 × 分辨率」契约 v2**：分辨率独立成轴（`area`(MP) / `long_side`(px) / 项目 `imageCanvas`）、native 区间夹取、`policy=follow-input`、输入框分辨率选择
 - [`USAGE-ROUTING.md`](USAGE-ROUTING.md) — 三个内置 skill 的触发边界与重叠
 - [`channel-delivery.md`](channel-delivery.md) — 飞书 / TUI 交付
-- [`prompt-bank.md`](prompt-bank.md) — 分档提示词库
+- [`prompt-bank.md`](prompt-bank.md) — 提示词库（每镜一份；兼容旧的 fast/balanced/quality 三段）
+- [`skill-gate-manifest-design.md`](skill-gate-manifest-design.md) — **skill 声明式门控（设计稿）**：7 道门清点 + 4 种开关机制并成 1 个解析器、`gates.json` 声明格式与优先级、可行性/风险/验收
+- [`architecture-capability-vs-skill.md`](architecture-capability-vs-skill.md) — 能力面与 skill 耦合体检：取证、归因、逐步解耦记录
+- [`canvas-card-view-design.md`](canvas-card-view-design.md) — 画布卡片视图方案（已实现）与实测数据
 
 ## 能力实现
 - [`video-upscale.md`](video-upscale.md) — 视频超分（像素 U3 / SeedVR2 / RelayVSR），尺寸与分块契约；**已并入 `video.refine`（preserve）**
