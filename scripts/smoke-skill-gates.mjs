@@ -176,15 +176,23 @@ console.log('[7] 真实外部 skill 数据：完全自由的命名也能过（Ph
     const S2 = 'ext'
     mkdirSync(join(R2, 'canvas', S2), { recursive: true })
     mkdirSync(join(R2, 'skills', 'novel-storyboard'), { recursive: true })
-    writeFileSync(join(R2, 'skills', 'novel-storyboard', 'gates.json'), JSON.stringify({
-      schemaVersion: 1,
-      gates: {
-        h3: { on: true, contract: 'minimax-h3-i2va' },
-        plan: { on: false }, shot: { on: false }, config: { on: false },
-        approval: { on: false }, production: { on: false }, geography: { on: false }, space: { on: false },
-      },
-      reason: 'novel-storyboard 自带 18 道质量门，不依赖插件的镜头表/批准账本；保留 H3 契约校验',
-    }, null, 2))
+    // 优先用**真实仓库里那份** gates.json（如果存在），否则退回合成声明。
+    // 这样测的是「随 skill 分发的那份声明」，不是测试自己编的。
+    const REAL = '/Users/seiue/Workspace/shuohao-skills/skills/novel-storyboard/gates.json'
+    if (existsSync(REAL)) {
+      writeFileSync(join(R2, 'skills', 'novel-storyboard', 'gates.json'), readFileSync(REAL))
+      console.log('  （使用 shuohao 仓库里真实的 gates.json）')
+    } else {
+      writeFileSync(join(R2, 'skills', 'novel-storyboard', 'gates.json'), JSON.stringify({
+        schemaVersion: 1,
+        gates: {
+          h3: { on: true, contract: 'minimax-h3-i2va' },
+          plan: { on: false }, shot: { on: false }, config: { on: false },
+          approval: { on: false }, production: { on: false },
+        },
+        reason: 'novel-storyboard 自带 18 道质量门',
+      }, null, 2))
+    }
     writeFileSync(join(R2, 'canvas', S2, 'project.json'), JSON.stringify({ schemaVersion: 1, sessionId: S2, settings: {}, nodes: [] }, null, 2))
 
     const L2 = [], REG2 = []
