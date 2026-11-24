@@ -389,6 +389,12 @@ import { markdownToHtml } from './markdown.js'
     ;(async () => {
       const project = currentProject || await api('/canvas')
       const settings = project.settings || {}
+      // 门计划由服务端解析（多 skill 严格合并 + 手动开关），前端不重复实现这套规则
+      let gatePlan = null
+      try {
+        const st = await api('/canvas/state')
+        gatePlan = st?.gates || null
+      } catch { gatePlan = null }
       const dlg = openDialog('项目配置（STEP 0）')
       const note = document.createElement('p')
       note.className = 'form-note'
@@ -462,6 +468,61 @@ import { markdownToHtml } from './markdown.js'
           inputs[k].title = '系列圣经锁定字段：请在系列层修改'
         }
       }
+      // ---- 门开关 -------------------------------------------------------------
+      // 每道门一个勾选框。勾选/取消写进 settings.gates.manual（优先级最高，
+      // 压过所有 skill 声明）——skill 只能建议，用户永远能一票否决。
+      const GATE_LABELS = [
+        ['h3', 'H3 提示词契约', '校验视频提示词的分段结构'],
+        ['plan', '镜头表一致性', '按七镜头表对账台词/时长/声线'],
+        ['shot', '逐镜自检', '每镜抽帧核对后才能渲下一镜'],
+        ['config', '项目配置', '要求配置卡；关掉后不注入项目级缺省'],
+        ['approval', '创作批准', '资产/镜头表/分镜/片段需人工批准'],
+        ['production', '系列制片', '校验制片状态与包版本'],
+        ['geography', '空间地理', '校验墙位字段与地标可见性'],
+        ['space', '空间对账', '同场景接/硬切要做跨镜对账'],
+      ]
+      const gateManual = { ...((gatePlan && gatePlan.manual) || {}) }
+      const gateDirty = {}
+      if (gatePlan) {
+        const sec = document.createElement('div')
+        sec.className = 'config-gates'
+        const h = document.createElement('h4')
+        h.textContent = '门开关'
+        sec.appendChild(h)
+        const hint = document.createElement('p')
+        hint.className = 'form-note'
+        const srcLabel = gatePlan.source === 'flow'
+          ? '当前按片型画像（未采纳任何 skill 声明）'
+          : `当前合并自 ${(gatePlan.sources || []).map((x) => x.id).join(' + ') || gatePlan.source}（多份声明冲突时取严格）`
+        hint.textContent = `${srcLabel}。这里勾选会写进项目配置，优先级高于所有 skill 声明。`
+        sec.appendChild(hint)
+        for (const [id, label, desc] of GATE_LABELS) {
+          const row = document.createElement('label')
+          row.className = 'config-gate-row'
+          const cb = document.createElement('input')
+          cb.type = 'checkbox'
+          cb.checked = gatePlan.resolved?.[id] === true
+          cb.addEventListener('change', () => {
+            gateManual[id] = cb.checked
+            gateDirty[id] = cb.checked
+            // 与声明/画像一致时不写手动值（保持「清除手动」的语义）
+            if (gatePlan.resolved?.[id] === cb.checked && (gatePlan.manual || {})[id] === undefined) {
+              delete gateManual[id]
+              delete gateDirty[id]
+            }
+          })
+          row.appendChild(cb)
+          const txt = document.createElement('span')
+          txt.textContent = label
+          row.appendChild(txt)
+          const sub = document.createElement('em')
+          sub.textContent = desc
+          row.appendChild(sub)
+          sec.appendChild(row)
+        }
+        dlg.body.appendChild(sec)
+      }
+
       // fast 档禁用三视图
       const syncFast = () => {
         const isFast = inputs.mode.value === 'fast'
@@ -480,6 +541,7 @@ import { markdownToHtml } from './markdown.js'
           const cur = settings[def.key] == null ? '' : String(settings[def.key])
           if (v !== cur) patch[def.key] = v
         }
+        if (Object.keys(gateDirty).length) patch.gateOverrides = gateDirty
         if (!Object.keys(patch).length) {
           dlg.close()
           alertBox('没有改动')

@@ -142,14 +142,37 @@ console.log('[4] 允许加严：flow=free 下用声明打开 approval 门')
 
   const plan = resolveGatePlan({ settings: (await call('canvas_get_state', {})).settings })
   eq('解析结果显示主动打开的 approval', plan.resolved.approval, true)
-  eq('resolution 的 source 是 inline', plan.source, 'inline')
+  // 已采纳 demo-skill，再叠加 inline 声明 → 两个来源，source 汇总为 'skills'
+  eq('多来源时 source 汇总为 skills', plan.source, 'skills')
+  eq('两份声明个都在 sources 里', plan.sources.map((x) => x.id).sort(), ['inline', 'skill:demo-skill'])
 }
 
-console.log('[5] 回到默认画像（清掉声明）')
+console.log('[5] 多 skill 冲突：以严格的为准')
 {
-  await call('canvas_set_state', { gatePlan: { schemaVersion: 1, gates: { config: { on: true } }, reason: '恢复' }, gatesConfirmed: true })
-  const plan = resolveGatePlan({ settings: (await call('canvas_get_state', {})).settings })
-  eq('声明仍然存在（source=inline）', plan.source, 'inline')
+  // 现状：demo-skill 说 plan 关、inline 说 approval 开。再叠一份「plan 开」的声明。
+  await call('canvas_set_state', {
+    gatePlan: { schemaVersion: 1, gates: { plan: { on: true }, shot: { on: true } }, reason: '另一套 skill 需要镜头表与自检' },
+    gatesConfirmed: true,
+  })
+  const st = await call('canvas_get_state', {})
+  const plan = resolveGatePlan({ settings: st.settings })
+  eq('plan：一方关一方开 → 取开（严格）', plan.resolved.plan, true)
+  // 同 id 的声明是**覆盖**（gatePlan 用固定 id 'inline'）：第一次 inline 说的 approval 已被替换。
+  // 而 demo-skill 没提 approval → 回落到 flow 画像；本项目 flow 未设（=free），free 不开 approval。
+  eq('没人声明、画像也不开的门 → 关（approval）', plan.resolved.approval, false)
+  eq('config：两份声明都说关 → 关', plan.resolved.config, false)
+  eq('shot：后一份说开 → 开', plan.resolved.shot, true)
+  ok('sources 记下了全部来源', plan.sources.length >= 2, JSON.stringify(plan.sources.map((x) => x.id)))
+
+  // 用户手动开关优先级最高：在项目配置卡里把 plan 关掉
+  await call('canvas_set_state', { gateOverrides: { plan: false }, gatesConfirmed: true })
+  const st2 = await call('canvas_get_state', {})
+  eq('手动关掉后 plan = 关（压过声明）', resolveGatePlan({ settings: st2.settings }).resolved.plan, false)
+  eq('手动开关被记下来', st2.gates.manual.plan, false)
+  // 清除手动设置 → 回到声明合并结果
+  await call('canvas_set_state', { gateOverrides: { plan: null }, gatesConfirmed: true })
+  const st3 = await call('canvas_get_state', {})
+  eq('清除手动后回到声明合并结果（开）', resolveGatePlan({ settings: st3.settings }).resolved.plan, true)
 }
 
 console.log('[6] 非法声明不落盘')

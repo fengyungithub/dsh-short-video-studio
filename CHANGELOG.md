@@ -5,6 +5,26 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 门开关进项目配置；多 skill 冲突取严格
+
+> 机制定稿（替换阶段 2 的「单来源采纳」）：**用户手动开关 > 多 skill 严格合并 > flow 画像**。
+> 单一来源「后写覆盖」在多 skill 管线里会让门集随加载顺序漂移；严格合并保证不会因为换了
+> 一个宽松的 skill 就把护栏悄悄关掉，真要放宽由用户在配置里显式勾掉。
+
+- `settings.gates` 改为 `{ sources, manual, confirmed, mergedSig }`；旧结构自动迁移
+- `resolveGatePlan()`：flow 基线 → **严格合并（任一声明要开就开）** → 手动覆盖
+- 确认只在「**净损失**」时要求（合并结果关掉了 flow 本来开着的门）；
+  纯加严或结果等价 → 自动确认，不打扰用户；合并结果变化才作废旧确认
+- **项目配置卡**新增「门开关」区块：每道门一行，显示开关 / 来源 / 一句话说明
+- **画布「⚙ 配置」面板**新增 8 个门开关勾选框，写 `gateOverrides`；
+  新增 `GET /canvas/state` 让面板读回服务端解析结果（前端不重算合并规则）
+- 新工具参数 `gateOverrides: { <门id>: true|false|null }`（null = 清除手动设置）
+
+测试：`smoke-skill-gates` 66 项（新增「多 skill 冲突取严格」整组：一方关一方开 → 开、
+只有一份声明说的门按它、没人说的回落画像、手动压过声明、清除手动后回到合并结果）；
+`preview-config-panel` 17 项（新增门开关区块 8 行 / 显示解析结果 / 勾掉后保存带
+gateOverrides）。全量 smoke EXIT=0，主题测试 34 项通过。
+
 ### Unreleased — 修镜头表门的 3 个误判（由 session-388ff2a7 的真实拒绝反推）
 
 > 用会话记录（`~/.dsh/sessions/.../session.v4.jsonl.zstd`）逐条核对那次测试里的门拒绝：

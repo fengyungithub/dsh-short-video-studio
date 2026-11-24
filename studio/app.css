@@ -225,6 +225,22 @@ body { display: flex; flex-direction: column; }
 .config-row input[type="text"]:focus { outline: none; border-color: var(--accent); }
 .config-row select:disabled,
 .config-row input[type="text"]:disabled { opacity: .6; cursor: not-allowed; }
+
+/* 门开关区块（项目配置面板）：每道门一行勾选，右侧小字说明关掉意味着什么。 */
+.config-gates { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
+.config-gates h4 { margin: 0 0 4px; font-size: 13px; font-weight: 700; color: var(--text); }
+.config-gates .form-note { margin: 0 0 8px; }
+.config-gate-row {
+  display: grid;
+  grid-template-columns: auto minmax(90px, max-content) 1fr;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.config-gate-row input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
+.config-gate-row em { font-style: normal; color: var(--muted); font-size: 11.5px; }
 .config-note { font-size: 11px; color: var(--muted); }
 
 /* 资产库缩略图网格 */

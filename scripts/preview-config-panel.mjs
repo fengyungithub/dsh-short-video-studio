@@ -53,6 +53,21 @@ const server = createServer((req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1')
   const rel = url.pathname.startsWith(ROUTE_ROOT + '/') ? url.pathname.slice(ROUTE_ROOT.length + 1) : ''
   if (rel === 'api/canvas') { jsonRes(res, 200, PROJECT); return }
+  if (rel === 'api/canvas/state' && req.method === 'GET') {
+    jsonRes(res, 200, {
+      settings: PROJECT.settings,
+      rev: PROJECT.settings.rev || 0,
+      configured: true,
+      cardNodeId: 'cfg-s-preview',
+      gates: {
+        source: 'flow', flow: 'story', confirmed: false, needsConfirm: false, autoConfirmed: false,
+        reason: '', params: {},
+        resolved: { h3: true, plan: true, shot: true, config: true, approval: true, production: false, geography: false, space: false },
+        sources: [], manual: {},
+      },
+    })
+    return
+  }
   if (rel === 'api/canvas/state' && req.method === 'POST') {
     let raw = ''
     req.on('data', (c) => { raw += c })
@@ -135,6 +150,20 @@ try {
   ok('面板有空间对账门', await page.evaluate(() => [...document.querySelectorAll('.config-row')].some((r) => r.querySelector('.config-label')?.textContent === '空间对账门')))
   ok('面板有地理门', await page.evaluate(() => [...document.querySelectorAll('.config-row')].some((r) => r.querySelector('.config-label')?.textContent === '地理门')))
   ok('面板有分镜模式', await page.evaluate(() => [...document.querySelectorAll('.config-row')].some((r) => r.querySelector('.config-label')?.textContent === '分镜模式')))
+  // 门开关区块：服务端解析结果投影到面板上，每道门一行
+  const gateRows = await page.$$eval('.config-gate-row', (els) => els.length)
+  ok('面板有门开关区块（8 道门）', gateRows === 8, String(gateRows))
+  ok('门开关显示当前解析结果（story 下 plan 为开）', await page.evaluate(() => {
+    const row = [...document.querySelectorAll('.config-gate-row')].find((r) => r.textContent.includes('镜头表一致性'))
+    return Boolean(row && row.querySelector('input')?.checked)
+  }))
+  // 勾掉一道门 → 保存请求里应带 gateOverrides
+  await page.evaluate(() => {
+    const row = [...document.querySelectorAll('.config-gate-row')].find((r) => r.textContent.includes('镜头表一致性'))
+    const cb = row.querySelector('input')
+    cb.checked = false
+    cb.dispatchEvent(new Event('change', { bubbles: true }))
+  })
   ok('画幅输入框初值 16:9', await page.evaluate(() => {
     const row = [...document.querySelectorAll('.config-row')].find((r) => r.querySelector('.config-label')?.textContent === '画幅')
     return row?.querySelector('input')?.value === '16:9'
@@ -147,6 +176,9 @@ try {
     input.value = '9:16'
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
+  // 门开关区块的可视确认（保存前抓一张，保存后面板会关掉）
+  await page.evaluate(() => document.querySelector('.config-gates')?.scrollIntoView({ block: 'center' }))
+  await page.screenshot({ path: join(OUT, 'config-panel-gates.png'), fullPage: false })
   await page.evaluate(() => {
     const btn = [...document.querySelectorAll('.dialog-actions button')].find((b) => b.textContent.includes('保存配置'))
     btn.click()
@@ -161,6 +193,10 @@ try {
   }
   await page.waitForFunction(() => !document.querySelector('.dialog'), { timeout: 5000 })
   ok('保存后提交 patch', savedPatch && savedPatch.patch && savedPatch.patch.aspectRatio === '9:16')
+  ok('保存时带上 gateOverrides（面板上的门开关真的写回服务端）',
+    Boolean(savedPatch && savedPatch.patch && savedPatch.patch.gateOverrides
+      && savedPatch.patch.gateOverrides.plan === false),
+    JSON.stringify(savedPatch && savedPatch.patch && savedPatch.patch.gateOverrides))
   ok('保存带 expectedRev=4', savedPatch && savedPatch.expectedRev === 4)
   await page.waitForFunction(() => document.getElementById('meta').textContent.includes('9:16'), { timeout: 5000 })
   ok('刷新后顶栏画幅更新为 9:16', true)
