@@ -4,7 +4,7 @@
 > 没声明的按现有 flow 画像走。这样外部 skill 不被插件流程门误伤，插件的门也不对它们失效——
 > 真正把「流程」还给 skill，把「护栏」留在能力面。
 >
-> 状态：**决策已拍板（§8）；阶段 1 已实施**（统一解析层，行为零变化，见 §10）。
+> 状态：**决策已拍板（§8）；阶段 1–3 已实施，阶段 4 已用真实《渡口》数据做门测试证**（见 §10）。
 > 本文所有现状数字与代码位置均经实测核对。
 
 ---
@@ -346,11 +346,39 @@ node /tmp/probe-noconfig.mjs        # 见文中 2.1 的输出
 - 验收：`smoke-gate-plan` 用**旧规则函数做对照**，把 7 种 flow × 4 种开关 × 8 道门
   = **224 个组合逐一比对**，全部一致；全量 smoke EXIT=0
 
-### 后续阶段（未实施）
+### 阶段 2（已完成）
 
-- **阶段 2**：`skills/<name>/gates.json` 读取 + `canvas_set_state(gatesFromSkill|gatePlan)` +
-  首次采纳未确认时拒绝一次 + `canvas_get_state` 回读（`source` / `resolved` / `reason` / `hash`）
-- **阶段 3**：`config.on=false` 时停用项目级缺省注入并给警告；`shotGate`/`spaceGate`/
-  `geographyGate`/`promptContract` 兼容映射；`skill-check.mjs` 加声明一致性检查
-- **阶段 4**：给 `novel-storyboard` 写 `gates.json`，用《渡口》真实数据跑「无配置卡 /
-  无镜头表 / flow 不设」的出片 e2e
+- `validateGatesDeclaration()`：schemaVersion=1 / 未知门 id 报错 / `on` 必须布尔 /
+  `gates` 非空 / **`reason` 必填**
+- `readSkillGates()` / `findSkillGatesFile()`：工作区优先、其次 `~/.dsh/skills`、再次插件自带；
+  路径穿越（`../`）被挡；内容哈希进 settings
+- `canvas_set_state(gatesFromSkill | gatePlan | gatesConfirmed)`：
+  - `gatesFromSkill` 读文件并校验，失败**抛错不落盘**
+  - 声明里 `h3.contract` 同时写成 `promptContract`（决策 5 的合并）
+  - 全关时给一行警告（决策 3：不二次确认）
+  - 采纳后 `confirmed:false`
+- `resolveGatePlan()` 支持声明覆盖：**既能关，也能打开插件默认不给的门**（决策 4）
+- 新增监听器 `makeGateAdoptionListener`（`prepend`）：声明未确认时**首个生成被拒一次**，
+  文案列出开/关清单与 reason，并给出「ask → `gatesConfirmed=true`」的可执行步骤
+- `canvas_get_state` 回读 `gates: { source, flow, confirmed, reason, resolved, params,
+  declaration, hash, file }`——**回读解析后结果**，不是只回显声明
+
+### 阶段 3（部分完成）
+
+- ✅ `skill-check.mjs` 增加 `gates.json` 静态检查（解析失败 / schemaVersion / 未知 id /
+  `on` 类型 / 缺 reason / 关掉 ≥6 道门时提示确认）
+- ⏭ `config.on=false` **没有**停用项目级缺省注入，理由：注入本来只对 `settings.configured===true`
+  （有配置卡）的项目生效；没有配置卡时天然不注入。再按「门关了就停注入」会造成
+  「有配置卡却不用」的怪状态，收益为负
+
+### 阶段 4（已完成，门测试证）
+
+`smoke-skill-gates` 的 [7] 用**真实 shuohao-skills 的《渡口》E01-10** 做证：
+
+- 全新项目：**无配置卡、无镜头表、flow 不设**
+- 采纳 `novel-storyboard` 的声明（h3 开 + 契约 `minimax-h3-i2va`，其余七道关）
+- 标题用 **`E01-10 片段`**（插件完全不认识的命名）
+- 提示词用它的原始三段式 + 对齐指令
+- 结果：**全部流程门放行**
+- **反证**：把声明里的契约改成 `ref2va`，同一份 prompt 立刻被 H3 门拒——
+  证明「放行」不是因为门被关掉，而是因为门按声明在正确工作

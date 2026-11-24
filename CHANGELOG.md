@@ -5,6 +5,29 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — skill 声明式门控（阶段 2–4）
+
+> 设计见 `docs/skill-gate-manifest-design.md`。阶段 1（统一解析层）已在前一个提交完成。
+
+- **声明文件**：`skills/<name>/gates.json`，格式 `{ schemaVersion:1, gates:{<门id>:{on,...}}, reason }`
+  - 校验从严：未知门 id 报错并列出合法 id、`on` 必须布尔、`reason` 必填、路径穿越被挡
+  - 读取顺序：工作区 → `~/.dsh/skills` → 插件自带；内容哈希进 settings
+- **采纳入口**：`canvas_set_state(gatesFromSkill='<skill>' | gatePlan={…} | gatesConfirmed=true)`
+  - 采纳后 `confirmed:false`；新增 prepend 监听器让**首个生成被拒一次**，文案列出开/关清单 +
+    reason + 可执行步骤（先 ask 用户、再 `gatesConfirmed=true`）。插件不自己弹选项卡
+  - 声明里 `h3.contract` 同时写成 `promptContract`（决策 5：两个概念合并）
+  - 全关时打一行醒目警告，不阻断（决策 3）
+- **解析**：`resolveGatePlan` 支持声明覆盖，**既能关也能打开插件默认不给的门**（决策 4）；
+  `canvas_get_state` 回读解析后结果（source / confirmed / reason / resolved / params / hash / file）
+- **静态检查**：`skill-check.mjs` 增加 `gates.json` 校验（含「关掉 ≥6 道门」时的提示）
+- **不做**：`config.on=false` 不停用项目级缺省注入——注入本来就只对有配置卡的项目生效，
+  再按门停注入会造成「有配置卡却不用」的怪状态
+
+测试：`smoke-skill-gates`（33 项，已并入 `npm run smoke`），含**真实 shuohao-skills
+《渡口》E01-10** 的门测试证：无配置卡 / 无镜头表 / flow 不设 + 标题「E01-10 片段」
+（插件不认识的命名）+ 它原始的三段式提示词 → 全部流程门放行；并用「把契约改错后立刻被拒」
+做反证，证明放行不是因为门被关掉。全量 smoke EXIT=0。
+
 ### Unreleased — 门控统一入口（阶段 1，行为零变化）
 
 > 为「skill 声明式门控」铺路（设计稿 `docs/skill-gate-manifest-design.md`）。

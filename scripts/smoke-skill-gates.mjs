@@ -1,0 +1,246 @@
+/**
+ * scripts/smoke-skill-gates.mjs —— skill 声明式门控（阶段 2）
+ *
+ * 验证三件事：
+ *   1. 声明文件的校验从严：未知门 id / 缺 reason / on 非布尔 / schemaVersion 不符 → 一律拒绝
+ *   2. 采纳流程：gatesFromSkill → confirmed:false → 首个生成被拒一次 → gatesConfirmed 后放行
+ *   3. 外部 skill 零误伤：关掉 config 门后，**没有配置卡、没有镜头表、flow 不设**也能生成
+ *      同时验证「允许加严」：flow=free 下用声明打开 approval 门，它真的生效
+ */
+
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const { apply, _internals } = await import('../lib/index.js')
+const { validateGatesDeclaration, readSkillGates, resolveGatePlan } = _internals
+
+let pass = 0
+let fail = 0
+const ok = (name, cond, detail) => {
+  if (cond) { pass++; return true }
+  fail++
+  console.log(`  ✗ ${name}${detail ? `\n      ${detail}` : ''}`)
+  return false
+}
+const eq = (name, got, want) => ok(name, JSON.stringify(got) === JSON.stringify(want), `期望 ${JSON.stringify(want)} / 实际 ${JSON.stringify(got)}`)
+
+const VALID = {
+  schemaVersion: 1,
+  gates: { h3: { on: true, contract: 'minimax-h3-i2va' }, plan: { on: false }, config: { on: false } },
+  reason: '自带质量门',
+}
+
+console.log('[1] 声明校验：故意从严')
+{
+  ok('合法声明通过', validateGatesDeclaration(VALID).ok)
+  ok('未知门 id 被拒', (() => { const r = validateGatesDeclaration({ ...VALID, gates: { plna: { on: false } } }); return !r.ok && /未知门 id/.test(r.error) })())
+  ok('缺 reason 被拒', (() => { const r = validateGatesDeclaration({ ...VALID, reason: '' }); return !r.ok && /reason/.test(r.error) })())
+  ok('on 写成字符串被拒', (() => { const r = validateGatesDeclaration({ ...VALID, gates: { plan: { on: 'false' } } }); return !r.ok && /布尔/.test(r.error) })())
+  ok('schemaVersion 不符被拒', (() => { const r = validateGatesDeclaration({ ...VALID, schemaVersion: 2 }); return !r.ok && /schemaVersion/.test(r.error) })())
+  ok('空 gates 被拒', (() => { const r = validateGatesDeclaration({ ...VALID, gates: {} }); return !r.ok })())
+  ok('非对象被拒', !validateGatesDeclaration('x').ok)
+}
+
+// ---- 端到端夹具 ----
+const ROOT = mkdtempSync(join(tmpdir(), 'svs-skill-gates-'))
+const SID = 'g'
+mkdirSync(join(ROOT, 'canvas', SID), { recursive: true })
+mkdirSync(join(ROOT, 'skills', 'demo-skill'), { recursive: true })
+writeFileSync(join(ROOT, 'skills', 'demo-skill', 'gates.json'), JSON.stringify(VALID, null, 2))
+writeFileSync(join(ROOT, 'canvas', SID, 'project.json'), JSON.stringify({
+  schemaVersion: 1, sessionId: SID, settings: {}, nodes: [],
+}, null, 2))
+
+console.log('[2] 工作区里的 gates.json 可读')
+{
+  const r = readSkillGates('demo-skill', ROOT)
+  ok('读到并校验通过', r.ok, r.error)
+  eq('reason 带出来', r.reason, '自带质量门')
+  ok('带内容哈希', /^sha256:[0-9a-f]{16}$/.test(r.hash || ''), r.hash)
+  ok('找不到的 skill → 明确报错', (() => { const x = readSkillGates('no-such-skill', ROOT); return !x.ok && /找不到/.test(x.error) })())
+  ok('路径穿越被挡（不读任意文件）', (() => { const x = readSkillGates('../../etc', ROOT); return !x.ok })())
+}
+
+const listeners = []
+const registered = []
+const ws = { id: 'w', path: ROOT, sessionIds: [SID] }
+process.env.DSH_SVS_SKILL_INSTALL = 'off'
+process.env.DSH_SVS_SKILL_QUIET = 'on'
+apply({
+  webServer: { register: () => () => {} },
+  tools: { register: (t) => { registered.push(t); return () => {} } },
+  systemPrompt: { section: () => () => {} },
+  workspaceRegistry: { get: () => ws, list: () => [ws] },
+  on: (ev, fn, opts) => { if (ev === 'tools/pre-execute') listeners.push({ fn, opts: opts || {} }); return () => {} },
+  effect: (fn) => { const d = fn(); return typeof d === 'function' ? d : () => {} },
+})
+const T = Object.fromEntries(registered.map((t) => [t.name, t]))
+const exec = { agent: { id: SID, session: { id: SID, meta: { cwd: ROOT } } } }
+const call = (n, a) => T[n].execute({ sessionId: SID, workspaceId: 'w', ...a }, exec)
+
+async function runGates(tool, args) {
+  const order = [...listeners.filter((l) => l.opts.prepend).reverse(), ...listeners.filter((l) => !l.opts.prepend)]
+  const e = { name: tool, arguments: { sessionId: SID, workspaceId: 'w', ...args }, agent: exec.agent }
+  let i = 0
+  const next = async () => {
+    if (i >= order.length) return { kind: 'allow' }
+    const { fn } = order[i++]
+    try { return await fn(e, next) } catch { return { kind: 'allow' } }
+  }
+  return next()
+}
+
+const VALID_PROMPT = 'For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n\n'
+  + 'integrated_multimodal_description:\n[Shot 1] a scene\noverall_soundscape: wind\nnon_diegetic_music: strings'
+const genArgs = (extra = {}) => ({
+  type: 'r2v', tier: 'fast', title: '完全自由的命名·片段', length: 124, prompt: VALID_PROMPT, ...extra,
+})
+
+console.log('[3] 采纳 → 未确认被拒 → 确认后放行')
+{
+  const adopt = await call('canvas_set_state', { gatesFromSkill: 'demo-skill' })
+  ok('采纳成功', adopt.ok === true, adopt.error)
+  const st = await call('canvas_get_state', {})
+  eq('source 记成 skill:demo-skill', st.gates.source, 'skill:demo-skill')
+  eq('默认未确认', st.gates.confirmed, false)
+  eq('解析结果与声明一致', [st.gates.resolved.h3, st.gates.resolved.plan, st.gates.resolved.config], [true, false, false])
+  eq('h3.contract 合并进 promptContract', st.settings.promptContract, 'minimax-h3-i2va')
+
+  const g1 = await runGates('comfy_generate_video', genArgs())
+  ok('未确认时首个生成被拒', g1.kind === 'deny', g1.kind)
+  ok('拒绝文案给出可执行步骤（ask → gatesConfirmed）',
+    /ask_user_question/.test(g1.reason) && /gatesConfirmed/.test(g1.reason), g1.reason?.slice(0, 120))
+  ok('拒绝文案列出开/关清单与理由',
+    /开 \d+ 道/.test(g1.reason) && /随身质量门|自带质量门/.test(g1.reason), g1.reason?.slice(0, 160))
+
+  await call('canvas_set_state', { gatesConfirmed: true })
+  eq('确认后回读 confirmed=true', (await call('canvas_get_state', {})).gates.confirmed, true)
+  const g2 = await runGates('comfy_generate_video', genArgs())
+  ok('确认后放行：无配置卡 / 无镜头表 / flow 不设 也能生成', g2.kind !== 'deny', g2.reason?.slice(0, 120))
+}
+
+console.log('[4] 允许加严：flow=free 下用声明打开 approval 门')
+{
+  const r = await call('canvas_set_state', {
+    gatePlan: { schemaVersion: 1, gates: { approval: { on: true }, config: { on: false } }, reason: '我要借用批准门' },
+    gatesConfirmed: true,
+  })
+  ok('内联声明被接受', r.ok === true, r.error)
+  // approval 门只在「有资产卡 / 镜头表 / 片段」时才有东西可查——空项目它会放行。
+  // 所以先放一张角色卡进画布，才能证明门是真的开着的。
+  const { readFileSync, writeFileSync: wf } = await import('node:fs')
+  const pj = JSON.parse(readFileSync(join(ROOT, 'canvas', SID, 'project.json'), 'utf8'))
+  pj.nodes = [...(pj.nodes || []), {
+    id: 'card1', kind: 'image', title: '主角卡', group: 'character cards', status: 'ready', order: 1,
+    media: 'canvas/g/x.png', params: { character: 'Mia', cardVariant: 'single' },
+  }]
+  wf(join(ROOT, 'canvas', SID, 'project.json'), JSON.stringify(pj, null, 2))
+  // 批准门要「有镜号」才介入（无镜号的试镜片段它本就该放行），所以这里显式给 shot_id
+  const g = await runGates('comfy_generate_video', genArgs({ shot_id: 'S01' }))
+  ok('approval 门真的生效（被拒）', g.kind === 'deny' && /批准/.test(g.reason), g.reason?.slice(0, 120))
+
+  const plan = resolveGatePlan({ settings: (await call('canvas_get_state', {})).settings })
+  eq('解析结果显示主动打开的 approval', plan.resolved.approval, true)
+  eq('resolution 的 source 是 inline', plan.source, 'inline')
+}
+
+console.log('[5] 回到默认画像（清掉声明）')
+{
+  await call('canvas_set_state', { gatePlan: { schemaVersion: 1, gates: { config: { on: true } }, reason: '恢复' }, gatesConfirmed: true })
+  const plan = resolveGatePlan({ settings: (await call('canvas_get_state', {})).settings })
+  eq('声明仍然存在（source=inline）', plan.source, 'inline')
+}
+
+console.log('[6] 非法声明不落盘')
+{
+  const before = (await call('canvas_get_state', {})).gates.resolved
+  const bad = await call('canvas_set_state', { gatePlan: { schemaVersion: 1, gates: { nope: { on: false } }, reason: 'x' } })
+  ok('未知门 id 被拒', bad.ok === false && /未知门 id/.test(bad.error || ''), bad.error)
+  const after = (await call('canvas_get_state', {})).gates.resolved
+  eq('拒绝后配置没被改动', after, before)
+}
+
+
+console.log('[7] 真实外部 skill 数据：完全自由的命名也能过（Phase 4 门测试证）')
+{
+  const SB = '/Users/seiue/Workspace/shuohao-skills/skills/novel-storyboard/examples/渡口-storyboard.json'
+  const { existsSync, readFileSync } = await import('node:fs')
+  if (!existsSync(SB)) {
+    console.log('  （跳过：没找到 shuohao 的分镜样例）')
+  } else {
+    const sb = JSON.parse(readFileSync(SB, 'utf8'))
+    const seg = sb.episodes[0].segments.find((x) => x.id === 'E01-10') || sb.episodes[0].segments.at(-1)
+    // 全新项目：无配置卡、无镜头表、flow 不设 —— 外部 skill 的典型起点
+    const R2 = mkdtempSync(join(tmpdir(), 'svs-ext-'))
+    const S2 = 'ext'
+    mkdirSync(join(R2, 'canvas', S2), { recursive: true })
+    mkdirSync(join(R2, 'skills', 'novel-storyboard'), { recursive: true })
+    writeFileSync(join(R2, 'skills', 'novel-storyboard', 'gates.json'), JSON.stringify({
+      schemaVersion: 1,
+      gates: {
+        h3: { on: true, contract: 'minimax-h3-i2va' },
+        plan: { on: false }, shot: { on: false }, config: { on: false },
+        approval: { on: false }, production: { on: false }, geography: { on: false }, space: { on: false },
+      },
+      reason: 'novel-storyboard 自带 18 道质量门，不依赖插件的镜头表/批准账本；保留 H3 契约校验',
+    }, null, 2))
+    writeFileSync(join(R2, 'canvas', S2, 'project.json'), JSON.stringify({ schemaVersion: 1, sessionId: S2, settings: {}, nodes: [] }, null, 2))
+
+    const L2 = [], REG2 = []
+    const ws2 = { id: 'w2', path: R2, sessionIds: [S2] }
+    apply({
+      webServer: { register: () => () => {} },
+      tools: { register: (t) => { REG2.push(t); return () => {} } },
+      systemPrompt: { section: () => () => {} },
+      workspaceRegistry: { get: () => ws2, list: () => [ws2] },
+      on: (ev, fn, opts) => { if (ev === 'tools/pre-execute') L2.push({ fn, opts: opts || {} }); return () => {} },
+      effect: (fn) => { const d = fn(); return typeof d === 'function' ? d : () => {} },
+    })
+    const T2 = Object.fromEntries(REG2.map((t) => [t.name, t]))
+    const e2 = { agent: { id: S2, session: { id: S2, meta: { cwd: R2 } } } }
+    const c2 = (n, a) => T2[n].execute({ sessionId: S2, workspaceId: 'w2', ...a }, e2)
+    const run2 = async (tool, args) => {
+      const order = [...L2.filter((l) => l.opts.prepend).reverse(), ...L2.filter((l) => !l.opts.prepend)]
+      const e = { name: tool, arguments: { sessionId: S2, workspaceId: 'w2', ...args }, agent: e2.agent }
+      let i = 0
+      const next = async () => {
+        if (i >= order.length) return { kind: 'allow' }
+        const { fn } = order[i++]
+        try { return await fn(e, next) } catch { return { kind: 'allow' } }
+      }
+      return next()
+    }
+
+    const adopt = await c2('canvas_set_state', { gatesFromSkill: 'novel-storyboard' })
+    ok('采纳外部 skill 的声明', adopt.ok === true, adopt.error)
+    await c2('canvas_set_state', { gatesConfirmed: true })
+
+    // 段时长 → 帧数（渡口 E01-10 = 8s = 192 帧，落在 5+17k 网格）
+    const secs = seg.cuts.reduce((a, c) => a + c.seconds, 0)
+    const frames = Math.round(secs * 24)
+    const g = await run2('comfy_generate_video', {
+      type: 'r2v', tier: 'fast', length: frames,
+      title: `${seg.id} 片段`,          // 「E01-10 片段」——插件不认识的命名
+      prompt: seg.h3Prompt,            // 三段式 + 对齐指令（i2va 契约）
+    })
+    ok(`真实《渡口》${seg.id}（${frames} 帧）+ 自由命名 → 全部流程门放行`,
+      g.kind !== 'deny', String(g.reason || '').slice(0, 160))
+    ok('  且 H3 契约门仍然在工作（不是被关掉才过的）',
+      (await c2('canvas_get_state', {})).gates.resolved.h3 === true)
+
+    // 反证：把契约声明成 ref2va，同一份三段式 prompt 就该被拒
+    await c2('canvas_set_state', {
+      gatePlan: { schemaVersion: 1, reason: '反证', gates: { h3: { on: true, contract: 'minimax-h3-ref2va' }, config: { on: false } } },
+      gatesConfirmed: true,
+    })
+    const bad = await run2('comfy_generate_video', {
+      type: 'r2v', tier: 'fast', length: frames, title: `${seg.id} 片段`, prompt: seg.h3Prompt,
+    })
+    ok('  反证：契约写错时同一份 prompt 被 H3 门拒（证明门真的在跑）',
+      bad.kind === 'deny' && /契约/.test(bad.reason), String(bad.reason || '').slice(0, 120))
+  }
+}
+
+console.log(`\n${pass} 通过 / ${fail} 失败`)
+process.exit(fail === 0 ? 0 : 1)

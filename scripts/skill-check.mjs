@@ -631,6 +631,45 @@ async function analyzeSkill(dir, { registryInfo } = {}) {
     );
   }
 
+  // ---- check 3b: gates.json（skill 声明用插件的哪些门）-------------------------------------
+  // 声明格式见 docs/skill-gate-manifest-design.md §4.1。这里做静态校验，开跑前就发现拼错。
+  const gatesPath = path.join(dir, 'gates.json');
+  if (isFile(gatesPath)) {
+    const GATE_IDS = ['h3', 'plan', 'shot', 'config', 'approval', 'production', 'geography', 'space'];
+    let raw = null;
+    try {
+      raw = JSON.parse(fs.readFileSync(gatesPath, 'utf8'));
+    } catch (e) {
+      addIssue('blocker', 'gates-json-parse', `gates.json 解析失败：${e.message}`, 'gates.json', '修好 JSON 语法。');
+    }
+    if (raw) {
+      if (Number(raw.schemaVersion) !== 1) {
+        addIssue('blocker', 'gates-schema-version', 'gates.json schemaVersion 必须是 1', 'gates.json', '写 "schemaVersion": 1。');
+      }
+      if (!raw.gates || typeof raw.gates !== 'object' || Array.isArray(raw.gates)) {
+        addIssue('blocker', 'gates-shape', 'gates.json 缺 gates 对象', 'gates.json', '写 { gates: { <门id>: { on: boolean } } }。');
+      } else {
+        const unknown = Object.keys(raw.gates).filter((k) => !GATE_IDS.includes(k));
+        if (unknown.length) {
+          addIssue('blocker', 'gates-unknown-id', `gates.json 有未知门 id：${unknown.join(', ')}`, 'gates.json', `可用：${GATE_IDS.join(' / ')}`);
+        }
+        for (const [id, v] of Object.entries(raw.gates)) {
+          if (!v || typeof v.on !== 'boolean') {
+            addIssue('blocker', 'gates-on-type', `gates.${id}.on 必须是布尔`, 'gates.json', '写 true / false，不要写字符串。');
+          }
+        }
+      }
+      const reason = typeof raw.reason === 'string' ? raw.reason.trim() : '';
+      if (!reason) {
+        addIssue('major', 'gates-missing-reason', 'gates.json 缺 reason', 'gates.json', '写一句话说明为什么要这样开关门（评审用）。');
+      }
+      const off = Object.entries(raw.gates || {}).filter(([, v]) => v && v.on === false).map(([k]) => k);
+      if (off.length >= 6) {
+        addIssue('info', 'gates-mostly-off', `gates.json 关掉了 ${off.length} 道门（${off.join(' / ')}）`, 'gates.json', '确认这是有意的：关掉的流程门意味着插件不再提供那部分保护。');
+      }
+    }
+  }
+
   // ---- registry ------------------------------------------------------------------------------
   const reg = registryInfo ?? (await loadRegistry());
   metaBag.registryOk = !!reg.ok;
