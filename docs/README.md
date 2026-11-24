@@ -13,6 +13,7 @@
 - [`USAGE-ROUTING.md`](USAGE-ROUTING.md) — 三个内置 skill 的触发边界与重叠
 - [`channel-delivery.md`](channel-delivery.md) — 飞书 / TUI 交付
 - [`prompt-bank.md`](prompt-bank.md) — 提示词库（每镜一份；兼容旧的 fast/balanced/quality 三段）
+- [`skill-profiles-design.md`](skill-profiles-design.md) — **skill 启停与配置档（设计稿）**：宿主 6 个扫描根与 rank 实测、触发词冲突取证、目录搬迁/软链农场/DSH 配置隔离三方案评估、所有权边界与回滚
 - [`skill-gate-manifest-design.md`](skill-gate-manifest-design.md) — **skill 声明式门控（设计稿）**：7 道门清点 + 4 种开关机制并成 1 个解析器、`gates.json` 声明格式与优先级、可行性/风险/验收
 - [`architecture-capability-vs-skill.md`](architecture-capability-vs-skill.md) — 能力面与 skill 耦合体检：取证、归因、逐步解耦记录
 - [`canvas-card-view-design.md`](canvas-card-view-design.md) — 画布卡片视图方案（已实现）与实测数据
