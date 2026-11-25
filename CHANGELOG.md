@@ -5,6 +5,34 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 产物真正投影到画布（改造 B）+ staging 补丁导出
+
+> 来源：用户指出「画布上的产物很多阶段都没有体现，更别说用户可以编辑、双向同步」。
+> 核查属实：此前画布上 20 个节点里 16 个是手写的测试报告，6 份 JSON **一个都没真正投影**。
+
+**粒度：按「人真正想改什么」定，不按 JSON 结构定**（Q-A 的落地形态）
+
+| 层 | 形态 | 例子 | 可编辑 |
+| --- | --- | --- | --- |
+| L1 通读视图 | 一实体一节点，`params.readOnly` | 角色卡、分集通读、爽点表 | ❌ 只读 |
+| L2 可编辑单元 | **一段创作文字一个节点**，`content` = 该字段原文 | `oneLiner` / `appearance` / `hook` / `synopsis` / `anchors` | ✅ 回写 |
+| 提示词 | 与生成物配对（`params.promptFor`），媒体节点无 content | `h3Prompt` / `frame` | ✅ 回写 |
+
+**实测的教训**：第一版按「一个对象一个节点」把多字段拼成排版文本，回写时**整段文本被写进第一个
+字段，把 JSON 写坏**（`role` 变成了整张角色卡）。Q-B 原本只对提示词节点规定「content 只存字段原文，
+一字不多」——把它推广到多字段节点时不成立。**一个节点只能承载一个字段，回写才机械可靠。**
+
+**结果**：117 个节点（12 个只读通读视图 + 105 个可编辑单元），覆盖 6 份 JSON 的全部创作字段。
+双向同步实测：改 `EP01 开场钩子` 与 `沈知微 · 一句话` → 回写只动这两个字段，
+其余字段长度与内容原样（`synopsis` 88 字不变、`role` 仍是"女主"）。
+
+**staging 双形态（Q-K + 用户定的 C 方案）**：报告节点内嵌 `staging-report.html` 可拖拽，
+文本节点按场次可改值。为避免互相覆盖，报告导出改为**按场次的补丁格式**
+（`{kind:'staging.patch', scenes:[改过的场次]}`）+ 画布内嵌时走 `postMessage`，
+不再整份覆盖。改了 `novel-staging` 的源码（不是产物），99 项自测仍全过。
+
+**新增 `scripts/gen-projection.mjs`**：按上述粒度从 6 份 JSON 生成节点清单（幂等，按标题 upsert）。
+
 ### Unreleased — i2i 全面改为 aspect-ratio；character-refs 出图收归插件
 
 > 来源：做「8 个 skill 全量测试」时发现的两件事——① `character-refs` 自己直连 ComfyUI，

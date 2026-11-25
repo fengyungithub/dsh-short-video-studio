@@ -955,6 +955,12 @@ const ORIGINAL = document.getElementById('staging-data').textContent;
 // 页面上的改动先存在这台电脑的浏览器里，刷新不丢；文件内容变了（重新 render 过）就不再套用旧改动
 const KEY = 'novel-staging:' + ORIGINAL.length + ':' + [...ORIGINAL].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7);
 let doc = JSON.parse(ORIGINAL);
+// v1.21：记住每一场的**初始快照**——导出时只输出改过的场次，
+// 这样宿主可以按场次合并（画布上文本节点手改的场次不会被这里的拖动覆盖）。
+const BASE_SCENES = (JSON.parse(ORIGINAL).scenes || []).map((s) => JSON.stringify(s));
+const changedScenes = () => (doc.scenes || [])
+  .map((s, i) => (JSON.stringify(s) !== BASE_SCENES[i] ? s : null))
+  .filter(Boolean);
 try { const kept = localStorage.getItem(KEY); if (kept) doc = JSON.parse(kept); } catch { /* 隐私模式或禁了存储：不保存，照样能改能导出 */ }
 const selected = new Map(); // 场次序号 → 选中的人
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -1144,13 +1150,37 @@ document.addEventListener('pointerover', (e) => {
   } else highlight(card, thing?.dataset.item);
 });
 
-/* 导出：下载的是改过的 staging.json，喂回 validate / render 照样能用 */
+/* 导出（v1.21）：**只导出改过的场次**，格式是补丁而不是整份。
+ *
+ * 为什么改：同一个 staging.json 现在有两处可改——这份报告里的拖动，和画布上的文本节点。
+ * 整份导出会把画布上手改的场次一起盖掉。补丁只声明"我改了哪几场"，宿主按场次合并。
+ *
+ * 画布内嵌时向父窗 postMessage（同源，宿主接收）；独立打开时走下载。
+ */
 document.querySelector('.expo').addEventListener('click', (e) => {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(doc, null, 2) + '\\n'], { type: 'application/json' }));
-  const a = Object.assign(document.createElement('a'), { href: url, download: e.currentTarget.dataset.name });
-  a.click();
-  // 别立刻回收——Safari 会抢在下载读完之前撤掉 blob
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  const changed = changedScenes();
+  const patch = {
+    schemaVersion: 1,
+    kind: 'staging.patch',
+    source: doc.source,
+    lang: doc.lang,
+    scenes: changed,
+    exportedAt: new Date().toISOString(),
+  };
+  let handled = false;
+  try {
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ type: 'novel-staging:patch', patch }, '*');
+      handled = true;
+    }
+  } catch { /* 跨域或被禁：退回下载 */ }
+  if (!handled) {
+    const payload = changed.length ? patch : doc;   // 一场没改就照旧导出整份，方便手工用
+    const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2) + '\\n'], { type: 'application/json' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: e.currentTarget.dataset.name });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
 });
 /* 还原：点两次，防手滑 */
 let armed = null;
