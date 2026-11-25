@@ -2,7 +2,7 @@
 // 每个适配器只做一件事：给定 {text, negative, ratio, refs[文件路径], seed}，返回 PNG 字节。
 // 凭据只从环境变量或配置里指定的 .env 文件读，从不打印。
 
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -71,6 +71,9 @@ export function configMissing(cfg) {
 
 export function modelKind(name) {
   if (name === 'qwen' || name === 'codex' || name === 'openai') return name;
+  // v1.21：plugin —— 出图交给宿主插件（能力归插件，skill 不直连 ComfyUI）。
+  // 它不生成图，只把「要出什么」写成请求文件；插件侧出完图后，用 record 子命令登记回 asset.json。
+  if (name === 'plugin') return 'plugin';
   if (/^custom:[\w-]+$/.test(String(name))) return 'custom';
   throw new Error(`不认识的模型 ${name}（可用：qwen / codex / openai / custom:<名字>）`);
 }
@@ -329,11 +332,69 @@ export function customGenerate(job, cfg, name) {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* plugin · 把出图交给宿主插件（不直连 ComfyUI）                          */
+/* ------------------------------------------------------------------ */
+//
+// 为什么要有：skill 直连 ComfyUI 会绕过插件的能力面——
+//   换模型要改 skill 的配置、出来的是画布外的一张 PNG、走不到档位/容量门/依赖图/回写。
+// plugin 适配器把「要出什么」写成一份请求文件，由插件（comfy_generate_image）真出图，
+// 再用 `record` 子命令把结果登记回 asset.json。**skill 因此不知道模型、档位、工作流。**
+//
+// 请求文件目录：<输出根>/_requests/（与 asset.json 同级的上层），文件名带视图与序号。
+
+/** 请求目录（放在角色目录的上一级，所有视图的请求聚在一起）。 */
+export function requestDirFor(assetPath) {
+  return join(dirname(resolve(assetPath)), '..', '_requests');
+}
+
+/**
+ * 写一份出图请求。返回 { path }。
+ * 请求内容只含**能力无关**的要素：prompt / negative / ratio / refs / seed。
+ */
+export function writePluginRequest(assetPath, viewId, job, meta = {}) {
+  const dir = requestDirFor(assetPath);
+  mkdirSync(dir, { recursive: true });
+  const id = String(meta.id || `${viewId}`);
+  const file = join(dir, `${slugFile(id)}.json`);
+  // 比例 → 尺寸（与 references/models.md 的三档一致）。
+  // 为什么给尺寸而不是只给比例：插件按**画布 aspectRatio** 推导尺寸，
+  // 而角色参考图的比例与影片画幅**无关**（2:3 竖版参考图进 16:9 影片是正常的）。
+  // 只给 ratio 会让插件按画布比例出图 —— 实测出成 1024×576（16:9），检查门的「比例为 2:3」直接判不过。
+  const SIZES = { '2:3': [1056, 1584], '4:5': [1152, 1440], '1:1': [1328, 1328] };
+  const wh = SIZES[job.ratio] || null;
+  const req = {
+    schemaVersion: 1,
+    kind: 'image.generate',
+    id,
+    view: viewId,
+    // —— 能力无关的要素 ——
+    prompt: job.text,
+    negative: job.negative || '',
+    ratio: job.ratio,                    // '2:3' / '4:5' / '1:1'
+    width: wh ? wh[0] : null,            // 比例对应的精确尺寸（插件按这个出，不要按画布比例推导）
+    height: wh ? wh[1] : null,
+    refs: (job.refs || []).map((r) => resolve(r)),
+    seed: job.seed ?? null,
+    // —— 给插件侧读的上下文（插件可忽略）——
+    note: meta.note || '',
+    requestedAt: new Date().toISOString(),
+  };
+  writeFileSync(file, JSON.stringify(req, null, 2) + '\n', 'utf8');
+  return { path: file, req };
+}
+
+/** 文件名安全化（保留中文以外的可读性）。 */
+function slugFile(s) {
+  return String(s).replace(/[\\/:*?"<>|]+/g, '_').slice(0, 120);
+}
+
 export async function generate(model, job, cfg) {
   const kind = modelKind(model);
   if (kind === 'qwen') return qwenGenerate(job, cfg);
   if (kind === 'codex') return codexGenerate(job, cfg);
   if (kind === 'openai') return openaiGenerate(job, cfg);
+  if (kind === 'plugin') throw new Error('plugin-适配器不出图：请用 gen --model plugin，它会把请求写成文件交给插件');
   return customGenerate(job, cfg, model.slice('custom:'.length));
 }
 

@@ -140,21 +140,27 @@ for (const [f, areas] of Object.entries(TIER_AREAS)) {
       `${f}-${tier} native = 0.59–4.19MP（preferred 2.36MP）`)
   }
 }
-// i2i（qwen / flux2）：policy=follow-input ⇒ 尺寸跟随第一张参考图，不注入 width/height，default 记预算方形值
+// i2i（qwen / flux2）：**v1.21 起全部 aspect-ratio**。
+//
+// 为什么改：以前这两个家族的 i2i 是 follow-input（输出尺寸跟随第一张参考图），
+// 后果是「参考图 2:3、想要 4:5 的大头照」根本做不到——只能先把参考图裁成 4:5 再喂。
+// 而尺寸口径（aspect-ratio / follow-input）本就该是**与档位正交的一个维度**，
+// 不该由实现家族决定。改法（图结构层面）：
+//   qwen：KSampler.latent_image 从 TextEncodeQwenImage21 的第 3 路（参考图 latent）
+//         改为 EmptySD3LatentImage(width,height)；resolution 设 0 = 参考图保留原尺寸
+//   flux2：ImageScaleToTotalPixels(megapixels) 改为 ImageScale(width,height)
+// 两者都让「参考图提供内容，宽高由调用方给」。
 for (const f of ['flux2-img2img', 'qwen-image-21-i2i']) {
   for (const tier of ['fast', 'balanced', 'quality']) {
     const m = report.byId[`${f}-${tier}`]
     if (!m) continue
-    const budget = m.modes?.[tier]?.referencePixels
-    ok(m.resolution?.policy === 'follow-input', `${f}-${tier} resolution.policy=follow-input（尺寸跟随参考图）`)
-    ok(Number.isInteger(budget), `${f}-${tier} modes.${tier}.referencePixels=${budget}`)
-    ok(Array.isArray(m.resolution?.default) && m.resolution.default[0] === m.resolution.default[1]
-      && m.resolution.default[0] === Math.round(Math.sqrt(budget) / 32) * 32,
-      `${f}-${tier} resolution.default=${JSON.stringify(m.resolution?.default)}（参考图预算方形值）`)
-    ok(m.params?.width === undefined && m.params?.height === undefined, `${f}-${tier} 不注入 width/height（跟随参考图）`)
-    ok(Object.values(m.params || {}).some((p) => p.default !== undefined && /megapixel|resolution$/.test(p.to?.field || '')),
-      `${f}-${tier} 参考图预算有注入点（field 指向参考图尺寸/预算字段）`)
+    ok(m.resolution?.policy === 'aspect-ratio', `${f}-${tier} resolution.policy=aspect-ratio（画布比例 × 目标面积）`)
+    ok(m.params?.width !== undefined && m.params?.height !== undefined,
+      `${f}-${tier} 有 width/height 注入点（显式宽高可覆盖）`)
     ok(m.resolution?.native?.minArea === 500000 && m.resolution?.native?.maxArea === 4194304, `${f}-${tier} native = 0.5–4.19MP`)
+    // 参考图的编码尺寸仍要可控（不挤占输出尺寸）：qwen 用 resolution，flux2 用 ImageScale 的宽高本身
+    ok(m.params?.width?.inject === 'scalar' && m.params?.height?.inject === 'scalar',
+      `${f}-${tier} width/height 是 scalar 注入`)
   }
 }
 // MiniMax-H3-Image：quality **一份清单**（默认面积 8.43MP）——分辨率由 area/long_side/imageCanvas 表达，
@@ -241,18 +247,22 @@ console.log('== 2b) Qwen-Image 2.1 文生图 / 图生图（官方模板图结构
   }
   ok(g2['5'].inputs['images.image_0'] === undefined, '不产生越界的 images.image_0（节点槽位从 1 开始）')
   ok(g2['5'].inputs.vae[0] === '3', 'TextEncodeQwenImage21 接 VAE（参考图要进 reference_latents）')
-  ok(g2['6'].inputs.latent_image[0] === '5' && g2['6'].inputs.latent_image[1] === 2, 'KSampler.latent 取该节点的 latent 输出（输出尺寸跟随 image_1）')
+  // v1.21：KSampler 的 latent 不再取参考图那一路，而是取一个可注入宽高的空 latent（aspect-ratio）
+  ok(g2[g2['6'].inputs.latent_image[0]]?.class_type === 'EmptySD3LatentImage',
+    'KSampler.latent 取空 latent（输出尺寸由 width/height 注入，不跟随参考图）')
+  ok(g2['5'].inputs.resolution === 0, 'TextEncodeQwenImage21 的 resolution=0（参考图保留原尺寸，只提供内容）')
   ok(g2['6'].inputs.model[0] === '4' && g2['4'].class_type === 'QwenImage21Cache', 'model 经 QwenImage21Cache 进采样器')
   ok(g2['4'].inputs.model[0] === '1' && g2['4'].inputs.dtype === 'int8', 'cache 吃 $model 哨兵，dtype=int8')
-  // 档位级参考图预算：quality 档把 2048 注进 TextEncodeQwenImage21.resolution（⇒ i2i 首次具备 2K）
-  ok(g2['5'].inputs.resolution === 2048, `quality 档参考图预算注入 resolution=${g2['5'].inputs.resolution}（2K 改绘）`)
+  // v1.21：resolution 固定 0 = 参考图保留原尺寸（尺寸改由空 latent 的 width/height 决定）
+  ok(g2['5'].inputs.resolution === 0, `quality 档 resolution=${g2['5'].inputs.resolution}（参考图保留原尺寸，尺寸走空 latent）`)
   const gFast = buildGraphFromManifest(report.byId['qwen-image-21-i2i-fast'], { prompt: 'x', seed: 1, prefix: 'p', refs: ['a.png'] })
-  ok(gFast['5'].inputs.resolution === 768, `fast 档参考图预算注入 resolution=${gFast['5'].inputs.resolution}`)
+  ok(gFast['5'].inputs.resolution === 0, `fast 档 resolution=${gFast['5'].inputs.resolution}`)
   const g3 = buildGraphFromManifest(m2, { prompt: 'x', seed: 1, prefix: 'p' })
   ok(!Object.keys(g3['5'].inputs).some((k) => k.startsWith('images.')), '无 refs 时不留 null 槽位（ComfyUI 会拒 null 输入）')
-  // i2i 的档位不注入 width/height（尺寸跟随参考图）——调用方传了也不该出现在图里
+  // v1.21：i2i **要**把 width/height 注入图（aspect-ratio：参考图给内容，宽高由调用方给）
   const gW = buildGraphFromManifest(m2, { prompt: 'x', width: 2048, height: 2048, seed: 1, prefix: 'p', refs: ['a.png'] })
-  ok(!Object.values(gW).some((n) => n.inputs && n.inputs.width === 2048), 'i2i 不把 width/height 注入图（尺寸跟随参考图）')
+  ok(Object.values(gW).some((n) => n.inputs && n.inputs.width === 2048),
+    'i2i 把 width/height 注入空 latent（aspect-ratio：参考图不再决定输出尺寸）')
 }
 
 console.log('== 2c) MiniMax-H3-Image 文生图 / 图生图（官方路线图结构）==')

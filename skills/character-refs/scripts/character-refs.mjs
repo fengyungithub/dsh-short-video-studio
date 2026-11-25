@@ -12,7 +12,7 @@ import {
 import { BUILTIN, fmt, uiFor, uiTemplate } from './i18n.mjs';
 import { DEFAULT_LOOK_ID, LOOKS, findLook, lookName, lookProblems, lookSnapshot } from './looks.mjs';
 import { flattenAlpha } from './png.mjs';
-import { CONFIG_PATH, configMissing, generate, loadConfig, maskConfig, modelKind, saveConfig } from './models.mjs';
+import { CONFIG_PATH, configMissing, generate, loadConfig, maskConfig, modelKind, saveConfig, requestDirFor, writePluginRequest } from './models.mjs';
 
 const readJson = (p) => JSON.parse(readFileSync(resolve(p), 'utf8'));
 
@@ -75,16 +75,29 @@ export const INTAKE_TEMPLATE = {
 /* ------------------------------------------------------------------ */
 /* 出图                                                                  */
 /* ------------------------------------------------------------------ */
+
+/** record 用的配置读取：plugin 模式下没有 config.local.json 也要能跑。 */
+function cfg0() {
+  try { return loadConfig(); } catch { return {}; }
+}
+
 async function genViews(assetPath, viewIds, opts) {
   const cfg = loadConfig();
-  const miss = configMissing(cfg);
-  if (miss.length) throw new Error(`还没完成初次设置，缺：${miss.join('、')}——先运行 config（见 SKILL.md Step 0）`);
+  // v1.21：--model plugin 不需要「主图/派生图用哪个模型」——模型由插件配置决定，
+  // skill 只交请求。所以 plugin 模式跳过初次设置校验（否则它会被这条前置卡死）。
+  const pluginMode = String(opts.model || '') === 'plugin'
+    || (opts.model === undefined && cfg.anchorModel === 'plugin')
+  if (!pluginMode) {
+    const miss = configMissing(cfg);
+    if (miss.length) throw new Error(`还没完成初次设置，缺：${miss.join('、')}——先运行 config（见 SKILL.md Step 0）`);
+  }
   const dir = dirname(resolve(assetPath));
   const asset = readJson(assetPath);
   const oid = opts.outfit;
   const outfit = asset.outfits[oid];
   if (!outfit) throw new Error(`没有造型 ${oid}`);
   let failed = 0;
+  let requested = 0;
   for (const view of viewIds) {
     const isAnchor = view === ANCHOR;
     const model = opts.model ?? (isAnchor ? cfg.anchorModel : cfg.deriveModel);
@@ -98,6 +111,18 @@ async function genViews(assetPath, viewIds, opts) {
     const seed = modelKind(model) === 'codex' ? null : (opts.seed ?? Math.floor(Math.random() * 2 ** 31));
     const t0 = Date.now();
     let buf;
+    // v1.21：model='plugin' —— 能力归插件。这里**不出图**，只把请求写成文件，
+    // 由插件（comfy_generate_image）真出图后，再用 `record` 子命令登记回 asset.json。
+    // skill 因此不知道模型名、档位、工作流、ComfyUI 地址。
+    if (modelKind(model) === 'plugin') {
+      const w = writePluginRequest(assetPath, view, {
+        text: pr.text, negative: pr.negative, ratio: pr.ratio,
+        refs: refs.map((r) => join(dir, r.file)), seed,
+      }, { id: `${asset.name}/${oid}/${view}`, note: `角色参考图 ${asset.name} · ${oid} · ${view}` });
+      console.log(`⇢ 待出图  ${view}\n  请求：${w.path}\n  下一步：用插件 comfy_generate_image 按这份请求出图（prompt/negative/ratio/refs 都已在里面），\n         然后 node character-refs.mjs record ${assetPath} --view ${view} --image <插件产物路径> --model plugin`);
+      requested++;
+      continue;
+    }
     try {
       buf = await generate(model, { text: pr.text, negative: pr.negative, ratio: pr.ratio, refs: refs.map((r) => join(dir, r.file)), seed }, cfg);
     } catch (e) {
@@ -120,6 +145,7 @@ async function genViews(assetPath, viewIds, opts) {
     if (isAnchor && version.confirmed === false && !(cfg.confirmAnchor && !opts.noConfirm)) console.log(`  锚点没过门，自动确认不放行：看过图后运行 confirm ${assetPath}，或者重出锚点`);
     if (isAnchor && cfg.confirmAnchor && !opts.noConfirm) console.log(`  锚点待确认：看过图后运行 confirm ${assetPath}${oid !== 'default' ? ` --outfit ${oid}` : ''}`);
   }
+  if (requested) console.log(`\n共 ${requested} 张待插件出图（请求文件在 ${requestDirFor(assetPath)}）`);
   return failed;
 }
 
@@ -483,6 +509,44 @@ async function main(argv) {
       problems += r.problems;
     }
     if (problems) process.exit(1);
+    return;
+  }
+
+  // v1.21：record —— 把**插件出的图**登记成一个版本（能力归插件，skill 只管记账与门禁）。
+  // 用法：record <asset.json> --view <viewId> --image <png 路径> [--model plugin] [--seed n]
+  if (cmd === 'record') {
+    const [assetPathArg] = posArgs(rest);
+    if (!assetPathArg) throw new Error('用法：record <asset.json> --view <viewId> --image <png> [--model plugin] [--seed n] [--note 文字]');
+    const view = flag(rest, '--view');
+    const imagePath = flag(rest, '--image');
+    if (!view) throw new Error('record 需要 --view（如 front-full / face-front / side-full / back-full）');
+    if (!imagePath) throw new Error('record 需要 --image（插件产物的文件路径）');
+    const dir = dirname(resolve(assetPathArg));
+    const asset = readJson(assetPathArg);
+    const outfit = asset.outfits[oid];
+    if (!outfit) throw new Error(`没有造型 ${oid}`);
+    const spec = allViews(outfit)[view];
+    if (!spec) throw new Error(`没有视图 ${view}（可选：${Object.keys(allViews(outfit)).join(' / ')}）`);
+    // 锚点必须先有，派生图才能挂它——与 gen 的规则一致
+    if (view !== ANCHOR) {
+      const u = anchorUsable(asset, oid);
+      if (!u.ok) throw new Error(`${u.why}（先 record 锚点 front-full）`);
+    }
+    const buf = readFileSync(resolve(imagePath));
+    const pr = buildPrompt(asset, oid, view, outfit.look);
+    const { refs } = view === ANCHOR ? { refs: [] } : resolveRefs(asset, oid, pr);
+    const model = flag(rest, '--model') || 'plugin';
+    const seedArg = flag(rest, '--seed');
+    const notes = [...(flag(rest, '--note') ? [flag(rest, '--note')] : []), `由插件出图（${model}）`];
+    const { version, buf: out } = recordVersion(asset, oid, view, {
+      buf, model, seed: seedArg != null ? Number(seedArg) : null, prompt: pr, refs, notes,
+      confirmMode: cfg0().confirmAnchor === true ? 'wait' : 'auto',
+    });
+    mkdirSync(join(dir, oid), { recursive: true });
+    writeFileSync(join(dir, version.file), out);
+    writeJson(assetPathArg, asset);
+    const bad = (version.gates || []).filter((g) => !g.ok);
+    console.log(`${bad.length ? '△' : '✓'} ${version.id}  ${model}${bad.length ? `  门未过：${bad.map((g) => `${g.label}（${g.detail}）`).join('；')}` : ''}`);
     return;
   }
 

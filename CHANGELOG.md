@@ -5,6 +5,41 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — i2i 全面改为 aspect-ratio；character-refs 出图收归插件
+
+> 来源：做「8 个 skill 全量测试」时发现的两件事——① `character-refs` 自己直连 ComfyUI，
+> 绕过了插件的档位/容量门/依赖图/回写；② 换成插件出图后，**参考图比例锁死了输出比例**
+> （「参考图 2:3、要 4:5 的大头照」做不到）。
+
+**根因**：`policy`（输出尺寸口径）此前被当成**实现家族的固有属性**——
+qwen/flux 的 i2i 全是 `follow-input`（输出跟随参考图），只有 H3-Image 是 `aspect-ratio`。
+但按 `docs/analysis/image-tier-resolution-contract.md` §3.2 的设计，**档位（步数/耗时）与尺寸口径是两个正交维度**。
+
+**修法（改工作流图结构，不是改配置）**：
+
+| 家族 | 原结构 | 新结构 |
+| --- | --- | --- |
+| qwen i2i | `KSampler.latent_image ← TextEncodeQwenImage21` 第 3 路（参考图 latent） | `← EmptySD3LatentImage(width, height)`；`resolution=0` = 参考图保留原尺寸 |
+| flux2 i2i | `ImageScaleToTotalPixels(megapixels)` | `ImageScale(width, height, crop=center)` |
+
+生成的 6 份清单（qwen/flux × 三档）现在都是 `policy: aspect-ratio` + `width/height` 注入点，
+目标面积由原参考图预算换算而来（fast 0.5–0.59MP / balanced 1.0–1.12MP / quality 2.0–4.19MP）。
+
+**实测**：
+- 参考图 2:3 → 出 4:5 大头照 = **1152×1440**（改造前只会出 608×960）
+- 参考图 2:3 → 出 1:1 细节图 = **1344×1344**（改造前做不到）
+
+**character-refs 出图收归插件**：
+- 新增 `--model plugin` 适配器：**不直连 ComfyUI**，把 `{prompt, negative, ratio, width, height, refs, seed}`
+  写成请求文件（`_requests/*.json`）——**不含模型名、档位、工作流、ComfyUI 地址**
+- 新增 `record` 子命令：把插件出的图登记成版本，跑检查门
+- 请求里带**精确 width/height**（2:3→1056×1584、4:5→1152×1440、1:1→1328×1328），
+  因为插件按画布比例推导尺寸，而角色参考图的比例与影片画幅无关
+- `plugin` 模式跳过「初次设置」校验（模型由插件配置决定，skill 不该要模型名）
+
+**测试**：`smoke-manifest` 的 i2i 断言从「必须 follow-input」改为「必须 aspect-ratio 且可注入宽高」
+（80 项换成新语义，新增两条图结构断言）。全量 `npm run smoke` EXIT=0。
+
 ### Unreleased — 门的清单收归后端唯一下发（配置面板不再漂）
 
 **问题（用户从画布 UI 发现的）**：「⚙ 配置」面板里的门开关**与后端实际在跑的门不是一回事**——
