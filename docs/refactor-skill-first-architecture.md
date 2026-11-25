@@ -1174,7 +1174,7 @@ const strict = flags.strict !== false
 
 **验收红线**：全量 `npm run smoke` 零回归；**旧项目门集逐位不变**；shuohao 实跑复现（14 段 → 成片）。
 
-### 期 2 · 依赖图 + 失效现算（1–2 周，本期最重的部分）
+### 期 2 · 依赖图 + 失效现算（1–2 周，本期最重的部分）✅ 已完成，见 §11.5
 
 | 动作 | 验收 |
 | --- | --- |
@@ -1213,6 +1213,35 @@ const strict = flags.strict !== false
 | `ref_roles` 结构化挂载口径 | 双方（插件读、shuohao 写） |
 | `pipeline.json` | shuohao |
 | `.gates.jsonl` 推广 | **不建议**（`AGENTS.md` 明令） |
+
+---
+
+## 11.5 期 2 执行记录（已完成，2026-11-25）
+
+| 动作 | 状态 | 证据 |
+| --- | --- | --- |
+| 新增 `lib/graph.js`：`deriveEdges` / `staleness` / `analyzeProject` | ✅ | 纯函数、无 I/O；`smoke-graph` 29 项 |
+| 边派生 9 种 kind | ✅ | 实跑 96 节点重建出 **143 条边**（ref 115 / prompt 14 / concat 14） |
+| 失效判定：`config-changed` / `upstream-restale` / `upstream-replaced` | ✅ | 三态 ready / stale / blocked |
+| 失效**读取时现算、不落盘**（D6） | ✅ | 上游修好 → 下游自动恢复（`smoke-graph` §5、`smoke-graph-guards` §6） |
+| `canvas_approve(clips)` 拒绝失效片段 | ✅ | 新增 `allowStale` 参数（默认 false） |
+| `video_concat` 拒绝含失效片段 | ✅ | 新增 `allowStale`；**守卫放在素材解析之前**（否则会被"媒体文件不存在"抢先） |
+| 新增 `canvas_graph` 只读工具 | ✅ | 全图汇总 / 单节点上下游 + 失效原因 |
+| 全量 `npm run smoke` | ✅ | **EXIT=0**（62 步，含 2 个新测试） |
+
+### 期 2 实施中发现的三条
+
+1. **`configRev < breakingRev` 是错判据**。节点记的是"我生成时配置的 rev"，而 `breakingRev`
+   是"最近一次破坏性变更的 rev"且**不复位**——一个在破坏**之后**才生成的节点，configRev 仍可能
+   小于 breakingRev。正确判据要看"那次破坏性变更在本节点生成时是否已发生"。
+   为此新增**配置台账** `settings.meta.configHistory`（每次破坏性变更追加 `{rev, at, fields}`）。
+
+2. **老项目没有台账 → 保守判 ready 是对的**。实跑那份 96 节点是期 2 之前产生的，没有
+   configHistory；此时不能凭空说它们过期（误标率 0%）。有台账之后判定才精确。
+
+3. **守卫的顺序也是契约**。`video_concat` 的失效守卫一开始放在素材解析之后，结果被
+   "媒体文件不存在"抢先——用户看到的是一个次要错误，而不是"这段已失效"。
+   **根本性的检查必须排在前面**。
 
 ---
 

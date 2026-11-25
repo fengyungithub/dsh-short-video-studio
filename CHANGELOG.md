@@ -5,6 +5,43 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 依赖图与失效现算（重构期 2）
+
+> 依据 [`docs/refactor-skill-first-architecture.md`](docs/refactor-skill-first-architecture.md) §6 + 决策 **D6**。
+> 立场全部照抄 `character-refs` 的既有做法：**边是派生索引、失效是纯函数、只标记不删除**。
+
+**新增 `lib/graph.js`**（纯函数，无 I/O）：
+
+| 导出 | 作用 |
+| --- | --- |
+| `deriveEdges(nodes)` | 从 `params` 派生边表，9 种 kind：`ref` / `video-ref` / `frame` / `audio-ref` / `prompt` / `continuity` / `concat` 等。指向不存在节点的引用、自引用都会被丢弃 |
+| `staleness(node, ctx)` | 单节点失效原因（纯函数） |
+| `analyzeProject(project)` | 整图三态：`ready` / `stale`（自己该重出）/ `blocked`（只因上游失效） |
+
+**失效判据**（全部现算，不落盘）：
+- `config-changed` — 本节点生成之后发生过**破坏性**配置变更
+- `upstream-restale` — 任一上游失效 → 连带
+- `upstream-replaced` — 上游内容被重做（`updatedAt` 变新）
+
+**新增配置台账** `settings.meta.configHistory`：每次破坏性变更追加 `{rev, at, fields}`。
+原因：`configRev < breakingRev` **是错判据**——节点记的是"我生成时的配置 rev"，而 `breakingRev`
+是"最近一次破坏性变更的 rev"且不复位，破坏**之后**生成的节点也会满足这个条件。有了台账才能问
+"那次变更在本节点生成时发生了吗"。老项目没有台账 → 保守判 `ready`（不凭空说它过期）。
+
+**新增工具 `canvas_graph`**（只读）：全图汇总（边数 / 三态计数 / 失效列表）与单节点查询
+（上下游 + 失效原因）。回答"哪些要重出"。
+
+**两处守卫**：
+- `canvas_approve(target='clips')`：**失效片段不能批准**（新增 `allowStale`，默认 `false`）
+- `video_concat`：**含失效片段拒绝拼接**（新增 `allowStale`）。
+  ⚠ 守卫放在**素材解析之前**——否则会被"媒体文件不存在"抢先，用户看到次要错误而不是真正原因
+
+**验证**：对实跑那份 96 节点 / 14 段 / 1 成片的 project.json 重建图 → **143 条边**
+（ref 115 / prompt 14 / concat 14），成片节点正确找回 14 个来源，**误标率 0%**。
+
+**测试**：新增 `smoke-graph`（29 项，纯函数）+ `smoke-graph-guards`（15 项，真实装配下的三处守卫）；
+smoke 链 60 → 62 步。全量 `npm run smoke` EXIT=0。
+
 ### Unreleased — 删除片型 flow；门基线改为常量（重构期 1）
 
 > 依据 [`docs/refactor-skill-first-architecture.md`](docs/refactor-skill-first-architecture.md) 决策 **D1**。
