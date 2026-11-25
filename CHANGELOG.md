@@ -5,6 +5,43 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 数据集投影与回写（重构期 3）
+
+> 依据 [`docs/refactor-skill-first-architecture.md`](docs/refactor-skill-first-architecture.md) §5 + 决策 **D2 / Q-A…Q-E**。
+> 一句话：**JSON 是真相，画布是投影，两者双向可回写。** 解决的是实跑里已经出过的事故——
+> 画布上提示词被人工改到 v3，而 `storyboard.json` 还是 v2，下次 `render` 把人的修改盖掉。
+
+**新增 `lib/dataset.js`**（JSON Pointer 读写 + 稳定指纹 + 脏判定 + 回写）：
+- 路径两种写法等价：`episodes[0].segments[1].h3Prompt` 与标准 `/episodes/0/segments/1/h3Prompt`
+- 越界 / 缺键明确报错，**不凭空造数组元素**
+- 对象指纹与键序无关（`hashValue`）
+
+**`project.datasets` 注册表**：`{ jsonPath, rev, sha256 }`；写回是原子的（tmp + rename），成功 rev +1。
+
+**新增工具**：
+
+| 工具 | 作用 |
+| --- | --- |
+| `canvas_import_dataset` | 登记 JSON + 把指定格子**投影**成画布节点。重投影按 `(dataset,path)` **原地更新**，不产生重复 |
+| `canvas_export_dataset` | 把画布上「人改过」的字段**回写**进 JSON。`dryRun` 只算不写 |
+
+**`canvas_apply` 加可选 `source:{dataset,path,fields}`**：插件**不解析 JSON 结构**，只搬运路径
+（决策 Q-C）。带 `source` 的节点优先按数据坐标 upsert——标题会变，坐标不会。
+
+**决策落地对照**：
+- **Q-A 分层**：节点级 `path` + 字段级 `dirty`（不是"一格一个节点"，否则节点数会爆）
+- **Q-B 内容**：提示词节点 content **只存 `h3Prompt` 原文**，一字不多（人工批注另开节点）
+- **Q-C 来源**：调用方给路径，插件纯搬运
+- **Q-D 脏判定 a+b**：编辑接口置 `dirty` + `baseHash` 指纹兜底（两条都验过）
+- **Q-E 冲突**：只做单边；画布与 JSON 都改过 → **拒绝回写并列出冲突**
+
+**修掉一个真 bug**：`canvas_write_node` 每次**新建**节点对象再替换，会**静默丢掉节点原有的
+`params`**——有了 `source` 之后这就是"回写链断掉"。期 3 之前不可见（没有跨调用的 params 依赖）。
+已修：重建时继承上一版 params。
+
+**测试**：新增 `smoke-dataset`（17 项：投影幂等 / 回写 / dirty 清空 / 指纹兜底 / dryRun /
+媒体节点 source 作为失效锚点）；smoke 链 62 → 63 步。全量 `npm run smoke` EXIT=0。
+
 ### Unreleased — 依赖图与失效现算（重构期 2）
 
 > 依据 [`docs/refactor-skill-first-architecture.md`](docs/refactor-skill-first-architecture.md) §6 + 决策 **D6**。

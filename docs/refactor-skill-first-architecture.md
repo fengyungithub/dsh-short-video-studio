@@ -1187,7 +1187,7 @@ const strict = flags.strict !== false
 
 **验收红线**：给实跑项目跑一遍，**必须复现出"`configRev` 2/6/7/8 四值并存"这条真实失效**；且不应把 96 个节点里**健康**的节点误标。
 
-### 期 3 · 投影与回写（1–2 周）
+### 期 3 · 投影与回写（1–2 周）✅ 已完成，见 §11.6
 
 | 动作 | 验收 |
 | --- | --- |
@@ -1242,6 +1242,34 @@ const strict = flags.strict !== false
 3. **守卫的顺序也是契约**。`video_concat` 的失效守卫一开始放在素材解析之后，结果被
    "媒体文件不存在"抢先——用户看到的是一个次要错误，而不是"这段已失效"。
    **根本性的检查必须排在前面**。
+
+---
+
+## 11.6 期 3 执行记录（已完成，2026-11-25）
+
+| 动作 | 状态 | 证据 |
+| --- | --- | --- |
+| 新增 `lib/dataset.js`：JSON Pointer 读写 / 稳定指纹 / 脏判定 / 回写 | ✅ | 纯函数 + 受控 I/O；越界拒绝 |
+| `project.datasets` 注册表（`jsonPath` / `rev` / `sha256`） | ✅ | 原子写回（tmp + rename） |
+| `canvas_apply` 加可选 `source:{dataset,path,fields}`（**Q-C 插件纯搬运**） | ✅ | `smoke-dataset` 17 项 |
+| 节点落 `params.source = {dataset, path, fields, baseHash, baseRev}` | ✅ | 文本与媒体节点都支持 |
+| 新增 `canvas_import_dataset`（登记 + 投影，**Q-B 只存字段原文**） | ✅ | 重投影按 `(dataset,path)` 幂等 |
+| 新增 `canvas_export_dataset`（回写，**Q-A 字段级 / Q-E 单边**） | ✅ | 冲突直接拒绝；`dryRun` 只算不写 |
+| 脏判定 a+b（**Q-D**） | ✅ | 编辑接口置 `dirty` + `baseHash` 指纹兜底，两条都验过 |
+| 全量 `npm run smoke` | ✅ | **EXIT=0**（63 步） |
+
+### 期 3 实施中发现的两个真问题
+
+1. **`canvas_write_node` 会丢掉节点原有的 `params`**。它每次都**新建**节点对象再替换进数组，
+   于是 `params.source`（以及任何别处写入的 params）在"用工具改一个已有节点"时被静默清空——
+   回写链就此断开。这个 bug 在期 3 之前不可见（那时没有跨调用的 params 依赖），
+   有了 `source` 之后立刻变成必现问题。已修：重建时继承上一版 params。
+
+2. **媒体节点的 `path` 语义与文本节点不同，但坐标可以共用**。
+   文本节点：`source` 是**回写锚点**（改 content → 写回 `fields`）。
+   图片/视频：`source` 是**失效锚点**（JSON 对应格变了 → 标记 stale，但不自动重画，见 D6）。
+   两者用同一条 `(dataset, path)`，所以依赖图与回写**不引入第二套坐标**。
+   已验：媒体节点标题变了仍按数据坐标原地更新，不新建。
 
 ---
 
