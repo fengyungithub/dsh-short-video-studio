@@ -586,7 +586,29 @@ DSH **设置 → ComfyUI**，六个分区（顺序固定）：
 
 ## 第 5 章　用法 A：一句话故事 → 完整短片
 
+> ⚠ **v1.21 变更**：本章原描述的 `story-short-generator` 已归档（见 `docs/archive/bundled-skills-v1.20/`）。
+> 本插件现在随包分发的短剧流程 skill 是 shuohao 管线：`novel-outline` → `novel-characters` / `novel-art` →
+> `novel-script` → `novel-staging` → `novel-storyboard`，出图用 `character-refs`。
+> 下面 5.x 的描述保留作历史参考；**新项目请按各 skill 自己的 SKILL.md 走**（触发词：改编大纲 / 拆小说角色 /
+> 场景设定 / 写剧本 / 站位 / 分镜）。
+
 内置片型 skill **`story-short-generator`**。这是本产品的主线用法。
+
+### 5.0 现行流程（v1.21 起）
+
+```
+小说 / 故事创意
+  → novel-outline      改编大纲五件套（outline.json）
+  → novel-characters   角色设定 + 形象/音色提示词（cast.json）      ┐ 可并行
+  → novel-art          场景 / 道具设定集（art.json）                ┘
+  → novel-script       场次 + 节拍流 + 台词（script.json）
+  → novel-staging      每场开场站位（staging.json + 可拖动报告）
+  → novel-storyboard   段 → 切 → 分镜图 + H3 提示词（storyboard.json）
+  → character-refs     真出角色参考图
+  → 插件工具            出分镜图 / 出视频 / 拼接成片
+```
+
+每一步都有自己的 `validate`（脚本确定性门）与单页评审报告；产物落到画布。
 
 ### 5.1 怎么触发
 
@@ -783,6 +805,11 @@ STEP 8 会：**拼接全片**（`video_concat`，含音轨）→（按开场选�
 ---
 
 ## 第 6 章　用法 B：品牌 / 产品宣传短片
+
+> ⚠ **v1.21 变更**：`brand-promo-video-generator` 已归档（见 `docs/archive/bundled-skills-v1.20/`）。
+> 品牌片目前**没有随包分发的流程 skill**——可以用第 7 / 8 章的轻量路径（直接下指令出图/出镜），
+> 或自行在项目里放一个品牌流程 skill。它当年声明的门集（h3 + config + shot，关 plan/approval/production）
+> 可以用一份 `gates.json` 原样表达。
 
 内置片型 skill **`brand-promo-video-generator`**（15–60 秒）。
 

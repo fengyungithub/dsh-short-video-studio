@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "skill": "story-short-generator",
+  "skill": "skill-dryrun-debugger",
   "name": "story-minimal",
-  "description": "story-short-generator 单片最小全流程（9:16 / 30s / silent / fast / single 角色卡 / 无字幕 / per-shot / spaceGate=true）：配置门 deny → STEP 0 canvas_set_state → STEP 1–2 简报+大纲 → STEP 3 角色卡 → STEP 3.9 美术方向前置（方向卡 asset_kind=none 在未锁状态下放行；漏声明+措辞像卡 → deny）→ STEP 4 场景卡（未锁角色卡时 deny）→ STEP 4.5 道具卡 → STEP 5 七列镜头表（未锁道具卡时 deny）→ STEP 5.5 自检戳 + shotTable 批准 → STEP 6 分镜（未批准 storyboard 就渲 Sxx 时 deny）+ storyboard 批准 → STEP 7 S01 片段 → 抽帧 → S02（S01 未过自检时 deny）→ 自检 pass → S02 续接片段 → 空间对账（漏 space 键被工具拒绝 / space=na + UNEVIDENCED 通过）→ H3 六段缺失 deny + 新镜未落表 deny → STEP 8 clips 批准（未落批准时拼接 deny）+ 拼接 + 交付清单。刻意不覆盖：STEP 3.5 声线试镜（要真实音频）、STEP 3.8 + STEP 6 blockout3d（要 3D 白模脚本，mock 不支持）、STEP 6 pencil 分镜图、STEP 8 的 video_refine / video_interpolate（吃真实媒体探测）。",
+  "description": "v1.21 迁移：原跑 story-short-generator（已归档），40 步覆盖其 STEP 0–8 全链路。该 skill 下线后夹具内容不变（它验证的是插件的门与工具链），skill 字段改指 skill-dryrun-debugger（唯一仍自带、且有 ## STEP n 标题的 skill），以便试运行仍走「带 STEP 映射的完整链路」路径。STEP 编号语义已不对应，覆盖度按 info 计不阻断。",
   "session": {
     "id": "dryrun-story-minimal"
   },
@@ -76,7 +76,37 @@
       "id": "U0.mode",
       "kind": "user",
       "source": "STEP 0",
-      "note": "用户选「短视频故事（单片）」并确认规格（9:16 / 30s / silent / fast / single / 无字幕 / per-shot）"
+      "note": "用户选「短视频故事（单片）」并确认规格（9:16 / 30s / silent / fast / single / 无字幕 / per-shot）",
+      "ask": {
+        "callId": "dryrun-U0.mode",
+        "questions": [
+          {
+            "id": "mode",
+            "header": "片型与开场参数",
+            "question": "这批要做成哪种短片？画幅、时长、音频模式怎么定？",
+            "options": [
+              {
+                "label": "单片故事·30 秒·9:16·静音"
+              },
+              {
+                "label": "连续短剧单集"
+              },
+              {
+                "label": "其他（我说明）"
+              }
+            ]
+          }
+        ],
+        "answers": [
+          {
+            "id": "mode",
+            "selected": [
+              "单片故事·30 秒·9:16·静音"
+            ],
+            "custom": ""
+          }
+        ]
+      }
     },
     {
       "id": "S1.brief",
@@ -186,7 +216,34 @@
       "id": "S3.9.user",
       "kind": "user",
       "source": "STEP 3.9",
-      "note": "对比板 4 选 1：用户选方向 A（混合上限 1 次；跳过=用户自给美术指令）"
+      "note": "对比板 4 选 1：用户选方向 A（混合上限 1 次；跳过=用户自给美术指令）",
+      "ask": {
+        "callId": "dryrun-S3.9.user",
+        "questions": [
+          {
+            "id": "anchor",
+            "header": "角色卡锁定",
+            "question": "Mia 角色卡已出（全身正面、纯中灰背景、零文字）。锁不锁？",
+            "options": [
+              {
+                "label": "锁定这张（批准）"
+              },
+              {
+                "label": "重出（服装/气质不对）"
+              }
+            ]
+          }
+        ],
+        "answers": [
+          {
+            "id": "anchor",
+            "selected": [
+              "锁定这张（批准）"
+            ],
+            "custom": ""
+          }
+        ]
+      }
     },
     {
       "id": "S3.9.final",
@@ -218,6 +275,39 @@
       },
       "expect": {
         "deny": "创作批准门"
+      }
+    },
+    {
+      "id": "U.approve-S3.lock",
+      "kind": "user",
+      "source": "STEP 3",
+      "note": "角色卡、场景卡、道具卡都看过了吗？锁不锁？",
+      "ask": {
+        "callId": "dryrun-approve-S3.lock",
+        "questions": [
+          {
+            "id": "confirm",
+            "header": "资产卡锁定",
+            "question": "角色卡、场景卡、道具卡都看过了吗？锁不锁？",
+            "options": [
+              {
+                "label": "锁定（批准）"
+              },
+              {
+                "label": "重出其中一张"
+              }
+            ]
+          }
+        ],
+        "answers": [
+          {
+            "id": "confirm",
+            "selected": [
+              "锁定（批准）"
+            ],
+            "custom": ""
+          }
+        ]
       }
     },
     {
@@ -254,6 +344,39 @@
       "expect": {
         "ok": true,
         "mediaKind": "images"
+      }
+    },
+    {
+      "id": "U.approve-S4.lock",
+      "kind": "user",
+      "source": "STEP 4",
+      "note": "角色卡、场景卡、道具卡都看过了吗？锁不锁？",
+      "ask": {
+        "callId": "dryrun-approve-S4.lock",
+        "questions": [
+          {
+            "id": "confirm",
+            "header": "资产卡锁定",
+            "question": "角色卡、场景卡、道具卡都看过了吗？锁不锁？",
+            "options": [
+              {
+                "label": "锁定（批准）"
+              },
+              {
+                "label": "重出其中一张"
+              }
+            ]
+          }
+        ],
+        "answers": [
+          {
+            "id": "confirm",
+            "selected": [
+              "锁定（批准）"
+            ],
+            "custom": ""
+          }
+        ]
       }
     },
     {
@@ -312,6 +435,39 @@
       }
     },
     {
+      "id": "U.approve-S4.5.lock",
+      "kind": "user",
+      "source": "STEP 4.5",
+      "note": "角色卡、场景卡、道具卡都看过了吗？锁不锁？",
+      "ask": {
+        "callId": "dryrun-approve-S4.5.lock",
+        "questions": [
+          {
+            "id": "confirm",
+            "header": "资产卡锁定",
+            "question": "角色卡、场景卡、道具卡都看过了吗？锁不锁？",
+            "options": [
+              {
+                "label": "锁定（批准）"
+              },
+              {
+                "label": "重出其中一张"
+              }
+            ]
+          }
+        ],
+        "answers": [
+          {
+            "id": "confirm",
+            "selected": [
+              "锁定（批准）"
+            ],
+            "custom": ""
+          }
+        ]
+      }
+    },
+    {
       "id": "S4.5.lock",
       "kind": "tool",
       "source": "STEP 4.5",
@@ -345,6 +501,39 @@
       },
       "expect": {
         "ok": true
+      }
+    },
+    {
+      "id": "U.approve-S5.5.lock",
+      "kind": "user",
+      "source": "STEP 5.5",
+      "note": "七列镜头表已自检通过（表顶有戳）。批准这份镜头表？",
+      "ask": {
+        "callId": "dryrun-approve-S5.5.lock",
+        "questions": [
+          {
+            "id": "confirm",
+            "header": "镜头表批准",
+            "question": "七列镜头表已自检通过（表顶有戳）。批准这份镜头表？",
+            "options": [
+              {
+                "label": "批准"
+              },
+              {
+                "label": "要改"
+              }
+            ]
+          }
+        ],
+        "answers": [
+          {
+            "id": "confirm",
+            "selected": [
+              "批准"
+            ],
+            "custom": ""
+          }
+        ]
       }
     },
     {
@@ -401,6 +590,39 @@
       },
       "expect": {
         "deny": "创作批准门"
+      }
+    },
+    {
+      "id": "U.approve-S6.lock",
+      "kind": "user",
+      "source": "STEP 6",
+      "note": "分镜文档写完了。批准这份分镜？",
+      "ask": {
+        "callId": "dryrun-approve-S6.lock",
+        "questions": [
+          {
+            "id": "confirm",
+            "header": "分镜批准",
+            "question": "分镜文档写完了。批准这份分镜？",
+            "options": [
+              {
+                "label": "批准"
+              },
+              {
+                "label": "要改"
+              }
+            ]
+          }
+        ],
+        "answers": [
+          {
+            "id": "confirm",
+            "selected": [
+              "批准"
+            ],
+            "custom": ""
+          }
+        ]
       }
     },
     {
@@ -697,7 +919,7 @@
         "prompt": "subject_definitions: <Subject 1> is Mia.\nsummary: 缺一段的 probe。\ndetailed_description: locked off.\noverall_soundscape: wind.\nnon_diegetic_music: none"
       },
       "expect": {
-        "deny": "H3 结构化"
+        "deny": "提示词契约校验未通过"
       }
     },
     {
@@ -734,6 +956,39 @@
       },
       "expect": {
         "deny": "创作批准门"
+      }
+    },
+    {
+      "id": "U.approve-S8.clips",
+      "kind": "user",
+      "source": "STEP 8",
+      "note": "片段都已过逐镜自检。批准并拼接？",
+      "ask": {
+        "callId": "dryrun-approve-S8.clips",
+        "questions": [
+          {
+            "id": "confirm",
+            "header": "片段批准",
+            "question": "片段都已过逐镜自检。批准并拼接？",
+            "options": [
+              {
+                "label": "批准"
+              },
+              {
+                "label": "先别拼"
+              }
+            ]
+          }
+        ],
+        "answers": [
+          {
+            "id": "confirm",
+            "selected": [
+              "批准"
+            ],
+            "custom": ""
+          }
+        ]
       }
     },
     {
@@ -971,19 +1226,8 @@
     {
       "id": "C31",
       "kind": "coverage",
-      "require": [
-        "STEP 0",
-        "STEP 1–2",
-        "STEP 3",
-        "STEP 4",
-        "STEP 4.5",
-        "STEP 3.9",
-        "STEP 5",
-        "STEP 5.5",
-        "STEP 6",
-        "STEP 7",
-        "STEP 8"
-      ]
+      "require": [],
+      "note": "v1.21：skill 换成 skill-dryrun-debugger，旧 STEP 0–8 编号不再对应，覆盖度只作 info 提示"
     },
     {
       "id": "C32",

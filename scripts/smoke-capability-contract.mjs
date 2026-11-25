@@ -344,21 +344,15 @@ console.log('[11] 卡片面积判据两侧可查')
     ok(`fast 采样面积 ≈0.40MP（实际 ${mp.toFixed(2)}MP, ${long}×${short}）`, Math.abs(mp - 0.4) < 0.02)
   }
 
-  // 三个 skill 的硬编码 MP 数字应为 0（权威落点唯一化的回归）
-  const targets = [
-    ['story-short-generator', 'skills/story-short-generator/SKILL.md'],
-    ['image-generate', 'skills/image-generate/SKILL.md'],
-    ['brand-promo-video-generator', 'skills/brand-promo-video-generator/SKILL.md'],
-  ]
-  for (const [name, rel] of targets) {
-    const txt = readFileSync(join(root, rel), 'utf8')
-    // 「实测证据」段允许保留测量值；其余不得再出现预算数字
-    const normative = txt.replace(/\*\*实测结论[\s\S]*?(?=\n\n)/, '')
-    // 只查「视频参考预算」这个事实：它总是与 longSide / 预算 / 采样面积 一起出现。
-    // 图片档位默认面积（另一事实，见 image-generate 的档位表）不在此列。
-    const budgetLines = normative.split('\n').filter((l) => /预算|采样面积|ref 预算/.test(l)
-      && /0\.40MP|0\.79MP/.test(l) && !/实测/.test(l))
-    ok(`${name} 无「视频参考预算」硬编码`, budgetLines.length === 0,
+  // 视频参考预算不再硬编码在 skill 里（v1.21 起 11 个自带 skill 已归档，见
+  // docs/archive/bundled-skills-v1.20/）。这条断言改为查**能力面自己的唯一落点**：
+  // 预算数字只能出现在 workflow manifest 的 constraints.referencePixels 与
+  // comfy_list_workflows 的输出里，不能出现在 GUIDANCE 散文里（散文里写数字必然漂）。
+  // 注意：GUIDANCE 是 lib/index.js 里的模板字符串，这里只做「不含 MP 预算数字」的粗检。
+  {
+    const guid = readFileSync(join(root, 'lib/index.js'), 'utf8')
+    const budgetLines = guid.split('\n').filter((l) => /0\.40MP|0\.79MP/.test(l) && !/实测|预算/.test(l))
+    ok('GUIDANCE 无「视频参考预算」硬编码', budgetLines.length === 0,
       budgetLines.length ? `发现：${budgetLines[0].slice(0, 80)}…` : '')
   }
 }

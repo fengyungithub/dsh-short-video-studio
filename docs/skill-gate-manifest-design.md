@@ -7,6 +7,14 @@
 > 状态：**决策已拍板（§8）；阶段 1–6 已实施**（阶段 4 用真实《渡口》数据做门测试证；
 > 阶段 6 把机制定稿为「项目配置里的门开关 + 多 skill 严格合并 + 手动覆盖」）。
 > 本文所有现状数字与代码位置均经实测核对。
+>
+> ⚠ **2026-11-25 更正**：本文 §1 与 §3.1 把 `h3` / `config` 描述成「常量、不可关、永远开」，
+> **与今天的代码不符**——`GATE_IDS`（`lib/index.js:837`）早已包含二者，`validateGatesDeclaration`
+> 接受任意 `GATE_IDS` 成员，`resolveGatePlan` 的合并逻辑对所有 id 一视同仁；
+> `smoke-skill-gates` 里就有「skill 关掉 config」的用例。
+> 另：`GATE_PROFILES`（按 flow 的门画像）已由决策 **D1** 决定**整体删除**
+> （见 [refactor-skill-first-architecture.md](refactor-skill-first-architecture.md) §4.3），
+> 届时门基线改为「契约门恒开 + 流程门恒关 + skill 声明与手动开关决定」。
 
 ---
 
@@ -16,10 +24,10 @@
 
 | # | 门 | 代码 | 拦截工具 | **开关来源** | 防死循环 | 依赖的项目模型 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | H3 提示词契约门 | `makeH3PromptGateListener` | 视频生成 | **常量** `H3_PROMPT_GATE`（无 env、无 profile） | 2 次后降级 | 提示词契约（可声明覆盖） |
+| 1 | H3 提示词契约门 | `makeH3PromptGateListener` | 视频生成 | 常量 `H3_PROMPT_GATE` + **`gateEnabled(project,'h3')`**（可被声明关掉） | 2 次后降级 | 提示词契约（可声明覆盖） |
 | 2 | 镜头表一致性门 | `makePlanGateListener` | 视频生成 | `gateOn('plan')` 按 flow | 2 次 | 七列镜头表 + 镜号 |
 | 3 | 逐镜自检门 | `makeShotGateListener` | 视频生成 | `gateOn('shot')` + `settings.shotGate` 强度档 | 2 次 | `params.shot` / `checkFrames` |
-| 4 | 配置门（含 3D 白模顺序门） | `makeConfigGateListener`（`prepend`） | 任意生成 / 写节点 | **常量 + env**，**不走 profile、永远开** | 3 次；顺序门**不降级** | **配置卡**、画布比例、白模蓝图 |
+| 4 | 配置门（含 3D 白模顺序门） | `makeConfigGateListener`（`prepend`） | 任意生成 / 写节点 | **常量 + `gateEnabled(project,'config')`**（可被声明关掉）+ env | 3 次；顺序门**不降级** | **配置卡**、画布比例、白模蓝图 |
 | 5 | 创作批准门 | `makeApprovalGateListener` | 图/视频/渲染/写节点/拼接 | `gateOn('approval')` + env | **无降级（硬门）** | 批准账本（ask 凭据） |
 | 6 | 制片门 | `makeProductionGateListener` | 视频生成 | `gateOn('production')` + env | 2 次 | `series/production-state.json` |
 | 7 | 地理门 | `makeGeographyGateListener` | 视频生成 | **`settings.geographyGate` 布尔**（不走 profile） | 2 次 | 镜头表「参考锚点」+ 空间地理卡 |
@@ -29,10 +37,15 @@
 ### 1.1 四种互不统一的开关机制
 
 ```
+（改造前）
 常量（不可关）      → h3、config
 按 flow 的画像表    → plan、shot、approval、production
 独立 settings 布尔  → geographyGate、spaceGate
 环境变量            → 各自为政：CONFIG_GATE / APPROVAL_GATE / PRODUCTION_GATE / BLOCKOUT_ORDER_GATE
+
+（今天）
+全部走 resolveGatePlan()：flow 画像 → skill 声明严格合并 → 手动覆盖；
+h3 / config 也在这套解析里，可被声明关掉。flow 画像本身已决定删除（决策 D1）。
 ```
 
 现有画像表（`GATE_PROFILES`，`lib/index.js:811`）：

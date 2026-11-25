@@ -44,3 +44,4 @@ deliverables/
 
 # 分析文档里的测试样图（体积大、可重新生成）
 docs/analysis/h3-image/samples/
+@/skills/character-refs/config.local.json

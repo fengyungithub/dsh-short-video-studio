@@ -35,7 +35,11 @@ const TMP = join(TMP_ROOT, `${process.pid}-${Date.now().toString(36)}`)
 const SCEN_DIR = join(TMP, 'scenarios')
 const OUT_DIR = join(TMP, 'out')
 const CLI = join(ROOT, 'scripts', 'skill-dryrun.mjs')
-const SKILL = 'video-generate'
+// v1.21：自带 skill 换成 shuohao 管线（video-generate / story-short-generator 已下线，见 skills/FORK.md）。
+// 试运行引擎对 skill 的主体要求只有两条：① 能被 loadSkill 读到 front-matter ② 场景步骤至少有一步
+// 能挂到它的 STEP 上。选 novel-storyboard 是因为它是管线的**消费端**——离插件工具最近
+// （出分镜图、出视频、拼接都发生在它之后），试运行才有意义。
+const SKILL = 'novel-storyboard'
 const VERBOSE = process.argv.includes('--verbose')
 const KEEP = process.argv.includes('--keep')
 const jobsFlag = process.argv.indexOf('--jobs')

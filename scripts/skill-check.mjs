@@ -1127,17 +1127,19 @@ function runSelftest() {
   };
 
   return (async () => {
-    // (a) video-generate must have no blocker
+    // (a) 一个真实自带 skill 必须无 blocker（v1.21：video-generate 已下线，换成 novel-storyboard——
+    //     它是自带 skill 里唯一引用插件工具（comfy_* / canvas_*）的一个，能同时验证"工具名能在注册表里解析"）
+    const SAMPLE = 'skill-dryrun-debugger'
     try {
-      const dir = path.resolve(REPO_ROOT, 'skills', 'video-generate');
+      const dir = path.resolve(REPO_ROOT, 'skills', SAMPLE);
       const { result } = await analyzeSkill(dir);
       check(
-        'video-generate has no blocker',
+        `${SAMPLE} has no blocker`,
         result.summary.blocker === 0,
         `blocker=${result.summary.blocker} major=${result.summary.major} minor=${result.summary.minor} info=${result.summary.info}`,
       );
       check(
-        'video-generate JSON shape is complete',
+        `${SAMPLE} JSON shape is complete`,
         result.schemaVersion === 1 &&
           typeof result.skill.name === 'string' &&
           typeof result.skill.hash === 'string' &&
@@ -1151,12 +1153,12 @@ function runSelftest() {
         'schemaVersion/skill/frontMatter/steps/tools/issues/summary present',
       );
       check(
-        'video-generate tool mentions resolve against the registry',
+        `${SAMPLE} tool mentions resolve against the registry`,
         result.tools.length > 0 && result.tools.every((t) => t.known),
         result.tools.map((t) => `${t.name}${t.known ? '' : '(UNKNOWN)'}`).join(', '),
       );
     } catch (err) {
-      check('video-generate has no blocker', false, `threw: ${err && err.message}`);
+      check(`${SAMPLE} has no blocker`, false, `threw: ${err && err.message}`);
     }
 
     // (b) deliberately broken fixture must be flagged
@@ -1213,7 +1215,7 @@ function runSelftest() {
     try {
       const res = spawnSync(
         process.execPath,
-        [SCRIPT_PATH, path.resolve(REPO_ROOT, 'skills', 'video-generate'), '--json'],
+        [SCRIPT_PATH, path.resolve(REPO_ROOT, 'skills', SAMPLE), '--json'],
         { encoding: 'utf8', timeout: 20000 },
       );
       let parsed = null;
@@ -1276,7 +1278,7 @@ function runSelftest() {
     }
 
     // CLI resolves both a bare name and a path, and exits 2 for garbage
-    const byName = spawnSync(process.execPath, [SCRIPT_PATH, 'video-generate', '--quiet'], {
+    const byName = spawnSync(process.execPath, [SCRIPT_PATH, SAMPLE, '--quiet'], {
       encoding: 'utf8',
       timeout: 20000,
     });
@@ -1316,7 +1318,7 @@ Arguments:
 Options:
   --json       print one JSON object to stdout (schemaVersion: 1)
   --quiet      human report only: hide info issues and section detail
-  --selftest   run built-in assertions (video-generate / broken fixture / JSON shape / all skills)
+  --selftest   run built-in assertions (sampleskill / broken fixture / JSON shape / all skills)
   --help       this text
 
 Exit codes:

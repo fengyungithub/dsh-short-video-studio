@@ -12,9 +12,12 @@
 const { _internals } = await import('../lib/index.js')
 const decide = _internals.skillSyncDecision
 const { join } = await import('node:path')
-const { existsSync } = await import('node:fs')
+const { existsSync, readdirSync } = await import('node:fs')
 const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs')
 const { tmpdir } = await import('node:os')
+const { dirname } = await import('node:path')
+const { fileURLToPath } = await import('node:url')
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 let pass = 0
 let fail = 0
@@ -121,7 +124,14 @@ console.log('[5] 端到端：apply() 是否真的不写 ~/.dsh/skills')
   const on = await runApply('on')
   ok('DSH_SVS_SKILL_SYNC=on：apply() 会装 skills', existsSync(on.skillsDir))
   const installed = existsSync(on.skillsDir) ? (await import('node:fs')).readdirSync(on.skillsDir) : []
-  ok('  装出来的确实是本仓库的 skill', installed.includes('story-short-generator'), installed.join(','))
+  // v1.21：自带 skill 换成 shuohao 管线 + skill-dryrun-debugger（见 skills/FORK.md）。
+  // 断言改为「装出来的就是 <包>/skills/ 里的目录集合」，与具体名字解耦——换 skill 不该改这条测试。
+  {
+    const src = readdirSync(join(root, 'skills'), { withFileTypes: true })
+      .filter((d) => d.isDirectory()).map((d) => d.name).sort()
+    const got = [...installed].sort()
+    ok('  装出来的 = <包>/skills/ 的目录集合', JSON.stringify(got) === JSON.stringify(src), `期望 ${src.join(',')} / 实得 ${got.join(',')}`)
+  }
 
   process.env.HOME = SAVE_HOME
   delete process.env.DSH_SVS_SKILL_QUIET

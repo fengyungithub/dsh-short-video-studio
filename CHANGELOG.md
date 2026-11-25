@@ -5,6 +5,45 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — skill 层换血：11 个自带 skill 下线，改挂 shuohao 管线（重构期 0）
+
+> 依据 [`docs/refactor-skill-first-architecture.md`](docs/refactor-skill-first-architecture.md) 决策 D3/D4/D7/D8。
+> 方向：插件只留「能力 + 分档配置 + 门基座 + 画布」，流程全部交给 skill。
+
+**下线 11 个自带 skill**（先逐字节归档到 `docs/archive/bundled-skills-v1.20/`，见那里 README 的取回方法）：
+`story-short-generator` / `short-drama-series-production` / `short-drama-series-writer` /
+`brand-promo-video-generator` / `image-generate` / `video-generate` / `h3-prompt-writing` /
+`h3-image-prompt-writing` / `qwen-image-prompt-writing` / `camera-direction` / `blockout-3d`。
+
+**新随包分发 7 个 skill**：`novel-outline` / `novel-characters` / `novel-art` / `novel-script` /
+`novel-staging` / `novel-storyboard` / `character-refs`（来自 shuohao-skills @ `8af10e0`，
+当前与上游逐字节一致）。`skill-dryrun-debugger` 保留。
+
+> ⚠️ **老用户注意**：`~/.dsh/skills/` 里那 11 个目录带本插件的版本戳，升级后会在启动时被
+> **孤儿回收自动删除**（既有机制，动机是"下线时清掉旧目录，否则新旧触发词打架"）。
+> 不想被回收：`DSH_SVS_SKILL_REFRESH=off` 重启，或 `rm ~/.dsh/skills/<名字>/.dsh-studio-manifest`
+> （无戳目录永不删除）。
+>
+> ⚠️ **`~/.claude/skills/` 下的同名 skill 不受影响**——插件不碰那个目录。若两个根同时有
+> `character-refs` 等，模型会看到两份，建议自行清理。
+
+**只留工具、不留说明书**（决策 D8「方法论归档，工具保留」）：
+`scripts/blockout-*.mjs`、`scripts/spatial-*.mjs`、`scripts/topview-doctor.mjs`、`scripts/cam-to-topview.mjs`
+全部保留，`npm run blockout:*` / `spatial:*` 照常可用；`settings.storyboardMode` 字段保留。
+
+**测试**：
+- 删除 `smoke-skill-contract.mjs`（~80 条断言专门读已下线 skill 的文本）与 `smoke-image-prompt-skill.mjs`
+- `smoke-capability-contract` 里 3 条「skill 无 MP 硬编码」改为查 GUIDANCE（能力面唯一落点）
+- `smoke-skill-gates` §[8] 从「N 家片型 skill 声明与 flow 画像一致」改为「七份 gates.json 都在、
+  都合法、**门集与 note 一致**（`reason` 逐份不同是设计如此）」
+- `smoke-skill-sync` 的「装出来的是本仓库的 skill」改为按目录集合比对（与具体名字解耦）
+
+**文档**：GUIDANCE 的 skill 指针改为 shuohao 管线；`USER-MANUAL` 第 5/6 章加变更提示；
+`docs/skill-gate-manifest-design.md` 更正「`h3`/`config` 是常量不可关」的过期说法。
+
+新增 `skills/FORK.md`：记录本副本相对上游的立场（明确是 fork、接受分叉）与 11 处待实施的
+拍板点强绑定的施工清单。
+
 ### Unreleased — 门开关进项目配置；多 skill 冲突取严格
 
 > 机制定稿（替换阶段 2 的「单来源采纳」）：**用户手动开关 > 多 skill 严格合并 > flow 画像**。

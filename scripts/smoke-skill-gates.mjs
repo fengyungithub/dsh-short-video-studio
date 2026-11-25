@@ -274,36 +274,41 @@ console.log('[7] 真实外部 skill 数据：完全自由的命名也能过（Ph
 }
 
 
-console.log('[8] 自带 skill 的 gates.json 与 flow 画像不得漂移')
+console.log('[8] 自带 skill 的 gates.json 必须存在、合法、七份一致（v1.21：改挂 shuohao 管线）')
 {
+  // v1.21：自带 skill 换成 shuohao 管线（skills/FORK.md）。
+  // 原断言是「N 家片型 skill 的声明与 flow 画像一致」——flow 画像已由决策 D1 整体删除，
+  // 且 shuohao 的 gates.json 是**七份逐字相同**的共享声明（上游设计，note 字段自述"共用同一份"）。
+  // 现在的意图换成：① 七份都在、都合法 ② 七份逐字一致（防某一份被单独改坏，会让门集随加载顺序漂）
+  // ③ 所有自带 gates.json 的声明都能被 resolveGatePlan 吃下且不静默失败。
   const { readFileSync: rf, existsSync: ex } = await import('node:fs')
   const { join: jn } = await import('node:path')
   const here = new URL('..', import.meta.url).pathname
-  // 三个「片型 skill」各自对应一个 flow；声明必须与画像一致（story 额外打开 production 是空转，允许）
-  const cases = [
-    ['story-short-generator', 'story', ['production']],
-    ['short-drama-series-production', 'series', []],
-    ['brand-promo-video-generator', 'brand', []],
-  ]
-  for (const [skill, flow, allowedExtra] of cases) {
+  const pipeline = ['novel-outline', 'novel-characters', 'novel-art', 'novel-script', 'novel-staging', 'novel-storyboard', 'character-refs']
+  // 逐字一致只比对 `gates` 与 `note`：`reason` 是逐 skill 写的（每份解释自己为什么关这些门），
+  // 本来就不该相同。真正必须一致的是「开哪些门 / 关哪些门」——那才是"门集随加载顺序漂"的源头。
+  const texts = new Map()
+  for (const skill of pipeline) {
     const file = jn(here, 'skills', skill, 'gates.json')
     if (!ex(file)) { ok(`${skill} 有 gates.json`, false, '缺失'); continue }
-    const raw = JSON.parse(rf(file, 'utf8'))
-    const v = validateGatesDeclaration(raw)
+    const raw = rf(file, 'utf8')
+    const parsed = JSON.parse(raw)
+    texts.set(skill, `${JSON.stringify(parsed.gates)}\n${String(parsed.note || '')}`)
+    const v = validateGatesDeclaration(JSON.parse(raw))
     ok(`${skill} 的 gates.json 合法`, v.ok, v.error)
     if (!v.ok) continue
-    const declared = resolveGatePlan({ settings: { flow, gates: { source: `skill:${skill}`, reason: v.reason, gates: v.gates } } })
-    const profile = resolveGatePlan({ settings: { flow } })
-    const diff = Object.keys(profile.resolved).filter((k) => profile.resolved[k] !== declared.resolved[k])
-    const unexpected = diff.filter((k) => !allowedExtra.includes(k))
-    ok(`${skill} 的声明与 flow=${flow} 画像是同一套门（漂移会改变现有项目行为）`,
-      unexpected.length === 0, unexpected.map((k) => `${k}:${declared.resolved[k]}`).join(','))
-    ok(`${skill} 不关任何默认开启的门 → 无需人工确认`, declared.needsConfirm === false,
-      JSON.stringify(declared.resolved))
+    const plan = resolveGatePlan({ settings: { gates: { sources: [{ id: `skill:${skill}`, gates: v.gates, reason: v.reason }], manual: {}, confirmed: true } } })
+    ok(`${skill} 的声明被 resolveGatePlan 正常解析`, plan.sources.length === 1 && plan.params !== null, JSON.stringify(plan.resolved))
   }
-  // 轻量入口 / 纯文本 skill 不该带 gates.json（声明会覆盖宿主项目的 flow）
-  for (const skill of ['video-generate', 'image-generate', 'camera-direction', 'h3-prompt-writing', 'qwen-image-prompt-writing', 'short-drama-series-writer']) {
-    ok(`${skill} 不带 gates.json（声明会覆盖宿主项目的门策略）`, !ex(jn(here, 'skills', skill, 'gates.json')))
+  if (texts.size) {
+    const [first, ...rest] = [...texts.entries()]
+    const drift = rest.filter(([, t]) => t !== first[1]).map(([n]) => n)
+    ok(`七份 gates.json 的门集与 note 一致（reason 逐份不同是设计如此；防单份改坏让门集随加载顺序漂）`, drift.length === 0,
+      drift.length ? `与 ${first[0]} 不一致：${drift.join(', ')}` : '')
+  }
+  // 没有声明门集的 skill 不该带 gates.json（带一份会覆盖宿主项目的门策略）
+  for (const skill of ['skill-dryrun-debugger']) {
+    ok(`${skill} 不带 gates.json`, !ex(jn(here, 'skills', skill, 'gates.json')))
   }
 }
 

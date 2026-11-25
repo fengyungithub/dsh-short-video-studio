@@ -1,0 +1,7 @@
+# dsh-short-video-studio 安装标记
+# 本目录由插件安装逻辑分发：内容未被修改时会随插件升级自动刷新；
+# 一旦内容哈希与安装记录不符（= 用户改过），插件不再覆盖，只在日志里提示。
+# 来源：shuohao-skills fork（见 skills/FORK.md，上游 @ 8af10e0）
+name: novel-art
+source: bundled
+upstream: shuohao-skills@8af10e0
