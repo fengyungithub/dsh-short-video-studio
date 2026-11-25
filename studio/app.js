@@ -463,16 +463,11 @@ import { markdownToHtml } from './markdown.js'
       // ---- 门开关 -------------------------------------------------------------
       // 每道门一个勾选框。勾选/取消写进 settings.gates.manual（优先级最高，
       // 压过所有 skill 声明）——skill 只能建议，用户永远能一票否决。
-      const GATE_LABELS = [
-        ['h3', 'H3 提示词契约', '校验视频提示词的分段结构'],
-        ['plan', '镜头表一致性', '按七镜头表对账台词/时长/声线'],
-        ['shot', '逐镜自检', '每镜抽帧核对后才能渲下一镜'],
-        ['config', '项目配置', '要求配置卡；关掉后不注入项目级缺省'],
-        ['approval', '创作批准', '资产/镜头表/分镜/片段需人工批准'],
-        ['production', '系列制片', '校验制片状态与包版本'],
-        ['geography', '空间地理', '校验墙位字段与地标可见性'],
-        ['space', '空间对账', '同场景接/硬切要做跨镜对账'],
-      ]
+      // v1.21：门的清单**只从后端读**（GET /canvas/state 的 gateCatalog）。
+      // 这里曾经硬编码过一份 8 道旧门的副本，后端后来加到 10 道（含 capacity / shotTable）
+      // 就悄悄漂了——前端显示的门和后端真在跑的门不是一回事。现在前端只渲染，不维护。
+      const GATE_LABELS = (Array.isArray(gatePlan?.catalog) ? gatePlan.catalog : [])
+        .map((g) => [g.id, g.zh || g.id, g.note || '', g.kind || 'flow', g.default === true])
       const gateManual = { ...((gatePlan && gatePlan.manual) || {}) }
       const gateDirty = {}
       if (gatePlan) {
@@ -488,7 +483,13 @@ import { markdownToHtml } from './markdown.js'
           : `当前合并自 ${(gatePlan.sources || []).map((x) => x.id).join(' + ') || gatePlan.source}（多份声明冲突时取严格）`
         hint.textContent = `${srcLabel}。这里勾选会写进项目配置，优先级高于所有 skill 声明。`
         sec.appendChild(hint)
-        for (const [id, label, desc] of GATE_LABELS) {
+        if (!GATE_LABELS.length) {
+          const none = document.createElement('p')
+          none.className = 'form-note'
+          none.textContent = '（后端没有下发门清单——请确认插件版本与界面版本一致）'
+          sec.appendChild(none)
+        }
+        for (const [id, label, desc, kind, isDefault] of GATE_LABELS) {
           const row = document.createElement('label')
           row.className = 'config-gate-row'
           const cb = document.createElement('input')
@@ -508,7 +509,9 @@ import { markdownToHtml } from './markdown.js'
           txt.textContent = label
           row.appendChild(txt)
           const sub = document.createElement('em')
-          sub.textContent = desc
+          // kind 让用户一眼看出"这是能力契约还是某家流程的门"；
+          // 缺省开着的门（契约门）额外标出来，避免以为它是可随便关的流程门
+          sub.textContent = `${kind === 'contract' ? '[契约门]' : '[流程门]'} ${desc}${isDefault ? '（缺省开）' : ''}`
           row.appendChild(sub)
           sec.appendChild(row)
         }

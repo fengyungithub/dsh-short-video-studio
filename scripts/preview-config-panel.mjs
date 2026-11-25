@@ -60,10 +60,24 @@ const server = createServer((req, res) => {
       configured: true,
       cardNodeId: 'cfg-s-preview',
       gates: {
-        source: 'flow', flow: 'story', confirmed: false, needsConfirm: false, autoConfirmed: false,
+        // v1.21：flow 已删除，门基线是常量（契约门开 / 流程门关）
+        source: 'baseline', confirmed: false, needsConfirm: false, autoConfirmed: false,
         reason: '', params: {},
-        resolved: { h3: true, plan: true, shot: true, config: true, approval: true, production: false, geography: false, space: false },
+        resolved: { h3: true, capacity: true, shotTable: true, plan: true, shot: false, config: false, approval: false, production: false, geography: false, space: false },
         sources: [], manual: {},
+        // 门的人读清单由后端下发（前端只渲染）——这里模拟后端 GATE_CATALOG
+        catalog: [
+          { id: 'h3', zh: 'H3 提示词契约', kind: 'contract', note: '校验视频提示词的分段结构', default: true },
+          { id: 'capacity', zh: '容量（帧数上下限）', kind: 'contract', note: '帧数必须在训练区间内且落在网格上', default: true },
+          { id: 'shotTable', zh: '镜头表一致性', kind: 'flow', note: '按镜头表逐条对账台词 / 时长 / 声线', default: false },
+          { id: 'plan', zh: '镜头表一致性（旧名 plan）', kind: 'flow', note: 'shotTable 的别名，两者等价', default: false },
+          { id: 'shot', zh: '逐镜自检', kind: 'flow', note: '每镜渲完必须抽帧核对才能渲下一镜', default: false },
+          { id: 'config', zh: '项目配置', kind: 'flow', note: '要求先建项目配置卡', default: false },
+          { id: 'approval', zh: '创作批准', kind: 'flow', note: '资产卡 / 镜头表 / 分镜 / 片段需人工批准', default: false },
+          { id: 'production', zh: '系列制片', kind: 'flow', note: '系列模式校验制片阶段与包版本', default: false },
+          { id: 'geography', zh: '空间地理', kind: 'flow', note: '校验镜头表的墙位字段与地标可见性', default: false },
+          { id: 'space', zh: '空间对账', kind: 'flow', note: '同场景续接 / 硬切镜要做跨镜空间对账', default: false },
+        ],
       },
     })
     return
@@ -154,14 +168,24 @@ try {
   ok('面板有分镜模式', await page.evaluate(() => [...document.querySelectorAll('.config-row')].some((r) => r.querySelector('.config-label')?.textContent === '分镜模式')))
   // 门开关区块：服务端解析结果投影到面板上，每道门一行
   const gateRows = await page.$$eval('.config-gate-row', (els) => els.length)
-  ok('面板有门开关区块（8 道门）', gateRows === 8, String(gateRows))
-  ok('门开关显示当前解析结果（story 下 plan 为开）', await page.evaluate(() => {
+  // v1.21：门清单从后端下发（10 道，含 capacity / shotTable），前端不再硬编码
+  ok('面板门开关行数 = 后端下发的门数（10）', gateRows === 10, String(gateRows))
+  ok('契约门与流程门分得开', await page.evaluate(() => {
+    const txt = [...document.querySelectorAll('.config-gate-row')].map((r) => r.textContent).join('|')
+    return txt.includes('[契约门]') && txt.includes('[流程门]')
+  }))
+  ok('缺省开的门被标出来', await page.evaluate(() => {
+    const row = [...document.querySelectorAll('.config-gate-row')].find((r) => r.textContent.includes('容量'))
+    return Boolean(row && row.textContent.includes('缺省开'))
+  }))
+  ok('门开关显示当前解析结果（shotTable 为开）', await page.evaluate(() => {
     const row = [...document.querySelectorAll('.config-gate-row')].find((r) => r.textContent.includes('镜头表一致性'))
     return Boolean(row && row.querySelector('input')?.checked)
   }))
   // 勾掉一道门 → 保存请求里应带 gateOverrides
   await page.evaluate(() => {
-    const row = [...document.querySelectorAll('.config-gate-row')].find((r) => r.textContent.includes('镜头表一致性'))
+    // v1.21：正式名是 shotTable（plan 是别名）。这里勾掉 shotTable 这一行。
+    const row = [...document.querySelectorAll('.config-gate-row')].find((r) => r.textContent.includes('镜头表一致性') && !r.textContent.includes('旧名'))
     const cb = row.querySelector('input')
     cb.checked = false
     cb.dispatchEvent(new Event('change', { bubbles: true }))
@@ -197,7 +221,7 @@ try {
   ok('保存后提交 patch', savedPatch && savedPatch.patch && savedPatch.patch.aspectRatio === '9:16')
   ok('保存时带上 gateOverrides（面板上的门开关真的写回服务端）',
     Boolean(savedPatch && savedPatch.patch && savedPatch.patch.gateOverrides
-      && savedPatch.patch.gateOverrides.plan === false),
+      && savedPatch.patch.gateOverrides.shotTable === false),
     JSON.stringify(savedPatch && savedPatch.patch && savedPatch.patch.gateOverrides))
   ok('保存带 expectedRev=4', savedPatch && savedPatch.expectedRev === 4)
   await page.waitForFunction(() => document.getElementById('meta').textContent.includes('9:16'), { timeout: 5000 })

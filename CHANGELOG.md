@@ -5,6 +5,29 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 门的清单收归后端唯一下发（配置面板不再漂）
+
+**问题（用户从画布 UI 发现的）**：「⚙ 配置」面板里的门开关**与后端实际在跑的门不是一回事**——
+前端 `studio/app.js` 硬编码了一份 8 道旧门的清单，而后端期 1 之后已经是 10 道
+（新增 `capacity`，`plan` 改名 `shotTable`）。连带三处旧文案：
+「按**七**镜头表对账」（`plan` 本就是某家 skill 的私货）、「要求配置卡」（`config` 现在默认关）。
+
+**根因**：同一份门清单在前后端各维护一份 = 必然漂。这正是重构要消灭的那类问题。
+
+**修法（方案 B：结构修）**：
+- 后端新增 **`GATE_CATALOG`**（`id / zh / kind / note / default`），成为门的**唯一人读定义**；
+  `GATE_IDS_ZH` / `GATE_NOTES` 改为从它派生，不再单独维护
+- `GET /canvas/state` 与 `canvas_get_state` 都下发 `gateCatalog`（**agent 与面板同源**）
+- `studio/app.js` 删掉硬编码清单，只渲染后端下发的；行内标注 **`[契约门]` / `[流程门]`** 与「缺省开」
+- **配置卡**的门区块也改为按 `GATE_CATALOG` 渲染，来源文案「片型画像」→「契约门（恒开）/ 缺省基线」
+
+**顺带修掉一个真 bug**：门别名 `plan ↔ shotTable` 的同步**只做了单向**（别名→正式名）。
+用户在面板上勾 `shotTable` 时 `plan` 留在旧值，两行显示不一致，而按 `plan` 判定的代码读到的是错的。
+已修成双向，并加回归断言（`smoke-gate-plan` §[3.5]，4 项）。
+
+**测试**：`preview-config-panel` 19 项（门行数改为断言"= 后端下发的门数"，新增"契约/流程分得开"
+"缺省开的门被标出来"两条）。全量 `npm run smoke` EXIT=0。
+
 ### Unreleased — 数据集投影与回写（重构期 3）
 
 > 依据 [`docs/refactor-skill-first-architecture.md`](docs/refactor-skill-first-architecture.md) §5 + 决策 **D2 / Q-A…Q-E**。

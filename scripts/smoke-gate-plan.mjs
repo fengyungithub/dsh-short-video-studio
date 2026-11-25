@@ -100,6 +100,19 @@ console.log('[3] 无声明 = 常量基线（契约门开 / 流程门关）')
   ok('settings 里没有 flow 字段', normalizeSettings({}, { project: null, root: '' }).flow === undefined)
 }
 
+console.log('[3.5] 别名双向同步：plan ↔ shotTable 是同一道门')
+{
+  const withManual = (m) => resolveGatePlan({ settings: { gates: { sources: [], manual: m, confirmed: true } } }).resolved
+  const a = withManual({ shotTable: true })
+  ok(a.plan === true && a.shotTable === true, '手动开 shotTable → plan 跟着开', JSON.stringify([a.plan, a.shotTable]))
+  const b = withManual({ plan: true })
+  ok(b.plan === true && b.shotTable === true, '手动开 plan → shotTable 跟着开', JSON.stringify([b.plan, b.shotTable]))
+  const c = withManual({ shotTable: false })
+  ok(c.plan === false && c.shotTable === false, '手动关 shotTable → 两个都关', JSON.stringify([c.plan, c.shotTable]))
+  const e = withManual({})
+  ok(e.plan === false && e.shotTable === false, '没手动值 → 两个都按基线（关）')
+}
+
 console.log('[4] 空/异常输入不抛')
 {
   for (const p of [null, undefined, {}, { settings: null }]) {
