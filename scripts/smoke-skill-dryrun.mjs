@@ -186,6 +186,15 @@ const checkOf = (rep, kind) => (rep?.checks || []).find((c) => c.kind === kind)
 const blocking = (rep) => (rep?.findings || []).filter((f) => f.severity === 'blocker' || f.severity === 'major')
 const failedChecks = (rep) => (rep?.checks || []).filter((c) => c.status !== 'pass')
 
+// v1.21（决策 D1）：config 门缺省关，「未建卡先出图」不再被自动拦。
+// 要构造这条负例，必须**显式声明** config 门——这正是 D1 的意图：门由 skill 声明，不由片型推断。
+const CONFIG_GATE_PLAN = {
+  schemaVersion: 1,
+  reason: '本场景显式声明 config 门，用来构造「未建卡被拒」的负例',
+  gates: { config: { on: true } },
+}
+const withConfigGate = (args = {}) => ({ ...args, gatePlan: CONFIG_GATE_PLAN, gatesConfirmed: true })
+
 function scenarioHappy({ withDeny = true } = {}) {
   const steps = []
   if (withDeny) {
@@ -199,7 +208,7 @@ function scenarioHappy({ withDeny = true } = {}) {
   steps.push(
     {
       id: 'S1', kind: 'tool', source: 'SKILL.md#流程', tool: 'canvas_set_state',
-      args: { flow: 'free', aspectRatio: '16:9', mode: 'fast', imageTier: 'fast' },
+      args: withConfigGate({ aspectRatio: '16:9', mode: 'fast', imageTier: 'fast' }),
       expect: { ok: true },
     },
     {
@@ -219,7 +228,7 @@ function scenarioHappy({ withDeny = true } = {}) {
     schemaVersion: 1,
     skill: SKILL,
     name: 'happy',
-    description: '最简链路：配置门先拒一次 → 建配置卡 → 出角色卡 → 出片',
+    description: '最简链路：显式声明 config 门 → 未建卡出图被拒一次 → 建配置卡 → 出角色卡 → 出片',
     steps,
     checks: [
       { id: 'C1', kind: 'node-exists', title: '角色卡', nodeKind: 'image' },
@@ -309,7 +318,7 @@ async function main() {
     steps: [
       {
         id: 'S1', kind: 'tool', source: 'SKILL.md#流程', tool: 'canvas_set_state',
-        args: { flow: 'free', aspectRatio: '16:9', mode: 'fast' }, expect: { ok: true },
+        args: withConfigGate({ aspectRatio: '16:9', mode: 'fast' }), expect: { ok: true },
       },
       {
         id: 'S2', kind: 'tool', source: 'SKILL.md#流程', tool: 'comfy_generate_video',
@@ -328,7 +337,7 @@ async function main() {
     steps: [
       {
         id: 'A1', kind: 'tool', source: 'SKILL.md#流程', tool: 'canvas_set_state',
-        args: { flow: 'free' }, expect: { ok: true },
+        args: { aspectRatio: '16:9' }, expect: { ok: true },
       },
       {
         id: 'A2', kind: 'tool', source: 'SKILL.md#流程', tool: 'comfy_generate_video',
@@ -363,6 +372,17 @@ async function main() {
     schemaVersion: 1,
     skill: SKILL,
     name: 'expected-deny',
+    // v1.21：config 门缺省关。要构造"未建卡被拒"，画布必须**一开始**就是
+    // 「没有配置卡 + 显式声明 config 门」。不能用 canvas_set_state 构造——它写任何配置
+    // 都会把项目置 configured=true，"未建卡"这个前提就没了。
+    preset: {
+      project: {
+        settings: {
+          aspectRatio: '16:9',
+          gates: { sources: [{ id: 'skill:test', reason: '本场景显式声明 config 门', gates: { config: { on: true } } }], manual: {}, confirmed: true },
+        },
+      },
+    },
     steps: [
       {
         id: 'N1', kind: 'tool', source: 'SKILL.md#流程', tool: 'comfy_generate_video',
@@ -382,7 +402,7 @@ async function main() {
     steps: [
       {
         id: 'S1', kind: 'tool', source: 'SKILL.md#流程', tool: 'canvas_set_state',
-        args: { flow: 'free' }, expect: { ok: true },
+        args: { aspectRatio: '16:9' }, expect: { ok: true },
       },
     ],
     checks: [{ id: 'C1', kind: 'coverage', require: ['STEP 99'] }],
@@ -411,7 +431,7 @@ async function main() {
     steps: [
       {
         id: 'S1', kind: 'tool', source: 'SKILL.md#流程', tool: 'canvas_set_state',
-        args: { flow: 'free', aspectRatio: '9:16' }, expect: { ok: true },
+        args: { aspectRatio: '9:16' }, expect: { ok: true },
       },
       {
         id: 'S2', kind: 'tool', source: 'SKILL.md#流程', tool: 'canvas_write_node',
@@ -435,7 +455,7 @@ async function main() {
     steps: [
       {
         id: 'S1', kind: 'tool', source: 'SKILL.md#流程', tool: 'canvas_set_state',
-        args: { flow: 'free', aspectRatio: '1:1', mode: 'fast' }, expect: { ok: true },
+        args: { aspectRatio: '1:1', mode: 'fast', gatePlan: CONFIG_GATE_PLAN, gatesConfirmed: true }, expect: { ok: true },
       },
       {
         id: 'S2', kind: 'tool', source: 'SKILL.md#流程', tool: 'comfy_generate_image',
@@ -466,7 +486,7 @@ async function main() {
     name: 'ask-ledger',
     description: 'user 步骤带 ask（模拟用户答选项卡）→ canvas_approve 能绑上人工凭据',
     steps: [
-      { id: 'S1', kind: 'tool', source: 'SKILL.md#ask', tool: 'canvas_set_state', args: { flow: 'story', aspectRatio: '9:16', mode: 'fast' }, expect: { ok: true } },
+      { id: 'S1', kind: 'tool', source: 'SKILL.md#ask', tool: 'canvas_set_state', args: { aspectRatio: '9:16', mode: 'fast', gatePlan: { schemaVersion: 1, reason: '本场景显式声明 approval 门', gates: { approval: { on: true }, config: { on: true } } }, gatesConfirmed: true }, expect: { ok: true } },
       { id: 'S2', kind: 'tool', source: 'SKILL.md#ask', tool: 'comfy_generate_image', args: { prompt: 'a girl portrait', title: 'Mia 角色卡·三视图', character: 'Mia', card_variant: 'three', tier: 'fast' }, expect: { ok: true, mediaKind: 'images' } },
       { id: 'U1', kind: 'user', source: 'SKILL.md#ask', note: '用户选「锁定角色设计」', ask: { questions: [{ id: 'lock', question: 'Mia 的角色设计可以锁定吗？', options: [{ label: '锁定并继续' }, { label: '重出角色卡' }] }], answers: [{ id: 'lock', selected: ['锁定并继续'] }] } },
       { id: 'S3', kind: 'tool', source: 'SKILL.md#ask', tool: 'canvas_approve', args: { target: 'assets' }, expect: { ok: true } },

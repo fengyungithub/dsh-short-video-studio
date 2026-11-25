@@ -345,13 +345,6 @@ import { markdownToHtml } from './markdown.js'
 
   // ---- 项目配置（STEP 0）：画布「⚙ 配置」面板 ---------------------------------
   // 真相源是项目 settings（服务端 applyProjectConfig）；面板只是它的编辑投影。
-  const CONFIG_FLOW_OPTIONS = [
-    ['story', 'story（单片故事）'],
-    ['series', 'series（连续短剧单集）'],
-    ['brand', 'brand（品牌宣传）'],
-    ['ecommerce', 'ecommerce（电商）'],
-    ['free', 'free（自由）'],
-  ]
   const CONFIG_STYLE_OPTIONS = [
     ['', '（未设）'],
     ['cinematic-live-action', '电影真人写实'],
@@ -363,7 +356,6 @@ import { markdownToHtml } from './markdown.js'
     ['guofeng-xianxia', '国风仙侠 3D'],
   ]
   const CONFIG_FIELD_DEFS = [
-    { key: 'flow', label: '片型 flow', type: 'select', options: CONFIG_FLOW_OPTIONS, note: '决定启用哪些流程门' },
     { key: 'aspectRatio', label: '画幅', type: 'text', list: ['16:9', '9:16', '1:1', '4:3'] },
     { key: 'duration', label: '总时长', type: 'text', list: ['30 秒', '60 秒', '90 秒', '120 秒'] },
     { key: 'audioMode', label: '音频模式', type: 'select', options: [['silent', 'silent（静音）'], ['dialogue-led', 'dialogue-led（对白）'], ['narration-led', 'narration-led（旁白）']] },
@@ -383,7 +375,7 @@ import { markdownToHtml } from './markdown.js'
     { key: 'storyboardMode', label: '分镜模式', type: 'select', options: [['text', '文本（默认）'], ['pencil', '文本 + 铅笔图'], ['blockout3d', '文本 + 3D 白模视频']], note: 'blockout3d：生成前要求本镜白模视频 + 白模批准' },
   ]
   const CONFIG_LABELS = Object.fromEntries(CONFIG_FIELD_DEFS.map((d) => [d.key, d.label]))
-  const CONFIG_BREAKING = new Set(['flow', 'aspectRatio', 'duration', 'audioMode', 'delivery', 'characterCardVariant', 'voicePlan', 'subtitles', 'language', 'style', 'bgmMode'])
+  const CONFIG_BREAKING = new Set(['aspectRatio', 'duration', 'audioMode', 'delivery', 'characterCardVariant', 'voicePlan', 'subtitles', 'language', 'style', 'bgmMode'])
 
   function openConfigPanel() {
     ;(async () => {
@@ -491,8 +483,8 @@ import { markdownToHtml } from './markdown.js'
         sec.appendChild(h)
         const hint = document.createElement('p')
         hint.className = 'form-note'
-        const srcLabel = gatePlan.source === 'flow'
-          ? '当前按片型画像（未采纳任何 skill 声明）'
+        const srcLabel = gatePlan.source === 'baseline'
+          ? '当前按缺省基线（契约门开 / 流程门关；未采纳任何 skill 声明）'
           : `当前合并自 ${(gatePlan.sources || []).map((x) => x.id).join(' + ') || gatePlan.source}（多份声明冲突时取严格）`
         hint.textContent = `${srcLabel}。这里勾选会写进项目配置，优先级高于所有 skill 声明。`
         sec.appendChild(hint)
@@ -549,7 +541,7 @@ import { markdownToHtml } from './markdown.js'
         }
         const breaking = Object.keys(patch).filter((k) => CONFIG_BREAKING.has(k))
         const hasArtifacts = (project.nodes || []).some((n) => !n.params?.configCard)
-        if ((breaking.length || patch.flow) && hasArtifacts) {
+        if (breaking.length && hasArtifacts) {
           const ok = await modal(
             '将改动：' + Object.keys(patch).map((k) => CONFIG_LABELS[k] || k).join(' / ') +
             '\n这会改变后续生成与已有产物的有效性；已出片段不会自动删除。仍然保存？',
@@ -1523,7 +1515,6 @@ import { markdownToHtml } from './markdown.js'
       + (project.settings?.duration ? ' · 时长 ' + project.settings.duration : '')
       + ' · 音频 ' + (project.settings?.audioMode || 'silent')
       + ' · 档位 ' + (project.settings?.mode || 'quality')
-      + ' · 片型 ' + (project.settings?.flow || 'free')
       + (project.settings?.configured ? ' · rev ' + (project.settings?.rev || 0) : ' · 未配置')
       + (project.settings?.characterCardVariant ? ' · 角色卡 ' + (project.settings.characterCardVariant === 'three' ? '三视图' : '单视图') : '')
       + ' · 审查 ' + (project.settings?.reviewMode === 'batch' ? '批量' : '逐镜')

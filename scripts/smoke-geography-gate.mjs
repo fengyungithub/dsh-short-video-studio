@@ -73,6 +73,13 @@ const row = (id, ref, cont = '起链') => `| ${id} / 5s | ${cont} | ${cont} | ${
   ok(parsed.shots[0].geo?.visible.length === 2, 'S01 geo.visible 2 个方向')
 }
 
+// v1.21（决策 D1）：流程门默认关，门集不再由"片型"推断；本测试显式声明它要验的门。
+function declareGates(ids, reason) {
+  const gates = {}
+  for (const id of ids) gates[id] = { on: true }
+  return { sources: [{ id: 'skill:test', gates, reason: reason || '本测试显式声明这些门' }], manual: {}, confirmed: true }
+}
+
 // ---------- 2. auditGeography ----------
 console.log('# auditGeography')
 const GOOD_REF = '固定地标：stair-edge、giant-pond；可见墙：N、W；画外墙：S；屏幕左：W；屏幕右：E；绑定：scene:00d962cd'
@@ -80,7 +87,9 @@ const BAD_INVISIBLE = '固定地标：stone-window；可见墙：N；画外墙�
 const NO_FIELDS = '固定地标：stair-edge；绑定：scene:00d962cd'
 function projectWith(rows, geographyGate = false) {
   return {
-    settings: { geographyGate },
+    // v1.21（决策 D1）：地理门也要声明才生效；这里让 settings.geographyGate 同时驱动声明，
+    // 保持「geographyGate=true 就拦」的既有语义（spatial 合并见期 1-6）。
+    settings: { geographyGate, ...(geographyGate ? { gates: declareGates(['geography', 'plan'], '本测试验证地理门') } : {}) },
     nodes: [
       { id: 'geo', kind: 'text', title: '空间地理卡 · 测试', content: CARD },
       { id: 't', kind: 'table', title: '七列镜头表', content: [HEAD, SEP, ...rows].join('\n') },
@@ -122,7 +131,7 @@ mkdirSync(canvasDir, { recursive: true })
 function writeProject(rows, geographyGate) {
   writeFileSync(join(canvasDir, 'project.json'), JSON.stringify({
     schemaVersion: 1, sessionId: sid,
-    settings: { flow: 'story', configured: true, geographyGate },
+    settings: { configured: true, geographyGate, ...(geographyGate ? { gates: declareGates(['plan', 'geography'], '本测试验证地理门') } : {}) },
     approvals: {}, nodes: projectWith(rows, geographyGate).nodes,
   }, null, 2), 'utf8')
 }

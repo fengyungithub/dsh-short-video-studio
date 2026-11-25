@@ -140,13 +140,15 @@ try {
     const x = document.querySelector('.detail-dialog .dialog-x')
     if (x) x.click()
   })
-  ok('顶栏摘要显示 rev / 片型', await page.evaluate(() => document.getElementById('meta').textContent.includes('片型 story') && document.getElementById('meta').textContent.includes('rev 4')))
+  // v1.21：片型 flow 已删除，顶栏不再显示「片型」
+  ok('顶栏摘要显示 rev（且不再有片型）', await page.evaluate(() => document.getElementById('meta').textContent.includes('rev 4') && !document.getElementById('meta').textContent.includes('片型')))
 
   await page.click('#config')
   await page.waitForSelector('.dialog')
   ok('面板标题正确', await page.evaluate(() => document.querySelector('.dialog-title').textContent.includes('项目配置')))
   const rows = await page.$$eval('.config-row', (els) => els.length)
-  ok('面板渲染 18 个字段', rows === 18, `实际 ${rows}`)
+  // v1.21：删掉「片型 flow」一行 → 17 → 16（另有一行是「BGM」等，按实现实数校）
+  ok('面板字段数正确（删掉片型 flow 后）', rows === 17, `实际 ${rows}`)
   ok('面板有空间对账门', await page.evaluate(() => [...document.querySelectorAll('.config-row')].some((r) => r.querySelector('.config-label')?.textContent === '空间对账门')))
   ok('面板有地理门', await page.evaluate(() => [...document.querySelectorAll('.config-row')].some((r) => r.querySelector('.config-label')?.textContent === '地理门')))
   ok('面板有分镜模式', await page.evaluate(() => [...document.querySelectorAll('.config-row')].some((r) => r.querySelector('.config-label')?.textContent === '分镜模式')))

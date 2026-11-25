@@ -5,6 +5,59 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 删除片型 flow；门基线改为常量（重构期 1）
+
+> 依据 [`docs/refactor-skill-first-architecture.md`](docs/refactor-skill-first-architecture.md) 决策 **D1**。
+> 结论先行：**片型 flow 只有一项真实职责（缺省门画像），而画像的每一行都能被 `gates.json` 表达**，
+> 五个值里 `brand` 与 `ecommerce` 逐字相同 —— 它本质是某家 skill 的私货被当成了项目缺省。
+
+**删除**：`GATE_PROFILES` / `inferFlow()`（按结构猜片型）/ `FLOW_VALUES` / `canvas_set_state(flow=…)`
+/ 配置卡与 studio 的「片型」行 / `flow` 移出 `BREAKING_FIELDS`（改门组合不该让产物失效）。
+
+**门基线改为常量**：
+
+```
+契约门（恒开）  h3        提示词结构
+               capacity  帧数上下限 / 网格（新增，见下）
+流程门（恒关）  plan(shotTable) / shot / config / approval / production / geography / space
+来源优先级：      手动开关 > 多 skill 严格合并（OR）> 常量基线
+```
+
+**老项目迁移**：读到的历史 `settings.flow` **冻结成一份 inline 门声明**（`migrated:<flow>`），
+门集与删除前**逐位相同**；迁移幂等；未知 flow 值按 free 处理不静默丢门。
+注：`free` 那行要补 `config`——旧基线里 config 是恒开的，照抄字面值会让老 free 项目行为退化。
+
+**同源的三个收敛**（都是「不猜、不替 skill 决定」）：
+
+| 项 | 旧行为 | 新行为 |
+| --- | --- | --- |
+| `h3` 缺省契约 | 按形状猜（r2v→ref2va 六段式，i2v→i2va 三段式） | **一律 `free`**：谁声明谁负责。V1 实证里 shuohao 的 I2VA 三段式被六段式全部拒绝，就是猜的代价 |
+| `shotTable` | 门叫 `plan`（story-short-generator 时代的叫法） | **正式名 `shotTable`，`plan` 保留为别名**（两者任一开即开，老声明不报错） |
+| `capacity`（新增） | `length` 只做网格**向上取整**，不查上下限 | **运行期硬校验**：超 `maxDurationFrames` / 低于 `minFrames` 直接拒绝并给「最近可用帧数」。放在任何副作用之前（不上传、不建节点、不烧采样） |
+
+> `capacity` 的网格上限要**网格化**：H3 是 `5+17k`，而清单写 `maxDurationFrames: 310`
+> （310 = 5 + 17×17.94，本身不在网格上），所以可用上限 = ≤310 的最大网格点 = **294 帧**。
+
+**测试**：
+- 重写 `smoke-config-profile`：从「flow 字段持久化 / 结构推断」改为「基线 + 声明表达力 + 迁移保真 + flow 已删」
+- 重写 `smoke-gate-plan`：旧规则对照改为「迁移后与旧规则逐位一致」（192 组合）
+- `smoke-shot-gate` / `space-gate` / `geography-gate` / `approval-gate` / `config-gate` / `plan-gate`
+  / `plan-dialogue` / `production-gate`：原先靠 `flow: 'story'` 间接开门，现在**显式声明**
+  （这正是 D1 想要的：门由 skill 声明，不由片型推断）
+- `smoke-skill-control`（skill-dryrun 的 40 步 fixture）：`gatePlan` 显式声明原 story 门集；
+  `N0.config` 从「未建卡被拒」的负例改为记录基线行为（config 门缺省关是本决策的目标，不是回归），
+  负例价值移到内联 `expected-deny` 场景（新增场景级 `preset.project` 预置初始画布）
+- `smoke-capability-contract` / `check-shot-plan --selftest`：形状兜底断言改为 `free`
+- `preview-config-panel`：顶栏不再显示「片型」，面板字段 18 → 17
+
+**顺带修复（既有问题，非本次引入）**：`skill-dryrun` 的 40 步全流程 fixture **此前一直跑不通**，
+靠「fixture 失败 → 回退到内联最小场景」静默掩盖（原始夹具 + 原始 skill 同样 exit 2）。
+根因三处：两个 `kind: user` 步骤缺 `ask` → `canvas_approve` 无回执可绑；
+6 处 `canvas_approve` 只能绑同一个 ask（违反「主体匹配 + 晚于产物」）；
+一条 deny 期望写的是旧文案。已全部修复，**现在 fixture 真跑通**：46 步 / 33 检查 / `verdict: pass`。
+
+全量 `npm run smoke` EXIT=0。
+
 ### Unreleased — skill 层换血：11 个自带 skill 下线，改挂 shuohao 管线（重构期 0）
 
 > 依据 [`docs/refactor-skill-first-architecture.md`](docs/refactor-skill-first-architecture.md) 决策 D3/D4/D7/D8。

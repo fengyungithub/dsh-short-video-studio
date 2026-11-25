@@ -17,17 +17,19 @@
       "kind": "tool",
       "source": "STEP 3",
       "tool": "comfy_generate_image",
-      "note": "还没建配置卡就出角色卡 —— skill STEP 7「配置门」说首次生成会被 deny 一次（这条门在 image 生成上也生效，skill 只在 STEP 7 提到）",
+      "note": "v1.21：config 门缺省关（决策 D1），所以「未建卡先出卡」在基线下不再被拒——这正是「外部 skill 零误伤」的目标行为。本步改为记录基线行为，不再是一道负例。 这张图显式声明 asset_kind=none（非契约产物），否则它会被当成一张\"未锁定的角色卡\"把后续场景卡一直挡住。",
       "args": {
         "prompt": "Mia, a young woman in a red coat, full body, front view, plain background, no text",
         "tier": "fast",
-        "title": "Mia 角色卡·单视图",
+        "title": "Mia 角色卡·单视图（基线下提前出的一张）",
         "group": "character cards",
         "character": "Mia",
-        "card_variant": "single"
+        "card_variant": "single",
+        "asset_kind": "none"
       },
       "expect": {
-        "deny": "配置门"
+        "ok": true,
+        "mediaKind": "images"
       }
     },
     {
@@ -37,7 +39,6 @@
       "tool": "canvas_set_state",
       "note": "单片规格：9:16 / 30s / silent / fast / single 卡版 / 无字幕 / per-shot / spaceGate 开（STEP 7 渲染前会读它）",
       "args": {
-        "flow": "story",
         "style": "pixar-3d",
         "aspectRatio": "9:16",
         "duration": "30 秒",
@@ -66,7 +67,29 @@
           "shot prompts",
           "shot clips",
           "final delivery"
-        ]
+        ],
+        "gatePlan": {
+          "schemaVersion": 1,
+          "reason": "本夹具原跑 story-short-generator；它的门集是 h3+plan+shot+config+approval（v1.21 起 flow 删除，改显式声明）",
+          "gates": {
+            "plan": {
+              "on": true
+            },
+            "shot": {
+              "on": true
+            },
+            "config": {
+              "on": true
+            },
+            "approval": {
+              "on": true
+            },
+            "space": {
+              "on": true
+            }
+          }
+        },
+        "gatesConfirmed": true
       },
       "expect": {
         "ok": true
@@ -916,7 +939,8 @@
         "title": "S04 片段",
         "group": "shot clips",
         "length": 124,
-        "prompt": "subject_definitions: <Subject 1> is Mia.\nsummary: 缺一段的 probe。\ndetailed_description: locked off.\noverall_soundscape: wind.\nnon_diegetic_music: none"
+        "prompt": "subject_definitions: <Subject 1> is Mia.\nsummary: 缺一段的 probe。\ndetailed_description: locked off.\noverall_soundscape: wind.\nnon_diegetic_music: none",
+        "prompt_contract": "minimax-h3-i2va"
       },
       "expect": {
         "deny": "提示词契约校验未通过"
@@ -1182,11 +1206,6 @@
         "balanced",
         "quality"
       ]
-    },
-    {
-      "id": "C21",
-      "kind": "expect-denied",
-      "stepId": "N0.config"
     },
     {
       "id": "C22",

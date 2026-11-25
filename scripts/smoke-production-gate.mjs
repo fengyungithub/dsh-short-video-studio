@@ -26,7 +26,13 @@ mkdirSync(join(ws, 'canvas', SID), { recursive: true })
 const project = {
   schemaVersion: 1,
   sessionId: SID,
-  settings: { aspectRatio: '9:16', mode: 'balanced', shotGate: 'verdict' },
+  // v1.21（决策 D1）：流程门默认关，production 门改由 skill 声明打开。
+  // 本测试验证的是"这门开着时它怎么判"，所以显式声明打开它——
+  // 与真实用法一致：连载制片由 short-drama 那类 skill 在 gates.json 里声明。
+  settings: {
+    aspectRatio: '9:16', mode: 'balanced', shotGate: 'verdict',
+    gates: { sources: [{ id: 'skill:test-series', gates: { production: { on: true } }, reason: '本测试验证制片门行为' }], manual: {}, confirmed: true },
+  },
   nodes: [
     { id: 'card1', kind: 'image', title: '林晚 单视图', group: 'character cards', media: `canvas/${SID}/c.png`, params: { cardVariant: 'single' } },
     { id: 'card2', kind: 'image', title: '林晚 单视图（资产库）', group: 'character cards', media: `canvas/${SID}/c2.png`, params: { cardVariant: 'single', assetId: 'character:abc' } },

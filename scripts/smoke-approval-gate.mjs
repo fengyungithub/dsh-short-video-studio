@@ -52,7 +52,9 @@ const storyboard = { id: 'sb1', kind: 'text', title: '单文本分镜 · 测试'
 const video1 = { id: 'v1', kind: 'video', title: 'S01 片段', group: 'shot clips', status: 'ready', order: 10, params: { shot: true, selfCheck: { status: 'pass' } } }
 
 const baseSettings = {
-  flow: 'story', configured: true, aspectRatio: '9:16', mode: 'balanced',
+  configured: true, aspectRatio: '9:16', mode: 'balanced',
+  // v1.21（决策 D1）：approval 门不再由 flow 自动打开，改为显式声明。
+  gates: { sources: [{ id: 'skill:test', gates: { approval: { on: true } }, reason: '本测试验证批准门' }], manual: {}, confirmed: true },
   reviewMode: 'per-shot', shotGate: 'verdict', rev: 1, breakingRev: 0,
 }
 // 手工账本 fixture：带「人答过」凭据（askId / nodeAsks）。真实凭据由 ask 账本自动绑定，
@@ -95,8 +97,8 @@ const writeTable = (content) => exec('canvas_write_node', { kind: 'table', title
 
 // ---------- 0. 门组 ----------
 console.log('# 门组')
-ok(gateOn({ flow: 'story' }, 'approval') === true, 'story 开启 approval 门')
-ok(gateOn({ flow: 'free' }, 'approval') === false, 'free 不开 approval 门')
+ok(gateOn({ gates: { sources: [{ id: 'skill:test', gates: { approval: { on: true } }, reason: 'x' }], manual: {}, confirmed: true } }, 'approval') === true, '声明开 approval → 门开')
+ok(gateOn({}, 'approval') === false, '缺省基线不开 approval 门（v1.21）')
 ok(gateOn({ flow: 'story' }, 'deliver') === false, '未实现的 deliver 已从门组移除')
 
 // ---------- 1. 卡片 ----------

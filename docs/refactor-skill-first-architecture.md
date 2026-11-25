@@ -1115,6 +1115,34 @@ const strict = flags.strict !== false
 
 ---
 
+## 10.8 期 1 执行记录（已完成，2026-11-25）
+
+| 动作 | 状态 | 证据 |
+| --- | --- | --- |
+| 删 `GATE_PROFILES` / `inferFlow()` / `FLOW_VALUES` | ✅ | `lib/index.js` 只剩说明性注释 |
+| `resolveGatePlan` 基线改常量（`CONTRACT_GATES` / `FLOW_GATES`） | ✅ | 无声明 → 只开 `h3` + `capacity`，来源标 `baseline` |
+| 老项目迁移：`flow` 冻结成 `migrated:<flow>` 声明 | ✅ | 5 个 flow × 门集**逐位不变**；迁移幂等；未知值按 free |
+| `flow` 移出 `BREAKING_FIELDS` | ✅ | 改门组合不再让产物失效 |
+| 配置卡 / studio / 工具 schema 的 flow 清除 | ✅ | `preview-config-panel` 17 项通过（面板 18 → 17 行） |
+| `h3` 缺省契约改为 `free`（3'） | ✅ | `smoke-capability-contract` 69 通过 |
+| `capacity` 门（4'）：`length` 上下限硬校验 | ✅ | 124/294 放行；311 → `duration-over-max` |
+| `plan` → `shotTable`（保留别名） | ✅ | `{plan:on}` 与 `{shotTable:on}` 等价 |
+| 重写 / 改写 8 个 smoke | ✅ | 见 CHANGELOG |
+| 顺带修复 `skill-dryrun` 40 步 fixture（既有问题） | ✅ | 46 步 / 33 检查 / `verdict: pass` |
+| 全量 `npm run smoke` | ✅ | **EXIT=0** |
+
+### 期 1 暴露的两条经验
+
+1. **`canvas_set_state` 写任何配置都会把项目置 `configured=true`**。所以「未建配置卡」这个前提
+   **没法用工具调用中途构造**——只能在画布还是空白时成立。为此给 dryrun 加了场景级
+   `preset.project`（runtime 起来前写盘），这是构造这类前置条件的唯一干净办法。
+
+2. **`capacity` 的上限必须网格化**。清单 `maxDurationFrames: 310` 与网格 `5+17k` 不同源，
+   310 不是网格点；直接用 310 当上限会让 294 合法帧也通过、而 300 这种非网格帧给不出可用建议。
+   正确做法：可用上限 = ≤ maxDurationFrames 的最大网格点（H3 → 294）。
+
+---
+
 ## 11. 实施路线（分四期，每期可独立验收）
 
 ### 期 0 · 事实修正与本项目接入（1 天，零风险）
@@ -1130,7 +1158,7 @@ const strict = flags.strict !== false
 | CHANGELOG 写明"11 个自带 skill 已下线，老用户机器上的副本会被孤儿回收" | 一句话即可，但**必须有** |
 | 记录一份基线：`project.json` 的 `configRev` 分布、`ref_nodes` 结构 | 作为期 2 依赖图的对账基准 |
 
-### 期 1 · **删除 `flow`** + 门的两类归属落地（1 周）
+### 期 1 · **删除 `flow`** + 门的两类归属落地（1 周）✅ 已完成，见 §10.8
 
 | 动作 | 验收 |
 | --- | --- |

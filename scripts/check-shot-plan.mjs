@@ -201,7 +201,9 @@ function runSelftest() {
   eq('无法识别时 shots 为空', normalizePlan({ foo: 1 }).shots.length, 0)
 
   // --- checkPlan：帧网格报 error ---
-  const probe = buildProbe('video.reference2video', 'balanced')
+  // v1.21（决策 D1 推论 3'）：形状兜底契约已改为 free（不猜结构），
+  // 要校验段落就必须**显式声明**契约。这里用 override 声明 ref2va。
+  const probe = buildProbe('video.reference2video', 'balanced', 'minimax-h3-ref2va')
   const offGrid = checkPlan({ shots: [{ id: 'E01-02', durationSec: 10, prompt: 'subject_definitions: x\nsummary: y\nretention_analysis: z\ndetailed_description: w\noverall_soundscape: s\nnon_diegetic_music: n' }] }, probe)
   ok('10s 段报 duration-off-grid', offGrid.issues.some((i) => i.code === 'duration-off-grid'))
   ok('off-grid 是 error 不是 warning', offGrid.issues.find((i) => i.code === 'duration-off-grid')?.severity === 'error')
@@ -211,6 +213,12 @@ function runSelftest() {
   const missing = checkPlan({ shots: [{ id: 'X', durationSec: 15, prompt: 'integrated_multimodal_description: a\noverall_soundscape: b\nnon_diegetic_music: c' }] }, probe)
   const miss = missing.issues.find((i) => i.code === 'prompt-sections-missing')
   ok('缺 4 段被点名', miss && /subject_definitions/.test(miss.message) && /retention_analysis/.test(miss.message))
+
+  // 不声明契约时不该猜结构（v1.21）
+  const freeProbe = buildProbe('video.reference2video', 'balanced')
+  eq('不声明契约时默认 free', freeProbe.promptContract.id, 'free')
+  const freePlan = checkPlan({ shots: [{ id: 'X', durationSec: 15, prompt: 'whatever text' }] }, freeProbe)
+  ok('free 下不点名缺段', !freePlan.issues.some((i) => i.code === 'prompt-sections-missing'))
 
   // --- 超上限 ---
   const big = checkPlan({ shots: [{ id: 'BIG', durationSec: 20, prompt: 'subject_definitions: x' }] }, probe)

@@ -86,10 +86,14 @@ function makeProject(tableRows) {
     schemaVersion: 1,
     sessionId: SID,
     settings: {
-      aspectRatio: '9:16', flow: 'story', configured: true, shotGate: 'off', mode: 'fast',
+      aspectRatio: '9:16', configured: true, shotGate: 'off', mode: 'fast',
       promptContract: 'free', subtitles: 'none',
-      // 本测试只验镜头表门的台词/字幕/声线判定，把无关的 approval/config 关掉
-      gates: { source: 'inline', reason: 'test', confirmed: true, gates: { approval: { on: false }, config: { on: false } } },
+      // 本测试只验镜头表门的台词/字幕/声线判定：
+      // v1.21（决策 D1）下 plan 门默认关，必须显式打开；approval/config 显式关掉。
+      gates: {
+        sources: [{ id: 'skill:test', reason: 'test', gates: { plan: { on: true }, approval: { on: false }, config: { on: false } } }],
+        manual: {}, confirmed: true,
+      },
     },
     nodes: [
       { id: 'cfg', kind: 'text', title: '项目配置（STEP 0）', content: 'x', group: '项目配置', status: 'ready', order: 0, params: { configCard: true } },

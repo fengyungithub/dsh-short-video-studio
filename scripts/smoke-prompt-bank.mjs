@@ -381,11 +381,29 @@ N/A
   }, exec)
   const listener = makeH3PromptGateListener(hostCtx)
   const next = async () => ({ kind: 'allow' })
-  const fastGate = await listener({ name: 'comfy_generate_video', arguments: { type: 'r2v', tier: 'fast', prompt_node: gateBank.nodeId }, agent: { id: sessionId } }, next)
-  eq('fast 段缺 H3 字段 → deny', fastGate.kind, 'deny')
+  // v1.21（决策 D1 推论 3'）：形状兜底已改为 free（不猜结构）。
+  // 要校验段落，必须**显式声明**契约——这才是"谁声明谁负责"。
+  // 这里用本次调用传 prompt_contract 声明 ref2va，验证「声明了就该拦」。
+  const fastGate = await listener({
+    name: 'comfy_generate_video',
+    arguments: { type: 'r2v', tier: 'fast', prompt_node: gateBank.nodeId, prompt_contract: 'minimax-h3-ref2va' },
+    agent: { id: sessionId },
+  }, next)
+  eq('声明 ref2va + fast 段缺 H3 字段 → deny', fastGate.kind, 'deny')
   ok('deny 原因列出缺失字段', String(fastGate.reason || '').includes('subject_definitions'))
-  const qualityGate = await listener({ name: 'comfy_generate_video', arguments: { type: 'r2v', tier: 'quality', prompt_node: gateBank.nodeId }, agent: { id: sessionId + '-ok' } }, next)
-  eq('quality 段结构完整 → allow', qualityGate.kind, 'allow')
+  const qualityGate = await listener({
+    name: 'comfy_generate_video',
+    arguments: { type: 'r2v', tier: 'quality', prompt_node: gateBank.nodeId, prompt_contract: 'minimax-h3-ref2va' },
+    agent: { id: sessionId + '-ok' },
+  }, next)
+  eq('声明 ref2va + quality 段结构完整 → allow', qualityGate.kind, 'allow')
+  // 不声明契约时不再猜：同一份"缺字段"的 fast 段应当放行（只要求有 prompt）
+  const noDeclGate = await listener({
+    name: 'comfy_generate_video',
+    arguments: { type: 'r2v', tier: 'fast', prompt_node: gateBank.nodeId },
+    agent: { id: sessionId + '-nodecl' },
+  }, next)
+  eq('不声明契约 → 不猜结构，放行（v1.21 新行为）', noDeclGate.kind, 'allow')
 }
 
 console.log('== 3) 角色卡双版本元数据 ==')

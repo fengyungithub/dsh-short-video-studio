@@ -1,6 +1,6 @@
 /**
  * 冒烟：项目配置卡（settings v2 + applyProjectConfig）
- * 覆盖：建卡 / rev / configured / flow / groupOrder / 卡内容同步 / 乐观并发 /
+ * 覆盖：建卡 / rev / configured / 片型 flow 已移除（v1.21 决策 D1）/ groupOrder / 卡内容同步 / 乐观并发 /
  * fast+three 收敛 / canvas_set_state + canvas_get_state / 配置卡写保护。
  * 用法：node scripts/smoke-config-card.mjs
  */
@@ -37,25 +37,27 @@ console.log('# normalizeSettings / inferFlow')
 {
   const s = normalizeSettings({})
   ok(s.configured === false, '缺省未配置')
-  ok(s.flow === 'free', '空项目推断 free')
+  ok(s.flow === undefined, 'v1.21：settings 里不再有 flow 字段')
   ok(s.shotGate === 'verdict', 'shotGate 缺省 verdict')
   ok(s.imageTier === 'balanced', 'imageTier 缺省 balanced')
   const s2 = normalizeSettings({ mode: 'fast', characterCardVariant: 'three' })
   ok(s2.characterCardVariant === 'three', 'fast + three 保留 three（旧收敛规则已下线）')
-  ok(inferFlow({ nodes: [], settings: { series: { id: 'x' } } }) === 'series', '有 series 元数据 → series')
-  const md = renderConfigMarkdown(normalizeSettings({ flow: 'story', aspectRatio: '9:16', configured: true, rev: 2 }))
+  // v1.21：inferFlow 已删除——不再按结构猜片型（那是最脏的一处推断）
+  ok(typeof _internals.inferFlow === 'undefined', 'inferFlow 已删除（结构嗅探取消）')
+  const md = renderConfigMarkdown(normalizeSettings({ aspectRatio: '9:16', configured: true, rev: 2 }))
   ok(md.includes('画幅') && md.includes('9:16') && md.includes('rev 2'), '配置卡正文含关键字段')
 }
 
 // ---- 1. 写入口：建卡 + rev ----
 console.log('# applyProjectConfig')
 {
-  const r = await applyProjectConfig(root, sid, { flow: 'story', aspectRatio: '9:16', mode: 'balanced', subtitles: 'none' }, { source: 'agent' })
+  const r = await applyProjectConfig(root, sid, { aspectRatio: '9:16', mode: 'balanced', subtitles: 'none' }, { source: 'agent' })
   ok(r.ok && r.rev === 1, '首次写入 rev=1')
   ok(r.cardNodeId === configCardId(sid), '返回稳定配置卡 id')
   const p = readProject()
   ok(p.settings.configured === true, 'settings.configured=true')
-  ok(p.settings.flow === 'story', 'flow=story')
+  ok(p.settings.flow === undefined, 'settings 里没有 flow（已删除）')
+  ok(!String(r.card?.content || '').includes('片型 flow'), '配置卡不再有「片型 flow」行')
   ok(p.settings.aspectRatio === '9:16', 'aspectRatio 写入')
   ok(Array.isArray(p.settings.groupOrder) && p.settings.groupOrder[0] === '项目配置', 'groupOrder 首位是项目配置')
   const card = findConfigCard(p)
@@ -111,7 +113,7 @@ console.log('# 工具面')
   const byName = Object.fromEntries(registered.map((t) => [t.name, t]))
   const exec = { agent: { id: sid } }
 
-  const st = await byName.canvas_set_state.execute({ sessionId: sid, flow: 'story', imageTier: 'quality' }, exec)
+  const st = await byName.canvas_set_state.execute({ sessionId: sid, imageTier: 'quality' }, exec)
   ok(st.ok && st.rev >= 4, 'canvas_set_state 返回 rev')
   ok(st.cardNodeId === configCardId(sid), 'canvas_set_state 返回卡 id')
 

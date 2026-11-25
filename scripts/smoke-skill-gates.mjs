@@ -25,9 +25,11 @@ const ok = (name, cond, detail) => {
 }
 const eq = (name, got, want) => ok(name, JSON.stringify(got) === JSON.stringify(want), `期望 ${JSON.stringify(want)} / 实际 ${JSON.stringify(got)}`)
 
+// v1.21（决策 D1）：基线只有契约门（h3 / capacity）是开的，关流程门不再算"净损失"。
+// 要触发「未确认先拒一次」的机制，声明必须关掉一道**契约门**——demo 关掉 capacity。
 const VALID = {
   schemaVersion: 1,
-  gates: { h3: { on: true, contract: 'minimax-h3-i2va' }, plan: { on: false }, config: { on: false } },
+  gates: { h3: { on: true, contract: 'minimax-h3-i2va' }, capacity: { on: false }, plan: { on: false }, config: { on: false } },
   reason: '自带质量门',
 }
 
@@ -104,7 +106,7 @@ console.log('[3] 采纳 → 未确认被拒 → 确认后放行')
   const st = await call('canvas_get_state', {})
   eq('source 记成 skill:demo-skill', st.gates.source, 'skill:demo-skill')
   eq('默认未确认', st.gates.confirmed, false)
-  eq('解析结果与声明一致', [st.gates.resolved.h3, st.gates.resolved.plan, st.gates.resolved.config], [true, false, false])
+  eq('解析结果与声明一致', [st.gates.resolved.h3, st.gates.resolved.capacity, st.gates.resolved.plan, st.gates.resolved.config], [true, false, false, false])
   eq('h3.contract 合并进 promptContract', st.settings.promptContract, 'minimax-h3-i2va')
 
   const g1 = await runGates('comfy_generate_video', genArgs())
@@ -120,7 +122,7 @@ console.log('[3] 采纳 → 未确认被拒 → 确认后放行')
   ok('确认后放行：无配置卡 / 无镜头表 / flow 不设 也能生成', g2.kind !== 'deny', g2.reason?.slice(0, 120))
 }
 
-console.log('[4] 允许加严：flow=free 下用声明打开 approval 门')
+console.log('[4] 允许加严：用声明打开基线里关着的 approval 门')
 {
   const r = await call('canvas_set_state', {
     gatePlan: { schemaVersion: 1, gates: { approval: { on: true }, config: { on: false } }, reason: '我要借用批准门' },
@@ -158,7 +160,7 @@ console.log('[5] 多 skill 冲突：以严格的为准')
   const plan = resolveGatePlan({ settings: st.settings })
   eq('plan：一方关一方开 → 取开（严格）', plan.resolved.plan, true)
   // 同 id 的声明是**覆盖**（gatePlan 用固定 id 'inline'）：第一次 inline 说的 approval 已被替换。
-  // 而 demo-skill 没提 approval → 回落到 flow 画像；本项目 flow 未设（=free），free 不开 approval。
+  // 而 demo-skill 没提 approval → 回落到常量基线；基线不开 approval。
   eq('没人声明、画像也不开的门 → 关（approval）', plan.resolved.approval, false)
   eq('config：两份声明都说关 → 关', plan.resolved.config, false)
   eq('shot：后一份说开 → 开', plan.resolved.shot, true)
@@ -326,7 +328,7 @@ console.log('[9] 插件到底会不会「自动」读 skill 的门设定？（�
     reason: '这是一份**明确关掉 plan/config** 的声明，用来证明「不采纳就不生效」',
   }, null, 2))
   writeFileSync(join(R3, 'canvas', S3, 'project.json'), JSON.stringify({
-    schemaVersion: 1, sessionId: S3, settings: { flow: 'story', configured: false }, nodes: [],
+    schemaVersion: 1, sessionId: S3, settings: { configured: false }, nodes: [],
   }, null, 2))
 
   const L3 = [], REG3 = []
@@ -354,16 +356,19 @@ console.log('[9] 插件到底会不会「自动」读 skill 的门设定？（�
     return next()
   }
 
-  // (a) 工作区里**有** gates.json，但没采纳 → 仍按 flow 画像（story = config 开）
+  // (a) 工作区里**有** gates.json，但没采纳 → 仍按常量基线（契约门开、流程门关）
+  //     v1.21：flow 画像已删除，所以这里是 baseline 而不是 flow:story。
   const before = await c3('canvas_get_state', {})
-  eq('未采纳时 source 是 flow', before.gates.source, 'flow')
-  eq('未采纳时 config 仍按 flow 开着（证明没有偷偷读文件）', before.gates.resolved.config, true)
+  eq('未采纳时 source 是 baseline', before.gates.source, 'baseline')
+  eq('未采纳时 config 关着（v1.21 基线；证明没有偷偷读文件）', before.gates.resolved.config, false)
+  eq('未采纳时 h3 开着（契约门恒开）', before.gates.resolved.h3, true)
   ok('文件确实在那儿（否则上面两条不算证明）', (await import('node:fs')).existsSync(join(R3, 'skills', 'demo-x', 'gates.json')))
   const deniedNoAdopt = await run3('comfy_generate_video', {
     type: 'r2v', tier: 'fast', title: 'x', length: 124, persist_prompt: false,
     prompt: 'For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n\nintegrated_multimodal_description:\nx\noverall_soundscape: y\nnon_diegetic_music: z',
   })
-  ok('未采纳时仍被配置门拦（无配置卡）', deniedNoAdopt.kind === 'deny' && /配置门/.test(deniedNoAdopt.reason),
+  // v1.21：config 门在基线里是关的 → 无配置卡也不拦（这正是决策 D1 想要的）
+  ok('未采纳时不再被配置门拦（v1.21：config 基线关）', deniedNoAdopt.kind !== 'deny',
     String(deniedNoAdopt.reason || '').slice(0, 100))
 
   // (b) 显式采纳 → 声明生效

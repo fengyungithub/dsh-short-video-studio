@@ -88,9 +88,21 @@ const sid = 'sid-space'
 const canvasDir = join(root, 'canvas', sid)
 mkdirSync(canvasDir, { recursive: true })
 
+// v1.21（决策 D1）：流程门默认关，门集不再由"片型"推断。
+// 本测试验证某道门的行为，所以必须**显式声明**打开它。
+function declareGates(ids, reason) {
+  const gates = {}
+  for (const id of ids) gates[id] = { on: true }
+  return { sources: [{ id: 'skill:test', gates, reason: reason || '本测试显式声明这些门' }], manual: {}, confirmed: true }
+}
+
 const settings = () => ({
-  flow: 'story', configured: true, aspectRatio: '9:16', shotGate: 'verdict',
+  configured: true, aspectRatio: '9:16', shotGate: 'verdict',
   spaceGate: true, reviewMode: 'batch', rev: 1, breakingRev: 0,
+  // v1.21（决策 D1）：流程门默认关，space 门要**声明**才生效。
+  // 历史上 space 门由 settings.spaceGate 单独管，与门计划是两套开关；
+  // 这里两者都给，保持"spaceGate=true 就对账"的既有语义（spatial 合并见期 1-6）。
+  gates: declareGates(['shot', 'plan', 'space'], '本测试验证空间对账门'),
 })
 
 function shot(id, order, extra = {}) {
@@ -231,7 +243,7 @@ writeProject([
   frame('f1', 11, 's1', -1),
   shot('s2', 20, { checkFrames: ['f2'], continuityFrom: 's1' }),
   frame('f2', 21, 's2', 0),
-], { spaceGate: false })
+], { spaceGate: false, gates: { sources: [], manual: { space: false }, confirmed: true } })
 r = await rec({ nodeId: 's2', verdict: 'pass', frames: ['f2'], checks: checks(null), notes: '不开启空间门' })
 ok(r.ok === true, 'spaceGate 关闭时缺 space 也放行', r.error)
 r = await rec({ nodeId: 's2', verdict: 'pass', frames: ['f2', 'f1'], checks: checks('pass'), notes: '空间对账' })
@@ -241,7 +253,7 @@ ok(r.ok === true && readProject().nodes.find((n) => n.id === 's2').params.selfCh
 console.log('# canvas_set_state(spaceGate)')
 writeProject([], { spaceGate: false })
 const stateTool = tools.canvas_set_state
-r = await stateTool.execute({ sessionId: sid, spaceGate: true, flow: 'story' }, { agent })
+r = await stateTool.execute({ sessionId: sid, spaceGate: true }, { agent })
 ok(r.ok === true, 'canvas_set_state(spaceGate=true) 成功', r.error)
 ok(readProject().settings.spaceGate === true, 'settings.spaceGate 落盘为 true')
 const configNode = readProject().nodes.find((n) => n.params?.configCard)

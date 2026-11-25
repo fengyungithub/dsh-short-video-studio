@@ -11,7 +11,7 @@
  */
 
 const { _internals } = await import('../lib/index.js')
-const { resolveGatePlan, gateEnabled, GATE_IDS, makeTools } = _internals
+const { resolveGatePlan, gateEnabled, GATE_IDS, normalizeSettings, makeTools } = _internals
 
 let pass = 0
 let fail = 0
@@ -42,40 +42,62 @@ function legacy(settings, id) {
 
 console.log('[1] 门 id 白名单')
 {
-  eq('八道门都登记了', GATE_IDS.slice().sort(), ['approval', 'config', 'geography', 'h3', 'plan', 'production', 'shot', 'space'])
+  // v1.21：新增 capacity（帧数上下限的物理约束 / 契约门）；shotTable 是 plan 的正式名（别名并存）
+  eq('十道门都登记了', GATE_IDS.slice().sort(), ['approval', 'capacity', 'config', 'geography', 'h3', 'plan', 'production', 'shot', 'shotTable', 'space'])
   ok('未知 id 一律 false（不会因为拼错而放行）', gateEnabled({ settings: {} }, 'plna') === false)
   ok('未知 id 也不抛', gateEnabled({}, 'nope') === false)
 }
 
-console.log('[2] 与旧规则逐位对照（5 种 flow × 8 道门 × 3 种开关组合）')
+console.log('[2] 老项目迁移后与旧规则逐位对照（5 种 flow × 8 道门 × 2 种布尔开关）')
 {
-  const flows = [undefined, 'free', 'story', 'series', 'brand', 'ecommerce', '不存在的flow']
+  // 旧规则（v1.21 之前）：flow 画像 + h3/config 恒开 + 两个独立布尔。
+  // 注意 capacity 是 v1.21 新增的契约门，旧规则里没有，不参与对照。
+  const PROFILES = {
+    free: ['h3', 'config'],
+    story: ['h3', 'plan', 'shot', 'config', 'approval'],
+    series: ['h3', 'plan', 'shot', 'production', 'config', 'approval'],
+    brand: ['h3', 'config', 'shot'],
+    ecommerce: ['h3', 'config', 'shot'],
+  }
+  function legacy(settings, id) {
+    const flow = PROFILES[settings?.flow] ? settings.flow : 'free'
+    if (id === 'capacity') return true
+    if (id === 'geography') return settings?.geographyGate === true
+    if (id === 'space') return settings?.spaceGate === true
+    return PROFILES[flow].includes(id)
+  }
+  const flows = ['free', 'story', 'series', 'brand', 'ecommerce', '不存在的flow']
   const toggles = [{}, { geographyGate: true }, { spaceGate: true }, { geographyGate: true, spaceGate: true }]
   let checked = 0
   const diffs = []
   for (const flow of flows) {
     for (const extra of toggles) {
-      const settings = { ...(flow ? { flow } : {}), ...extra }
+      const raw = { flow, ...extra }
+      // 走真实路径：normalizeSettings 做迁移，resolveGatePlan 吃迁移结果
+      const settings = normalizeSettings(raw, { project: null, root: '' })
       const plan = resolveGatePlan({ settings })
       for (const id of GATE_IDS) {
+        // 布尔开关在迁移后不进 flow 那条线，旧规则也不看门计划——两者只在 flow 画像上对照
+        if (id === 'geography' || id === 'space') continue
+        // shotTable 是 plan 的别名（旧规则里没有这个名字），不参与对照
+        if (id === 'shotTable') continue
         const got = Boolean(plan.resolved[id])
-        const want = legacy(settings, id)
+        const want = legacy(raw, id)
         checked++
-        if (got !== want) diffs.push(`${flow ?? '(未设)'}/${id}: ${got} != ${want}`)
+        if (got !== want) diffs.push(`${flow}/${id}: 迁移后 ${got} != 旧规则 ${want}`)
       }
     }
   }
-  ok(`${checked} 个组合全部与旧规则一致`, diffs.length === 0, diffs.slice(0, 5).join('; '))
+  ok(`${checked} 个组合迁移后与旧规则一致`, diffs.length === 0, diffs.slice(0, 5).join('; '))
 }
 
-console.log('[3] 未设 flow 等价 free')
+console.log('[3] 无声明 = 常量基线（契约门开 / 流程门关）')
 {
   const a = resolveGatePlan({ settings: {} })
-  const b = resolveGatePlan({ settings: { flow: 'free' } })
-  eq('解析结果相同', a.resolved, b.resolved)
-  eq('flow 归一到 free', a.flow, 'free')
-  const c = resolveGatePlan({ settings: { flow: '乱写' } })
-  eq('未知 flow 也归一到 free', c.flow, 'free')
+  const on = GATE_IDS.filter((id) => a.resolved[id])
+  eq('只有契约门', on, ['h3', 'capacity'])
+  eq('来源标为 baseline', a.source, 'baseline')
+  ok('settings 里没有 flow 字段', normalizeSettings({}, { project: null, root: '' }).flow === undefined)
 }
 
 console.log('[4] 空/异常输入不抛')
@@ -87,7 +109,7 @@ console.log('[4] 空/异常输入不抛')
 
 console.log('[5] 解析结果是纯函数（同样输入同样输出，不缓存脏值）')
 {
-  const p = { settings: { flow: 'story' } }
+  const p = { settings: { gates: { sources: [{ id: 'skill:t', gates: { plan: { on: true } }, reason: 't' }], manual: {}, confirmed: true } } }
   const a = resolveGatePlan(p)
   a.resolved.plan = false      // 改返回值
   const b = resolveGatePlan(p)

@@ -642,7 +642,7 @@ Skill 会**先用选项卡问清规格**，然后才动第一张图。每一项�
 | 11 | **逐镜自检门** | 开启（`verdict`，**默认推荐**）/ 只要求抽帧（`frames`）/ 关闭（`off`） | 是否强制每镜自检留痕；关闭 = 不做逐镜 AI 自检（人工确认照旧）。走 state 字段 `shotGate` |
 | 12 | **空间对账门** | 关闭（**默认**，老项目零影响）/ 开启 | 开启后，同场景 `接 S0x` / `硬切` 镜必须做「上一镜末帧 ↔ 本镜首帧」的跨镜空间对账；防「上一镜在台阶上、下一镜在台阶下」。走 state 字段 `spaceGate` |
 
-确认后 Agent 会把**片型 `flow` / 画布比例 / 总时长 / 音频模式 / 视频档位（`mode`）/ 图片档位（`imageTier`）/ 交付画质（`delivery`）/ 角色卡引用版本（`characterCardVariant`）/ 声线方案（`voicePlan`）/ 字幕（`subtitles`）/ 语言（`language`）/ 视觉风格（`style`）/ BGM（`bgmMode`）/ 片段审查节奏（`reviewMode`）/ 逐镜自检门（`shotGate`）/ 空间对账门（`spaceGate`，默认关）/ 分组顺序（`groupOrder`）**一次写进画布设置，插件自动在画布顶部生成**「项目配置（STEP 0）」卡**。卡上的参数就是之后每次生成的真相源：
+确认后 Agent 会把**画布比例 / 总时长 / 音频模式 / 视频档位（`mode`）/ 图片档位（`imageTier`）/ 交付画质（`delivery`）/ 角色卡引用版本（`characterCardVariant`）/ 声线方案（`voicePlan`）/ 字幕（`subtitles`）/ 语言（`language`）/ 视觉风格（`style`）/ BGM（`bgmMode`）/ 片段审查节奏（`reviewMode`）/ 逐镜自检门（`shotGate`）/ 空间对账门（`spaceGate`，默认关）/ 分组顺序（`groupOrder`）**一次写进画布设置，插件自动在画布顶部生成**「项目配置（STEP 0）」卡**。卡上的参数就是之后每次生成的真相源：
 
 - 画布顶栏「⚙ 配置」可直接改（下拉/输入），保存时会提示哪些已有产物会受影响；
 - 每次生成前有**配置门**：未建卡时首次生成会被拒一次（先让 Agent 建卡）、显式宽高与画幅不一致、`fast` 档用三视图、配置=单视图却引用三视图都会被拒绝；**卡片类图片是例外**（角色卡三视图固定 16:9、道具 / LOGO 板 1:1，带 `card_variant` / `character` 或 1:1 方形时放行，见 ISSUE-004）；

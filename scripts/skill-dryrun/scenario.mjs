@@ -123,6 +123,8 @@ export function normalizeScenario(raw, file = '<inline>') {
       description: isStr(raw.description) ? raw.description.trim() : '',
       session: isObject(raw.session) ? raw.session : {},
       vars: isObject(raw.vars) ? raw.vars : {},
+      // 画布预置状态（可选）：{ project: {...} }，见 runner.createRuntime
+      preset: isObject(raw.preset) ? raw.preset : {},
       steps: normalizedSteps,
       checks: normalizedChecks,
       file: resolve(file),

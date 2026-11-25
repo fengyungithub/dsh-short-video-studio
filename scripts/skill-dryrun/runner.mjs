@@ -55,6 +55,15 @@ export async function createRuntime({ sandbox, skill, scenario, quiet = false })
   const savedEnv = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]))
   const setEnv = (k, v) => { if (v === undefined) delete process.env[k]; else process.env[k] = v }
 
+  // 场景可预置一份画布状态（`preset.project`）：用来构造"一开始就处于某个状态"的前置条件
+  // （例如「没有配置卡但已声明 config 门」）。不能用 canvas_set_state 构造——它会把项目
+  // 置成 configured=true，那样就构造不出"未建卡"这个前提了。
+  // 必须在 import lib 之前写盘：插件加载时就会读到它。
+  if (scenario?.preset?.project && typeof scenario.preset.project === 'object') {
+    const preset = { schemaVersion: 1, sessionId: sandbox.sessionId, approvals: {}, askLedger: [], nodes: [], ...scenario.preset.project }
+    writeFileSync(join(sandbox.workspace, 'canvas', sandbox.sessionId, 'project.json'), JSON.stringify(preset, null, 2), 'utf8')
+  }
+
   // 假 ComfyUI 先起（进程内、端口 0，不会撞端口）
   const mock = await startMockComfy({ out: sandbox.mockDir, port: 0, quiet })
 

@@ -5,7 +5,7 @@
  * 用法：node scripts/smoke-config-gate.mjs
  */
 import { strict as assert } from 'node:assert'
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _internals } from '../lib/index.js'
@@ -49,17 +49,37 @@ console.log('# configGateOp')
   ok(configGateOp('canvas_set_state', {}) === null, '写配置本身不被门拦')
 }
 
+// ---- 0'. v1.21（决策 D1）：config 门默认关，必须声明才生效 ----
+// 这个测试验的是「config 门开着时它怎么判」，所以先显式声明打开它。
+function enableConfigGate() {
+  const file = join(root, 'canvas', sid, 'project.json')
+  const p = existsSync(file)
+    ? JSON.parse(readFileSync(file, 'utf8'))
+    : { schemaVersion: 1, sessionId: sid, settings: {}, approvals: {}, askLedger: [], nodes: [] }
+  p.settings = {
+    ...(p.settings || {}),
+    gates: { sources: [{ id: 'skill:test', gates: { config: { on: true } }, reason: '本测试验证配置门' }], manual: {}, confirmed: true },
+  }
+  writeFileSync(file, JSON.stringify(p, null, 2), 'utf8')
+}
+{
+  const r0 = await gate(exec('comfy_generate_image', { prompt: 'x' }), next)
+  ok(r0.kind === 'allow', '缺省基线：config 门关 → 无配置卡也放行（v1.21 新行为）')
+}
+enableConfigGate()
+
 // ---- 1. R12：未建卡 ----
 console.log('# R12 未建配置卡')
 {
   const r = await gate(exec('comfy_generate_image', { prompt: 'x' }), next)
-  ok(r.kind === 'deny' && r.reason.includes('配置卡'), '未配置 → deny 并提示建卡')
-  const r2 = await gate(exec('canvas_set_state', { flow: 'story' }), next)
+  ok(r.kind === 'deny' && r.reason.includes('配置卡'), '声明 config 门 + 未配置 → deny 并提示建卡')
+  const r2 = await gate(exec('canvas_set_state', { aspectRatio: '9:16' }), next)
   ok(r2.kind === 'allow', 'canvas_set_state 不被拦（否则无法建卡）')
 }
 
 // 建卡
-await applyProjectConfig(root, sid, { flow: 'story', aspectRatio: '9:16', mode: 'balanced' }, { source: 'agent' })
+await applyProjectConfig(root, sid, { aspectRatio: '9:16', mode: 'balanced' }, { source: 'agent' })
+enableConfigGate()
 console.log('# 建卡后')
 ok((await gate(exec('comfy_generate_image', { prompt: 'x' }), next)).kind === 'allow', '已配置 → 放行')
 

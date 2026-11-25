@@ -52,10 +52,19 @@ function writeProject(settings, nodes) {
   writeFileSync(join(canvasDir, 'project.json'), JSON.stringify({
     schemaVersion: 1,
     sessionId: sid,
-    settings: { aspectRatio: '9:16', reviewMode: 'batch', shotGate: 'verdict', ...settings },
+    settings: { aspectRatio: '9:16', reviewMode: 'batch', shotGate: 'verdict', gates: declareGates(['shot'], '本测试验证逐镜自检门'), ...settings },
     nodes,
   }), 'utf8')
 }
+// v1.21（决策 D1）：流程门默认关，门集不再由"片型"推断。
+// 本测试验证某道门的行为，所以必须**显式声明**打开它 —— 与真实用法一致
+// （真实项目里由 skill 的 gates.json 声明）。
+function declareGates(ids, reason) {
+  const gates = {}
+  for (const id of ids) gates[id] = { on: true }
+  return { sources: [{ id: 'skill:test', gates, reason: reason || '本测试显式声明这些门' }], manual: {}, confirmed: true }
+}
+
 function readProject() {
   return JSON.parse(readFileSync(join(canvasDir, 'project.json'), 'utf8'))
 }
