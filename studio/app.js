@@ -19,11 +19,27 @@ import { markdownToHtml } from './markdown.js'
     if (document.documentElement.getAttribute('data-theme') === t) return
     document.documentElement.setAttribute('data-theme', t)
   }
-  window.addEventListener('message', (e) => {
+  window.addEventListener('message', async (e) => {
     // 只认同源消息；再用 channel + type 把主题消息和其他消息区分开
     if (e.origin !== window.location.origin) return
     const d = e.data
-    if (d && d.channel === THEME_CHANNEL && d.type === 'theme') applyTheme(d.theme)
+    if (d && d.channel === THEME_CHANNEL && d.type === 'theme') { applyTheme(d.theme); return }
+    // 嵌入报告的回写（staging 拖动后「导出」→ postMessage 到这里）。
+    // 只走**补丁**接口：报告只声明"我改了哪几场"，其余场次以文件为准——
+    // 这样画布上另一些手改过的地方不会被整份覆盖。
+    if (d && d.type === 'novel-staging:patch' && d.patch) {
+      try {
+        const r = await api('/canvas/export-dataset', {
+          method: 'POST',
+          body: JSON.stringify({ dataset: 'staging', patch: d.patch }),
+        })
+        load()
+        if (r && r.applied === 0) console.info('[canvas] staging 补丁：没有改动')
+        else console.info(`[canvas] staging 补丁已回写 ${r && r.applied} 场（rev ${r && r.rev}）`)
+      } catch (err) {
+        console.error('[canvas] staging 补丁回写失败', err)
+      }
+    }
   })
   // 宿主没给 ?theme=（宿主没装主题服务，或本页被单独打开）时跟随系统，并在系统切换时跟着变
   if (!params.get('theme') && typeof matchMedia === 'function') {
@@ -119,6 +135,51 @@ import { markdownToHtml } from './markdown.js'
       throw new Error(msg)
     }
     return res.json()
+  }
+
+  /**
+   * 资产卡的提示词区：媒体产物 + 可编辑提示词在同一张卡里。
+   * 改动只落 `node.params.prompt`；回写由「回写」按钮显式触发（不自动写，避免误改 JSON）。
+   */
+  function appendPromptEditor(body, node) {
+    const wrap = document.createElement('div')
+    wrap.className = 'prompt-editor'
+    const label = document.createElement('div')
+    label.className = 'prompt-editor-label'
+    label.textContent = node.params.promptLabel || '提示词'
+    wrap.appendChild(label)
+    const ta = document.createElement('textarea')
+    ta.className = 'prompt-editor-text'
+    ta.value = node.params.prompt
+    ta.rows = Math.min(12, Math.max(3, Math.round(String(node.params.prompt).length / 60)))
+    ta.addEventListener('change', async () => {
+      try {
+        await api('/canvas/node', {
+          method: 'POST',
+          body: JSON.stringify({ id: node.id, params: { ...node.params, prompt: ta.value, promptEdited: true } }),
+        })
+        ta.classList.add('dirty')
+      } catch (err) { console.error('[canvas] 保存提示词失败', err) }
+    })
+    wrap.appendChild(ta)
+    if (node.params.source?.dataset) {
+      const btn = document.createElement('button')
+      btn.className = 'prompt-editor-writeback'
+      btn.textContent = '回写到 ' + node.params.source.dataset + '.json'
+      btn.addEventListener('click', async () => {
+        btn.disabled = true
+        try {
+          const r = await api('/canvas/writeback-node?id=' + encodeURIComponent(node.id), { method: 'POST' })
+          btn.textContent = r && r.ok ? `已回写（rev ${r.rev}）` : '回写失败'
+        } catch (err) {
+          btn.textContent = '回写失败：' + err.message
+        } finally {
+          btn.disabled = false
+        }
+      })
+      wrap.appendChild(btn)
+    }
+    body.appendChild(wrap)
   }
 
   function mediaUrl(media) {
@@ -1250,6 +1311,24 @@ import { markdownToHtml } from './markdown.js'
     const body = document.createElement('div')
     body.className = 'node-body'
 
+    // 嵌入报告节点（v1.21）：report.html 直接 iframe 进画布。
+    // 报告里的交互（staging 的拖拽）照常可用；导出通过 postMessage 回父窗，由画布侧接收并回写。
+    if (node.params?.report?.file) {
+      const wrap = document.createElement('div')
+      wrap.className = 'report-embed'
+      const f = document.createElement('iframe')
+      f.src = mediaUrl(node.params.report.file)
+      f.style.width = '100%'
+      f.style.height = `${Number(node.params.report.height) || 900}px`
+      f.style.border = '0'
+      f.style.borderRadius = '8px'
+      f.setAttribute('loading', 'lazy')
+      wrap.appendChild(f)
+      body.appendChild(wrap)
+      card.appendChild(body)
+      return card
+    }
+
     if (node.media) {
       if (node.kind === 'video') {
         const v = document.createElement('video')
@@ -1267,6 +1346,9 @@ import { markdownToHtml } from './markdown.js'
         img.alt = node.title || ''
         a.appendChild(img)
         body.appendChild(a)
+        // 资产卡：媒体节点自带提示词（params.prompt）时，在同一张卡里给出可编辑的提示词区。
+        // 这里改的提示词写回 node.params.prompt，并由「回写」按钮同步到 source 指向的 JSON 字段。
+        if (node.params?.prompt) appendPromptEditor(body, node)
       } else if (node.kind === 'audio') {
         // 音频节点：原生播放器（与 <video> 共用 mediaUrl）；文件名/标题在卡片头部
         const a = document.createElement('audio')

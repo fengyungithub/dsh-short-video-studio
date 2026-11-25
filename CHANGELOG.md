@@ -5,6 +5,40 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 画布粒度重构：阅读 / 资产 / 工具三层
+
+> 用户指出：阅读类报告（outline / cast / art / script）可以整份嵌进一个节点；
+> **资产类（角色卡、场景卡、分镜卡、片段）应详细列出，并且和提示词放在一张卡里**
+> （可编辑、可回写、可重复生成）；staging 报告要**嵌套且可拖拽**，改动写回同步。
+
+**新粒度：117 → 18 个节点**（同样的数据，结构清晰得多）
+
+| 层 | 形态 | 节点数 |
+| --- | --- | --- |
+| **阅读** | 每份 report.html **嵌入 1 个节点**（iframe，可直接滚动阅读） | 5 |
+| **工具** | staging 报告嵌套 + 可拖拽 + 改完自动回写 | 1 |
+| **资产卡** | 产物（图/视频）**与提示词合一张卡**，可编辑可回写可重出 | 每张资产 1 个 |
+
+**新增 `canvas_embed_report`**：把工作区里的 HTML 拷进 `canvas/<sid>/` 并建嵌入节点。
+为什么必须拷：画布只伺服 `canvas/` 内的文件（防越界），报告放别处 iframe 会 403。
+嵌入后报告里的交互（staging 拖拽）**照常可用**。
+
+**资产卡**：媒体节点带 `params.prompt` / `promptLabel` / `source` 后，
+画布在该卡内渲染「可编辑提示词区 + 回写按钮」。改提示词 → 点回写 → 只写
+`source.fields` 声明的那个键（支持 `image.prompt` 这类点号嵌套）。
+
+**staging 回写打通**：报告「导出」→ `postMessage` → 画布 `POST /canvas/export-dataset`
+→ 按**场次补丁**合并进 `staging.json`（不做整份覆盖，避免盖掉别处的手改）。
+
+**修掉两个问题**：
+- `canvas_apply` 带 `source` 但数据集未登记时会静默失败 → 现在**按 `datasetJsonPath` 自动登记**，
+  登记不上就明确进 warnings
+- 原诊断有误：`canvas_export_dataset` 失败时**错误信息本来就有**（"未知数据集：xxx（先用
+  canvas_import_dataset 登记）"），是我测试脚本只打了 `ok`/`applied` 漏掉了 `error`
+
+**实测**：资产卡改「E01-01-f1」的提示词 → 回写只动
+`episodes[0].segments[0].cuts[0].frame`，其他 33 个切原样不变。
+
 ### Unreleased — 提示词与生成物配对（`canvas_pair_prompt`）
 
 **问题**：媒体节点（图片/视频）**没有正文**，人没法直接改它的提示词。之前提示词是独立的文本节点，
