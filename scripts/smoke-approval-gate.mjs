@@ -93,7 +93,7 @@ function exec(name, args, agentId = 'agent-' + Math.random().toString(36).slice(
 }
 const img = (extra = {}) => exec('comfy_generate_image', { prompt: 'x', title: 'Leo 角色卡·三视图', character: 'Leo', card_variant: 'three', ...extra })
 const vid = (extra = {}) => exec('comfy_generate_video', { type: 'r2v', title: 'S01 片段', tier: 'balanced', length: 120, ref_variant: 'single', ref_nodes: ['ch1'], ...extra })
-const writeTable = (content) => exec('canvas_write_node', { kind: 'table', title: '七列镜头表', content })
+const writeTable = (content) => exec('canvas_put', { nodes: [{ kind: 'table', title: '七列镜头表', content }] })
 
 // ---------- 0. 门组 ----------
 console.log('# 门组')

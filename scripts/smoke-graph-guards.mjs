@@ -4,7 +4,7 @@
  * 与 `smoke-graph.mjs` 的分工：
  *   smoke-graph  —— 纯函数（deriveEdges / staleness / analyzeProject），无 I/O
  *   本文件       —— 真正 apply() 装配插件，验证三处守卫：
- *                   ① canvas_graph 工具（全图 / 单节点）
+ *                   ① canvas_get 工具（全图 / 单节点）
  *                   ② canvas_approve(clips) 拒绝失效片段
  *                   ③ video_concat 拒绝含失效片段（且守卫在素材解析之前）
  *                  ④ 上游修好后自动恢复（不需要手动"取消失效"）
@@ -47,7 +47,7 @@ const exec = { agent: { id: SID, session: { id: SID, meta: { cwd: ws } } } }
 const call = (n, a) => T[n].execute({ sessionId: SID, workspaceId: 'w', ...a }, exec)
 const writeProject = (p) => writeFileSync(join(ws, 'canvas', SID, 'project.json'), JSON.stringify(p, null, 2))
 
-ok(typeof T.canvas_graph === 'object', 'canvas_graph 已注册')
+ok(typeof T.canvas_get === 'object', 'canvas_get 已注册（v1.21 合并了 canvas_graph）')
 
 // 夹具：card 在 style 变更（rev 3）之前生成 → 失效；f1 / v1 依赖它 → blocked；v2 干净
 const T0 = Date.now() - 100_000
@@ -68,21 +68,21 @@ const proj = {
 }
 writeProject(proj)
 
-console.log('# 1 canvas_graph 全图')
+console.log('# 1 canvas_get 全图')
 {
-  const r = await call('canvas_graph', {})
+  const r = await call('canvas_get', {})
   ok(r.ok === true, '调用成功', r.error)
   ok(r.edges === 3, `边数 = 3（实际 ${r.edges}）`)
   ok(r.counts.stale >= 1, `stale ≥ 1（实际 ${JSON.stringify(r.counts)}）`)
 }
 
-console.log('# 2 canvas_graph 单节点')
+console.log('# 2 canvas_get 单节点')
 {
-  const r = await call('canvas_graph', { nodeId: 'v1' })
+  const r = await call('canvas_get', { nodeId: 'v1' })
   ok(r.ok === true, '单节点查询成功', r.error)
   ok(r.node.upstream.length === 2, `v1 上游 2 个（实际 ${r.node.upstream?.length}）`)
   ok(['stale', 'blocked'].includes(r.node.status), `v1 已失效（实际 ${r.node.status}）`)
-  const missing = await call('canvas_graph', { nodeId: 'nope' })
+  const missing = await call('canvas_get', { nodeId: 'nope' })
   ok(missing.ok === false && /无此节点/.test(String(missing.error)), '不存在的节点明确报错')
 }
 
@@ -113,7 +113,7 @@ console.log('# 6 上游修好后自动恢复（不需要手动"取消失效"）'
 {
   for (const n of proj.nodes) n.params.configRev = 5
   writeProject(proj)
-  const r = await call('canvas_graph', {})
+  const r = await call('canvas_get', {})
   ok(r.counts.stale === 0 && r.counts.blocked === 0, `全部恢复 ready（实际 ${JSON.stringify(r.counts)}）`)
 }
 

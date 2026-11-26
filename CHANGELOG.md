@@ -5,6 +5,36 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 画布三件套（canvas_put / pull / get）+ 提示词不分档
+
+> 用户定的架构原则：**skill 决定何时写、写什么、顺序、依赖谁；插件只规定节点类型、
+> 写入参数、记录元数据与依赖关系。** 有了依赖关系就能聚合节点（媒体 + 提示词 = 一张卡）。
+
+**工具从 35 个收敛到 26 个**
+
+| 旧（已下线） | 新 |
+| --- | --- |
+| `canvas_apply` / `canvas_write_node` / `canvas_add_media` / `canvas_embed_report` / `canvas_write_prompt_bank` / `canvas_pair_prompt` / `canvas_group_nodes` / `canvas_reorder` | **`canvas_put`**（唯一写入入口） |
+| `canvas_import_dataset` / `canvas_export_dataset` | 废弃（方向反了：插件读 skill 的 JSON） |
+| `canvas_graph` | 并入 **`canvas_get`** |
+| 读类 5 个 | **`canvas_get`** + `canvas_list_nodes` |
+
+**`canvas_put` 的设计**：`kind`（text/table/image/video/audio/report）、`depends_on`（**skill 显式声明依赖**，
+不再从生成参数反推）、`editable` / `readonly`（哪些字段人能改、哪些脚本维护）、`meta`（任意元数据）。
+按 (title, group) 幂等 upsert；自动把媒体/报告拷进 `canvas/<sid>/`。
+
+**`canvas_pull`**：把画布上**人改过的 editable 字段**拉回给 skill。skill 跑校验前调用它，拿人最新的值。
+`readonly` 字段永远不会被人手改污染——**两边写入者的交集为空，所以不需要冲突检测**。
+
+**提示词不分档**（用户指定）：`prompt_node` 指向的节点正文**就是提示词**，不再写
+`## fast / ## balanced / ## quality` 三段。换档只变采样、不换提示词。
+存量旧格式仍能读（按 tier 取段 + 一次性提示），不会让人白跑。
+
+**新增 `lib/canvas-api.js`**：`canvas_put` 的纯函数层（校验 / 载荷落地 / 字段分区），可单测。
+
+**测试**：新增 `smoke-canvas-api`（33 项）；`smoke-skill-dryrun` 109/109；
+全量 `npm run smoke` **EXIT=0**。
+
 ### Unreleased — 画布粒度重构：阅读 / 资产 / 工具三层
 
 > 用户指出：阅读类报告（outline / cast / art / script）可以整份嵌进一个节点；

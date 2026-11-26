@@ -40,7 +40,17 @@ apply({
 })
 const byName = Object.fromEntries(registered.map((t) => [t.name, t]))
 const exec = { agent: { id: SID, session: { id: SID, meta: { cwd: tmpRoot } } } }
-const call = (name, args) => byName[name].execute({ sessionId: SID, workspaceId: 'ws', ...args }, exec)
+// v1.21：写入入口统一成 canvas_put（nodes 数组）。这里做一层薄适配，
+// 让本文件的旧签名（kind/title/content/group/nodeId）不用逐处改。
+const call = async (name, args) => {
+  if (name === 'canvas_write_node') {
+    const r = await byName.canvas_put.execute({ sessionId: SID, workspaceId: 'ws',
+      nodes: [{ kind: args.kind, title: args.title, content: args.content, group: args.group, nodeId: args.nodeId, exportFiles: args.exportFiles }] }, exec)
+    const n = r.nodes?.[0] || {}
+    return { nodeId: n.nodeId || '', error: n.error || r.error || '' }
+  }
+  return byName[name].execute({ sessionId: SID, workspaceId: 'ws', ...args }, exec)
+}
 
 console.log('[1] 文本节点导出 .html')
 {

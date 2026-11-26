@@ -197,11 +197,11 @@ const SHOT_TABLE = '| 镜头编号 & 时长 | 连续性衔接 | 续接 | 参考�
   '|---|---|---|---|---|---|---|\n' +
   '| S01 / 5s | 开场 | 起链 | x | setup | 0–5s 推门 | 模式: silent；音效: 门轴 |'
 writeProject([], { storyboardMode: 'blockout3d' })
-let wr = await tools.canvas_write_node.execute({ sessionId: sid, kind: 'table', title: '七列镜头表 · 测试', group: 'shot table', content: SHOT_TABLE }, { agent })
-ok(!!wr.error && /STEP 3.8/.test(wr.error), 'blockout3d + 无蓝图 + 写镜头表 → 拒绝', String(wr.error).slice(0, 80))
+let wr = await tools.canvas_put.execute({ sessionId: sid, nodes: [{ kind: 'table', title: '七列镜头表 · 测试', group: 'shot table', content: SHOT_TABLE }] }, { agent })
+ok(!!wr.nodes?.[0]?.error && /STEP 3.8/.test(wr.nodes[0].error), 'blockout3d + 无蓝图 + 写镜头表 → 拒绝', String(wr.nodes?.[0]?.error || '').slice(0, 80))
 const geoNode = { id: 'geo', kind: 'text', title: '空间地理卡 · 测试', group: 'shot table', status: 'ready', order: 1, content: '```json\n{"boxes":[{"id":"floor","x":[-5,5],"y":[-0.1,0],"z":[-5,5]}]}\n```' }
 writeProject([geoNode], { storyboardMode: 'blockout3d' })
-wr = await tools.canvas_write_node.execute({ sessionId: sid, kind: 'table', title: '七列镜头表 · 测试', group: 'shot table', content: SHOT_TABLE }, { agent })
-ok(!!wr.nodeId && !wr.error, '已有蓝图 → 镜头表可写', String(wr.error))
+wr = await tools.canvas_put.execute({ sessionId: sid, nodes: [{ kind: 'table', title: '七列镜头表 · 测试', group: 'shot table', content: SHOT_TABLE }] }, { agent })
+ok(!!wr.nodes?.[0]?.nodeId && !wr.nodes[0].error, '已有蓝图 → 镜头表可写', String(wr.nodes?.[0]?.error || ''))
 
 console.log(`\n${passed} checks passed`)

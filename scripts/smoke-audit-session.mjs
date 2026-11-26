@@ -62,7 +62,7 @@ const askQ = (seq, callId, question, labels, header = '角色卡') => call(seq, 
 const answered = (seq, callId, selected, custom) => result(seq, callId, { answers: [{ id: 'q1', selected, ...(custom ? { custom } : {}) }] })
 const pending = (seq, callId) => result(seq, callId, { pending: true, note: '等待用户答复' })
 const cardImage = (seq, callId, title = '孔子 角色卡·三视图') => call(seq, 'comfy_generate_image', { title, group: 'character cards' }, callId)
-const writeNode = (seq, callId, title, content = '') => call(seq, 'canvas_write_node', { kind: 'text', title, content }, callId)
+const writeNode = (seq, callId, title, content = '') => call(seq, 'canvas_put', { nodes: [{ kind: 'text', title, content }] }, callId)
 const videoCall = (seq, callId, title) => call(seq, 'comfy_generate_video', { type: 'r2v', title, tier: 'balanced' }, callId)
 const approveCall = (seq, callId, target, nodeIds) => call(seq, 'canvas_approve', { target, nodeIds }, callId)
 

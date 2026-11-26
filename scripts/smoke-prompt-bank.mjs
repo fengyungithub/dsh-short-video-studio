@@ -162,104 +162,79 @@ const exec = { agent: { id: sessionId, session: { meta: { cwd: root } } } }
 const base = { workspaceId: 'w', sessionId }
 const project = () => JSON.parse(readFileSync(join(root, 'canvas', sessionId, 'project.json'), 'utf8'))
 
-const bankWrite = await tools.canvas_write_prompt_bank.execute({
+// v1.21：**提示词不分档**。canvas_put 写普通文本节点，prompt_node 正文就是提示词。
+const putPrompt = async (title, prompt, nodeId) => tools.canvas_put.execute({
   ...base,
-  title: 'S01 提示词（分档）',
-  group: 'shot prompts',
-  prompts: { fast: 'FAST_PROMPT', quality: 'QUALITY_PROMPT' },
+  nodes: [{ kind: 'text', title, group: 'shot prompts', content: prompt, ...(nodeId ? { nodeId } : {}) }],
 }, exec)
-eq('写入提示词库成功', Boolean(bankWrite.nodeId), true, bankWrite.error)
-eq('写入的档位', bankWrite.tiers.join(','), 'fast,quality')
 
-const mergeBank = await tools.canvas_write_prompt_bank.execute({
-  ...base, title: 'Merge 提示词（分档）', group: 'shot prompts', prompts: { fast: 'MERGE_FAST' },
-}, exec)
-const mergeBank2 = await tools.canvas_write_prompt_bank.execute({
-  ...base, title: 'Merge 提示词（分档）', group: 'shot prompts', nodeId: mergeBank.nodeId, prompts: { quality: 'MERGE_QUALITY' },
-}, exec)
-eq('单档更新：保留旧档', mergeBank2.tiers.join(','), 'fast,quality')
-{
-  const n = project().nodes.find((x) => x.id === mergeBank.nodeId)
-  ok('单档更新：旧档正文未丢', String(n?.content || '').includes('MERGE_FAST'))
-  ok('单档更新：新档正文已写', String(n?.content || '').includes('MERGE_QUALITY'))
-}
-
+const bankWrite = await putPrompt('S01 提示词', 'SINGLE_PROMPT')
+eq('写入提示词节点', Boolean(bankWrite.nodes?.[0]?.nodeId), true, bankWrite.error)
+const bankId = bankWrite.nodes[0].nodeId
 
 const v1 = await tools.comfy_generate_video.execute({
-  ...base, type: 'r2v', tier: 'fast', prompt_node: bankWrite.nodeId,
+  ...base, type: 'r2v', tier: 'fast', prompt_node: bankId,
   title: 'S01 片段', group: 'shot clips', length: 124,
 }, exec)
 eq('fast 生成成功', v1.ok, true, v1.error)
-eq('fast 使用 fast 段', requests.at(-1).text.includes('FAST_PROMPT'), true)
-eq('fast 回写提示词库节点 id', v1.promptNodeId, bankWrite.nodeId)
-{
-  const n = project().nodes.find((x) => x.id === v1.nodeId)
-  eq('视频节点记录 prompt_used_tier', n.params.prompt_used_tier, 'fast')
-  eq('视频节点记录 prompt_tier', n.params.prompt_tier, 'fast')
-}
+eq('prompt_node 正文原样使用', requests.at(-1).text.includes('SINGLE_PROMPT'), true)
+eq('回写提示词节点 id', v1.promptNodeId, bankId)
 
 const v2 = await tools.comfy_generate_video.execute({
-  ...base, type: 'r2v', tier: 'quality', prompt_node: bankWrite.nodeId,
+  ...base, type: 'r2v', tier: 'quality', prompt_node: bankId,
   title: 'S01 片段·升档', group: 'shot clips', length: 124,
 }, exec)
 eq('quality 升档生成成功', v2.ok, true, v2.error)
-eq('升档后读取 quality 段', requests.at(-1).text.includes('QUALITY_PROMPT'), true)
-eq('质量档不再回退', v2.promptFallback, '')
-
-const v3 = await tools.comfy_generate_video.execute({
-  ...base, type: 'r2v', tier: 'balanced', prompt_node: bankWrite.nodeId,
-  title: 'S01 片段·balanced', group: 'shot clips', length: 124,
-}, exec)
-eq('balanced 缺档仍生成', v3.ok, true, v3.error)
-eq('balanced 回退到 fast', v3.promptTier, 'fast')
-eq('回退 warning 如实回报', (v3.warnings || []).some((w) => w.includes('没有 balanced 档')), true, JSON.stringify(v3.warnings))
+eq('换档不换提示词', requests.at(-1).text.includes('SINGLE_PROMPT'), true)
+eq('升档无回退 warning', (v2.warnings || []).some((w) => /回退|没有.*档/.test(w)), false, JSON.stringify(v2.warnings))
 
 const auto = await tools.comfy_generate_video.execute({
   ...base, type: 'r2v', tier: 'balanced', prompt: 'AUTO_PERSISTED_PROMPT',
   title: 'S02 片段', group: 'shot clips', length: 124,
 }, exec)
 eq('只传 prompt 也能生成', auto.ok, true, auto.error)
-eq('自动创建提示词库并返回 id', Boolean(auto.promptNodeId), true)
+eq('自动创建提示词节点', Boolean(auto.promptNodeId), true)
 {
   const n = project().nodes.find((x) => x.id === auto.promptNodeId)
-  ok('自动提示词库是文本节点', n?.kind === 'text', n?.kind)
-  eq('自动提示词库按实际档位落段', n?.params?.tiers?.join(','), 'balanced')
-  ok('自动提示词库内容含本次 prompt', String(n?.content || '').includes('AUTO_PERSISTED_PROMPT'))
+  ok('自动提示词节点是文本', n?.kind === 'text', n?.kind)
+  eq('正文就是提示词（不分段）', String(n?.content || '').trim(), 'AUTO_PERSISTED_PROMPT')
+  ok('不再写 ## fast/balanced/quality 标记', !String(n?.content || '').includes('## '), n?.content)
   const v = project().nodes.find((x) => x.id === auto.nodeId)
-  eq('视频节点回指提示词库', v.params.prompt_node, auto.promptNodeId)
+  eq('视频节点回指提示词节点', v.params.prompt_node, auto.promptNodeId)
 }
 
 const rewrite = await tools.comfy_generate_video.execute({
   ...base, type: 'r2v', tier: 'quality', nodeId: auto.nodeId,
   title: 'S02 片段·升档', group: 'shot clips', length: 124,
 }, exec)
-eq('同 nodeId 升档：免 prompt 读回提示词库', rewrite.ok, true, rewrite.error)
-eq('同 nodeId 升档回退 balanced 段', rewrite.promptTier, 'balanced')
+eq('同 nodeId 升档：免 prompt 读回提示词', rewrite.ok, true, rewrite.error)
 eq('同 nodeId 升档仍用原 prompt', requests.at(-1).text.includes('AUTO_PERSISTED_PROMPT'), true)
-
-const auto2 = await tools.comfy_generate_video.execute({
-  ...base, type: 'r2v', tier: 'quality', prompt: 'AUTO_UPGRADE_PROMPT',
-  title: 'S02 片段', group: 'shot clips', length: 124,
-}, exec)
-eq('同标题新 nodeId：生成成功', auto2.ok, true, auto2.error)
-eq('同标题新 nodeId：复用同一提示词库', auto2.promptNodeId, auto.promptNodeId)
-{
-  const n = project().nodes.find((x) => x.id === auto.promptNodeId)
-  ok('复用库已补 quality 段', String(n?.content || '').includes('AUTO_UPGRADE_PROMPT'))
-  eq('复用库档位已扩展', n?.params?.tiers?.join(','), 'balanced,quality')
-}
 
 const upByTitle = await tools.comfy_generate_video.execute({
   ...base, type: 'r2v', tier: 'quality', title: 'S02 片段', group: 'shot clips', length: 124,
 }, exec)
-eq('新 nodeId 同标题：免 prompt 找回提示词库', upByTitle.ok, true, upByTitle.error)
-eq('新 nodeId 同标题：复用同一库', upByTitle.promptNodeId, auto.promptNodeId)
-eq('新 nodeId 同标题：读到 quality 段', requests.at(-1).text.includes('AUTO_UPGRADE_PROMPT'), true)
+eq('新 nodeId 同标题：免 prompt 找回提示词', upByTitle.ok, true, upByTitle.error)
+eq('新 nodeId 同标题：复用同一节点', upByTitle.promptNodeId, auto.promptNodeId)
 
-const readPrompt = await tools.canvas_get_prompt.execute({ ...base, nodeId: bankWrite.nodeId, tier: 'balanced' }, exec)
-eq('canvas_get_prompt 回退档位', readPrompt.tierUsed, 'fast')
-eq('canvas_get_prompt fallback 标记', readPrompt.fallback, true)
-eq('canvas_get_prompt 返回 prompt', readPrompt.prompt, 'FAST_PROMPT')
+const readPrompt = await tools.canvas_get_prompt.execute({ ...base, nodeId: bankId }, exec)
+eq('canvas_get_prompt 返回正文', readPrompt.prompt.trim(), 'SINGLE_PROMPT')
+
+// 存量兼容：旧的分档格式仍能读（按 tier 取段），但会明确提示改用单段
+{
+  const legacy = await tools.canvas_put.execute({
+    ...base,
+    nodes: [{ kind: 'text', title: '旧分档提示词', group: 'shot prompts',
+      content: '## fast\n\nLEGACY_FAST\n\n## quality\n\nLEGACY_QUALITY' }],
+  }, exec)
+  const legacyId = legacy.nodes[0].nodeId
+  const lv = await tools.comfy_generate_video.execute({
+    ...base, type: 'r2v', tier: 'quality', prompt_node: legacyId,
+    title: 'S03 片段', group: 'shot clips', length: 124,
+  }, exec)
+  eq('旧分档格式仍可生成', lv.ok, true, lv.error)
+  eq('旧格式按 tier 取到 quality 段', requests.at(-1).text.includes('LEGACY_QUALITY'), true)
+  eq('旧格式给出一次性提示', (lv.warnings || []).some((w) => w.includes('旧式分档')), true, JSON.stringify(lv.warnings))
+}
 
 console.log('== 2a) 角色卡双版本：按 STEP 0 选择显式传 ref_variant ==')
 {
@@ -373,12 +348,17 @@ Room tone.
 non_diegetic_music:
 N/A
 `
-  const gateBank = await tools.canvas_write_prompt_bank.execute({
+  // v1.21：不分档了，所以"缺字段"与"完整"用两个节点来表达（此前靠 fast/quality 两段）
+  const badBank = await tools.canvas_put.execute({
     ...base,
-    title: 'S09 提示词（分档）',
-    group: 'shot prompts',
-    prompts: { fast: '自由格式，没有结构化字段。', quality: fullPrompt },
+    nodes: [{ kind: 'text', title: 'S09 提示词·缺字段', group: 'shot prompts', content: '自由格式，没有结构化字段。' }],
   }, exec)
+  const goodBank = await tools.canvas_put.execute({
+    ...base,
+    nodes: [{ kind: 'text', title: 'S09 提示词·完整', group: 'shot prompts', content: fullPrompt }],
+  }, exec)
+  const gateBank = { nodeId: badBank.nodes[0].nodeId }
+  const fullBank = { nodeId: goodBank.nodes[0].nodeId }
   const listener = makeH3PromptGateListener(hostCtx)
   const next = async () => ({ kind: 'allow' })
   // v1.21（决策 D1 推论 3'）：形状兜底已改为 free（不猜结构）。
@@ -393,7 +373,7 @@ N/A
   ok('deny 原因列出缺失字段', String(fastGate.reason || '').includes('subject_definitions'))
   const qualityGate = await listener({
     name: 'comfy_generate_video',
-    arguments: { type: 'r2v', tier: 'quality', prompt_node: gateBank.nodeId, prompt_contract: 'minimax-h3-ref2va' },
+    arguments: { type: 'r2v', tier: 'quality', prompt_node: fullBank.nodeId, prompt_contract: 'minimax-h3-ref2va' },
     agent: { id: sessionId + '-ok' },
   }, next)
   eq('声明 ref2va + quality 段结构完整 → allow', qualityGate.kind, 'allow')
@@ -432,22 +412,21 @@ eq('三视图卡生成成功', card2.ok, true, card2.error)
 // ---- 单份提示词（不分档位）----
 console.log('\n# 单份提示词（prompt 参数，不分档位）')
 {
-  const w = await tools.canvas_write_prompt_bank.execute({
-    ...base, title: 'S09 提示词', group: 'shot prompts',
-    prompt: 'SUBJECT: 一个镜头描述。\nSTYLE: 3D 动画。',
+  const TEXT = 'SUBJECT: 一个镜头描述。\nSTYLE: 3D 动画。'
+  const w = await tools.canvas_put.execute({
+    ...base,
+    nodes: [{ kind: 'text', title: 'S09 提示词', group: 'shot prompts', content: TEXT }],
   }, exec)
-  eq('返回 single 模式', w.mode, 'single')
-  eq('tiers 标记为 single', w.tiers.join(','), 'single')
-  const node = project().nodes.find((n) => n.id === w.nodeId)
+  eq('写入成功', w.ok, true, w.error)
+  const node = project().nodes.find((n) => n.id === w.nodes[0].nodeId)
+  eq('正文就是提示词本身（一字不多）', node.content, TEXT)
   const bank = parsePromptBank(node.content)
   eq('正文里没有 ## 分段', Object.keys(bank.tiers).length, 0)
-  eq('raw 就是提示词本身（不含标题与标记）', bank.raw, 'SUBJECT: 一个镜头描述。\nSTYLE: 3D 动画。')
   const anyTier = resolvePromptForTier(bank, 'fast')
-  eq('任意档位都取到同一份', anyTier.prompt, 'SUBJECT: 一个镜头描述。\nSTYLE: 3D 动画。')
-  eq('tierUsed 是 raw', anyTier.tierUsed, 'raw')
+  eq('任意档位都取到同一份', anyTier.prompt, TEXT)
 
-  const bad = await tools.canvas_write_prompt_bank.execute({ ...base, title: 'x', note: 'y' }, exec)
-  ok('既没 prompt 也没 prompts → 报错', /prompt/.test(bad.error || ''), bad.error)
+  const empty = await tools.canvas_put.execute({ ...base, nodes: [{ kind: 'text', title: 'x' }] }, exec)
+  ok('text 节点缺 content → 报错', /content/.test(empty.nodes?.[0]?.error || ''), empty.nodes?.[0]?.error)
 }
 
 server.close()
@@ -455,4 +434,4 @@ rmSync(root, { recursive: true, force: true })
 rmSync(HOME, { recursive: true, force: true })
 console.log('')
 if (fail) { console.error(`✗ 失败 ${fail} 项`); process.exit(1) }
-else console.log('✓ 全部通过：分档提示词库与角色卡双版本元数据正确')
+else console.log('✓ 全部通过：提示词（不分档）与角色卡双版本元数据正确')

@@ -153,13 +153,22 @@ export async function runChecks({ project, trace, checks, skill, scenarioSteps, 
         break
       }
       case 'prompt-bank': {
+        // v1.21：提示词不分档——节点正文就是提示词。这里只校验「节点在、正文非空」。
+        // 仍兼容旧的 check.tiers（存量场景文件）；给了 tiers 就还是按档看。
         const node = project.nodes.find((n) => n.kind === 'text' && (!check.title || norm(n.title).includes(norm(check.title))))
-        const tiers = node ? promptBankTiers(node) : {}
-        const want = check.tiers || ['fast', 'balanced', 'quality']
-        const missing = want.filter((t) => !tiers[t])
-        const ok = !!node && missing.length === 0
-        add(check, ok, node ? `节点 ${node.id}，缺档位：${missing.join(',') || '无'}` : '没有提示词库节点',
-          ok ? null : fail('提示词库节点缺失或缺档', node ? `缺 ${missing.join(',')}` : '无节点', 'skill 的三档同文策略是否真的写了三档？用 canvas_write_prompt_bank 一次写全'))
+        const body = String(node?.content || '').trim()
+        const want = Array.isArray(check.tiers) && check.tiers.length ? check.tiers : null
+        if (want) {
+          const tiers = node ? promptBankTiers(node) : {}
+          const missing = want.filter((t) => !tiers[t])
+          const ok = !!node && missing.length === 0
+          add(check, ok, node ? `节点 ${node.id}，缺档位：${missing.join(',') || '无'}` : '没有提示词节点',
+            ok ? null : fail('提示词节点缺失或缺档', node ? `缺 ${missing.join(',')}` : '无节点', '按 check.tiers 声明的档位检查'))
+        } else {
+          const ok = !!node && body.length > 0
+          add(check, ok, node ? `节点 ${node.id}，正文 ${body.length} 字` : '没有提示词节点',
+            ok ? null : fail('提示词节点缺失或正文为空', node ? '正文为空' : '无节点', 'skill 是否用 canvas_put 写了提示词节点'))
+        }
         break
       }
       case 'coverage': {

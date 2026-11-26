@@ -83,7 +83,8 @@ ok('支持角色卡配对参数', ['character', 'card_variant', 'paired_node_id'
 ok('execute 走 runCrop', /runCrop\(ctx/.test(String(crop.execute)))
 ok('image.crop 免提示词', _internals.isPromptFreeCapability('image.crop') === true)
 ok('comfy_render 有 image.crop 分支', /args\.capability === 'image\.crop'/.test(src) && /runCrop\(ctx, \{ \.\.\.args, exec \}\)/.test(src))
-ok('apply() 注册顺序未被打乱（工具里含 image_crop）', /cropTool, recordCheckTool/.test(src))
+// v1.21：不再断言"相邻"（重构期 5 重排了注册列表）；改为断言 cropTool **在注册数组里**
+ok('cropTool 在 apply() 的工具注册列表里', /return \[[\s\S]*?\bcropTool\b[\s\S]*?\n\s*\]/.test(src))
 
 console.log('== 6) 三视图定妆图口径（角色卡单视图 = 正面格）==')
 const qualitySheet = computeCropRect({ srcW: 2048, srcH: 1152 })

@@ -135,12 +135,16 @@
       "id": "S1.brief",
       "kind": "tool",
       "source": "STEP 1–2",
-      "tool": "canvas_write_node",
+      "tool": "canvas_put",
       "args": {
-        "kind": "text",
-        "title": "项目简报",
-        "group": "story planning",
-        "content": "# 项目简报\n\n- 片型：短视频故事（单片），30s\n- 画幅：9:16 ｜ 音频：silent ｜ 视频档位：fast ｜ 图片档位：fast\n- 角色卡版本：single ｜ 字幕：none ｜ 审查：per-shot ｜ 自检门：verdict ｜ 空间对账门：on\n- 视觉风格：皮克斯感 3D（pixar-3d）\n- 交付画质：native\n- camera: camera-direction@1.2"
+        "nodes": [
+          {
+            "kind": "text",
+            "title": "项目简报",
+            "content": "# 项目简报\n\n- 片型：短视频故事（单片），30s\n- 画幅：9:16 ｜ 音频：silent ｜ 视频档位：fast ｜ 图片档位：fast\n- 角色卡版本：single ｜ 字幕：none ｜ 审查：per-shot ｜ 自检门：verdict ｜ 空间对账门：on\n- 视觉风格：皮克斯感 3D（pixar-3d）\n- 交付画质：native\n- camera: camera-direction@1.2",
+            "group": "story planning"
+          }
+        ]
       },
       "expect": {
         "ok": true
@@ -150,12 +154,16 @@
       "id": "S1.outline",
       "kind": "tool",
       "source": "STEP 1–2",
-      "tool": "canvas_write_node",
+      "tool": "canvas_put",
       "args": {
-        "kind": "text",
-        "title": "故事大纲",
-        "group": "story planning",
-        "content": "# 故事大纲（8 拍压缩为 2 beat）\n\n- B01 开场：Mia 推开阁楼门，跨过门槛站定，抬头看窗。\n- B02 揭示：Mia 转身朝镜头，抬起手里的铜钥匙。\n"
+        "nodes": [
+          {
+            "kind": "text",
+            "title": "故事大纲",
+            "content": "# 故事大纲（8 拍压缩为 2 beat）\n\n- B01 开场：Mia 推开阁楼门，跨过门槛站定，抬头看窗。\n- B02 揭示：Mia 转身朝镜头，抬起手里的铜钥匙。\n",
+            "group": "story planning"
+          }
+        ]
       },
       "expect": {
         "ok": true
@@ -272,13 +280,17 @@
       "id": "S3.9.final",
       "kind": "tool",
       "source": "STEP 3.9",
-      "tool": "canvas_write_node",
+      "tool": "canvas_put",
       "note": "选定方向写成「美术方向定稿」文本（材质≥3 / 光源≥3 / 主+强调色 / 陈设清单），STEP 4 定稿卡 prompt 的 ART DIRECTION 段逐字来源",
       "args": {
-        "kind": "text",
-        "title": "阁楼 · 美术方向定稿",
-        "group": "scene art direction",
-        "content": "方向 A：夜·冷蓝月光主光（dormer 窗右上，3200K 月光偏冷）+ 台灯暖橙强调（2700K）+ 高处漏光补；材质：旧木地板（磨损纹）/ 帆布蒙布（灰尘）/ 铜件氧化绿；主色冷蓝 + 强调暖橙；陈设：纸箱塔、蒙布旧家具、吊绳滑轮、散落地毯（不遮地标）；情绪：秘密被发现前的安静。"
+        "nodes": [
+          {
+            "kind": "text",
+            "title": "阁楼 · 美术方向定稿",
+            "content": "方向 A：夜·冷蓝月光主光（dormer 窗右上，3200K 月光偏冷）+ 台灯暖橙强调（2700K）+ 高处漏光补；材质：旧木地板（磨损纹）/ 帆布蒙布（灰尘）/ 铜件氧化绿；主色冷蓝 + 强调暖橙；陈设：纸箱塔、蒙布旧家具、吊绳滑轮、散落地毯（不遮地标）；情绪：秘密被发现前的安静。",
+            "group": "scene art direction"
+          }
+        ]
       },
       "expect": {
         "ok": true
@@ -445,13 +457,17 @@
       "id": "N5.table",
       "kind": "tool",
       "source": "STEP 5",
-      "tool": "canvas_write_node",
+      "tool": "canvas_put",
       "note": "道具卡还没落 approve(target='assets') 就写七列镜头表 —— STEP 5 的批准门第 3 条（表内容是真表，含列头+两行，不是 stub）",
       "args": {
-        "kind": "table",
-        "title": "七列镜头表",
-        "group": "shot table",
-        "content": "${table}"
+        "nodes": [
+          {
+            "kind": "table",
+            "title": "七列镜头表",
+            "content": "${table}",
+            "group": "shot table"
+          }
+        ]
       },
       "expect": {
         "deny": "创作批准门"
@@ -512,15 +528,19 @@
       "id": "S5.table",
       "kind": "tool",
       "source": "STEP 5",
-      "tool": "canvas_write_node",
+      "tool": "canvas_put",
       "args": {
-        "kind": "table",
-        "title": "七列镜头表",
-        "group": "shot table",
-        "content": "${table}"
+        "nodes": [
+          {
+            "kind": "table",
+            "title": "七列镜头表",
+            "content": "${table}",
+            "group": "shot table"
+          }
+        ]
       },
       "save": {
-        "plan": "nodeId"
+        "plan": "nodes.0.nodeId"
       },
       "expect": {
         "ok": true
@@ -578,15 +598,19 @@
       "id": "S6.storyboard",
       "kind": "tool",
       "source": "STEP 6",
-      "tool": "canvas_write_node",
+      "tool": "canvas_put",
       "args": {
-        "kind": "text",
-        "title": "文本分镜（S01–S02）",
-        "group": "text storyboards",
-        "content": "# 文本分镜（storyboardMode=text）\n\n## S01（5s，起链）\n- 景别：中全景 → 缓慢推近\n- 四象限：画面右 1/3 是 door-frame；Mia 从右 1/3 推门进入；光从右墙窗来\n- 每秒：0–1s 手推门 / 1–2s 门开 / 2–3s 跨门槛 / 3–4s 站定 / 4–5s 抬头看窗\n\n## S02（5s，接 S01）\n- 景别：中景\n- 四象限：door-frame 移到左 1/3；Mia 在窗前面朝镜头；右手持铜钥匙\n- 每秒：0–1s 继续抬头 / 1–2s 转身 / 2–3s 抬手 / 3–4s 钥匙入画 / 4–5s 停住\n"
+        "nodes": [
+          {
+            "kind": "text",
+            "title": "文本分镜（S01–S02）",
+            "content": "# 文本分镜（storyboardMode=text）\n\n## S01（5s，起链）\n- 景别：中全景 → 缓慢推近\n- 四象限：画面右 1/3 是 door-frame；Mia 从右 1/3 推门进入；光从右墙窗来\n- 每秒：0–1s 手推门 / 1–2s 门开 / 2–3s 跨门槛 / 3–4s 站定 / 4–5s 抬头看窗\n\n## S02（5s，接 S01）\n- 景别：中景\n- 四象限：door-frame 移到左 1/3；Mia 在窗前面朝镜头；右手持铜钥匙\n- 每秒：0–1s 继续抬头 / 1–2s 转身 / 2–3s 抬手 / 3–4s 钥匙入画 / 4–5s 停住\n",
+            "group": "text storyboards"
+          }
+        ]
       },
       "save": {
-        "sb": "nodeId"
+        "sb": "nodes.0.nodeId"
       },
       "expect": {
         "ok": true
@@ -666,19 +690,20 @@
       "id": "S7.bank1",
       "kind": "tool",
       "source": "STEP 7",
-      "tool": "canvas_write_prompt_bank",
+      "tool": "canvas_put",
       "note": "三档同文（STEP 7 prompt 组装 0：先写完整 quality prompt，再原样复制三档）",
       "args": {
-        "title": "S01 提示词（分档）",
-        "group": "shot prompts",
-        "prompts": {
-          "fast": "${s01Prompt}",
-          "balanced": "${s01Prompt}",
-          "quality": "${s01Prompt}"
-        }
+        "nodes": [
+          {
+            "kind": "text",
+            "title": "S01 提示词",
+            "group": "shot prompts",
+            "content": "${s01Prompt}"
+          }
+        ]
       },
       "save": {
-        "bank1": "nodeId"
+        "bank1": "nodes.0.nodeId"
       },
       "expect": {
         "ok": true
@@ -786,18 +811,19 @@
       "id": "S7.bank2",
       "kind": "tool",
       "source": "STEP 7",
-      "tool": "canvas_write_prompt_bank",
+      "tool": "canvas_put",
       "args": {
-        "title": "S02 提示词（分档）",
-        "group": "shot prompts",
-        "prompts": {
-          "fast": "${s02Prompt}",
-          "balanced": "${s02Prompt}",
-          "quality": "${s02Prompt}"
-        }
+        "nodes": [
+          {
+            "kind": "text",
+            "title": "S02 提示词",
+            "group": "shot prompts",
+            "content": "${s02Prompt}"
+          }
+        ]
       },
       "save": {
-        "bank2": "nodeId"
+        "bank2": "nodes.0.nodeId"
       },
       "expect": {
         "ok": true
@@ -1058,13 +1084,17 @@
       "id": "S8.delivery",
       "kind": "tool",
       "source": "STEP 8",
-      "tool": "canvas_write_node",
+      "tool": "canvas_put",
       "note": "交付清单必须含「字幕核验」与「空间对账」两行，否则终检未完成（STEP 8）",
       "args": {
-        "kind": "text",
-        "title": "交付清单与终检",
-        "group": "final delivery",
-        "content": "# 交付清单（native · 9:16 · fast）\n\n- 成片：拼接成片（节点 ${final}），2 镜硬切拼接，BGM 无（bgmMode=none）\n- 片段：S01（${v1}）/ S02（${v2}）\n- 空间对账：1 对 / 计划外跳变 0 例（已修 0）\n- 字幕核验：3 帧 / 命中 0 例（subtitles=none）\n- 未落地项：无转场镜（同场景单场景，无需跨场景过渡）\n- 交付画质：native（未走 video_refine / video_interpolate）\n"
+        "nodes": [
+          {
+            "kind": "text",
+            "title": "交付清单与终检",
+            "content": "# 交付清单（native · 9:16 · fast）\n\n- 成片：拼接成片（节点 ${final}），2 镜硬切拼接，BGM 无（bgmMode=none）\n- 片段：S01（${v1}）/ S02（${v2}）\n- 空间对账：1 对 / 计划外跳变 0 例（已修 0）\n- 字幕核验：3 帧 / 命中 0 例（subtitles=none）\n- 未落地项：无转场镜（同场景单场景，无需跨场景过渡）\n- 交付画质：native（未走 video_refine / video_interpolate）\n",
+            "group": "final delivery"
+          }
+        ]
       },
       "expect": {
         "ok": true
@@ -1190,22 +1220,12 @@
     {
       "id": "C19",
       "kind": "prompt-bank",
-      "title": "S01 提示词",
-      "tiers": [
-        "fast",
-        "balanced",
-        "quality"
-      ]
+      "title": "S01 提示词"
     },
     {
       "id": "C20",
       "kind": "prompt-bank",
-      "title": "S02 提示词",
-      "tiers": [
-        "fast",
-        "balanced",
-        "quality"
-      ]
+      "title": "S02 提示词"
     },
     {
       "id": "C22",

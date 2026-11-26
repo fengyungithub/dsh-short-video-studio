@@ -367,7 +367,14 @@ else {
 // ---------------------------------------------------------------------------
 // A5 字幕核验留痕
 // ---------------------------------------------------------------------------
-const writes = named('canvas_write_node').map((c) => String(parseArgs(c).content || ''))
+// v1.21：写入工具统一成 canvas_put（参数是 nodes 数组）；兼容旧会话里的 canvas_write_node 记录。
+const writeCalls = [...named('canvas_put'), ...named('canvas_write_node')]
+const writeTexts = (c) => {
+  const a = parseArgs(c)
+  if (Array.isArray(a.nodes)) return a.nodes.map((n) => String(n?.content ?? '')).filter(Boolean)
+  return [String(a.content ?? '')].filter(Boolean)
+}
+const writes = writeCalls.flatMap(writeTexts)
 const subtitleAudit = writes.filter((t) => /字幕核验/.test(t))
 if (!seriesMode) skip('A5 字幕核验留痕', '单片模式：不适用')
 else add('A5 字幕核验留痕', subtitleAudit.length > 0, subtitleAudit.length ? `${subtitleAudit.length} 个节点含「字幕核验」` : '没有任何节点记录字幕核验')
@@ -411,10 +418,12 @@ const sessionCards = imageCalls.filter((c) => {
   return /角色卡|场景卡|道具卡/.test(titleOf(c)) || !!a.character || !!a.card_variant
 })
 const sessionShotVideos = videoCalls.filter((c) => /S\d{1,3}/i.test(titleOf(c)))
-const sessionTables = named('canvas_write_node').filter((c) => {
+const isShotTableCall = (c) => {
   const a = parseArgs(c)
-  return /镜头表/.test(String(a.title || '') + ' ' + String(a.content || '').slice(0, 2000))
-})
+  const items = Array.isArray(a.nodes) ? a.nodes : [a]
+  return items.some((n) => /镜头表/.test(String(n?.title || '') + ' ' + String(n?.content || '').slice(0, 2000)))
+}
+const sessionTables = [...named('canvas_put'), ...named('canvas_write_node')].filter(isShotTableCall)
 const productCounts = [
   sessionCards.length + projCards.length,
   sessionShotVideos.length + projShotVideos.length,

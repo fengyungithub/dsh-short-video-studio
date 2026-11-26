@@ -121,8 +121,9 @@ console.log('# 工具面')
   ok(got.configured === true && got.settings.imageTier === 'quality', 'canvas_get_state 读回新字段')
   ok(got.rev === st.rev && got.cardNodeId === configCardId(sid), 'canvas_get_state 返回 rev/卡 id')
 
-  const blocked = await byName.canvas_write_node.execute({ sessionId: sid, nodeId: configCardId(sid), kind: 'text', title: 'x', content: 'x' }, exec)
-  ok(Boolean(blocked.error), 'canvas_write_node 拒绝直接写配置卡')
+  // v1.21：写入入口是 canvas_put。配置卡由系统维护，直接写必须被拒。
+  const blocked = await byName.canvas_put.execute({ sessionId: sid, nodes: [{ kind: 'text', title: 'x', content: 'x', nodeId: configCardId(sid) }] }, exec)
+  ok(Boolean(blocked.nodes?.[0]?.error) || Boolean(blocked.error), 'canvas_put 拒绝直接写配置卡')
 }
 
 // v1.1：配置卡的「交付画质」必须带人类可读标签（含 keep/cover 与 regen1080），且集制作包 schema 同步

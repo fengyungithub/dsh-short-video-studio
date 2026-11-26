@@ -359,9 +359,9 @@ async function main() {
     name: 'not-enforced',
     steps: [
       {
-        id: 'S1', kind: 'tool', source: 'SKILL.md#流程', tool: 'canvas_write_node',
-        args: { kind: 'text', title: '备注', content: 'plain text, no gate here' },
-        note: 'canvas_write_node 不受配置门约束 → 期望 deny 必须落空',
+        id: 'S1', kind: 'tool', source: 'SKILL.md#流程', tool: 'canvas_put',
+        args: { nodes: [{ kind: 'text', title: '备注', content: 'plain text' }] },
+        note: 'canvas_put 写普通文本不受配置门约束 → 期望 deny 必须落空',
         expect: { deny: '配置门' },
       },
     ],
@@ -434,8 +434,8 @@ async function main() {
         args: { aspectRatio: '9:16' }, expect: { ok: true },
       },
       {
-        id: 'S2', kind: 'tool', source: 'SKILL.md#流程', tool: 'canvas_write_node',
-        args: { kind: 'text', title: '备注', content: 'plain text, no gate here' },
+        id: 'S2', kind: 'tool', source: 'SKILL.md#流程', tool: 'canvas_put',
+        args: { nodes: [{ kind: 'text', title: '备注', content: 'plain text' }] },
         optional: true,
         note: 'mock / 门覆盖不到的动作：期望被拒但实际没门 → 只算 info',
         expect: { deny: '配置门' },
