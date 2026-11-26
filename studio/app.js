@@ -416,27 +416,23 @@ import { markdownToHtml } from './markdown.js'
     ['comic-halftone', '欧美漫画半调'],
     ['guofeng-xianxia', '国风仙侠 3D'],
   ]
+  // v1.22：与后端 SETTINGS_DEFAULTS 一一对应——项目配置只回答「怎么交付」。
+  // 已删除（后端也不再接受）：duration / audioMode / voicePlan / language /
+  // style / bgmMode / reviewMode（→ 改成 imageReview / videoReview 两个门）。
+  // 门开关不在这里：它们由服务端 GATE_CATALOG 下发，渲染在下方独立的「门开关」区块。
   const CONFIG_FIELD_DEFS = [
     { key: 'aspectRatio', label: '画幅', type: 'text', list: ['16:9', '9:16', '1:1', '4:3'] },
-    { key: 'duration', label: '总时长', type: 'text', list: ['30 秒', '60 秒', '90 秒', '120 秒'] },
-    { key: 'audioMode', label: '音频模式', type: 'select', options: [['silent', 'silent（静音）'], ['dialogue-led', 'dialogue-led（对白）'], ['narration-led', 'narration-led（旁白）']] },
     { key: 'mode', label: '视频档位', type: 'select', options: [['fast', 'fast'], ['balanced', 'balanced'], ['quality', 'quality']] },
     { key: 'imageTier', label: '图片档位', type: 'select', options: [['fast', 'fast'], ['balanced', 'balanced'], ['quality', 'quality']] },
+    { key: 'imageCanvas', label: '图片画布', type: 'select', options: [['follow-tier', '跟随档位（默认）'], ['area:16810000', '固定 16.81MP（4K·16:9）'], ['area:8430000', '固定 8.43MP'], ['longSide:2048', '固定长边 2048']], note: '只影响图片尺寸推导；单次显式 width/height 优先级更高' },
     { key: 'delivery', label: '交付画质', type: 'select', options: [['native', '原生'], ['upscale1080', '1080 精修（keep 1088 / cover 1080）'], ['upscale2k', '1440p 精修'], ['upscale4k', '4K 精修'], ['regen1080', '1080 重生成（会重画）'], ['regen2k', '2K 重生成（会重画）'], ['fps48', '48fps 补帧']] },
     { key: 'characterCardVariant', label: '角色卡版本', type: 'select', options: [['single', '单视图'], ['three', '三视图（fast 档不可用）']] },
-    { key: 'voicePlan', label: '声线方案', type: 'select', options: [['existing', 'existing（复用/补建）'], ['audition', 'audition（重新试镜）'], ['text-only', 'text-only（无锚点）']] },
     { key: 'subtitles', label: '画面内字幕', type: 'select', options: [['none', '无'], ['burned-in', '画面内烧字']] },
-    { key: 'language', label: '语言', type: 'select', options: [['auto', '自动'], ['zh', '中文'], ['en', 'English']] },
-    { key: 'style', label: '视觉风格', type: 'select', options: CONFIG_STYLE_OPTIONS },
-    { key: 'bgmMode', label: 'BGM 模式', type: 'select', options: [['none', 'none'], ['in-model', 'in-model（H3 逐镜自带）']] },
-    { key: 'reviewMode', label: '审查节奏', type: 'select', options: [['per-shot', 'per-shot（逐镜确认）'], ['batch', 'batch（全部渲完一次确认）']] },
-    { key: 'shotGate', label: '逐镜自检门', type: 'select', options: [['verdict', 'verdict（必须 pass）'], ['frames', 'frames（只抽帧）'], ['off', 'off（关闭）']] },
-    { key: 'spaceGate', label: '空间对账门', type: 'select', options: [['false', '关闭（默认）'], ['true', '开启（要求跨镜帧对）']], note: '开启后同场景接/硬切镜必须做「上一镜末帧 ↔ 本镜首帧」对账' },
-    { key: 'geographyGate', label: '地理门', type: 'select', options: [['false', '关闭（默认）'], ['true', '开启（校验墙位/地标可见）']], note: '开启后生成前校验参考锚点的墙位字段与场景卡可见清单' },
     { key: 'storyboardMode', label: '分镜模式', type: 'select', options: [['text', '文本（默认）'], ['pencil', '文本 + 铅笔图'], ['blockout3d', '文本 + 3D 白模视频']], note: 'blockout3d：生成前要求本镜白模视频 + 白模批准' },
   ]
   const CONFIG_LABELS = Object.fromEntries(CONFIG_FIELD_DEFS.map((d) => [d.key, d.label]))
-  const CONFIG_BREAKING = new Set(['aspectRatio', 'duration', 'audioMode', 'delivery', 'characterCardVariant', 'voicePlan', 'subtitles', 'language', 'style', 'bgmMode'])
+  // 破坏性变更（与后端 BREAKING_FIELDS 对齐）
+  const CONFIG_BREAKING = new Set(['aspectRatio', 'delivery', 'characterCardVariant', 'subtitles', 'imageCanvas'])
 
   function openConfigPanel() {
     ;(async () => {
@@ -1596,16 +1592,17 @@ import { markdownToHtml } from './markdown.js'
 
     applyAspectVars(project)
 
+    // v1.22：只显示**确实有效**的配置。已删除 duration / audioMode / reviewMode 等
+    // （它们的值本来就不生效，挂在顶栏会让人以为设置过了）。门的开合由服务端解析，
+    // 这里用 settings.gates.manual 的显式开关做概览，具体见「⚙ 配置」里的门开关区块。
+    const manualGates = project.settings?.gates?.manual || {}
+    const gateOn = (id) => manualGates[id] === true
     el.meta.textContent = '画幅 ' + (project.settings?.aspectRatio || '16:9')
-      + (project.settings?.duration ? ' · 时长 ' + project.settings.duration : '')
-      + ' · 音频 ' + (project.settings?.audioMode || 'silent')
       + ' · 档位 ' + (project.settings?.mode || 'quality')
       + (project.settings?.configured ? ' · rev ' + (project.settings?.rev || 0) : ' · 未配置')
       + (project.settings?.characterCardVariant ? ' · 角色卡 ' + (project.settings.characterCardVariant === 'three' ? '三视图' : '单视图') : '')
-      + ' · 审查 ' + (project.settings?.reviewMode === 'batch' ? '批量' : '逐镜')
-      + ' · 自检 ' + (project.settings?.shotGate === 'off' ? '关闭' : project.settings?.shotGate === 'frames' ? '抽帧' : '开启')
-      + (project.settings?.spaceGate ? ' · 空间对账 开' : '')
-      + (project.settings?.geographyGate ? ' · 地理门 开' : '')
+      + (gateOn('imageReview') ? ' · 图审 开' : '')
+      + (gateOn('videoReview') ? ' · 视频审 开' : '')
       + (project.settings?.storyboardMode === 'blockout3d' ? ' · 3D 白模' : '')
       + ' · 节点 ' + nodes.length
       + (nodes.length ? '（主线 ' + main.length + (frames.length ? ' · 抽帧 ' + frames.length : '') + (discards.length ? ' · 作废 ' + discards.length : '') + '）' : '')

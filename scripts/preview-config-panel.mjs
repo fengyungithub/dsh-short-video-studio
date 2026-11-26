@@ -63,7 +63,7 @@ const server = createServer((req, res) => {
         // v1.21：flow 已删除，门基线是常量（契约门开 / 流程门关）
         source: 'baseline', confirmed: false, needsConfirm: false, autoConfirmed: false,
         reason: '', params: {},
-        resolved: { h3: true, capacity: true, shotTable: true, plan: true, shot: false, config: false, approval: false, production: false, geography: false, space: false },
+        resolved: { h3: true, capacity: true, shotTable: true, plan: true, shot: false, config: false, approval: false, production: false, geography: false, space: false, imageReview: false, videoReview: false },
         sources: [], manual: {},
         // 门的人读清单由后端下发（前端只渲染）——这里模拟后端 GATE_CATALOG
         catalog: [
@@ -77,6 +77,8 @@ const server = createServer((req, res) => {
           { id: 'production', zh: '系列制片', kind: 'flow', note: '系列模式校验制片阶段与包版本', default: false },
           { id: 'geography', zh: '空间地理', kind: 'flow', note: '校验镜头表的墙位字段与地标可见性', default: false },
           { id: 'space', zh: '空间对账', kind: 'flow', note: '同场景续接 / 硬切镜要做跨镜空间对账', default: false },
+          { id: 'imageReview', zh: '图片人工审查', kind: 'flow', note: '每张图生成后要人看过确认才允许下一步', default: false },
+          { id: 'videoReview', zh: '视频人工审查', kind: 'flow', note: '每段视频生成后：先 AI 抽帧自检，再要人确认', default: false },
         ],
       },
     })
@@ -162,14 +164,20 @@ try {
   ok('面板标题正确', await page.evaluate(() => document.querySelector('.dialog-title').textContent.includes('项目配置')))
   const rows = await page.$$eval('.config-row', (els) => els.length)
   // v1.21：删掉「片型 flow」一行 → 17 → 16（另有一行是「BGM」等，按实现实数校）
-  ok('面板字段数正确（删掉片型 flow 后）', rows === 17, `实际 ${rows}`)
-  ok('面板有空间对账门', await page.evaluate(() => [...document.querySelectorAll('.config-row')].some((r) => r.querySelector('.config-label')?.textContent === '空间对账门')))
-  ok('面板有地理门', await page.evaluate(() => [...document.querySelectorAll('.config-row')].some((r) => r.querySelector('.config-label')?.textContent === '地理门')))
+  // v1.22：项目配置只剩「怎么交付」8 项；门开关移到独立区块（见下方 .config-gate-row 断言）
+  ok('面板字段数 = 8（只管交付）', rows === 8, `实际 ${rows}`)
+  ok('不再有「总时长」（信息在 skill JSON）', await page.evaluate(() => ![...document.querySelectorAll('.config-row')].some((r) => r.querySelector('.config-label')?.textContent === '总时长')))
+  ok('不再有「视觉风格」（信息在 art/cast 的 image.tags）', await page.evaluate(() => ![...document.querySelectorAll('.config-row')].some((r) => r.querySelector('.config-label')?.textContent === '视觉风格')))
+  ok('有「图片画布」（后端有效配置，之前 UI 缺失）', await page.evaluate(() => [...document.querySelectorAll('.config-row')].some((r) => r.querySelector('.config-label')?.textContent === '图片画布')))
+  ok('门开关在独立区块里（不混进配置行）', await page.evaluate(() => {
+    const gateRows = [...document.querySelectorAll('.config-gate-row')].map((r) => r.textContent).join('|')
+    return gateRows.includes('空间对账') && gateRows.includes('空间地理')
+  }))
   ok('面板有分镜模式', await page.evaluate(() => [...document.querySelectorAll('.config-row')].some((r) => r.querySelector('.config-label')?.textContent === '分镜模式')))
   // 门开关区块：服务端解析结果投影到面板上，每道门一行
   const gateRows = await page.$$eval('.config-gate-row', (els) => els.length)
   // v1.21：门清单从后端下发（10 道，含 capacity / shotTable），前端不再硬编码
-  ok('面板门开关行数 = 后端下发的门数（10）', gateRows === 10, String(gateRows))
+  ok('面板门开关行数 = 后端下发的门数（12）', gateRows === 12, String(gateRows))
   ok('契约门与流程门分得开', await page.evaluate(() => {
     const txt = [...document.querySelectorAll('.config-gate-row')].map((r) => r.textContent).join('|')
     return txt.includes('[契约门]') && txt.includes('[流程门]')
