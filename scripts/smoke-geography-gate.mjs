@@ -153,9 +153,11 @@ const exec = (title, agentId) => ({
   arguments: { type: 'r2v', title, sessionId: sid },
   agent: { id: agentId, session: { id: sid, meta: { cwd: root } } },
 })
-ok(geographyGateOn({ geographyGate: true }) === true, 'geographyGateOn true')
+ok(geographyGateOn({ gates: { sources: [{ id: 't', gates: { geography: { on: true } }, reason: 'r' }], manual: {}, confirmed: true } }) === true, 'geographyGateOn true（走 resolveGatePlan）')
 ok(geographyGateOn({}) === false, 'geographyGateOn 缺省 false')
-ok(normalizeSettings({ geographyGate: 'true' }).geographyGate === true, "geographyGate='true' → true")
+// v1.22：geographyGate 老字段迁进 gates.manual 后删除
+ok(normalizeSettings({ geographyGate: 'true' }).gates?.manual?.geography === true, "geographyGate='true' → manual.geography=true")
+ok(normalizeSettings({ geographyGate: true }).geographyGate === undefined, 'settings 里不再有 geographyGate 字段')
 
 writeProject([row('S01', BAD_INVISIBLE)], false)
 ok((await gate(exec('S01 片段', 'a1'), next)).kind === 'allow', '开关关闭 → 放行')
@@ -183,10 +185,11 @@ ok(r.kind === 'allow', '连续 3 次后降级放行')
 console.log('# canvas_set_state(geographyGate)')
 writeProject([], false)
 const stateTool = makeTools().find((t) => t.name === 'canvas_set_state')
-r = await stateTool.execute({ sessionId: sid, geographyGate: true }, { agent: { id: sid } })
+r = await stateTool.execute({ sessionId: sid, gateOverrides: { geography: true } }, { agent: { id: sid } })
 ok(r.ok === true, 'canvas_set_state(geographyGate=true) 成功', r.error)
 const saved = JSON.parse(readFileSync(join(canvasDir, 'project.json'), 'utf8'))
-ok(saved.settings.geographyGate === true, 'settings.geographyGate 落盘')
-ok(saved.nodes.find((n) => n.params?.configCard)?.content.includes('地理门'), '配置卡出现「地理门」')
+// v1.22：门开关统一走 gateOverrides → settings.gates.manual
+ok(saved.settings.gates?.manual?.geography === true, 'settings.gates.manual.geography 落盘为 true')
+ok(saved.nodes.find((n) => n.params?.configCard)?.content.includes('空间地理'), '配置卡出现「空间地理」门行')
 
 console.log(`\n${passed} checks passed`)

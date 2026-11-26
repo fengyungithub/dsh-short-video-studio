@@ -33,10 +33,12 @@ function ok(cond, name, detail = '') {
 
 // ---------- 0. 纯函数 ----------
 console.log('# spaceGate 归一化 / 意图解析')
-ok(normalizeSettings({ spaceGate: true }).spaceGate === true, "spaceGate=true 保持 true")
-ok(normalizeSettings({ spaceGate: 'true' }).spaceGate === true, "spaceGate='true' 归一化成 true（配置面板用）")
-ok(normalizeSettings({ spaceGate: 'false' }).spaceGate === false, "spaceGate='false' → false")
-ok(normalizeSettings({}).spaceGate === false, 'spaceGate 缺省 false')
+// v1.22：spaceGate 老字段迁进 gates.manual 后删除（门归 skill 声明，项目只留手动覆盖）
+ok(normalizeSettings({ spaceGate: true }).gates?.manual?.space === true, "spaceGate=true → manual.space=true")
+ok(normalizeSettings({ spaceGate: 'true' }).gates?.manual?.space === true, "spaceGate='true' → manual.space=true")
+ok(normalizeSettings({ spaceGate: false }).gates?.manual?.space === false, "spaceGate=false → manual.space=false")
+ok(normalizeSettings({}).gates === undefined || normalizeSettings({}).gates?.manual?.space === undefined, 'spaceGate 缺省不写 manual')
+ok(normalizeSettings({ spaceGate: true }).spaceGate === undefined, 'settings 里不再有 spaceGate 字段')
 ok(spaceGateOn({ spaceGate: true }) === true, 'spaceGateOn true')
 ok(spaceGateOn({}) === false, 'spaceGateOn 缺省 false')
 
@@ -253,10 +255,12 @@ ok(r.ok === true && readProject().nodes.find((n) => n.id === 's2').params.selfCh
 console.log('# canvas_set_state(spaceGate)')
 writeProject([], { spaceGate: false })
 const stateTool = tools.canvas_set_state
-r = await stateTool.execute({ sessionId: sid, spaceGate: true }, { agent })
-ok(r.ok === true, 'canvas_set_state(spaceGate=true) 成功', r.error)
-ok(readProject().settings.spaceGate === true, 'settings.spaceGate 落盘为 true')
+// v1.22：门开关统一走 gateOverrides（settings.spaceGate 老字段已并入 resolveGatePlan）
+r = await stateTool.execute({ sessionId: sid, gateOverrides: { space: true } }, { agent })
+ok(r.ok === true, 'canvas_set_state(gateOverrides.space=true) 成功', r.error)
+const gatePlan = readProject().settings.gates || {}
+ok(gatePlan.manual?.space === true, 'settings.gates.manual.space 落盘为 true')
 const configNode = readProject().nodes.find((n) => n.params?.configCard)
-ok(!!configNode && configNode.content.includes('空间对账门'), '配置卡出现「空间对账门」行')
+ok(!!configNode && configNode.content.includes('空间对账'), '配置卡出现「空间对账」门行（门清单由 GATE_CATALOG 渲染）')
 
 console.log(`\n${passed} checks passed`)

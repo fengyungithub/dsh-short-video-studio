@@ -39,23 +39,13 @@
       "tool": "canvas_set_state",
       "note": "单片规格：9:16 / 30s / silent / fast / single 卡版 / 无字幕 / per-shot / spaceGate 开（STEP 7 渲染前会读它）",
       "args": {
-        "style": "pixar-3d",
         "aspectRatio": "9:16",
-        "duration": "30 秒",
-        "audioMode": "silent",
         "mode": "fast",
         "imageTier": "fast",
         "characterCardVariant": "single",
-        "voicePlan": "text-only",
         "subtitles": "none",
-        "language": "zh",
-        "bgmMode": "none",
         "delivery": "native",
-        "reviewMode": "per-shot",
-        "shotGate": "verdict",
-        "spaceGate": true,
         "storyboardMode": "text",
-        "geographyGate": false,
         "groupOrder": [
           "story planning",
           "character cards",
@@ -1201,7 +1191,7 @@
     {
       "id": "C16",
       "kind": "settings",
-      "path": "spaceGate",
+      "path": "gates.sources.0.gates.space.on",
       "equals": true
     },
     {

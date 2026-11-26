@@ -1,7 +1,7 @@
 /**
  * 冒烟：逐镜自检门（shot gate）
  * 覆盖 shotGateLevel 归一化 + 生成/拼接 deny 路径 + 重渲豁免 + 续接来源检查 +
- * 老镜头豁免 + frames 档 + off 档 + 防死循环 + canvas_record_check 的 pass 凭据校验。
+ * 老镜头豁免 + on/off 两档（v1.22 去掉 frames 档）+ 防死循环 + canvas_record_check 的 pass 凭据校验。
  * 用法：node scripts/smoke-shot-gate.mjs
  */
 import { strict as assert } from 'node:assert'
@@ -24,11 +24,13 @@ function ok(cond, name) {
 // ---------- 0. 纯函数 ----------
 console.log('# shotGateLevel / shotGateSatisfied')
 {
-  ok(shotGateLevel({}) === 'verdict', '缺省 verdict')
-  ok(shotGateLevel({ shotGate: 'verdict' }) === 'verdict', 'verdict')
-  ok(shotGateLevel({ shotGate: 'frames' }) === 'frames', 'frames')
+  // v1.22：门基线关 → 缺省 off；老项目写 shotGate='verdict' 仍按 verdict（兼容）
+  ok(shotGateLevel({}) === 'off', '缺省 off（门的基线是关）')
+  ok(shotGateLevel({ gates: { sources: [{ id: 't', gates: { shot: { on: true } }, reason: 'r' }], manual: {}, confirmed: true } }) === 'verdict', 'skill 声明 shot 门 → verdict')
   ok(shotGateLevel({ shotGate: 'off' }) === 'off', 'off')
-  ok(shotGateLevel({ shotGate: 'bogus' }) === 'verdict', '非法值按 verdict')
+  ok(shotGateLevel({ shotGate: 'frames' }) === 'off', "frames 档已废弃，等同 off")
+  ok(shotGateLevel({ shotGate: 'verdict' }) === 'off', "老字段 shotGate='verdict' 不再单独生效（门归 gates.json）")
+  ok(shotGateLevel({ shotGate: 'bogus' }) === 'off', '非法值按 off')
 
   const shot = (status, frames = []) => ({ id: 's', kind: 'video', params: { shot: true, selfCheck: { status }, checkFrames: frames } })
   ok(isShotNode(shot('pending')), '视频产物是镜头')
@@ -36,8 +38,6 @@ console.log('# shotGateLevel / shotGateSatisfied')
   ok(!isShotNode({ id: 'y', kind: 'image', params: { shot: true } }), '图片不是镜头')
   ok(!shotGateSatisfied(shot('pending'), 'verdict'), 'pending 未过 verdict 门')
   ok(shotGateSatisfied(shot('pass'), 'verdict'), 'pass 过 verdict 门')
-  ok(!shotGateSatisfied(shot('pending', []), 'frames'), '没抽帧未过 frames 门')
-  ok(shotGateSatisfied(shot('pending', ['f1']), 'frames'), '抽过帧过 frames 门（frames 档不看结论）')
   ok(selfCheckStatus(shot('fail')) === 'fail', 'selfCheckStatus')
   ok(shotFrames(shot('pass', ['f1', 'f2'])).length === 2, 'shotFrames')
 }
@@ -52,7 +52,7 @@ function writeProject(settings, nodes) {
   writeFileSync(join(canvasDir, 'project.json'), JSON.stringify({
     schemaVersion: 1,
     sessionId: sid,
-    settings: { aspectRatio: '9:16', reviewMode: 'batch', shotGate: 'verdict', gates: declareGates(['shot'], '本测试验证逐镜自检门'), ...settings },
+    settings: { aspectRatio: '9:16', gates: declareGates(['shot'], '本测试验证逐镜自检门'), ...settings },
     nodes,
   }), 'utf8')
 }
@@ -146,16 +146,15 @@ try {
   writeProject({}, [{ id: 'old', kind: 'video', title: '老镜头', status: 'ready', order: 1, media: `canvas/${sid}/old.mp4`, params: {} }])
   ok((await gate(genExec(), next)).kind === 'allow', '老镜头（无 shot 标记）豁免')
 
-  // ---------- 3. frames / off 档 ----------
-  console.log('# frames / off 档')
-  writeProject({ shotGate: 'frames' }, [shotNode('s1', 1, 'pending', [])])
-  r = await gate(genExec(), next)
-  ok(r.kind === 'deny' && String(r.reason).includes('extract_frame'), 'frames 档：没抽帧拒绝')
-  writeProject({ shotGate: 'frames' }, [shotNode('s1', 1, 'pending', ['f1'])])
-  ok((await gate(genExec(), next)).kind === 'allow', 'frames 档：抽过帧即放行（不看结论）')
-
+  // ---------- 3. on / off 两档（v1.22：frames 档已废弃） ----------
+  console.log('# on / off 两档')
   writeProject({ shotGate: 'off' }, [shotNode('s1', 1, 'pending')])
   ok((await gate(genExec(), next)).kind === 'allow', 'off 档：完全关闭')
+  writeProject({ gates: { sources: [], manual: { shot: false }, confirmed: true } }, [shotNode('s1', 1, 'pending', ['f1'])])
+  ok((await gate(genExec(), next)).kind === 'allow', '门显式关（manual.shot=false）→ 不拦')
+  writeProject({ gates: { sources: [{ id: 't', gates: { shot: { on: true } }, reason: 'r' }], manual: {}, confirmed: true } },
+    [shotNode('s1', 1, 'pending')])
+  ok((await gate(genExec(), next)).kind === 'deny', '由 gates.json 声明 shot 门 → 拦未自检的镜')
 
   // ---------- 4. 后处理 / 其他能力不受门控 ----------
   console.log('# 后处理不受门控')
@@ -167,8 +166,11 @@ try {
 
   // ---------- 5. 防死循环 ----------
   console.log('# 防死循环')
+  // 计数器按 agentId 键控，会跨用例累积；这里换一个新 agent，从 0 开始数
+  const loopAgent = { id: sid + '-loop', session: { id: sid, meta: { cwd: root } } }
+  const genExecLoop = () => ({ name: 'comfy_generate_video', arguments: { type: 'r2v', title: 'S02 片段', sessionId: sid }, agent: loopAgent })
   writeProject({}, [shotNode('s1', 1, 'pending')])
-  const loopExec = genExec()
+  const loopExec = genExecLoop()
   ok((await gate(loopExec, next)).kind === 'deny', '第 1 次 deny')
   ok((await gate(loopExec, next)).kind === 'deny', '第 2 次 deny')
   ok((await gate(loopExec, next)).kind === 'allow', '第 3 次降级放行')
@@ -228,17 +230,18 @@ try {
   rec = await record({ nodeId: 's1', verdict: 'pass', frames: ['f1'], checks: { plan: 'ok' } })
   ok(rec.ok === false && /值非法/.test(rec.error), '非法 check 值：拒绝')
 
-  // ---------- 7. 默认开启：缺省 / 非法值读回 verdict ----------
-  console.log('# shotGate 默认值（默认开启）')
-  writeProject({ shotGate: undefined }, [])
+  // ---------- 7. 老字段迁移到 gates.manual（v1.22） ----------
+  console.log('# 老 shotGate 迁进 gates.manual')
+  writeProject({ shotGate: 'verdict' }, [])
   let st = await byName.canvas_get_state.execute({ sessionId: sid }, { agent })
-  ok(st.settings.shotGate === 'verdict', '没写 shotGate：读回 verdict（默认开启）')
-  writeProject({ shotGate: 'bogus' }, [])
-  st = await byName.canvas_get_state.execute({ sessionId: sid }, { agent })
-  ok(st.settings.shotGate === 'verdict', '非法值：读回 verdict')
+  ok(st.settings.shotGate === undefined, 'settings 里不再有 shotGate 字段')
+  ok(st.settings.gates?.manual?.shot === true, "旧 shotGate='verdict' → 读回 manual.shot=true")
   writeProject({ shotGate: 'off' }, [])
   st = await byName.canvas_get_state.execute({ sessionId: sid }, { agent })
-  ok(st.settings.shotGate === 'off', '显式关闭保留 off')
+  ok(st.settings.gates?.manual?.shot === false, "旧 shotGate='off' → 读回 manual.shot=false")
+  writeProject({ gates: { sources: [], manual: {}, confirmed: true } }, [])
+  st = await byName.canvas_get_state.execute({ sessionId: sid }, { agent })
+  ok(st.settings.gates?.manual?.shot !== true, '没有老字段时不强开 shot 门（基线是关）')
 } finally {
   rmSync(root, { recursive: true, force: true })
 }

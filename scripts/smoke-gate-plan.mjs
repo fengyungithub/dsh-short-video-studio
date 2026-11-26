@@ -43,7 +43,8 @@ function legacy(settings, id) {
 console.log('[1] 门 id 白名单')
 {
   // v1.21：新增 capacity（帧数上下限的物理约束 / 契约门）；shotTable 是 plan 的正式名（别名并存）
-  eq('十道门都登记了', GATE_IDS.slice().sort(), ['approval', 'capacity', 'config', 'geography', 'h3', 'plan', 'production', 'shot', 'shotTable', 'space'])
+  // v1.22：新增 imageReview / videoReview（生成后要人看过的媒体审查门）
+  eq('十二道门都登记了', GATE_IDS.slice().sort(), ['approval', 'capacity', 'config', 'geography', 'h3', 'imageReview', 'plan', 'production', 'shot', 'shotTable', 'space', 'videoReview'])
   ok('未知 id 一律 false（不会因为拼错而放行）', gateEnabled({ settings: {} }, 'plna') === false)
   ok('未知 id 也不抛', gateEnabled({}, 'nope') === false)
 }

@@ -5,6 +5,48 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 配置域划分：项目只管「怎么交付」，新增两个媒体审查门
+
+**审计结论**：18 个配置项里有 **7 个零读取**——只出现在定义 / 校验 / 配置卡渲染，
+从未被任何行为逻辑读过。用户以为设置了，实际什么都没发生。
+
+**删除（v1.22）**：`duration` / `audioMode` / `reviewMode` / `voicePlan` / `language` /
+`style` / `bgmMode`。这些信息**本来就在 skill 的 JSON 里**，删了不会丢：
+
+| 删掉的配置 | 信息实际在哪 |
+| --- | --- |
+| `duration` | `outline.params.minutesPerEpisode` + `script.episodes[].targetSeconds` |
+| `audioMode` | `storyboard` 每段的 `soundscape` / `music`（已写进提示词） |
+| `voicePlan` | `cast.characters[].voice.prompt` |
+| `language` | 各 JSON 的 `lang` |
+| `style` | `art.scenes[].image.tags` / `cast.characters[].image.tags` |
+| `bgmMode` | `storyboard` 每段的 `seg.music` |
+| `reviewMode` | 见下（改成了真正的门） |
+
+**项目配置只剩 8 项**（都是「怎么交付」）：`aspectRatio` / `mode` / `imageTier` /
+`imageCanvas` / `delivery` / `characterCardVariant` / `subtitles` / `storyboardMode`。
+
+**新增两个媒体审查门**（`imageReview` / `videoReview`，默认关）：
+生成后要求**人**看过确认，才允许下一步。与逐镜自检门（`shot`）分工不同——
+`shot` 是 **AI 抽帧自检**（技术护栏，凭据 `canvas_record_check(pass)`），
+审查门是 **人看片**（创作判断，凭据 `askLedger` 里针对该产物的「通过」答复）。
+
+顺序天然成立（两个门都在 pre-execute 拦"下一步"）：
+**生成 → AI 自检 → 人确认 → 才能生成下一个**。
+
+**门存储合并**：`shotGate` / `spaceGate` / `geographyGate` 三个老字段**迁移进
+`settings.gates.manual` 后删除**。改动前门有两套存储（老字段 + `gates.manual`），
+两边互不知道对方——在配置面板关掉 shot 门，`resolveGatePlan` 那边的 `shot` 门仍然是原值。
+
+`shotGate` 三档简化为两档：废弃 `frames`（只抽帧不看结论，等于少写一条审计记录），
+`off` 与 `frames` 都表示不拦。
+
+**过程中被 dryrun 工具抓到的真问题**：fixture 的 `S0.state` 传了 7 个已删参数，
+而工具会**静默忽略**——`skill-dryrun` 报 `major: 参数不是该工具声明的参数（会被静默忽略）`，
+这正是"删配置"的真实风险，工具替我们发现了。
+
+全量 `npm run smoke` **EXIT=0**。
+
 ### Unreleased — 画布三件套（canvas_put / pull / get）+ 提示词不分档
 
 > 用户定的架构原则：**skill 决定何时写、写什么、顺序、依赖谁；插件只规定节点类型、
