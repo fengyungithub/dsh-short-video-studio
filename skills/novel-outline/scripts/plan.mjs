@@ -7,7 +7,7 @@
 //   确定性脚本产出，**AI 只负责调一次 canvas_apply + 核对节点数**，不手写节点。
 //
 // 契约：
-//   - 每集一个 form 节点（一个审阅单元 = 一集梗概），key 用数组下标；
+//   - 每集一个 record 节点（一个审阅单元 = 一集梗概），key 用数组下标；
 //   - 字段只声明该集数据里**真实存在**的路径（hook / synopsis / suspense 按集过滤）；
 //   - 场景数 / 出场角色数是**派生只读**字段，从 sceneIds / characterIds 长度算，不手填；
 //   - 报告一个 page 节点（找不到 HTML 时保留 globs + optional，由 canvas_apply 自己解析）。
@@ -34,7 +34,7 @@ export const PAGE_HEIGHT = 1000;
 export const PAGE_TITLE = '① 改编大纲报告';
 export const PAGE_KEY = 'outline:page';
 
-/** form 字段允许的类型（与插件 canvas-api 的 FIELD_TYPES 对齐，只列本 skill 用到的）。 */
+/** record 字段允许的类型（与插件 canvas-api 的 FIELD_TYPES 对齐，只列本 skill 用到的）。 */
 export const FIELD_TYPES = ['text', 'markdown', 'number', 'select', 'toggle', 'lines', 'list', 'media', 'mediaList', 'derived', 'json'];
 
 const has = (obj, key) => !!obj && typeof obj === 'object' && Object.prototype.hasOwnProperty.call(obj, key);
@@ -142,7 +142,7 @@ export function buildPlan(outline, opts = {}) {
     if (Array.isArray(ep?.characterIds)) derived.characterCount = ep.characterIds.length;
     nodes.push({
       key: `outline:episodes[${i}]`,
-      kind: 'form',
+      kind: 'record',
       title: `EP${pad2(epNumber)} 梗概`,
       group: GROUP_OUTLINE,
       source: { path: `episodes[${i}]` },
@@ -208,7 +208,7 @@ export function validatePlan(plan) {
     if (!str(n.title).trim()) errors.push(`${at} 缺 title`);
     if (!str(n.group).trim()) errors.push(`${at} 缺 group`);
 
-    if (n.kind === 'form') {
+    if (n.kind === 'record') {
       forms += 1;
       if (!str(n.source?.path).trim()) errors.push(`${at}（${key}）缺 source.path`);
       if (!Array.isArray(n.fields)) { errors.push(`${at}（${key}）缺 fields`); continue; }
@@ -261,10 +261,10 @@ export function validatePlan(plan) {
       if (!hasFile && !hasGlobs) errors.push(`${at}（${key}）page 需要 page.file 或 page.globs`);
       if (hasFile && n.page?.optional === true) errors.push(`${at}（${key}）给了 page.file 就不该再标 optional`);
     } else {
-      errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 form / page）`);
+      errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 record / page）`);
     }
   }
-  if (!forms) errors.push('没有任何 form 节点（分集卡）');
+  if (!forms) errors.push('没有任何 record 节点（分集卡）');
   if (pages !== 1) errors.push(`page 节点必须恰好 1 个（当前 ${pages}）`);
   return errors;
 }
@@ -283,7 +283,7 @@ export function validatePlanAgainst(outline, plan) {
   const expectedKeys = new Set();
   const editableKeys = new Set(episodeEditableFields().map((f) => f.key));
   for (const n of plan?.nodes || []) {
-    if (n.kind !== 'form') continue;
+    if (n.kind !== 'record') continue;
     const m = SRC_RE.exec(str(n.source?.path));
     if (!m) { errors.push(`${n.key} source.path 不是 episodes[i] 形式：${n.source?.path}`); continue; }
     const idx = Number(m[1]);
@@ -324,7 +324,7 @@ export function validatePlanAgainst(outline, plan) {
       if (got.ok && n.values?.[f.key] !== str(got.value)) errors.push(`${n.key} values.${f.key} 与数据不一致`);
     }
   }
-  const forms = (plan?.nodes || []).filter((n) => n.kind === 'form').length;
+  const forms = (plan?.nodes || []).filter((n) => n.kind === 'record').length;
   if (forms !== episodes.length) errors.push(`分集卡数 ${forms} 与 outline 集数 ${episodes.length} 不一致`);
   for (const epKey of expectedKeys) {
     if (!(plan?.nodes || []).some((n) => n.key === epKey)) errors.push(`缺分集卡 ${epKey}`);
@@ -398,7 +398,7 @@ function main(argv) {
   mkdirSync(dirname(outAbs), { recursive: true });
   writeFileSync(outAbs, JSON.stringify(plan, null, 2) + '\n', 'utf8');
 
-  const forms = plan.nodes.filter((n) => n.kind === 'form');
+  const forms = plan.nodes.filter((n) => n.kind === 'record');
   const page = plan.nodes.find((n) => n.kind === 'page');
   const lines = [
     `✓ ${plan.nodes.length} 个节点（${forms.length} 个分集卡 + 1 个报告页）→ ${args.out}`,

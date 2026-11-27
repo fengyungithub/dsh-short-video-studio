@@ -430,7 +430,7 @@ ok(html.includes('lang="zh"'), '默认报告 html lang 是 zh');
 {
   const opts = { datasetPath: 'work/渡口-script.json' };
   const plan = buildPlan(FIXTURE, opts);
-  const forms = plan.nodes.filter((n) => n.kind === 'form');
+  const forms = plan.nodes.filter((n) => n.kind === 'record');
   const pages = plan.nodes.filter((n) => n.kind === 'page');
   const sceneCount = FIXTURE.episodes.reduce((n, ep) => n + ep.scenes.length, 0);
 
@@ -441,7 +441,7 @@ ok(html.includes('lang="zh"'), '默认报告 html lang 是 zh');
   eq(plan.groupOrder.join(','), '④ 剧本,④ 剧本报告', 'plan 声明分组顺序');
   eq(sceneCount, 9, '样例九场');
   eq(plan.nodes.length, sceneCount + 1, '节点数 = 场数 + 1 个报告页');
-  eq(forms.length, 9, '每场一个 form 节点（不拆节拍）');
+  eq(forms.length, 9, '每场一个 record 节点（不拆节拍）');
   eq(pages.length, 1, 'page 节点恰好一个——找不到 HTML 也不许丢');
   eq(new Set(plan.nodes.map((n) => n.key)).size, plan.nodes.length, 'plan 的 key 全唯一');
 
@@ -546,7 +546,7 @@ ok(html.includes('lang="zh"'), '默认报告 html lang 是 zh');
 
   const badKind = clone(plan);
   badKind.nodes[0].kind = 'text';
-  ok(validatePlan(badKind).some((e) => e.includes('kind 不支持')), '校验器拦非 form/page 的 kind');
+  ok(validatePlan(badKind).some((e) => e.includes('kind 不支持')), '校验器拦非 record/page 的 kind');
 
   const badType = clone(plan);
   badType.nodes[0].fields[0].type = 'textarea';
@@ -566,7 +566,7 @@ ok(html.includes('lang="zh"'), '默认报告 html lang 是 zh');
 
   // 孤立报告页（一个场都没有）也要拦——空 plan 不许投影
   const onlyPage = buildPlan({ episodes: [] }, opts);
-  ok(validatePlan(onlyPage).some((e) => e.includes('没有任何 form 节点')), '没有场次卡 → 校验器拦');
+  ok(validatePlan(onlyPage).some((e) => e.includes('没有任何 record 节点')), '没有场次卡 → 校验器拦');
 
   // 兜底：场没有 sceneId 时标题退化成 S+集内序号；没有 flow 不崩
   const bare = buildPlan({ episodes: [{ ep: 2, scenes: [{}, {}] }] }, opts);

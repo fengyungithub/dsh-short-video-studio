@@ -7,7 +7,7 @@
 //   确定性脚本产出，**AI 只负责调一次 canvas_apply + 核对节点数**，不手写节点。
 //
 // 契约：
-//   - 每个「段」（一次视频生成）一个 form 节点，layout=segment，key 用数组下标；
+//   - 每个「段」（一次视频生成）一个 record 节点，layout=segment，key 用数组下标；
 //   - 段内的切（cuts）**不拆节点**——它是段的只读列表字段；
 //   - 字段只声明该段数据里**真实存在**的路径（`music` 可选：没有配乐就不出这一栏）；
 //   - 报告一个 page 节点（找不到 HTML 时保留 globs，由 canvas_apply 自己解析）。
@@ -143,7 +143,7 @@ export function buildPlan(board, opts = {}) {
       for (const f of fields) if (f.editable) values[f.key] = str(seg?.[f.path]);
       nodes.push({
         key: `storyboard:episodes[${e}].segments[${s}]`,
-        kind: 'form',
+        kind: 'record',
         layout: 'segment',
         title: `${segId} 分镜段`,
         group: GROUP_SECTION,
@@ -214,7 +214,7 @@ export function validatePlan(plan) {
     if (!str(n.title).trim()) errors.push(`${at} 缺 title`);
     if (!str(n.group).trim()) errors.push(`${at} 缺 group`);
 
-    if (n.kind === 'form') {
+    if (n.kind === 'record') {
       forms += 1;
       if (!str(n.source?.path).trim()) errors.push(`${at}（${key}）缺 source.path`);
       if (!Array.isArray(n.fields)) { errors.push(`${at}（${key}）缺 fields`); continue; }
@@ -258,10 +258,10 @@ export function validatePlan(plan) {
       const hasGlobs = Array.isArray(n.page?.globs) && n.page.globs.some((g) => str(g).trim());
       if (!hasFile && !hasGlobs) errors.push(`${at}（${key}）page 需要 page.file 或 page.globs`);
     } else {
-      errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 form / page）`);
+      errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 record / page）`);
     }
   }
-  if (!forms) errors.push('没有任何 form 节点（段卡）');
+  if (!forms) errors.push('没有任何 record 节点（段卡）');
   if (pages !== 1) errors.push(`page 节点必须恰好 1 个（当前 ${pages}）`);
   return errors;
 }
@@ -278,7 +278,7 @@ export function validatePlanAgainst(board, plan) {
   const episodes = Array.isArray(board?.episodes) ? board.episodes : [];
   const SRC_RE = /^episodes\[(\d+)\]\.segments\[(\d+)\]$/;
   for (const n of plan?.nodes || []) {
-    if (n.kind !== 'form') continue;
+    if (n.kind !== 'record') continue;
     const m = SRC_RE.exec(str(n.source?.path));
     if (!m) { errors.push(`${n.key} source.path 不是 episodes[e].segments[s] 形式：${n.source?.path}`); continue; }
     const seg = episodes[Number(m[1])]?.segments?.[Number(m[2])];
@@ -305,7 +305,7 @@ export function validatePlanAgainst(board, plan) {
   }
   let segTotal = 0;
   for (const ep of episodes) segTotal += Array.isArray(ep?.segments) ? ep.segments.length : 0;
-  const forms = (plan?.nodes || []).filter((n) => n.kind === 'form').length;
+  const forms = (plan?.nodes || []).filter((n) => n.kind === 'record').length;
   if (forms !== segTotal) errors.push(`段卡数 ${forms} 与 storyboard 段数 ${segTotal} 不一致`);
   return errors;
 }
@@ -373,7 +373,7 @@ function main(argv) {
   mkdirSync(dirname(outAbs), { recursive: true });
   writeFileSync(outAbs, JSON.stringify(plan, null, 2) + '\n', 'utf8');
 
-  const forms = plan.nodes.filter((n) => n.kind === 'form');
+  const forms = plan.nodes.filter((n) => n.kind === 'record');
   const page = plan.nodes.find((n) => n.kind === 'page');
   const total = forms.reduce((n, x) => n + (x.derived?.duration || 0), 0);
   const lines = [

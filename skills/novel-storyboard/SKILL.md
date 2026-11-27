@@ -108,10 +108,10 @@ node {baseDir}/scripts/plan.mjs <剧名>-storyboard.json --out canvas-plan.json
 ```js
 canvas_apply({ planPath: '<输出目录>/canvas-plan.json', dryRun: true })  // 先看「将创建 N / 更新 M」
 canvas_apply({ planPath: '<输出目录>/canvas-plan.json' })                // 每段一个段卡
-canvas_get({})   // 断言：⑥ 分镜 分组里的 form 节点数 == 段数，标题 E01-01 分镜段 …
+canvas_get({})   // 断言：⑥ 分镜 分组里的 record 节点数 == 段数，标题 E01-01 分镜段 …
 ```
 
-**不要手写 `canvas_put`**：节点由 `plan.mjs` 确定性产出（一个段一个 `form` 节点，key `storyboard:episodes[e].segments[s]`，切是卡里的只读字段）。节点数对不上（≠ 段数）就修 JSON 重跑 plan，别手工补节点。
+**不要手写 `canvas_put`**：节点由 `plan.mjs` 确定性产出（一个段一个 `record` 节点，key `storyboard:episodes[e].segments[s]`，切是卡里的只读字段）。节点数对不上（≠ 段数）就修 JSON 重跑 plan，别手工补节点。
 
 这一步报告还没 render，plan 里的 `page` 节点是 `optional`——`canvas_apply` 会给一条「找不到 HTML，按 optional 跳过」的 warning，段卡照常投影，**这是正常的**；Step 4 用 `--html` 重跑就补上。不要因为它跳过就删 page 节点。
 
@@ -208,10 +208,10 @@ novel-storyboard → storyboard.json （怎么拍：镜头、首帧、批次）
 三条规矩：
 
 - **不再手写 `canvas_put`**，统一走 plan + `canvas_apply`——AI 只调 apply、核对数量，不渲染 plan、不拼路径。
-- 粒度：**一个段 = 一个 `form` 节点**（`layout=segment`，key `storyboard:episodes[e].segments[s]`）；段内的切是卡里的只读 `list` 字段（`#序号 · 景别 / 运镜 / 秒数` + 分镜图提示词），不拆节点；报告是一个 **`page`** 节点。
+- 粒度：**一个段 = 一个 `record` 节点**（`layout=segment`，key `storyboard:episodes[e].segments[s]`）；段内的切是卡里的只读 `list` 字段（`#序号 · 景别 / 运镜 / 秒数` + 分镜图提示词），不拆节点；报告是一个 **`page`** 节点。
 - 双向同步：四个可编辑字段（`h3Prompt` / `blocking` / `soundscape` / `music`）在画布上改 → Step 3 前 `canvas_pull({apply:true})` 回写 JSON；`cuts` / `duration` 只读派生，重投影无条件刷新。`h3Prompt` 里的对齐指令由切点推导，改切时长要重跑，别手改。
 
-**验收**：`canvas_get({})` 里 **⑥ 分镜** 分组的 `form` 节点数 **== storyboard.json 的段数**（样例《渡口》= 10），
+**验收**：`canvas_get({})` 里 **⑥ 分镜** 分组的 `record` 节点数 **== storyboard.json 的段数**（样例《渡口》= 10），
 标题形如 `E01-01 分镜段`；**⑥ 分镜报告** 分组恰好 **1 个 page 节点**。
 对不上就修 JSON 重跑 plan，不要手工补/删节点。
 

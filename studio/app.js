@@ -542,7 +542,7 @@ import { markdownToHtml } from './markdown.js'
     }
   }
 
-  // ---- 字段卡（kind=form）：按 params.fields 渲染结构化字段 ---------------------
+  // ---- 记录卡（kind=record）：form 只是编辑态；按 params.fields 渲染字段 ---------------------
   // 同步元数据由后端维护：values（画布当前值）/ base（上次同步基线）/ dirty（人改未回写）
   // / derived（只读计算值）。保存只提交改动的那个字段；两边都改过 → 409 三方冲突。
   const FORM_EDITABLE_TYPES = new Set(['text', 'markdown', 'number', 'select', 'toggle', 'lines', 'json'])
@@ -2047,6 +2047,11 @@ import { markdownToHtml } from './markdown.js'
     return parts.join(' · ')
   }
 
+  /** 是否是结构化记录节点（record）。form 是旧 kind，保留兼容；form 只是编辑态，不是类型。 */
+  function isRecordNode(node) {
+    return node?.kind === 'record' || node?.kind === 'form'
+  }
+
   /** 卡片缩略图内容：按 kind 分派。视频**不挂 controls**（419 个播放器会拖垮页面），靠 preload=metadata 取首帧当海报。 */
   function thumbContent(node, prompt) {
     if (node.kind === 'video' && node.media) {
@@ -2100,7 +2105,7 @@ import { markdownToHtml } from './markdown.js'
       pre.textContent = (file.split('/').pop() || '（页面）')
       return pre
     }
-    if (node.kind === 'form') {
+    if (isRecordNode(node)) {
       // 字段卡：缩略图拿前几个字段的可读值，比一行「（空）」好认
       const pre = document.createElement('div')
       pre.className = 'text-preview'
@@ -2126,7 +2131,7 @@ import { markdownToHtml } from './markdown.js'
     return pre
   }
 
-  const KIND_ICON = { image: '🖼', video: '🎬', audio: '🎧', text: '📄', table: '📊', form: '🧾', page: '🖥' }
+  const KIND_ICON = { image: '🖼', video: '🎬', audio: '🎧', text: '📄', table: '📊', record: '🧾', form: '🧾', page: '🖥' }
 
   /** 卡片墙 / 单行横滑用的小卡：缩略图 + 标题 + 角标 + 提示词摘要。点开进详情。 */
   function nodeThumb(node, promptIndex) {
@@ -2278,9 +2283,9 @@ import { markdownToHtml } from './markdown.js'
       return card
     }
 
-    // 结构化字段卡（kind=form）：字段 / 列表 / 派生 / 媒体槽都在卡内渲染，改字段即保存。
+    // 结构化记录（kind=record；旧 form 兼容）：fields 决定表单编辑态，不是节点类型。
     // 渲染完继续走通用动作栏（重做/作废/分组/上下移/删除），不再提前 return。
-    const isForm = node.kind === 'form'
+    const isForm = isRecordNode(node)
     if (isForm) appendFormCard(body, node)
 
     // 嵌入页面（kind=page，新；kind=report 为旧名）：HTML 直接 iframe 进画布。

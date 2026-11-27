@@ -7,8 +7,8 @@
 //   确定性脚本产出，**AI 只负责调一次 canvas_apply + 核对节点数**，不手写节点。
 //
 // 契约：
-//   - 每个场景一个 form 节点（设计意图 + 一致性锚点 + 光照变体 + 空景提示词）；
-//   - 每个道具一个 form 节点（戏剧功能 + 尺度 + 锚点 + 状态变体 + 白底提示词）；
+//   - 每个场景一个 record 节点（设计意图 + 一致性锚点 + 光照变体 + 空景提示词）；
+//   - 每个道具一个 record 节点（戏剧功能 + 尺度 + 锚点 + 状态变体 + 白底提示词）；
 //   - 锚点 / 光照 / 状态是卡里的**只读列表字段**，不拆节点；
 //   - 字段只声明该条数据里**真实存在**的路径（`image.prompt` 这类点号路径按原样写）；
 //   - 报告一个 page 节点（找不到 HTML 时保留 globs + optional，由 canvas_apply 自己解析）。
@@ -37,7 +37,7 @@ export const PAGE_HEIGHT = 1000;
 export const PAGE_TITLE = '③ 美术报告';
 export const PAGE_KEY = 'art:page';
 
-/** form 字段允许的类型（与插件 canvas-api 的 FIELD_TYPES 对齐，只列本 skill 用到的）。 */
+/** record 字段允许的类型（与插件 canvas-api 的 FIELD_TYPES 对齐，只列本 skill 用到的）。 */
 export const FIELD_TYPES = ['text', 'markdown', 'number', 'select', 'toggle', 'lines', 'list', 'media', 'mediaList', 'derived', 'json'];
 
 const has = (obj, key) => !!obj && typeof obj === 'object' && Object.prototype.hasOwnProperty.call(obj, key);
@@ -192,7 +192,7 @@ export function buildPlan(art, opts = {}) {
     for (const f of fields) if (f.editable) values[f.key] = str(getPath(scene, f.path).value);
     nodes.push({
       key: `art:scenes[${i}]`,
-      kind: 'form',
+      kind: 'record',
       title: cardTitle(scene, 'S', i),
       group: GROUP_SCENES,
       source: { path: `scenes[${i}]` },
@@ -207,7 +207,7 @@ export function buildPlan(art, opts = {}) {
     for (const f of fields) if (f.editable) values[f.key] = str(getPath(prop, f.path).value);
     nodes.push({
       key: `art:props[${i}]`,
-      kind: 'form',
+      kind: 'record',
       title: cardTitle(prop, 'P', i),
       group: GROUP_PROPS,
       source: { path: `props[${i}]` },
@@ -272,7 +272,7 @@ export function validatePlan(plan) {
     if (!str(n.title).trim()) errors.push(`${at} 缺 title`);
     if (!str(n.group).trim()) errors.push(`${at} 缺 group`);
 
-    if (n.kind === 'form') {
+    if (n.kind === 'record') {
       forms += 1;
       if (!str(n.source?.path).trim()) errors.push(`${at}（${key}）缺 source.path`);
       if (!Array.isArray(n.fields) || !n.fields.length) { errors.push(`${at}（${key}）缺 fields`); continue; }
@@ -316,10 +316,10 @@ export function validatePlan(plan) {
       if (!hasFile && !hasGlobs) errors.push(`${at}（${key}）page 需要 page.file 或 page.globs`);
       if (hasFile && n.page?.optional === true) errors.push(`${at}（${key}）给了 page.file 就不该再标 optional`);
     } else {
-      errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 form / page）`);
+      errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 record / page）`);
     }
   }
-  if (!forms) errors.push('没有任何 form 节点（场景卡 / 道具卡）');
+  if (!forms) errors.push('没有任何 record 节点（场景卡 / 道具卡）');
   if (pages !== 1) errors.push(`page 节点必须恰好 1 个（当前 ${pages}）`);
   return errors;
 }
@@ -347,7 +347,7 @@ export function validatePlanAgainst(art, plan) {
   let sceneForms = 0;
   let propForms = 0;
   for (const n of plan?.nodes || []) {
-    if (n.kind !== 'form') continue;
+    if (n.kind !== 'record') continue;
     const srcPath = str(n.source?.path);
     const isScene = SCENE_RE.test(srcPath);
     const isProp = PROP_RE.test(srcPath);
@@ -470,8 +470,8 @@ function main(argv) {
   mkdirSync(dirname(outAbs), { recursive: true });
   writeFileSync(outAbs, JSON.stringify(plan, null, 2) + '\n', 'utf8');
 
-  const scenes = plan.nodes.filter((n) => n.kind === 'form' && n.meta?.assetKind === 'scene');
-  const props = plan.nodes.filter((n) => n.kind === 'form' && n.meta?.assetKind === 'prop');
+  const scenes = plan.nodes.filter((n) => n.kind === 'record' && n.meta?.assetKind === 'scene');
+  const props = plan.nodes.filter((n) => n.kind === 'record' && n.meta?.assetKind === 'prop');
   const page = plan.nodes.find((n) => n.kind === 'page');
   const titles = (arr) => (arr.length ? `${arr[0].title}${arr.length > 1 ? ` … ${arr[arr.length - 1].title}` : ''}` : '—');
   const lines = [

@@ -3,8 +3,8 @@
 > 每个 skill 决定何时写、写什么、依赖谁；插件只记类型 / 参数 / 元数据 / 依赖。
 >
 > **v1.24**：下表的「报告节点」统一改用 `kind: page`（`report` 保留为旧别名，旧节点照常渲染）；
-> 结构化产物（分集梗概 / 场次卡 / 段卡）用 `kind: form`（字段级可编辑 + `source` 坐标）。
-> 六个 skill 已全部按新机制落地（各自 `scripts/plan.mjs` + `canvas_apply`；合计 48 节点）；`novel-staging` 用 `stage` 复合节点，其余用 `form` + `page`。
+> 结构化产物（分集梗概 / 场次卡 / 段卡）用 `kind: record`（`form` 是编辑态）（字段级可编辑 + `source` 坐标）。
+> 六个 skill 已全部按新机制落地（各自 `scripts/plan.mjs` + `canvas_apply`；合计 48 节点）；`novel-staging` 用 `stage` 复合节点，其余用 `record` + `page`。
 
 ## ① novel-outline（改编大纲）
 | 节点 | 数量 | 内容 | 可改 |

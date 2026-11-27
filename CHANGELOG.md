@@ -5,6 +5,20 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 节点类型收敛：`form` 退为编辑态，新增 `record`
+
+**设计修正**：`form` 是节点的编辑态，不是节点类型。`kind` 现在只回答「节点存的是什么」：
+
+- `text` / `table` / `record` / `image|video|audio` / `page`；
+- `params.editor`（`form` / `inline`，缺省按 fields 推断）+ `params.layout` 决定怎么编辑/展示；
+- `record` 是结构化记录（fields + values），角色卡/场景卡/道具卡/分集梗概/场次卡/段卡都用它；
+- `stage` / `character` 暂保留兼容 kind，新节点统一用 `record + layout`；
+- 旧 `form` kind 作为写入门面值保留，读入归一为 `record`；`canvas_apply` 会原地迁移现有节点，不新建。
+
+**连带**：六个 skill 的 plan/canvas.json/SKILL.md 全部改为 `record`；前端按 `fields` 渲染表单，不再看 kind；`record` 卡补了通用动作栏，图片/视频的「生成/重生成」进入节点动作区。
+
+**测试**：六 skill 全量 48 节点投影 + 幂等 + pull 回写仍通过；真实 project 预览显示 `record` 字段卡与 image 卡按钮齐全。
+
 ### Unreleased — 画布优先落地：`canvas_apply` / `form` 字段卡 / `page` 节点 / 字段级回写
 
 **用户问题**：skill 会生成 JSON / report.html，但画布上没有节点；画布上也没法改字段、改完也不回原始数据。

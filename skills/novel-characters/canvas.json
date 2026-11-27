@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "skill": "novel-characters",
   "dataset": "cast",
-  "note": "角色表 → 画布角色卡 + 报告页。**运行时执行者只有一个：scripts/plan.mjs 产 canvas-plan.json，插件 canvas_apply 投影**；本文件是人读契约 + lint 输入，插件不执行这里的模板，AI 也不手写节点。粒度：**每个角色一个 form 节点**（人审时改的就是卡上的五个字段），报告一个 page 节点。角色图不在这里产（那是 character-refs / 生成工具的活），所以本 plan **不产媒体节点**。",
+  "note": "角色表 → 画布角色卡 + 报告页。**运行时执行者只有一个：scripts/plan.mjs 产 canvas-plan.json，插件 canvas_apply 投影**；本文件是人读契约 + lint 输入，插件不执行这里的模板，AI 也不手写节点。粒度：**每个角色一个 record 节点**（人审时改的就是卡上的五个字段），报告一个 page 节点。角色图不在这里产（那是 character-refs / 生成工具的活），所以本 plan **不产媒体节点**。",
   "plan": {
     "generator": "{baseDir}/scripts/plan.mjs",
     "cli": "node {baseDir}/scripts/plan.mjs <cast.json> --out <输出目录>/canvas-plan.json [--dataset <相对路径>] [--html <报告HTML>]",
@@ -17,7 +17,7 @@
       "id": "character-card",
       "step": "Step 6",
       "each": "characters",
-      "kind": "form",
+      "kind": "record",
       "layout": "default",
       "key": "cast:characters[{{i}}]",
       "title": "{{name}} 角色卡",

@@ -15,13 +15,13 @@
 - **验收**：真实会话里节点出现、JSON 被写回、重启后仍在。
 
 ### P0-2 批准指纹没有绑定字段
-- **影响**：`canvas_approve(target='assets'|'storyboard'|...)` 目前仍按旧的 content 哈希/人工确认；form 节点改字段不会让对应批准失效，可能「批准过的分镜被改过还显示已批准」。
+- **影响**：`canvas_approve(target='assets'|'storyboard'|...)` 目前仍按旧的 content 哈希/人工确认；record 节点改字段不会让对应批准失效，可能「批准过的分镜被改过还显示已批准」。
 - **现状**：字段写入有 `audit`，但 `project.approvals` 没接字段哈希。
 - **下一步**：批准指纹 = `{dataset, rev, 被批准节点/字段的 hash 集合}`；字段写入 / `canvas_apply` 冲突解决后重算；失效时 UI 角标 + 重新批准。
 - **验收**：改一个已批准的 `h3Prompt` → 对应批准立刻失效；只改只读派生字段不失效。
 
 ### P0-3 旧画布迁移只覆盖一种情形
-- **影响**：旧节点可能重复/丢编辑。当前只做了「按 `source.path` 认领」和「`text`→`form` 升级」；没有 `source` 的旧节点、非 storyboard 的旧 kind、旧 `report` 之外的结构都没有迁移路径。
+- **影响**：旧节点可能重复/丢编辑。当前只做了「按 `source.path` 认领」和「`text`→`record` 升级」；没有 `source` 的旧节点、非 storyboard 的旧 kind、旧 `report` 之外的结构都没有迁移路径。
 - **现状**：新 plan 重投时，同 `source.path` 会原地升级；无 `source` 的旧节点仍会与 plan 节点并存。
 - **下一步**：迁移工具/预检（列出无 source 的同名节点、给出合并/作废选项）；或首次 apply 时按标题做一次显式确认。
 - **验收**：真实老会话（如 `.tmp-canvas-backup-*`）投影后节点数 == 48，无重复。
@@ -30,11 +30,11 @@
 
 ## P1 · 影响日常使用
 
-### P1-1 `form` 卡没有通用动作栏
-- **影响**：form 卡（段卡/场次卡/角色卡等）在画布详情里没有「删除 / 分组 / 上移 / 下移 / 作废」，只能靠 API 或 AI。
-- **现状**：`nodeCard` 在 form 分支提前 return；stage/character 也一样。
-- **下一步**：把通用动作栏抽成 `appendNodeActions(card,node)`，form/stage/character 都调用。
-- **验收**：form 卡详情有删除/分组/上下移/作废，且不破坏字段编辑。
+### P1-1 `record` 卡动作栏（record 已修，stage/character 仍未接）
+- **影响**：record 卡（段卡/场次卡/角色卡等）在画布详情里没有「删除 / 分组 / 上移 / 下移 / 作废」，只能靠 API 或 AI。
+- **现状**：`record` 已修（`ba8b20a` 起渲染字段后走通用动作栏，含删除/分组/上下移/作废）；`stage` / `character` 仍提前 return，没有动作栏。
+- **下一步**：把通用动作栏抽成 `appendNodeActions(card,node)`，stage/character 也调用。
+- **验收**：record 卡详情有删除/分组/上下移/作废，且不破坏字段编辑。
 
 ### P1-2 数组字段编辑只是第一版
 - **影响**：`cuts` 仍只读；`flow` 用 `json` 文本域直接改 JSON，没有逐行/结构化编辑器，也没有字段级 schema 校验（只在前端 parse JSON）。
@@ -84,7 +84,7 @@
 
 ### P2-4 character-refs 没画布契约
 - **影响**：角色卡只有文字字段，角色图仍由 character-refs / 生成工具产；图上不了 cast 卡，资产库与画布两处。
-- **现状**：plan 不产媒体节点；`form` 的 media 字段已支持展示，但没有写入链路。
+- **现状**：plan 不产媒体节点；`record` 的 media 字段已支持展示，但没有写入链路。
 - **下一步**：角色图生成后把 media 路径写进 cast 卡字段（或资产引用）；决定是否合并 character-refs 的 asset.json。
 - **验收**：出图后 cast 卡内直接看到角色图，且可重生成。
 

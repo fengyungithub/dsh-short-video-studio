@@ -69,10 +69,10 @@ for (const name of Object.keys(SRC)) {
   const r = await callAs(sid, 'canvas_apply', { plan })
   ok(r.ok === true, `${name} 投影成功`, r.error)
   const p = JSON.parse(readFileSync(join(ws, 'canvas', sid, 'project.json'), 'utf8'))
-  const forms = p.nodes.filter((n) => n.kind === 'form').length
+  const forms = p.nodes.filter((n) => n.kind === 'record').length
   const pages = p.nodes.filter((n) => n.kind === 'page').length
   const stage = p.nodes.filter((n) => n.kind === 'stage').length
-  ok(forms === EXPECT[name].form, `${name} form 节点 ${forms}/${EXPECT[name].form}`)
+  ok(forms === EXPECT[name].form, `${name} record 节点 ${forms}/${EXPECT[name].form}`)
   ok(pages === EXPECT[name].page, `${name} page 节点 ${pages}/${EXPECT[name].page}`)
   if (EXPECT[name].stage !== undefined) ok(stage === EXPECT[name].stage, `${name} stage 节点 ${stage}/${EXPECT[name].stage}`)
   total += p.nodes.length
@@ -80,7 +80,7 @@ for (const name of Object.keys(SRC)) {
   ok(r2.ok === true && r2.created === 0 && r2.updated === 0, `${name} 重跑幂等（unchanged=${r2.unchanged}）`, JSON.stringify({ c: r2.created, u: r2.updated }))
 
   // 可编辑字段 → canvas_pull(apply) 写回
-  const node = p.nodes.find((n) => n.kind === 'form' && Array.isArray(n.params?.fields) && n.params.fields.some((f) => f.editable === true && f.type !== 'json'))
+  const node = p.nodes.find((n) => n.kind === 'record' && Array.isArray(n.params?.fields) && n.params.fields.some((f) => f.editable === true && f.type !== 'json'))
   if (node) {
     const field = node.params.fields.find((f) => f.editable === true && f.type !== 'json')
     node.params.values[field.key] = `画布改-${name}`

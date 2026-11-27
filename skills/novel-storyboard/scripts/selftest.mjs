@@ -943,7 +943,7 @@ ok(html.includes('老周'), 'html 里 ID 换成名字');
 {
   const opts = { datasetPath: 'work/渡口-storyboard.json' };
   const plan = buildPlan(FIXTURE, opts);
-  const forms = plan.nodes.filter((n) => n.kind === 'form');
+  const forms = plan.nodes.filter((n) => n.kind === 'record');
   const pages = plan.nodes.filter((n) => n.kind === 'page');
   const segCount = FIXTURE.episodes.reduce((n, ep) => n + ep.segments.length, 0);
 
@@ -952,7 +952,7 @@ ok(html.includes('老周'), 'html 里 ID 换成名字');
   eq(plan.dataset.name, 'storyboard', 'plan 数据集名是 storyboard');
   eq(plan.dataset.path, 'work/渡口-storyboard.json', 'plan 数据集路径原样透传（正斜杠）');
   eq(plan.nodes.length, segCount + 1, '节点数 = 段数 + 1 个报告页');
-  eq(forms.length, segCount, '每段一个 form 节点（不拆切）');
+  eq(forms.length, segCount, '每段一个 record 节点（不拆切）');
   eq(pages.length, 1, 'page 节点恰好一个——找不到 HTML 也不许丢');
   eq(new Set(plan.nodes.map((n) => n.key)).size, plan.nodes.length, 'plan 的 key 全唯一');
 
@@ -1024,7 +1024,7 @@ ok(html.includes('老周'), 'html 里 ID 换成名字');
   ok(validatePlan(missing).some((e) => e.includes('缺 duration')), '校验器拦缺字段');
   const badKind = clone(plan);
   badKind.nodes[0].kind = 'text';
-  ok(validatePlan(badKind).some((e) => e.includes('kind 不支持')), '校验器拦非 form/page 的 kind');
+  ok(validatePlan(badKind).some((e) => e.includes('kind 不支持')), '校验器拦非 record/page 的 kind');
   const badValue = clone(plan);
   badValue.nodes[0].values.blocking = 3;
   ok(validatePlan(badValue).some((e) => e.includes('blocking 必须是字符串')), '校验器拦 values 类型错');

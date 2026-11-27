@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "skill": "novel-outline",
   "dataset": "outline",
-  "note": "分集梗概 → 画布分集卡 + 报告页。**运行时执行者只有一个：scripts/plan.mjs 产 canvas-plan.json，插件 canvas_apply 投影**；本文件是人读契约 + lint 输入，插件不执行这里的模板，AI 也不手写节点。粒度：**每集一个 form 节点**（一集梗概 = 一个审阅单元），场景数 / 出场角色数是卡里的只读派生字段；报告一个 page 节点。字段值来自 outline.json（episodes[i]）。",
+  "note": "分集梗概 → 画布分集卡 + 报告页。**运行时执行者只有一个：scripts/plan.mjs 产 canvas-plan.json，插件 canvas_apply 投影**；本文件是人读契约 + lint 输入，插件不执行这里的模板，AI 也不手写节点。粒度：**每集一个 record 节点**（一集梗概 = 一个审阅单元），场景数 / 出场角色数是卡里的只读派生字段；报告一个 page 节点。字段值来自 outline.json（episodes[i]）。",
   "plan": {
     "generator": "{baseDir}/scripts/plan.mjs",
     "cli": "node {baseDir}/scripts/plan.mjs <outline.json> --out <输出目录>/canvas-plan.json [--dataset <相对路径>] [--html <报告HTML>]",
@@ -17,7 +17,7 @@
       "id": "episode-brief",
       "step": "Step 5",
       "each": "episodes",
-      "kind": "form",
+      "kind": "record",
       "key": "outline:episodes[{{i}}]",
       "title": "EP{{ep|pad2}} 梗概",
       "group": "① 大纲",

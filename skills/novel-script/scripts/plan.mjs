@@ -7,7 +7,7 @@
 //   确定性脚本产出，**AI 只负责调一次 canvas_apply + 核对节点数**，不手写节点。
 //
 // 契约（与 skills/novel-script/canvas.json 一一对应）：
-//   - 每个「场」（scene）一个 form 节点，key 用数组下标；
+//   - 每个「场」（scene）一个 record 节点，key 用数组下标；
 //   - 场次的节拍流（flow）**不拆节点**——它是卡里的 `json` 字段（数组字段的
 //     过渡编辑形态：文本编辑 JSON，保存前 parse），说话人/台词/语气都在里面；
 //   - 出面人物 / 道具是只读 list 字段（`{{index}}` + `{{value}}`），不拆节点；
@@ -31,7 +31,7 @@ export const GROUP_SECTION = '④ 剧本';
 export const GROUP_PAGE = '④ 剧本报告';
 export const GROUP_ORDER = [GROUP_SECTION, GROUP_PAGE];
 
-/** 场次卡布局（form 的默认布局；场次卡不需要段卡那样的 segment 版式）。 */
+/** 场次卡布局（record 的默认布局；场次卡不需要段卡那样的 segment 版式）。 */
 export const CARD_LAYOUT = 'default';
 
 /** 报告节点的查找 globs（相对输出目录 / 其 reports/ 子目录）。 */
@@ -193,7 +193,7 @@ export function buildPlan(script, opts = {}) {
       const flow = Array.isArray(scene?.flow) ? scene.flow : [];
       nodes.push({
         key: `script:episodes[${e}].scenes[${s}]`,
-        kind: 'form',
+        kind: 'record',
         layout: CARD_LAYOUT,
         title: titleOf(epNumber, s, scene),
         group: GROUP_SECTION,
@@ -264,7 +264,7 @@ export function validatePlan(plan) {
     if (!str(n.title).trim()) errors.push(`${at} 缺 title`);
     if (!str(n.group).trim()) errors.push(`${at} 缺 group`);
 
-    if (n.kind === 'form') {
+    if (n.kind === 'record') {
       forms += 1;
       if (!str(n.source?.path).trim()) errors.push(`${at}（${key}）缺 source.path`);
       if (!Array.isArray(n.fields)) { errors.push(`${at}（${key}）缺 fields`); continue; }
@@ -309,10 +309,10 @@ export function validatePlan(plan) {
       const hasGlobs = Array.isArray(n.page?.globs) && n.page.globs.some((g) => str(g).trim());
       if (!hasFile && !hasGlobs) errors.push(`${at}（${key}）page 需要 page.file 或 page.globs`);
     } else {
-      errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 form / page）`);
+      errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 record / page）`);
     }
   }
-  if (!forms) errors.push('没有任何 form 节点（场次卡）');
+  if (!forms) errors.push('没有任何 record 节点（场次卡）');
   if (pages !== 1) errors.push(`page 节点必须恰好 1 个（当前 ${pages}）`);
   return errors;
 }
@@ -330,7 +330,7 @@ export function validatePlanAgainst(script, plan) {
   const episodes = Array.isArray(script?.episodes) ? script.episodes : [];
   const SRC_RE = /^episodes\[(\d+)\]\.scenes\[(\d+)\]$/;
   for (const n of plan?.nodes || []) {
-    if (n.kind !== 'form') continue;
+    if (n.kind !== 'record') continue;
     const m = SRC_RE.exec(str(n.source?.path));
     if (!m) { errors.push(`${n.key} source.path 不是 episodes[e].scenes[s] 形式：${n.source?.path}`); continue; }
     const ep = episodes[Number(m[1])];
@@ -368,7 +368,7 @@ export function validatePlanAgainst(script, plan) {
   }
   let sceneTotal = 0;
   for (const ep of episodes) sceneTotal += Array.isArray(ep?.scenes) ? ep.scenes.length : 0;
-  const forms = (plan?.nodes || []).filter((n) => n.kind === 'form').length;
+  const forms = (plan?.nodes || []).filter((n) => n.kind === 'record').length;
   if (forms !== sceneTotal) errors.push(`场次卡数 ${forms} 与 script 场数 ${sceneTotal} 不一致`);
   return errors;
 }
@@ -436,7 +436,7 @@ function main(argv) {
   mkdirSync(dirname(outAbs), { recursive: true });
   writeFileSync(outAbs, `${JSON.stringify(plan, null, 2)}\n`, 'utf8');
 
-  const forms = plan.nodes.filter((n) => n.kind === 'form');
+  const forms = plan.nodes.filter((n) => n.kind === 'record');
   const page = plan.nodes.find((n) => n.kind === 'page');
   const beats = forms.reduce((n, x) => n + (x.derived?.beats || 0), 0);
   const lines = [

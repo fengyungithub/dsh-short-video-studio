@@ -7,7 +7,7 @@
 //   确定性脚本产出，**AI 只负责调一次 canvas_apply + 核对节点数**，不手写节点。
 //
 // 契约（与 skills/novel-characters/canvas.json 的声明一一对应）：
-//   - 每个角色一个 form 节点，key 用数组下标 `cast:characters[i]`；
+//   - 每个角色一个 record 节点，key 用数组下标 `cast:characters[i]`；
 //   - 字段只声明**该角色数据里真实存在**的路径（取不到路径 canvas_apply 会直接失败）；
 //   - 角色图不是这里产的（那是 character-refs / 生成工具的活），所以本 plan **不产媒体节点**；
 //   - 报告一个 page 节点（找不到 HTML 时保留 globs，由 canvas_apply 自己解析）。
@@ -171,7 +171,7 @@ export function buildPlan(cast, opts = {}) {
     if (fields.some((f) => f.key === 'importance')) derived.importance = str(c.importance);
     nodes.push({
       key: `cast:characters[${i}]`,
-      kind: 'form',
+      kind: 'record',
       layout: 'default',
       title: `${name} 角色卡`,
       group: GROUP_CARD,
@@ -246,7 +246,7 @@ export function validatePlan(plan) {
     if (!str(n.title).trim()) errors.push(`${at} 缺 title`);
     if (!str(n.group).trim()) errors.push(`${at} 缺 group`);
 
-    if (n.kind === 'form') {
+    if (n.kind === 'record') {
       forms += 1;
       if (!str(n.source?.path).trim()) errors.push(`${at}（${key}）缺 source.path`);
       if (!Array.isArray(n.fields)) { errors.push(`${at}（${key}）缺 fields`); continue; }
@@ -296,10 +296,10 @@ export function validatePlan(plan) {
       const hasGlobs = Array.isArray(n.page?.globs) && n.page.globs.some((g) => str(g).trim());
       if (!hasFile && !hasGlobs) errors.push(`${at}（${key}）page 需要 page.file 或 page.globs`);
     } else {
-      errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 form / page）`);
+      errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 record / page）`);
     }
   }
-  if (!forms) errors.push('没有任何 form 节点（角色卡）');
+  if (!forms) errors.push('没有任何 record 节点（角色卡）');
   if (pages !== 1) errors.push(`page 节点必须恰好 1 个（当前 ${pages}）`);
   return errors;
 }
@@ -316,7 +316,7 @@ export function validatePlanAgainst(cast, plan) {
   const characters = Array.isArray(cast?.characters) ? cast.characters : [];
   const SRC_RE = /^characters\[(\d+)\]$/;
   for (const n of plan?.nodes || []) {
-    if (n.kind !== 'form') continue;
+    if (n.kind !== 'record') continue;
     const m = SRC_RE.exec(str(n.source?.path));
     if (!m) { errors.push(`${n.key} source.path 不是 characters[i] 形式：${n.source?.path}`); continue; }
     const c = characters[Number(m[1])];
@@ -344,7 +344,7 @@ export function validatePlanAgainst(cast, plan) {
       errors.push(`${n.key} derived.importance=${n.derived?.importance} 与数据 ${str(c.importance)} 不一致`);
     }
   }
-  const forms = (plan?.nodes || []).filter((n) => n.kind === 'form').length;
+  const forms = (plan?.nodes || []).filter((n) => n.kind === 'record').length;
   if (forms !== characters.length) errors.push(`角色卡数 ${forms} 与 cast 角色数 ${characters.length} 不一致`);
   return errors;
 }
@@ -412,7 +412,7 @@ function main(argv) {
   mkdirSync(dirname(outAbs), { recursive: true });
   writeFileSync(outAbs, JSON.stringify(plan, null, 2) + '\n', 'utf8');
 
-  const forms = plan.nodes.filter((n) => n.kind === 'form');
+  const forms = plan.nodes.filter((n) => n.kind === 'record');
   const page = plan.nodes.find((n) => n.kind === 'page');
   const lines = [
     `✓ ${plan.nodes.length} 个节点（${forms.length} 张角色卡 + 1 个角色表报告页）→ ${args.out}`,

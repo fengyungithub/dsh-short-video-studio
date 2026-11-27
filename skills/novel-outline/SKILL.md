@@ -118,10 +118,10 @@ node {baseDir}/scripts/plan.mjs <书名>-outline.json --out canvas-plan.json
 ```js
 canvas_apply({ planPath: '<输出目录>/canvas-plan.json', dryRun: true })  // 先看「将创建 N / 更新 M」
 canvas_apply({ planPath: '<输出目录>/canvas-plan.json' })                // 每集一个分集卡
-canvas_get({})   // 断言：① 大纲 分组里的 form 节点数 == 集数，标题 EP01 梗概 / EP02 梗概 …
+canvas_get({})   // 断言：① 大纲 分组里的 record 节点数 == 集数，标题 EP01 梗概 / EP02 梗概 …
 ```
 
-**不要手写 `canvas_put`**：节点由 `plan.mjs` 确定性产出（一集一个 `form` 节点，key `outline:episodes[i]`，标题集号补零）。节点数对不上（≠ 集数）就修 JSON 重跑 plan，别手工补节点。
+**不要手写 `canvas_put`**：节点由 `plan.mjs` 确定性产出（一集一个 `record` 节点，key `outline:episodes[i]`，标题集号补零）。节点数对不上（≠ 集数）就修 JSON 重跑 plan，别手工补节点。
 
 这一步报告还没 render，plan 里的 `page` 节点是 `optional`——`canvas_apply` 会给一条「找不到 HTML，按 optional 跳过」的 warning，分集卡照常投影，**这是正常的**；Step 7 用 `--html` 重跑就补上。不要因为它跳过就删 page 节点。
 
@@ -193,10 +193,10 @@ canvas_get({})   // 断言：① 大纲 分组里恰好 1 个 page 节点（标�
 三条规矩：
 
 - **不再手写 `canvas_put`**，统一走 plan + `canvas_apply`——AI 只调 apply、核对数量，不渲染 plan、不拼路径。
-- 粒度：**一集 = 一个 `form` 节点**（key `outline:episodes[i]`），可编辑的是 `hook` / `synopsis` / `suspense` 三段文字，`sceneCount` / `characterCount` 是只读派生计数；报告是一个 **`page`** 节点（`kind=page`，标题 `① 改编大纲报告`）。
+- 粒度：**一集 = 一个 `record` 节点**（key `outline:episodes[i]`），可编辑的是 `hook` / `synopsis` / `suspense` 三段文字，`sceneCount` / `characterCount` 是只读派生计数；报告是一个 **`page`** 节点（`kind=page`，标题 `① 改编大纲报告`）。
 - 双向同步：三个可编辑字段在画布上改 → Step 6 校验前 `canvas_pull({apply:true})` 回写 `outline.json` 的 `episodes[i]`；派生计数只读，重投影无条件刷新。
 
-**验收**：`canvas_get({})` 里 **① 大纲** 分组的 `form` 节点数 **== outline.json 的集数**（样例《渡口》= 6），
+**验收**：`canvas_get({})` 里 **① 大纲** 分组的 `record` 节点数 **== outline.json 的集数**（样例《渡口》= 6），
 标题形如 `EP01 梗概`；报告页在 Step 5 时还没 HTML（按 `optional` 跳过），**Step 7 用 `--html` 重跑后同一分组里恰好 1 个 `page` 节点**。
 对不上就修 JSON 重跑 plan，不要手工补/删节点。
 

@@ -57,7 +57,7 @@ console.log('# 1 投影：10 段 form + 1 个 page')
   const r2 = await call('canvas_apply', { plan })
   ok(r2.ok === true && r2.created === 11, '实际创建 11 个节点', r2.error)
   const p = JSON.parse(readFileSync(projectFile, 'utf8'))
-  ok(p.nodes.filter((n) => n.kind === 'form').length === 10, '10 个 form 段卡')
+  ok(p.nodes.filter((n) => n.kind === 'record').length === 10, '10 个 record 段卡')
   ok(p.nodes.filter((n) => n.kind === 'page').length === 1, '1 个 page 节点')
   ok(p.datasets?.storyboard?.jsonPath === 'out/渡口-storyboard.json', '数据集已注册')
   const node = p.nodes.find((n) => n.params.key === 'storyboard:episodes[0].segments[0]')
@@ -132,7 +132,7 @@ console.log('# 7 旧投影（无 key、text 节点）按 source.path 认领，�
   const p = JSON.parse(readFileSync(join(ws, 'canvas', SID2, 'project.json'), 'utf8'))
   const seg = p.nodes.filter((n) => n.params?.source?.path === 'episodes[0].segments[0]')
   ok(seg.length === 1, `同一 source.path 只有 1 个节点（实际 ${seg.length}）`)
-  ok(seg[0]?.kind === 'form' && seg[0]?.title === 'E01-01 分镜段', '旧 text 节点原地升级为 form', JSON.stringify(seg.map((n) => [n.kind, n.title])))
+  ok(seg[0]?.kind === 'record' && seg[0]?.title === 'E01-01 分镜段', '旧 text 节点原地升级为 record', JSON.stringify(seg.map((n) => [n.kind, n.title])))
 }
 
 console.log(`\n${passed} 通过 / ${failed} 失败`)

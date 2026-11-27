@@ -102,7 +102,7 @@ const PROJECT = {
       },
     },
     {
-      id: 'n-form', kind: 'form', title: 'E01-01 分镜段', group: '分镜', status: 'ready', order: 9,
+      id: 'n-form', kind: 'record', title: 'E01-01 分镜段', group: '分镜', status: 'ready', order: 9,
       params: {
         key: 'storyboard:episodes[0].segments[0]', layout: 'segment',
         source: { dataset: 'storyboard', path: 'episodes[0].segments[0]' },
@@ -764,7 +764,7 @@ try {
     ok('角色卡有只读的外形散文', charInfo.hasAppearanceRo, JSON.stringify(charInfo))
     ok('角色卡有可编辑的出图提示词', charInfo.hasPrompt, JSON.stringify(charInfo))
 
-    // 字段卡（kind=form）：可编辑字段 / 只读列表 / 派生值，改字段走 /fields 路由
+    // 记录卡（kind=record，form 是编辑态）：可编辑字段 / 只读列表 / 派生值，改字段走 /fields 路由
     const fieldPosts = []
     p.on('request', (r) => {
       if (r.method() === 'POST' && /\/canvas\/node\/[^/]+\/fields/.test(r.url())) fieldPosts.push(r.postData() || '')

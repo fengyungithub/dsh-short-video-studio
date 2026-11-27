@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "skill": "novel-script",
   "dataset": "script",
-  "note": "剧本 → 画布场次卡 + 报告页。**运行时执行者只有一个：scripts/plan.mjs 产 canvas-plan.json，插件 canvas_apply 投影**；本文件是人读契约 + lint 输入，插件不执行这里的模板，AI 也不手写节点。粒度：**每场一个 form 节点**（场 = 一段连续的时空，一集 1–2 场），该场的节拍流（flow，动作拍与台词行混排的数组）是卡里的 **json 字段**、不拆节点——说话人/台词/语气都在里面，人审改的就是这一栏；出场人物与道具是只读 list 字段。报告一个 page 节点。字段值来自 script.json（episodes[].scenes[]），派生节拍数由 flow.length 得出。",
+  "note": "剧本 → 画布场次卡 + 报告页。**运行时执行者只有一个：scripts/plan.mjs 产 canvas-plan.json，插件 canvas_apply 投影**；本文件是人读契约 + lint 输入，插件不执行这里的模板，AI 也不手写节点。粒度：**每场一个 record 节点**（场 = 一段连续的时空，一集 1–2 场），该场的节拍流（flow，动作拍与台词行混排的数组）是卡里的 **json 字段**、不拆节点——说话人/台词/语气都在里面，人审改的就是这一栏；出场人物与道具是只读 list 字段。报告一个 page 节点。字段值来自 script.json（episodes[].scenes[]），派生节拍数由 flow.length 得出。",
   "plan": {
     "generator": "{baseDir}/scripts/plan.mjs",
     "cli": "node {baseDir}/scripts/plan.mjs <script.json> --out <输出目录>/canvas-plan.json [--dataset <相对路径>] [--html <报告HTML>]",
@@ -20,7 +20,7 @@
       "id": "scene-card",
       "step": "Step 2",
       "each": "episodes[].scenes",
-      "kind": "form",
+      "kind": "record",
       "layout": "default",
       "key": "script:episodes[{{epi}}].scenes[{{si}}]",
       "title": "EP{{ep|pad2}}-S{{sceneOrd}} {{sceneId}}",

@@ -26,14 +26,14 @@
 - **D2 · 字段级，而不是节点级**：一个节点可以展示 N 个字段，但**每个可编辑字段各自映射到一个 JSON 坐标**，回写按字段进行；`values` 只是画布侧的当前值（不是第二真相，`base` 记录上次同步基线）。这解决「多字段节点把一段 content 写进所有字段」的硬伤。
 - **D3 · skill 产 plan，插件只 apply**：运行时由 **skill 自己的脚本**生成 `canvas-plan.json`（确定性、可测试），插件 `canvas_apply` 只做校验 / 注册数据集 / 幂等 upsert / 差分 / 事务。`canvas.json` 退化为**人读契约 + lint 输入**，插件不做模板引擎、不解析片型 JSON。
 - **D4 · 字段级归属 + 三方合并**：人改过的字段归人，skill 重跑不覆盖；skill 改的只读字段归 skill；**两边都改才冲突（409）**，绝不无条件覆盖、也不整条拒绝。用 `baseHash(字段) + rev` 做三方判定。
-- **D5 · 节点类型收敛到 5 个基础 + 布局预设**：`text / form / table / media(image|video|audio) / report`。`stage` / `character` 降为 `form` 的布局预设，**不再为每个片型新增 kind**；新需求优先用「字段类型 / 布局 / 报告」表达。
+- **D5 · 节点类型收敛到 5 个基础 + 布局预设**：`text / record / table / media(image|video|audio) / page`。`stage` / `character` 降为 `record` 的布局预设，**不再为每个片型新增 kind**；新需求优先用「字段类型 / 布局 / 报告」表达。
 
 一句话：**skill 生产 plan，画布生产编辑，插件生产一致性。**
 
 ### 0.3 验证状态（先说清楚这份方案的证据强度）
 
 - 本文的现状结论来自**静态读码 + 一次纯函数小实验**，不是全链路活实验。其中「`project.datasets` 在真实宿主里为空 → 回写静默跳过」是最关键的一条，**P0 第一件事应是用一个全新会话做活验证**：写 1 个带 `source` 的节点 → 在 UI 改字段 → 看 JSON 是否变化。
-- 机制部分（plan / 三方合并 / `form`）是设计，**尚未实现**；§6 的 10 条剧本是它的验收标准，每条都可自动断言。
+- 机制部分（plan / 三方合并 / 字段卡）是设计，**尚未实现**；§6 的 10 条剧本是它的验收标准，每条都可自动断言。
 - 审计原文：`.tmp-research/canvas-first/{skill,sync,docs}-audit.md`（临时目录，未提交）。
 
 ---
@@ -177,7 +177,7 @@ episodes[0].segments[0] = {
 
 ```jsonc
 {
-  "id": "…", "kind": "form", "title": "E01-01 分镜段", "group": "⑥ 分镜",
+  "id": "…", "kind": "record", "title": "E01-01 分镜段", "group": "⑥ 分镜",
   "params": {
     "key": "storyboard:episodes[0].segments[0]",   // 幂等键（稳定，不用 title）
     "source": { "dataset": "storyboard", "path": "episodes[0].segments[0]" },
@@ -272,24 +272,25 @@ episodes[0].segments[0] = {
 
 ### 4.1 五个基础类型 + 媒体子类
 
-| kind | 是什么 | 可编辑 | `source` 语义 | 典型用途 |
+| kind | 是什么（存什么） | 编辑态 | `source` 语义 | 典型用途 |
 |---|---|---|---|---|
-| `text` | 单正文（markdown） | 整段（单字段） | 回写锚点（`fields` 恰好 1 个） | 简报、说明、报告文字、审核意见 |
-| `form` | **字段集（新增，主力）** | 按字段 | 回写锚点（每字段一个坐标） | 段卡、场次卡、分集梗概、场景卡、道具卡、角色卡 |
-| `table` | 表格 | 整段（沿用现状）；单元格第二期 | 失效锚点 | 镜头表、汇总表、批次单 |
+| `text` | 单正文（markdown） | `inline`（整段） | 回写锚点（`fields` 恰好 1 个） | 简报、说明、报告文字、审核意见 |
+| `record` | **结构化记录**（fields + values） | `form`（按字段） | 回写锚点（每字段一个坐标） | 角色卡、场景卡、道具卡、分集梗概、场次卡、段卡 |
+| `table` | 表格 | `inline`；单元格第二期 | 失效锚点 | 镜头表、汇总表、批次单 |
 | `image` / `video` / `audio` | 媒体产物 | 提示词字段（可选） | 失效锚点（无正文） | 角色图、分镜图、片段、BGM |
-| `report` | HTML 嵌入（iframe） | 只读 | 无 | skill 的报告、评审页 |
+| `page` | HTML 嵌入（iframe） | 只读 | 无 | skill 的报告、评审页 |
 
-**两种正文的边界**：
+**编辑态与类型正交**：
 
+- `form` 只是 `record` 的默认编辑态（`params.editor = "form"`），**不是节点类型**；没有 fields 的节点用 inline 编辑，有 fields 的节点用表单编辑。
+- `record` 节点的 `content` 只是**导出视图**（给 PDF / 飞书 / 复制用），由 plan 里的 `render` 或插件按字段拼接生成；**永远不作为回写载体**。改数据只走字段。
 - `text` 节点的正文就是它唯一的可编辑字段：`content` ↔ `values.content`（投影时同步），回写仍走字段协议，不靠解析 `content`。
-- `form` 节点的 `content` 只是**导出视图**（给 PDF / 飞书 / 复制用），由 plan 里的 `render` 或插件按字段拼接生成；**永远不作为回写载体**。改数据只走字段。
 
 **复合节点归位**：
 
-- `stage`（站位） = `form` + `layout:"map"`（字段是 `places`，平面图由 layout 渲染）。
-- `character` = `form` + `layout:"gallery"`（字段是 `views` 媒体列表 + 分层字段）。
-- 两者保留为**兼容 kind**（已有节点不迁移），新节点一律用 `form + layout`，避免再扩散 kind。
+- `stage`（站位） = `record` + `layout:"map"`（字段是 `places`，平面图由 layout 渲染）。
+- `character` = `record` + `layout:"gallery"`（字段是 `views` 媒体列表 + 分层字段）。
+- 两者保留为**兼容 kind**（已有节点不迁移），新节点一律用 `record + layout`，避免再扩散 kind。
 
 ### 4.2 字段编辑器类型（画布的编辑原语）
 
@@ -321,18 +322,18 @@ episodes[0].segments[0] = {
 
 ### 4.4 为什么不做「每个片型一个 kind」
 
-`stage` / `character` 已经证明代价：每个新 kind 都要在后端 `PUT_KINDS`、`putNodeInProject`、前端渲染、上传、入库、PDF 导出、飞书送达、分组折叠各写一遍。而它们的共同点只是「字段 + 布局 + 媒体槽」——用 `form` + `layout` 就能表达。
+`stage` / `character` 已经证明代价：每个新 kind 都要在后端 `PUT_KINDS`、`putNodeInProject`、前端渲染、上传、入库、PDF 导出、飞书送达、分组折叠各写一遍。而它们的共同点只是「字段 + 布局 + 媒体槽」——用 `record` + `layout` 就能表达。
 
 **判据**：只有当一种节点需要**全新的存储形态或交互范式**（如 3D 预览、时间轴拖拽）时，才考虑新增 kind；否则用字段类型 / 布局 / 报告。
 
-**不新增的 kind**：`group`（分组是节点元数据）、`comment`（审核意见 = `text` + `meta.kind='comment'`）、`list`（= `form` 的 `list` 字段）、`timeline`（= `form` 的 `layout`）。
+**不新增的 kind**：`group`（分组是节点元数据）、`comment`（审核意见 = `text` + `meta.kind='comment'`）、`list`（= `record` 的 `list` 字段）、`timeline`（= `record` 的 `layout`）。
 
-### 4.5 storyboard 段卡：`form`，视频作为字段
+### 4.5 storyboard 段卡：`record`，视频作为字段
 
 文档里「段卡 = 视频节点」与声明里的 `text` 冲突，而 `putNodeInProject` 禁止改 kind。本方案的归属：
 
 ```
-一个段 = 一个 form 节点（key=storyboard:…，layout=segment）
+一个段 = 一个 record 节点（key=storyboard:…，layout=segment）
   ├─ fields: h3Prompt / blocking / soundscape / music（可编辑）
   ├─ fields: cuts（只读列表）、duration（派生）
   ├─ fields: clip（media，视频产物生成后回填；渲染在卡内）
@@ -382,7 +383,7 @@ episodes[0].segments[0] = {
   "nodes": [
     {
       "key": "storyboard:episodes[0].segments[0]",
-      "kind": "form",
+      "kind": "record",
       "layout": "segment",
       "title": "E01-01 分镜段",
       "group": "⑥ 分镜",
@@ -516,7 +517,7 @@ canvas_pull({ dataset: 'storyboard', apply: true })  // Step 3 前
 0. **先做一次活实验（P0 之前，半小时）**：全新会话 → `canvas_put` 写 1 个带 `source` 的节点 → 在 UI 改正文 → `git diff` 那个 JSON。
    **期望**：确认「不改」；再手工把 `datasets` 写进 `project.json` 后重复一次，确认「改」——以此证明断点确实是「注册 + content→values」，而不是别的。这条实验做完，再动代码。
 1. 清空会话画布 → 跑 Step 2（样例 `渡口-storyboard.json`）→ `canvas_apply`。
-   **期望**：10 个 `form` 段卡 + 0 个报告；每卡 4 个可编辑字段 + 只读 cuts；`project.datasets.storyboard` 已注册。
+   **期望**：10 个 `record` 段卡 + 0 个报告；每卡 4 个可编辑字段 + 只读 cuts；`project.datasets.storyboard` 已注册。
 2. 再跑一次同样的 plan。
    **期望**：10 个 `unchanged`，0 新建。
 3. 在画布改 `E01-01` 的 `h3Prompt` → 保存。
@@ -555,8 +556,8 @@ canvas_pull({ dataset: 'storyboard', apply: true })  // Step 3 前
 
 | 期 | 范围 | 改动面 | 验收 |
 |---|---|---|---|
-| **P0 · 投影闭环（2–3 天）** | plan schema + `canvas_apply`（校验/注册/幂等/diff/事务）+ storyboard plan 生成器；`form` 节点只读渲染（字段文本 + 只读列表） | `lib/` 新增 plan 应用器；`skills/novel-storyboard/scripts/` 新增 `plan` 子命令；`canvas.json` 修正 step/字段 | §6 的 1、2、8、9 条 |
-| **P1 · 编辑回写（4–6 天）** | `form` 字段编辑器（text/markdown/select/number）+ `PATCH fields` + 三方合并/409 + `canvas_pull(apply)` | `studio/app.js` / `app.css`、`lib/index.js` 路由、`lib/dataset.js` | §6 的 3、4、5、6 条 |
+| **P0 · 投影闭环（2–3 天）** | plan schema + `canvas_apply`（校验/注册/幂等/diff/事务）+ storyboard plan 生成器；`record` 节点只读渲染（字段文本 + 只读列表） | `lib/` 新增 plan 应用器；`skills/novel-storyboard/scripts/` 新增 `plan` 子命令；`canvas.json` 修正 step/字段 | §6 的 1、2、8、9 条 |
+| **P1 · 编辑回写（4–6 天）** | `record` 字段编辑器（text/markdown/select/number）+ `PATCH fields` + 三方合并/409 + `canvas_pull(apply)` | `studio/app.js` / `app.css`、`lib/index.js` 路由、`lib/dataset.js` | §6 的 3、4、5、6 条 |
 | **P2 · 全量迁移（1–2 周）** | 其余 5 个 skill 的 plan 生成器 + 报告节点 + 孤儿/失效 + 批准指纹；画布章搬进 STEP；`skill-check` 扩展 | `skills/*`、`scripts/skill-check.mjs`、`lib/index.js` | 每 skill 的 §6 同构剧本；48 节点全量 |
 | **P3 · 画布优先（按需）** | 结构编辑（增删/重排）、`list` 结构化编辑器、时间轴布局、审计视图、协作 | 较大 | 另立方案 |
 
@@ -584,12 +585,12 @@ canvas_pull({ dataset: 'storyboard', apply: true })  // Step 3 前
 
 ### 8.2 待拍板（建议在 P0 前定）
 
-1. **`form` 的命名**：叫 `form`（表单感）还是 `record` / `card`？（存储与语义不变，只影响可读性）
+1. **`record` 的命名**：叫 `record`（数据记录）还是 `card` / `entity`？（`form` 只作为 `editor` 取值，不再参与命名）
 2. **plan 的生成者**：skill 脚本（本方案）vs 插件执行 `canvas.json` 模板（省 skill 代码，但插件要长模板引擎）。建议前者。
 3. **`canvas_pull` 是否默认写盘**：`apply:true` 显式写 vs 永远只读 + 单独 `canvas_commit`。建议前者，减少一次调用。
 4. **结构编辑的范围**：第一期不做增删段；若用户强需求，先做「删除段」并让 skill 重算，而不是画布直接改数组。
-5. **段卡的视频归属**：`form` 内嵌 `clip` 字段（本方案）vs 独立视频节点 + `dependsOn`。建议前者，避免两张卡；若视频要独立入库/拼接，用引用字段。
-6. **旧 kind 迁移**：`stage`/`character` 保留兼容，新节点走 `form + layout`；是否在 P2 提供一次性迁移脚本。
+5. **段卡的视频归属**：`record` 内嵌 `clip` 字段（本方案）vs 独立视频节点 + `dependsOn`。建议前者，避免两张卡；若视频要独立入库/拼接，用引用字段。
+6. **旧 kind 迁移**：`stage`/`character` 保留兼容，新节点走 `record + layout`；是否在 P2 提供一次性迁移脚本。
 
 ---
 
@@ -619,7 +620,7 @@ A：只有**同一个字段**两边都改才冲突；人改 A、skill 改 B 会�
 | 项 | 落点 | 行为 |
 |---|---|---|
 | `canvas_apply` 工具 | `lib/index.js` + `lib/canvas-plan.js` | 校验 plan、注册数据集、按 `params.key` 幂等 upsert、字段基线 `base`、三方合并、dryRun diff、报告缺失显式失败 |
-| `form` 节点 | `lib/canvas-api.js` / `studio/app.js` | 字段 schema 渲染；text/markdown/number/select/toggle/lines 可编辑；list/derived/media 只读；segment 双栏布局 |
+| `record` 节点 | `lib/canvas-api.js` / `studio/app.js` | 字段 schema 渲染；text/markdown/number/select/toggle/lines 可编辑；list/derived/media 只读；segment 双栏布局 |
 | `page` 节点 | `lib/canvas-api.js` / `studio/app.js` | `report` 归一为 `page`（旧节点/旧参数继续可读）；内容寻址拷贝，重投影不产生新文件 |
 | 字段级回写 | `POST /canvas/node/<id>/fields` | 只写 `editable` 字段；`baseHash` 不一致返回 409（base/canvas/json 三方值）；force 显式覆盖；审计记录 |
 | skill 读回 | `canvas_pull({apply:true})` | 把 dirty 字段写回 JSON，冲突整批不写 |
@@ -634,7 +635,7 @@ A：只有**同一个字段**两边都改才冲突；人改 A、skill 改 B 会�
 - `node scripts/smoke-canvas-apply.mjs`：22 项（投影 / 幂等 / 回写 / 冲突 / 报告缺失 / page 别名）
 - `node scripts/smoke-canvas-fields.mjs`：19 项（真实 HTTP `/fields`：保存 / 409 / force / 非法字段 / stage 回写 / json 字段）
 - `node scripts/smoke-canvas-projections.mjs`：36 项（六 skill 全量 48 节点 / 幂等 / pull 回写）
-- `scripts/preview-canvas.mjs --assert`：135 项（含 form 字段渲染与保存请求体）
+- `scripts/preview-canvas.mjs --assert`：135 项（含 record 字段渲染与保存请求体）
 - `npm run smoke`：全量通过。
 
 ### 10.3 还没做（P2/P3）
@@ -683,7 +684,7 @@ A：只有**同一个字段**两边都改才冲突；人改 A、skill 改 B 会�
         "required": ["key", "kind", "title", "group"],
         "properties": {
           "key": { "type": "string" },
-          "kind": { "enum": ["text", "form", "table", "image", "video", "audio", "report", "stage", "character"] },
+          "kind": { "enum": ["text", "record", "table", "image", "video", "audio", "page", "stage", "character"] },
           "title": { "type": "string" },
           "group": { "type": "string" },
           "layout": { "type": "string" },

@@ -869,7 +869,7 @@ ok(/blob\.type !== 'image\/png'/.test(sheetHtml), '非 PNG 先转码——Safari
   ok(!/"_fromAsset"|"kind": "character"/.test(raw), 'canvas.json 不保留 character kind / _fromAsset');
 
   const cardSpec = CANVAS.nodes.find((n) => n.id === 'character-card');
-  eq(cardSpec.kind, 'form', 'canvas.json 的角色卡是 form');
+  eq(cardSpec.kind, 'record', 'canvas.json 的角色卡是 record');
   eq(cardSpec.step, 'Step 6', '角色卡归属 Step 6（第二趟出卡）');
   eq(cardSpec.key, 'cast:characters[{{i}}]', 'canvas.json 的 key 模板与 plan.mjs 同形');
   eq(cardSpec.title, '{{name}} 角色卡', 'canvas.json 的标题模板');
@@ -895,7 +895,7 @@ ok(/blob\.type !== 'image\/png'/.test(sheetHtml), '非 PNG 先转码——Safari
   const cloneDoc = () => JSON.parse(JSON.stringify(CAST_DOC));
   const opts = { datasetPath: 'out/渡口-cast.json' };
   const plan = buildPlan(CAST_DOC, opts);
-  const forms = plan.nodes.filter((n) => n.kind === 'form');
+  const forms = plan.nodes.filter((n) => n.kind === 'record');
   const pages = plan.nodes.filter((n) => n.kind === 'page');
 
   eq(plan.schemaVersion, 1, 'plan schemaVersion 是 1');
@@ -904,7 +904,7 @@ ok(/blob\.type !== 'image\/png'/.test(sheetHtml), '非 PNG 先转码——Safari
   eq(plan.dataset.path, 'out/渡口-cast.json', 'plan 数据集路径原样透传（正斜杠）');
   eq(plan.groupOrder.join('|'), '② 角色卡|② 角色表报告', '分组展示顺序');
   eq(plan.nodes.length, CAST.length + 1, '节点数 = 角色数 + 1 个报告页');
-  eq(forms.length, CAST.length, '每个角色一个 form 节点');
+  eq(forms.length, CAST.length, '每个角色一个 record 节点');
   eq(pages.length, 1, 'page 节点恰好一个——找不到 HTML 也不许丢');
   eq(new Set(plan.nodes.map((n) => n.key)).size, plan.nodes.length, 'plan 的 key 全唯一');
 
@@ -1030,7 +1030,7 @@ ok(/blob\.type !== 'image\/png'/.test(sheetHtml), '非 PNG 先转码——Safari
   noPage.nodes = noPage.nodes.filter((n) => n.kind !== 'page');
   ok(validatePlan(noPage).some((e) => e.includes('page 节点必须恰好 1 个')), '校验器拦缺报告页');
   const noCards = buildPlan({ characters: [] }, opts);
-  ok(validatePlan(noCards).some((e) => e.includes('没有任何 form 节点')), '空角色表不放行（只有报告页也算空）');
+  ok(validatePlan(noCards).some((e) => e.includes('没有任何 record 节点')), '空角色表不放行（只有报告页也算空）');
 }
 
 console.log(`✓ ${passed} 项自测全部通过`);
