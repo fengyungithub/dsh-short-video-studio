@@ -135,6 +135,41 @@ novel-art        → art.json     （哪里 + 手里拿的：美术资产）
 
 seed 吃 outline.json 的场景与道具两块（大纲没有 `props` 时道具留空，模型从原文提取），`--cast` 吃 cast.json。三份 JSON 各自的报告都带导出按钮，改完都能喂回各自的 render/validate。
 
+## 画布产物（本 skill 与宿主画布的契约）
+
+本 skill 的产物要**按步骤逐步写到画布**，不是最后一次性导出。规则在同目录的
+`canvas.json` 里（机器可读），本节是给执行者的说明。
+
+**何时写**：第 3 步出完场景、第 4 步出完道具之后
+**写什么**：每个场景一个文本节点（标题 `S01 渡船船舱`，分组 `③ 场景卡`）；每个道具一个（标题 `P01 旧皮箱`，分组 `③ 道具卡`）
+
+每个节点都要带 `source` 数据坐标——它是双向同步的锚点：
+
+```js
+canvas_put({ nodes: [{
+  kind: '…', title: '…', group: '…', content: '…',
+  editable: [/* 可改字段 */],
+  values: { /* 各字段当前值 */ },
+  source: { dataset: 'art', path: 'scenes[0]', fields: ['summary', 'image.prompt'] },
+}] })
+```
+
+锚点与光照用**文本行**呈现（人读舒适、可直接改）：
+
+```
+**一致性锚点**：
+1. 补丁船篷：篷布右后角一块颜色更深的方形补丁，漏下一道光缝
+2. 磨白的坐板：第二排坐板中段被四十年乘客磨出浅色包浆
+
+**光照时段变体**：
+- 晨雾：dense white morning fog outside the canopy, soft diffuse light…
+- 雾散近岸：fog thinning to warm haze, low golden sunlight…
+```
+
+道具有**状态弧**（合上 / 打开），场景没有——这是两者的结构差异，渲染时别混。
+
+**为什么不是最后一次性导出**：用户在这一步就要逐条审读、改词；等全部做完再看已经晚了。
+
 ## 边界
 
 - 报告界面内置中英（`--lang`，默认中文、或跟 art.json 的 `lang` 字段）；出图提示词永远英文

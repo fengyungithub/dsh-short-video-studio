@@ -275,9 +275,21 @@ console.log('[9] check_shot_plan 工具')
   const r4 = await t.execute({ shots: [] }, { agent: { id: sid, session: { id: sid, meta: { cwd: tmpRoot } } } })
   ok('空 shots 报错', r4.ok === false && /shots 为空/.test(r4.error))
 
-  // render 不抛
-  ok('render 正常输出', typeof t.output.render({}, r1) === 'string' && t.output.render({}, r1).includes('预检'))
-  ok('render 在失败时也不抛', typeof t.output.render({}, r4) === 'string')
+  // render 不抛，且必须返回**内容块数组**（不是裸字符串）
+  //
+  // 修正历史：这里原来断言 `typeof render(...) === 'string'`，把错误的返回形态
+  // 当成了契约。裸字符串进入宿主消息的 content 字段后，传输层做 content.some(...)
+  // 会抛 `content.some is not a function`——用户会话里 canvas_put 就是这么挂的。
+  // 契约是 [{ type: 'text', text }]；见 scripts/smoke-render-contract.mjs。
+  const isTextBlocks = (out) => Array.isArray(out)
+    && out.length > 0
+    && out.every((b) => b && typeof b.type === 'string' && (b.type !== 'text' || typeof b.text === 'string'))
+  const out1 = t.output.render({}, r1)
+  const out4 = t.output.render({}, r4)
+  ok('render 正常输出为内容块数组', isTextBlocks(out1) && JSON.stringify(out1).includes('预检'),
+    `实际：${JSON.stringify(out1)?.slice(0, 120)}`)
+  ok('render 在失败时也不抛且为数组', isTextBlocks(out4),
+    `实际：${JSON.stringify(out4)?.slice(0, 120)}`)
 }
 
 

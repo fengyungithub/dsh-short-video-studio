@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "skill": "novel-art",
+  "dataset": "art",
+  "note": "美术设定 → 画布场景卡 / 道具卡。每个场景一个文本节点（设计意图 + 一致性锚点 + 光照变体 + 空景提示词），每个道具一个文本节点（戏剧功能 + 锚点 + 状态变体 + 白底提示词）。锚点与光照用**文本行**呈现（人读舒适、可直接改）。",
+  "units": [
+    {
+      "id": "scene-card",
+      "step": "Step 3",
+      "each": "scenes",
+      "kind": "text",
+      "title": "{{id}} {{name}}",
+      "group": "③ 场景卡",
+      "source": {
+        "path": "scenes[{{i}}]",
+        "fields": ["summary", "image.prompt"]
+      },
+      "render": "**设计意图**：{{summary}}\n\n**一致性锚点**：\n{{_anchors}}\n\n**光照时段变体**：\n{{_lighting}}\n\n**空景提示词**：{{image.prompt}}",
+      "note": "锚点逐行渲染成「1. 名称：描述」；光照渲染成「- 时段：英文提示词」。两者都在 content 里，人可整体改写；若要结构化回写，扩展 fields 指向 anchors/lighting。"
+    },
+    {
+      "id": "prop-card",
+      "step": "Step 4",
+      "each": "props",
+      "kind": "text",
+      "title": "{{id}} {{name}}",
+      "group": "③ 道具卡",
+      "source": {
+        "path": "props[{{i}}]",
+        "fields": ["summary", "image.prompt"]
+      },
+      "render": "**戏剧功能**：{{summary}}\n**尺度**：{{scale}}\n\n**一致性锚点**：\n{{_anchors}}\n\n**状态变体**：\n{{_states}}\n\n**白底无手提示词**：{{image.prompt}}",
+      "note": "状态变体渲染成「- 状态：英文提示词」。道具有状态弧（合上/打开），场景没有——这是两者的结构差异。"
+    },
+    {
+      "id": "art-report",
+      "step": "Step 6",
+      "kind": "report",
+      "title": "③ 美术设定报告",
+      "group": "③ 场景卡",
+      "globs": ["*art*-report.html", "reports/art.html"],
+      "height": 1000,
+      "note": "整份报告嵌入（场景卡 / 道具卡 / 10 道质量门 / 导出 JSON）。只读。"
+    }
+  ]
+}

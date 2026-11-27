@@ -141,6 +141,256 @@ import { markdownToHtml } from './markdown.js'
    * 资产卡的提示词区：媒体产物 + 可编辑提示词在同一张卡里。
    * 改动只落 `node.params.prompt`；回写由「回写」按钮显式触发（不自动写，避免误改 JSON）。
    */
+  /**
+   * 站位卡（v1.23）：上半是平面图（整件东西画矩形、人画成小人，可拖），下半是站位文本。
+   * 数据来自 params.data：{ items:[{name,plan:[x1,y1,x2,y2],on}], places:[{name,item,side,along,posture,facing}], scene }
+   * 几何算法从 novel-staging 移植（落点 = 拖到哪个矩形最近；side/along 由落点反推）。
+   */
+  function appendStageCard(body, node) {
+    const data = node.params.data || {}
+    const items = Array.isArray(data.items) ? data.items : []
+    const places = Array.isArray(data.places) ? data.places : []
+
+    const plane = document.createElement('div')
+    plane.className = 'stage-plane'
+    // 平面图：归一化 0–1 坐标直接映射成百分比（与 skill 的 plan 一致）
+    for (const it of items) {
+      const r = document.createElement('div')
+      r.className = 'stage-item' + (it.on === false ? ' off' : '')
+      const [x1, y1, x2, y2] = it.plan || [0, 0, 0, 0]
+      r.style.left = `${x1 * 100}%`
+      r.style.top = `${y1 * 100}%`
+      r.style.width = `${Math.max(0.02, x2 - x1) * 100}%`
+      r.style.height = `${Math.max(0.02, y2 - y1) * 100}%`
+      const lb = document.createElement('span')
+      lb.className = 'stage-item-name'
+      lb.textContent = it.name
+      r.appendChild(lb)
+      plane.appendChild(r)
+    }
+    // 位置换算：人在哪个矩形上 + along（沿长边的比例）
+    const placeOf = (p) => {
+      const it = items.find((x) => x.name === p.item)
+      if (!it) return { left: 50, top: 50 }
+      const [x1, y1, x2, y2] = it.plan || [0, 0, 0, 0]
+      const along = Number.isFinite(p.along) ? p.along : 0.5
+      const w = x2 - x1
+      const h = y2 - y1
+      // 横长沿 x 排，竖长沿 y 排（与 skill 的排序一致）
+      if (w >= h) return { left: (x1 + w * along) * 100, top: ((y1 + y2) / 2) * 100 }
+      return { left: ((x1 + x2) / 2) * 100, top: (y1 + h * along) * 100 }
+    }
+    for (const p of places) {
+      if (p.present === false) continue
+      const tok = document.createElement('div')
+      tok.className = 'stage-token' + (p.posture === 'sit' ? ' sit' : '') + (p.side === 'left' ? ' side-l' : p.side === 'right' ? ' side-r' : '')
+      const at = placeOf(p)
+      tok.style.left = `${at.left}%`
+      tok.style.top = `${at.top}%`
+      tok.title = `${p.name} · ${p.posture === 'sit' ? '坐' : '站'} · 面朝${FACING_ZH[p.facing] || p.facing || '?'}`
+      tok.textContent = p.name
+      tok.dataset.name = p.name
+      plane.appendChild(tok)
+    }
+    body.appendChild(plane)
+
+    // 拖拽：把小人拖到某个矩形上 → 反推 item + along + side（算法从 novel-staging 移植）
+    // 只改 params.data.places，不立刻写盘；松手时保存一次。
+    let dragEl = null
+    const onMove = (ev) => {
+      if (!dragEl) return
+      const r = plane.getBoundingClientRect()
+      const x = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width))
+      const y = Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height))
+      dragEl.style.left = `${x * 100}%`
+      dragEl.style.top = `${y * 100}%`
+      dragEl.dataset.px = String(x)
+      dragEl.dataset.py = String(y)
+    }
+    const onUp = async () => {
+      if (!dragEl) return
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      const el = dragEl
+      dragEl = null
+      const px = Number(el.dataset.px)
+      const py = Number(el.dataset.py)
+      if (!Number.isFinite(px) || !Number.isFinite(py)) return
+      // 落点 → 落在哪个矩形内（取面积最小的那个，避免大框盖住小框）
+      const hit = items.filter((it) => it.on !== false && it.plan).find((it) => {
+        const [x1, y1, x2, y2] = it.plan
+        return px >= x1 && px <= x2 && py >= y1 && py <= y2
+      }) || items.filter((it) => it.plan).sort((a, b) => {
+        const area = (p2) => (p2.plan[2] - p2.plan[0]) * (p2.plan[3] - p2.plan[1])
+        return area(a) - area(b)
+      })[0]
+      if (!hit) return
+      const [x1, y1, x2, y2] = hit.plan
+      const w = x2 - x1
+      const h = y2 - y1
+      // 沿长边的比例（横长沿 x，竖长沿 y）
+      const along = w >= h ? (px - x1) / w : (py - y1) / h
+      const name = el.dataset.name
+      const nextPlaces = places.map((pl) => (pl.name === name
+        ? { ...pl, present: true, item: hit.name, side: 'on', along: Math.min(1, Math.max(0, along)) }
+        : pl))
+      try {
+        await api('/canvas/node', { method: 'POST', body: JSON.stringify({ id: node.id, params: { ...node.params, data: { ...data, places: nextPlaces } } }) })
+        load()
+      } catch (err) { console.error('[canvas] 保存拖动结果失败', err) }
+    }
+    plane.querySelectorAll('.stage-token').forEach((el) => {
+      el.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault()
+        dragEl = el
+        window.addEventListener('pointermove', onMove)
+        window.addEventListener('pointerup', onUp)
+      })
+    })
+
+    // 站位文本（可改；改完按“名字：坐在「物件」上，面朝X”的格式回写 params.data.places）
+    const ta = document.createElement('textarea')
+    ta.className = 'stage-text'
+    ta.rows = Math.max(2, places.length + 1)
+    ta.value = places.map(stageLine).join('\n')
+    ta.addEventListener('change', async () => {
+      try {
+        const next = parseStageLines(ta.value, places)
+        const data2 = { ...data, places: next }
+        await api('/canvas/node', { method: 'POST', body: JSON.stringify({ id: node.id, params: { ...node.params, data: data2 } }) })
+        load()
+      } catch (err) { console.error('[canvas] 保存站位失败', err) }
+    })
+    body.appendChild(ta)
+    const hint = document.createElement('p')
+    hint.className = 'form-note'
+    hint.textContent = '拖动小人可改站位；也可直接改上面的文字。两者同步。'
+    body.appendChild(hint)
+  }
+
+  const FACING_ZH = { north: '北', south: '南', east: '东', west: '西', northeast: '东北', northwest: '西北', southeast: '东南', southwest: '西南' }
+
+  /** 一位 → 一行文本（与 novel-staging 的 blocking 句式一致）。 */
+  function stageLine(p) {
+    if (p.present === false) return `${p.name}：开场不在场`
+    const posture = p.posture === 'sit' ? '坐在' : '站在'
+    const side = p.side === 'left' ? '的左侧' : p.side === 'right' ? '的右侧' : '上'
+    return `${p.name}：${posture}「${p.item || '?'}」${side}，面朝${FACING_ZH[p.facing] || p.facing || '?'}`
+  }
+
+  /** 一行文本 → 一位（解析失败就保留原值，不破坏数据）。 */
+  function parseStageLines(text, prev) {
+    const byName = new Map(prev.map((p) => [p.name, p]))
+    return text.split('\n').map((l) => l.trim()).filter(Boolean).map((line) => {
+      const m = line.match(/^(.+?)[：:]\s*(.*)$/)
+      const name = m ? m[1].trim() : line
+      const rest = m ? m[2] : ''
+      const old = byName.get(name) || { name }
+      if (/开场不在场/.test(rest)) return { ...old, present: false }
+      const pm = rest.match(/(坐在|站在)「(.+?)」(的左侧|的右侧|上)?，面朝(.+)$/)
+      if (!pm) return { ...old, present: true }
+      const facingKey = Object.entries(FACING_ZH).find(([, zh]) => zh === pm[4].trim())?.[0] || old.facing
+      return {
+        ...old, present: true,
+        posture: pm[1] === '坐在' ? 'sit' : 'stand',
+        item: pm[2],
+        side: pm[3] === '的左侧' ? 'left' : pm[3] === '的右侧' ? 'right' : 'on',
+        facing: facingKey,
+      }
+    })
+  }
+
+  /**
+   * 角色卡（v1.23）：图组 + 分层字段 + 音色 + 出图提示词。
+   * data: { name, oneLiner, layers:{face,hair,build,skin}, outfit, voice, views:[{id,media,v}], prompt, appearanceText }
+   */
+  function appendCharacterCard(body, node) {
+    const d = node.params.data || {}
+    // 图组
+    const views = Array.isArray(d.views) ? d.views : []
+    if (views.length) {
+      const strip = document.createElement('div')
+      strip.className = 'char-views'
+      for (const v of views) {
+        const fig = document.createElement('figure')
+        fig.className = 'char-view'
+        const img = document.createElement('img')
+        img.src = mediaUrl(v.media)
+        img.alt = v.id || ''
+        fig.appendChild(img)
+        const cap = document.createElement('figcaption')
+        cap.textContent = `${v.id}${v.v ? ` · v${v.v}` : ''}`
+        fig.appendChild(cap)
+        strip.appendChild(fig)
+      }
+      body.appendChild(strip)
+    }
+    // 分层字段（每层一行：中文可改 + source 标记）
+    const layers = d.layers || {}
+    const layerOrder = [['face', '脸'], ['hair', '发型'], ['build', '身形'], ['skin', '皮肤']]
+    const box = document.createElement('div')
+    box.className = 'char-layers'
+    for (const [key, zh] of layerOrder) {
+      const L = layers[key]
+      if (!L) continue
+      const row = document.createElement('div')
+      row.className = 'char-layer'
+      const tag = document.createElement('span')
+      tag.className = 'char-layer-tag'
+      tag.textContent = zh
+      row.appendChild(tag)
+      const inp = document.createElement('textarea')
+      inp.className = 'char-layer-text'
+      inp.rows = 2
+      inp.value = L.text || ''
+      inp.addEventListener('change', async () => {
+        try {
+          const data2 = { ...d, layers: { ...layers, [key]: { ...L, text: inp.value } } }
+          await api('/canvas/node', { method: 'POST', body: JSON.stringify({ id: node.id, params: { ...node.params, data: data2 } }) })
+        } catch (err) { console.error('[canvas] 保存角色层失败', err) }
+      })
+      row.appendChild(inp)
+      if (L.source) {
+        const src = document.createElement('em')
+        src.className = 'char-layer-src ' + L.source
+        src.textContent = L.source === 'stated' ? '你说的' : L.source === 'inferred' ? '推断' : '默认'
+        row.appendChild(src)
+      }
+      box.appendChild(row)
+    }
+    if (box.childNodes.length) body.appendChild(box)
+    // 散文外形（只读）
+    if (d.appearanceText) {
+      const ro = document.createElement('details')
+      ro.className = 'char-appearance-ro'
+      const sm = document.createElement('summary')
+      sm.textContent = '外形描述（来自角色表，只读）'
+      ro.appendChild(sm)
+      const pr = document.createElement('p')
+      pr.textContent = d.appearanceText
+      ro.appendChild(pr)
+      body.appendChild(ro)
+    }
+    // 出图提示词（可编辑，折叠）
+    if (d.prompt) {
+      const det = document.createElement('details')
+      det.className = 'char-prompt'
+      const sm = document.createElement('summary')
+      sm.textContent = `出图提示词（${String(d.prompt).length} 字）`
+      det.appendChild(sm)
+      const ta = document.createElement('textarea')
+      ta.rows = 8
+      ta.value = d.prompt
+      ta.addEventListener('change', async () => {
+        try {
+          await api('/canvas/node', { method: 'POST', body: JSON.stringify({ id: node.id, params: { ...node.params, data: { ...d, prompt: ta.value } } }) })
+        } catch (err) { console.error('[canvas] 保存提示词失败', err) }
+      })
+      det.appendChild(ta)
+      body.appendChild(det)
+    }
+  }
+
   function appendPromptEditor(body, node) {
     const wrap = document.createElement('div')
     wrap.className = 'prompt-editor'
@@ -1306,6 +1556,18 @@ import { markdownToHtml } from './markdown.js'
 
     const body = document.createElement('div')
     body.className = 'node-body'
+
+    // 复合节点（v1.23）：站位卡 / 角色卡。由前端按 params.data 渲染。
+    if (node.kind === 'stage' && node.params?.data) {
+      appendStageCard(body, node)
+      card.appendChild(body)
+      return card
+    }
+    if (node.kind === 'character' && node.params?.data) {
+      appendCharacterCard(body, node)
+      card.appendChild(body)
+      return card
+    }
 
     // 嵌入报告节点（v1.21）：report.html 直接 iframe 进画布。
     // 报告里的交互（staging 的拖拽）照常可用；导出通过 postMessage 回父窗，由画布侧接收并回写。

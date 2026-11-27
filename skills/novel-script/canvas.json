@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "skill": "novel-script",
+  "dataset": "script",
+  "note": "剧本 → 画布场次卡。**最小单元是「场」不是「集」**：9 个场次各一个文本节点，content 用剧本格式（`（动作）…` / `【角色】「台词」（语气）`）。这样与 script.json 的 scenes[] 一一对应，回写清晰，且人在审时看到的就是戏本身。",
+  "units": [
+    {
+      "id": "scene-script",
+      "step": "Step 5",
+      "each": "episodes[].scenes",
+      "kind": "text",
+      "title": "EP{{ep|pad2}}-S{{sceneSeq}} {{sceneId}}",
+      "group": "④ 剧本",
+      "source": {
+        "path": "episodes[{{epi}}].scenes[{{si}}]",
+        "fields": ["flow"]
+      },
+      "render": "{{location}} · {{lighting}}\n人物：{{_castNames}}｜道具：{{_propNames}}\n\n{{_flowLines}}",
+      "note": "flow 渲染成剧本格式逐行：动作拍 `（动作）…`，台词拍 `【角色ID】「台词」（语气）`。改 content → 回写该场的 flow 数组（需按行解析回结构）。"
+    },
+    {
+      "id": "script-report",
+      "step": "Step 7",
+      "kind": "report",
+      "title": "④ 剧本报告",
+      "group": "④ 剧本",
+      "globs": ["*script*-report.html", "reports/script.html"],
+      "height": 1000,
+      "note": "整份报告嵌入（时长仪表 / 分集剧本 / 场次总表 / 按角色聚合的台词本 / 导出 JSON）。只读。"
+    }
+  ]
+}

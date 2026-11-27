@@ -158,6 +158,48 @@ novel-storyboard → storyboard.json （怎么拍：镜头、首帧、批次）
 
 分镜是消费端：seed 吃 script.json，分镜图出图（在下游）吃 art 和 characters 的设定图当参考，H3 提示词直接下单给视频模型，配音对齐单接 script 台词本的 TTS 产物。五份 JSON 各自的报告都带导出按钮，改完都能喂回各自的 render/validate。
 
+## 画布产物（本 skill 与宿主画布的契约）
+
+本 skill 的产物要**按步骤逐步写到画布**，不是最后一次性导出。规则在同目录的
+`canvas.json` 里（机器可读），本节是给执行者的说明。
+
+**何时写**：第 6 步出完全部分镜之后
+**写什么**：**每段一个节点**（不是每切），标题 `E01-01 片段`，分组 `⑥ 分镜`
+
+每个节点都要带 `source` 数据坐标——它是双向同步的锚点：
+
+```js
+canvas_put({ nodes: [{
+  kind: '…', title: '…', group: '…', content: '…',
+  editable: [/* 可改字段 */],
+  values: { /* 各字段当前值 */ },
+  source: { dataset: 'storyboard', path: 'episodes[0].segments[0]', fields: ['h3Prompt', 'blocking', 'soundscape', 'music'] },
+}] })
+```
+
+**段 = 一次视频生成**，切是段内的剪切。所以段一个节点，**2–4 个切内嵌在卡里**：
+
+```
+**开场走位**：开场只有沈知微一人：她在画面中央偏右，背对镜头…
+
+**环境声**：雾里河岸土路上急促的脚步踩着水洼…
+**音乐**：极慢速度的低音弦乐持续音
+
+**视频提示词（h3Prompt）**：
+How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns…
+[Shot 1] A medium tracking shot follows…
+…
+
+**本段的切**：
+1. f1｜medium / Tracking Shot / 3s｜中景，浓雾清晨的河岸土路上…
+2. f2｜extreme-wide / Static Shot / 3s｜大远景，浓雾吞没的木栈桥…
+```
+
+**h3Prompt 里的对齐指令**（`Picture k aligns with the X.XX-second mark`）由切点推导，
+改切时长会让它失效——`validate` 会查这一致性，别手改对齐指令。
+
+**为什么不是最后一次性导出**：用户在这一步就要逐条审读、改词；等全部做完再看已经晚了。
+
 ## 边界
 
 - 报告界面内置中英（`--lang`，默认中文）；提示词语言由 `promptLang` 单独控制（默认英文）

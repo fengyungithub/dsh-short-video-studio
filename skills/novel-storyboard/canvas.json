@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "skill": "novel-storyboard",
+  "dataset": "storyboard",
+  "note": "分镜 → 画布段卡。**每段一个节点（10 个），该段的 2–4 个切内嵌在卡里**，不单独建节点——因为一段就是一次视频生成，切是段内的剪切。段卡上有 h3Prompt / 走位 / 环境声 / 音乐（可改）+ 该段的切清单（每切的出图提示词/景别/运镜/时长，可改）。",
+  "units": [
+    {
+      "id": "segment-card",
+      "step": "Step 6",
+      "each": "episodes[].segments",
+      "kind": "text",
+      "title": "{{id}} 片段",
+      "group": "⑥ 分镜",
+      "source": {
+        "path": "episodes[{{epi}}].segments[{{si}}]",
+        "fields": ["h3Prompt", "blocking", "soundscape", "music"]
+      },
+      "render": "**开场走位**：{{blocking}}\n\n**环境声**：{{soundscape}}\n**音乐**：{{music}}\n\n**视频提示词（h3Prompt）**：\n{{h3Prompt}}\n\n**本段的切**：\n{{_cutLines}}",
+      "note": "切渲染成「1. f1｜medium / Tracking Shot / 3s｜中景，浓雾清晨…」。段的 h3Prompt 里的 Picture 对齐指令由切点推导，改切时长会影响它——这是 skill 内部的一致性约束，validate 会查。"
+    },
+    {
+      "id": "storyboard-report",
+      "step": "Step 8",
+      "kind": "report",
+      "title": "⑥ 分镜报告",
+      "group": "⑥ 分镜",
+      "globs": ["*storyboard*-report.html", "reports/storyboard.html"],
+      "height": 1200,
+      "note": "整份报告嵌入（分镜节奏带 / 分集分镜表 / 生成批次单 / 配音对齐单 / 18 道质量门 / 导出 JSON）。只读。"
+    }
+  ]
+}

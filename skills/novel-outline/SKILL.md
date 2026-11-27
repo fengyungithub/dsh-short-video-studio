@@ -143,6 +143,44 @@ report 里自带：KPI 带、关键决策（拍板三件事，大爆点列表和
 
 ---
 
+## 画布产物（本 skill 与宿主画布的契约）
+
+本 skill 的产物要**按步骤逐步写到画布**，不是最后一次性导出。规则在同目录的
+`canvas.json` 里（机器可读），本节是给执行者的说明。
+
+| 何时 | 写什么 | 工具 |
+| --- | --- | --- |
+| **Step 5** 出完分集梗概（合并进 `episodes` 之后） | 每集一个文本节点，标题 `EP01 梗概`…，分组 `① 大纲` | `canvas_put` |
+| **Step 7** 生成 `outline-report.html` 之后 | 1 个报告节点，标题 `① 改编大纲报告`，分组 `① 大纲` | `canvas_put` |
+
+**每个节点都要带 `source` 数据坐标**，它是双向同步的锚点：
+
+```js
+canvas_put({
+  nodes: [{
+    kind: 'text',
+    title: 'EP01 梗概',
+    group: '① 大纲',
+    content: '**开场钩子**：…\n\n**梗概**：…\n\n**结尾悬念**：…',
+    editable: ['hook', 'synopsis', 'suspense'],
+    values: { hook: '…', synopsis: '…', suspense: '…' },
+    source: { dataset: 'outline', path: 'episodes[0]', fields: ['hook', 'synopsis', 'suspense'] },
+  }],
+})
+```
+
+- `path` 用 JSON 路径定位到那一集；`fields` 是**可改 = 回写目标**的键
+- 人在画布上改这三段文字 → 宿主按 `source` 自动写回 `outline.json` 的 `episodes[0]`
+- 本 skill 重跑时按 `(title, group)` 原地更新，不会产生重复节点
+
+**为什么不是最后一次性导出**：用户在大纲阶段就要逐集审读、改词；等他改完再看报告已经晚了。
+逐步写入让每一步的产物立刻可审。
+
+**报告节点为什么只读**：`outline-report.html` 是渲染产物，改它没有意义——要改的是数据，
+也就是上面那些梗概节点。
+
+---
+
 ## 体检模式
 
 用户贴一份**已有大纲**只想要诊断：转成 outline.json（缺的字段问用户或标注缺失），然后：

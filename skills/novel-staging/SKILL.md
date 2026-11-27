@@ -149,6 +149,39 @@ novel-storyboard → storyboard.json（每一场第一段的开场走位照抄 s
 
 seed 吃 script.json，`--art` 给地点名字，`--outline` 给人物名字。novel-storyboard 目前**不自动读** staging.json：使用 `blocking` 命令打出的句子，写进分镜每场第一段的 `blocking`。
 
+## 画布产物（本 skill 与宿主画布的契约）
+
+本 skill 的产物要**按步骤逐步写到画布**，不是最后一次性导出。规则在同目录的
+`canvas.json` 里（机器可读），本节是给执行者的说明。
+
+**何时写**：第 5 步排完全部场次站位之后
+**写什么**：**每场一个 `stage` 复合节点**，标题 `EP01-S1 S02 站位`，分组 `⑤ 站位`
+
+每个节点都要带 `source` 数据坐标——它是双向同步的锚点：
+
+```js
+canvas_put({ nodes: [{
+  kind: '…', title: '…', group: '…', content: '…',
+  editable: [/* 可改字段 */],
+  values: { /* 各字段当前值 */ },
+  source: { dataset: 'staging', path: 'scenes[0]', fields: ['places'] },
+}] })
+```
+
+**画布自己渲染平面图，不嵌 report.html**。节点 `data` 里放：
+
+- `items`：从 `locations[]` 按 `sceneId` 匹配取，每项 `{name, plan:[x1,y1,x2,y2], on}`（归一化 0–1）
+- `places`：本场的 `{name, present, item, side, along, posture, facing}`
+- `scene` / `extras` / `extrasWhere` / `why`
+
+画布渲染成：上半平面图（矩形 + 可拖的小人），下半站位文本。
+**拖动只改 `places`；改文本也改 `places`**——两个视图同一份数据。
+
+地点里的「可站可坐物件清单」（items）**不单独上画布**：它们是脚本从场景图认出来的，
+人不该手改——改了拖动就失准。只在站位节点内部当平面图的底稿用。
+
+**为什么不是最后一次性导出**：用户在这一步就要逐条审读、改词；等全部做完再看已经晚了。
+
 ## 边界
 
 - 只排开场那一刻；中途换位置归分镜

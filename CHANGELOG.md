@@ -5,6 +5,79 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — `content.some` 的真根因：`output.render` 返回裸字符串
+
+**症状**：`canvas_put` / `canvas_apply` 等工具调用后报
+`Error: content.some is not a function`，看起来像"工具坏了"——但节点其实**早就写进 project.json 了**。
+
+**排查走过的弯路**（记录下来免得下次重走）：
+1. 怀疑 Node 版本（DSH 要 `^24.22.3`，本机 24.19.0）→ 升级后**仍然报错**
+2. 怀疑"工具内部再调工具"污染了 PTC 返回值 → 抽成纯函数后**仍然报错**
+3. 怀疑 schema 类型数组不被宿主支持 → 修了 `node: ['object','null']`，是另一个真 bug，但不是这个
+
+**真根因**：工具的 `output.render` 返回了**裸字符串**。宿主把 render 的返回值原样塞进消息的
+`content` 字段，传输层紧接着做 `msg.content.some(...)`——字符串没有 `.some`，于是在**下一轮请求
+组装时**崩掉。所以症状是"报错但操作成功"。
+
+**修法**：render 必须返回内容块数组 `[{ type: 'text', text: '…' }]`（本仓库的 `text()` 助手）。
+
+**新增 `scripts/smoke-render-contract.mjs`**（167 项）：遍历全部工具的 `output.render`，
+断言**直接**返回内容块数组。此前 `smoke-tools` 会宽容地把字符串包成 `[{type:'text'}]` 再断言——
+等于替违约的工具兜底，而真实宿主不会兜底。现在**返回字符串 = 判红**。
+
+### Unreleased — 画布投影机制：skill 用 canvas.json 声明，逐步写入 + 双向同步
+
+> 用户指出的核心问题：**"不是一次性投影，而是 skill 执行过程中逐个写入画布"**
+> "建立插件层机制，让 skill 决定什么内容写画布，这是一套规则，非针对单个会话"
+
+**先纠正一个错误**：我先写的 `scripts/project-shuohao.mjs` 硬编码了《渡口》的数据结构——
+换个项目就不通。那不是机制，是一次性脚本。已删除。
+
+**机制（对照 `gates.json` 的形态）：**
+
+```
+skills/<name>/canvas.json    ← skill 声明「我的产物里哪些上画布、数据坐标是什么」
+skills/<name>/SKILL.md       ← 加「画布产物」段落：何时写、写什么、怎么带 source
+        ↓ 执行者是 skill 流程里的 AI，在每一步调 canvas_put
+canvas_put({ nodes:[{ ..., source:{dataset,path,fields} }] })
+        ↓ 人在画布上改 values
+POST /canvas/node            ← **自动**按 source 坐标写回 skill 的 JSON
+```
+
+**`canvas.json` 是一套通用规则**（与项目无关）：
+
+```json
+{ "schemaVersion": 1, "skill": "novel-outline", "dataset": "outline",
+  "units": [{
+    "id": "episode-brief", "step": "Step 5",
+    "each": "episodes",
+    "title": "EP{{ep|pad2}} 梗概", "group": "① 大纲",
+    "source": { "path": "episodes[{{i}}]", "fields": ["hook","synopsis","suspense"] },
+    "render": "**开场钩子**：{{hook}}\n\n**梗概**：{{synopsis}}\n\n**结尾悬念**：{{suspense}}"
+  }] }
+```
+
+**六个 skill 全部声明完毕**（node 数合计 48）：
+
+| skill | 节点 | 关键设计 |
+| --- | --- | --- |
+| novel-outline | 7 = 报告 1 + 分集梗概 6 | 梗概可改（hook/synopsis/suspense） |
+| novel-characters | 5 = 角色卡 4 + 报告 1 | **与 character-refs 合并**；外形用分层（可改）+ 散文（只读）；图后填 |
+| novel-art | 6 = 场景 3 + 道具 2 + 报告 1 | 锚点/光照用文本行 |
+| novel-script | 10 = 每场 1 + 报告 1 | **按场不按集**（回写要精确到 scenes[j]） |
+| novel-staging | 9 = 每场 1 | `stage` 复合节点：平面图可拖 + 文本可改，双向同步 |
+| novel-storyboard | 11 = 每段 1 + 报告 1 | **切内嵌在段里**（段=一次生成） |
+
+**插件新增：**
+
+- `canvas_put` 支持 `source: {dataset, path, fields}` —— **数据坐标是双向同步的锚点**
+- `POST /canvas/node` **自动回写**：`params.values` 一改就按坐标写回 JSON（**画布无条件优先**，用户定的）
+- 两种**复合节点**：`stage`（站位，平面图渲染 + 拖拽）与 `character`（角色卡，图组 + 分层字段）
+- `scripts/apply-canvas-spec.mjs`：**读规格执行**的通用器（不硬编码任何项目），用于验证与批量补写
+
+**实测**：48 个节点全部写入画布；改「EP01 梗概」的结尾悬念 → 自动写回
+`outline.json` 的 `episodes[0].suspense` ✓
+
 ### Unreleased — 配置面板与顶栏同步到新配置域
 
 **问题**：后端删了 7 个配置项、合并了门存储，但**前端字段列表是硬编码的**，所以 UI 还是旧样子——

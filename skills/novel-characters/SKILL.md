@@ -218,6 +218,35 @@ report.html 的样式约定见 `{baseDir}/references/report-style.md`——要�
 
 ---
 
+## 画布产物（本 skill 与宿主画布的契约）
+
+本 skill 的产物要**按步骤逐步写到画布**，不是最后一次性导出。规则在同目录的
+`canvas.json` 里（机器可读），本节是给执行者的说明。
+
+**何时写**：第 4 步出完角色表之后
+**写什么**：每个角色一个 `character` 复合节点，标题 `<角色名> 角色卡`，分组 `② 角色卡`
+
+每个节点都要带 `source` 数据坐标——它是双向同步的锚点：
+
+```js
+canvas_put({ nodes: [{
+  kind: '…', title: '…', group: '…', content: '…',
+  editable: [/* 可改字段 */],
+  values: { /* 各字段当前值 */ },
+  source: { dataset: 'cast', path: 'characters[0]', fields: ['oneLiner', 'persona.appearance', 'voice.prompt'] },
+}] })
+```
+
+**与 character-refs 合并**：如果同目录下已有 `<角色名>/asset.json`（character-refs 的产物），
+把 4 个视图的图与分层字段（脸/发/身形/皮肤）一并塞进同一张卡的 `data`；没有就留空，
+等 character-refs 出图后再调一次 `canvas_put` 回填（同一 title+group 是原地更新）。
+
+外形用 character-refs 的**分层**（可改，各带 `source` 标记：stated / inferred / default），
+novel-characters 的 88 字散文放进 `data.appearanceText` **只读展示**——它是设计意图，
+真正驱动出图的是分层。
+
+**为什么不是最后一次性导出**：用户在这一步就要逐条审读、改词；等全部做完再看已经晚了。
+
 ## 边界
 
 - 单次上限 24 块（净覆盖约 93 万字符），超了会明确报 `truncated`，不静默截断

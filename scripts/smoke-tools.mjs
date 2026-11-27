@@ -131,7 +131,12 @@ for (const t of tools) {
     let rendered = null
     let err = ''
     try { rendered = t.output.render({}, sample) } catch (e) { err = e?.message || String(e) }
-    const blocks = Array.isArray(rendered) ? rendered : (typeof rendered === 'string' ? [{ type: 'text', text: rendered }] : null)
+    // 必须**直接**返回内容块数组。历史事故：这里曾经宽容地把字符串包成
+    // [{type:'text'}] 再断言，等于替违约的工具兜底——而真实宿主不会兜底，
+    // 它把 render 的返回值原样放进消息 content，随后 content.some(...) 抛
+    // `content.some is not a function`（canvas_put 就是这么让用户看见「工具坏了」的）。
+    // 所以这里故意不放宽：返回字符串 = 判红。
+    const blocks = Array.isArray(rendered) ? rendered : null
     const good = err === '' && blocks !== null && blocks.length > 0 &&
       blocks.every((b) => b && typeof b === 'object' && typeof b.type === 'string') &&
       blocks.some((b) => typeof b.text === 'string' && b.text.trim().length > 0)

@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "skill": "novel-outline",
+  "dataset": "outline",
+  "note": "本文件声明「outline.json 的哪些内容上画布、以什么节点、可改哪些字段」。执行者是 skill 流程里的 AI：每个 STEP 结束时按本文件调 canvas_put 写对应节点。画布上的改动按 source.path + source.fields 自动写回 outline.json（双向同步）。",
+  "units": [
+    {
+      "id": "report",
+      "step": "Step 7",
+      "kind": "report",
+      "title": "① 改编大纲报告",
+      "group": "① 大纲",
+      "globs": [
+        "*outline*-report.html",
+        "reports/outline.html"
+      ],
+      "height": 1000,
+      "note": "整份报告嵌入（KPI 带 / 关键决策 / 爽点时间轴 / 调度矩阵 / 14 道质量门）。只读。"
+    },
+    {
+      "id": "episode-brief",
+      "step": "Step 5",
+      "each": "episodes",
+      "kind": "text",
+      "title": "EP{{ep|pad2}} 梗概",
+      "group": "① 大纲",
+      "source": {
+        "path": "episodes[{{i}}]",
+        "fields": [
+          "hook",
+          "synopsis",
+          "suspense"
+        ]
+      },
+      "render": "**开场钩子**：{{hook}}\n\n**梗概**：{{synopsis}}\n\n**结尾悬念**：{{suspense}}",
+      "note": "每集一个节点。可改的是这三段文字，改完自动写回 outline.json 的 episodes[i]。"
+    }
+  ]
+}

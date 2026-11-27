@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "skill": "novel-staging",
+  "dataset": "staging",
+  "note": "站位 → 画布**「站位」复合节点**（kind=stage）。每场一个节点：上半是平面图（可拖小人），下半是站位文本（可改）。数据全部来自 staging.json —— items 给矩形坐标，places 给人落在哪件东西上。**不嵌 report.html、不出独立报告节点**：画布自己渲染，样式统一、无需跨文档通信。用户明确要求只上「每场文本+拖动」。",
+  "units": [
+    {
+      "id": "scene-staging",
+      "step": "Step 5",
+      "each": "scenes",
+      "kind": "stage",
+      "title": "EP{{ep|pad2}}-S{{scene}} {{sceneId}} 站位",
+      "group": "⑤ 站位",
+      "source": {
+        "path": "scenes[{{i}}]",
+        "fields": [
+          "places"
+        ]
+      },
+      "data": {
+        "scene": {
+          "ep": "{{ep}}",
+          "scene": "{{scene}}",
+          "sceneId": "{{sceneId}}",
+          "lighting": "{{lighting}}"
+        },
+        "items": "{{_locationItems}}",
+        "places": "{{places}}",
+        "extras": "{{extras}}",
+        "extrasWhere": "{{extrasWhere}}",
+        "why": "{{why}}"
+      },
+      "note": "items 从 locations[] 里按 sceneId 匹配取（{name, plan:[x1,y1,x2,y2], on}）；places 是 {name,present,item,side,along,posture,facing}。拖动只改 places；文本改动也改 places。两者同步。"
+    }
+  ]
+}

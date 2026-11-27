@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "skill": "novel-characters",
+  "dataset": "cast",
+  "note": "角色表 → 画布角色卡。每角色一个 `character` 复合节点。**与 character-refs 合并**：如果同目录下有 <角色名>/asset.json（character-refs 的产物），把 4 个视图的图与分层字段（脸/发/身形/皮肤）并入同一张卡；没有就留空，出图后由 AI 再调一次 canvas_put 回填。外形用 character-refs 的分层（可改），novel-characters 的 88 字散文只读展示。",
+  "units": [
+    {
+      "id": "character-card",
+      "step": "Step 4",
+      "each": "characters",
+      "kind": "character",
+      "title": "{{name}} 角色卡",
+      "group": "② 角色卡",
+      "source": {
+        "path": "characters[{{i}}]",
+        "fields": ["oneLiner", "persona.appearance", "voice.prompt"]
+      },
+      "data": {
+        "name": "{{name}}",
+        "oneLiner": "{{oneLiner}}",
+        "appearanceText": "{{persona.appearance}}",
+        "layers": {
+          "face": "{{_fromAsset.layers.face}}",
+          "hair": "{{_fromAsset.layers.hair}}",
+          "build": "{{_fromAsset.layers.build}}",
+          "skin": "{{_fromAsset.layers.skin}}"
+        },
+        "outfit": "{{_fromAsset.outfits.default}}",
+        "voice": "{{voice}}",
+        "views": "{{_fromAssetViews}}",
+        "prompt": "{{image.prompt}}"
+      },
+      "note": "合并两源：cast 提供 oneLiner / appearance / voice / image.prompt；asset.json 提供 layers / outfit / views。_fromAsset 前缀表示从 character-refs 的 asset.json 取；取不到就省略该字段。"
+    },
+    {
+      "id": "cast-report",
+      "step": "Step 6",
+      "kind": "report",
+      "title": "② 角色表报告",
+      "group": "② 角色卡",
+      "globs": ["*cast*-report.html", "reports/cast.html"],
+      "height": 1000,
+      "note": "整份报告嵌入（画像 / 形象提示词 / 音色提示词 / 关系 / 原文引用）。只读。"
+    }
+  ]
+}
