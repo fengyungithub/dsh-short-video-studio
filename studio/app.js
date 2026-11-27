@@ -1034,6 +1034,7 @@ import { markdownToHtml } from './markdown.js'
           method: 'POST',
           body: JSON.stringify({ id: node.id, params: { ...node.params, prompt: ta.value, promptEdited: true } }),
         })
+        node.params = { ...(node.params || {}), prompt: ta.value, promptEdited: true }
         ta.classList.add('dirty')
       } catch (err) { console.error('[canvas] 保存提示词失败', err) }
     })
@@ -1083,15 +1084,16 @@ import { markdownToHtml } from './markdown.js'
     btn.className = 'btn btn-accent'
     btn.textContent = label || '生成'
     // 空提示词按钮保持不可点：避免点了才在后端报 400
+    const currentPrompt = () => (ta ? String(ta.value || '') : String(node.params?.prompt || ''))
     const syncEnabled = () => {
-      const has = Boolean(ta && String(ta.value || '').trim())
+      const has = Boolean(currentPrompt().trim())
       btn.disabled = !has
       btn.title = has ? '' : '先写提示词再生成'
     }
     if (ta) ta.addEventListener('input', syncEnabled)
     syncEnabled()
     btn.addEventListener('click', async () => {
-      const body = { prompt: ta && typeof ta.value === 'string' ? ta.value : (node.params?.prompt || '') }
+      const body = { prompt: currentPrompt() }
       const tier = node.params?.tier
       if (tier === 'fast' || tier === 'balanced' || tier === 'quality') body.tier = tier
       const oldText = btn.textContent
@@ -2277,16 +2279,14 @@ import { markdownToHtml } from './markdown.js'
     }
 
     // 结构化字段卡（kind=form）：字段 / 列表 / 派生 / 媒体槽都在卡内渲染，改字段即保存。
-    if (node.kind === 'form') {
-      appendFormCard(body, node)
-      card.appendChild(body)
-      return card
-    }
+    // 渲染完继续走通用动作栏（重做/作废/分组/上下移/删除），不再提前 return。
+    const isForm = node.kind === 'form'
+    if (isForm) appendFormCard(body, node)
 
     // 嵌入页面（kind=page，新；kind=report 为旧名）：HTML 直接 iframe 进画布。
     // 报告里的交互（staging 的拖拽）照常可用；导出通过 postMessage 回父窗，由画布侧接收并回写。
     const embed = node.params?.page || node.params?.report
-    if (embed?.file) {
+    if (!isForm && embed?.file) {
       const wrap = document.createElement('div')
       wrap.className = 'report-embed'
       const f = document.createElement('iframe')
@@ -2303,7 +2303,7 @@ import { markdownToHtml } from './markdown.js'
     }
 
     const isMediaKind = node.kind === 'image' || node.kind === 'video' || node.kind === 'audio'
-    if (node.media) {
+    if (!isForm && node.media) {
       if (node.kind === 'video') {
         const v = document.createElement('video')
         v.className = 'media'
@@ -2340,14 +2340,11 @@ import { markdownToHtml } from './markdown.js'
 
     // 媒体卡的提示词区：已有产物 → 折叠在媒体下方 + 「重生成」；还没产物 → 直接给编辑器 + 「生成」；
     // 两者都没有 → 一行提示（没有提示词就无从生成，不给按钮）。音频不提供生成按钮。
-    if (isMediaKind) {
+    if (!isForm && isMediaKind) {
       const canEditPrompt = node.kind === 'image' || node.kind === 'video'
       if (node.params?.prompt || (canEditPrompt && !node.media)) {
         // 没媒体时也要给一个空提示词框：先写提示词，再点「生成」；有媒体时折叠起来 + 「重生成」
-        appendPromptEditor(body, node, {
-          collapsed: Boolean(node.media),
-          generateLabel: node.kind === 'audio' ? '' : (node.media ? '重生成' : '生成'),
-        })
+        appendPromptEditor(body, node, { collapsed: Boolean(node.media) })
       } else if (!node.media) {
         const hint = document.createElement('div')
         hint.className = 'media-prompt-empty'
@@ -2404,6 +2401,11 @@ import { markdownToHtml } from './markdown.js'
       editBtn.title = '上传本地图片替换本卡图片（若已入库会解除绑定，替换后可重新「入库」）'
       editBtn.onclick = () => replaceImageByUpload(node)
       actions.appendChild(editBtn)
+    }
+
+    // 图片/视频的生成/重生成放到通用动作栏（提示词区里不再重复）
+    if (node.kind === 'image' || node.kind === 'video') {
+      actions.appendChild(nodeGenerateButton(node, null, node.media ? '重生成' : '生成'))
     }
 
     // 音频保留下载入口（播放器之外再给一个明确的文件下载）
