@@ -1,0 +1,449 @@
+#!/usr/bin/env node
+// plan.mjs — cast.json → canvas-plan.json（schemaVersion 1）
+//
+// 为什么有这个文件（见 docs/canvas-first-projection-design.md §5.1）：
+//   画布投影的模板/派生逻辑是**片型知识**，必须留在 skill 里；插件只消费
+//   已经具体化好的 plan（校验 / 注册数据集 / 幂等 upsert）。所以节点由这个
+//   确定性脚本产出，**AI 只负责调一次 canvas_apply + 核对节点数**，不手写节点。
+//
+// 契约（与 skills/novel-characters/canvas.json 的声明一一对应）：
+//   - 每个角色一个 form 节点，key 用数组下标 `cast:characters[i]`；
+//   - 字段只声明**该角色数据里真实存在**的路径（取不到路径 canvas_apply 会直接失败）；
+//   - 角色图不是这里产的（那是 character-refs / 生成工具的活），所以本 plan **不产媒体节点**；
+//   - 报告一个 page 节点（找不到 HTML 时保留 globs，由 canvas_apply 自己解析）。
+//
+// 零依赖（Node 18+，只用标准库）。文件名 slug 复用同目录 novel-characters.mjs。
+
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { slug } from './novel-characters.mjs';
+
+/* ------------------------------------------------------------------ */
+/* 常量（与 skills/novel-characters/canvas.json 的声明一一对应）        */
+/* ------------------------------------------------------------------ */
+
+export const PLAN_SCHEMA_VERSION = 1;
+export const SKILL_NAME = 'novel-characters';
+
+export const GROUP_CARD = '② 角色卡';
+export const GROUP_PAGE = '② 角色表报告';
+export const GROUP_ORDER = [GROUP_CARD, GROUP_PAGE];
+
+/** 报告节点的查找 globs（相对输出目录 / 其 reports/ 子目录）。 */
+export const PAGE_GLOBS = ['*cast*-report.html', 'reports/cast.html'];
+export const PAGE_HEIGHT = 1100;
+
+/** 字段类型白名单：与插件（lib/canvas-api.js 的 FIELD_TYPES）保持一致。 */
+export const FIELD_TYPES = ['text', 'markdown', 'number', 'select', 'toggle', 'lines', 'list', 'media', 'mediaList', 'derived', 'json'];
+
+/**
+ * 角色卡字段 schema。顺序即渲染顺序：
+ *   五个可编辑字段（人审时改的就是这些：一句话 / 画像 / 气质 / 音色提示词 / 形象提示词）
+ *   → 只读的性格关键词 → 只读的分档。
+ *
+ * `path` 是相对于 source.path（= `characters[i]`）的 JSON 路径；`derived` 字段没有 path，
+ * 它的值来自 plan 的 `derived` 对象（键与字段 key 相同，插件按这个键取值）。
+ *
+ * **每个字段都只在数据里真取得到时才声明**：canvas_apply 对取不到路径的字段直接失败
+ * （`字段路径取不到：缺键 persona.temperament`），所以 `fieldsFor()` 会按角色过滤，
+ * 而不是无脑发全 7 个字段。cast.json 由 assemble 产，正常都有；手改/半成品会缺。
+ *
+ * 人物画像（`persona.appearance`）与形象提示词（`image.prompt`）是**两样东西**：
+ * 前者是给人读的设计意图（跟随 `--lang`），后者是给图像模型吃的英文版面指令。
+ * 两张都搬进画布，人审时一眼能看出「意图」和「下发的提示词」对不对得上。
+ */
+export function characterFields() {
+  return [
+    { key: 'oneLiner', label: '一句话', type: 'text', path: 'oneLiner', editable: true, rows: 2 },
+    { key: 'persona.appearance', label: '人物画像（外形）', type: 'markdown', path: 'persona.appearance', editable: true, rows: 6 },
+    { key: 'persona.temperament', label: '性情气质', type: 'markdown', path: 'persona.temperament', editable: true, rows: 4 },
+    { key: 'voice.prompt', label: '音色提示词（英文）', type: 'markdown', path: 'voice.prompt', editable: true, rows: 4 },
+    { key: 'image.prompt', label: '形象提示词（英文）', type: 'markdown', path: 'image.prompt', editable: true, rows: 8 },
+    {
+      key: 'persona.personality',
+      label: '性格关键词（只读）',
+      type: 'list',
+      path: 'persona.personality',
+      editable: false,
+      item: { title: '{{index}}', body: '{{value}}' },
+    },
+    { key: 'importance', label: '分档（只读）', type: 'derived', editable: false, derive: 'importance' },
+  ];
+}
+
+export const EDITABLE_FIELDS = ['oneLiner', 'persona.appearance', 'persona.temperament', 'voice.prompt', 'image.prompt'];
+/** 每张卡都必须有的只读字段（分档）；列表按数据有无出现。 */
+export const REQUIRED_FIELD_KEYS = ['importance'];
+
+/* ------------------------------------------------------------------ */
+/* 小工具                                                              */
+/* ------------------------------------------------------------------ */
+
+/** 路径统一成正斜杠（plan 里所有路径都必须是正斜杠，跨平台可移植）。 */
+export function toPosix(p) {
+  return String(p ?? '').split(sep).join('/').replace(/\\/g, '/');
+}
+
+/** 相对 cwd 的路径（正斜杠）：plan 里的 dataset.path / page.file 都按它写。 */
+export function relToCwd(p, cwd = process.cwd()) {
+  const raw = String(p ?? '').trim();
+  if (!raw) return '';
+  const abs = isAbsolute(raw) ? resolve(raw) : resolve(cwd, raw);
+  const rel = relative(cwd, abs);
+  // 落在 cwd 外就原样保留（绝对路径交给 canvas_apply 的越界校验去报错）
+  if (!rel || rel.startsWith('..')) return toPosix(raw);
+  return toPosix(rel) || '.';
+}
+
+const str = (v) => (v == null ? '' : String(v));
+
+/** 该 JSON 对象里有没有这条点号路径（`persona.appearance`）。 */
+export function hasPath(obj, path) {
+  let cur = obj;
+  for (const seg of str(path).split('.')) {
+    if (cur === null || cur === undefined || typeof cur !== 'object') return false;
+    if (!Object.prototype.hasOwnProperty.call(cur, seg)) return false;
+    cur = cur[seg];
+  }
+  return true;
+}
+
+/** 按点号路径取值；取不到返回 undefined。 */
+export function readPath(obj, path) {
+  let cur = obj;
+  for (const seg of str(path).split('.')) {
+    if (cur === null || cur === undefined || typeof cur !== 'object') return undefined;
+    cur = cur[seg];
+  }
+  return cur;
+}
+
+/** 该角色实际有的字段：path 取得到才声明，否则 canvas_apply 会失败。 */
+function fieldsFor(character) {
+  const c = character && typeof character === 'object' ? character : {};
+  return characterFields().filter((f) => {
+    if (f.type === 'derived') return hasPath(c, 'importance');
+    if (!hasPath(c, f.path)) return false;
+    if (f.type === 'list') return Array.isArray(readPath(c, f.path));
+    return true;
+  });
+}
+
+/** 角色显示名：空名兜底 `角色 <序号>`，至少卡片标题不会变成「 角色卡」。 */
+function displayNameOf(c, index) {
+  const name = str(c?.name).trim();
+  return name || `角色 ${index + 1}`;
+}
+
+/* ------------------------------------------------------------------ */
+/* plan 构造                                                           */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 把 cast.json 展开成 canvas-plan（纯函数，无 IO）。
+ *
+ * @param {object} cast cast.json 解析后的对象
+ * @param {{ datasetPath: string, htmlPath?: string, datasetName?: string }} opts
+ *   datasetPath 必填（相对 cwd 或绝对，输出时统一成相对 cwd 的正斜杠路径）
+ *   htmlPath 可选：给了就写 page.file，否则保留 page.globs
+ * @returns {object} canvas-plan.json 的内容（schemaVersion 1）
+ */
+export function buildPlan(cast, opts = {}) {
+  const { datasetPath, htmlPath, datasetName = 'cast' } = opts;
+  if (!cast || typeof cast !== 'object' || Array.isArray(cast)) {
+    throw new Error('cast 必须是 JSON 对象');
+  }
+  if (!Array.isArray(cast.characters)) throw new Error('cast 缺 characters 数组');
+  const dsPath = relToCwd(datasetPath);
+  if (!dsPath) throw new Error('缺 dataset.path（cast.json 的路径）');
+
+  const nodes = [];
+  for (const [i, c] of cast.characters.entries()) {
+    if (!c || typeof c !== 'object' || Array.isArray(c)) {
+      throw new Error(`characters[${i}] 不是对象（角色卡缺失，先修 cast.json 再投影）`);
+    }
+    const name = displayNameOf(c, i);
+    const fields = fieldsFor(c);
+    const values = {};
+    for (const f of fields) if (f.editable) values[f.key] = str(readPath(c, f.path));
+    const derived = {};
+    if (fields.some((f) => f.key === 'importance')) derived.importance = str(c.importance);
+    nodes.push({
+      key: `cast:characters[${i}]`,
+      kind: 'form',
+      layout: 'default',
+      title: `${name} 角色卡`,
+      group: GROUP_CARD,
+      source: { path: `characters[${i}]` },
+      fields,
+      values,
+      derived,
+      meta: {
+        character: name,
+        slug: slug(name),
+        aliases: Array.isArray(c.aliases) ? c.aliases.map(str) : [],
+        importance: str(c.importance),
+      },
+    });
+  }
+
+  // 报告节点永远在：找不到 HTML 也不能静默省略（省略 = 用户看不到报告）。
+  //
+  // `optional` 的语义是「**这一版 plan 允许报告还没生成**」，不是「可以没有报告节点」：
+  //   · Step 6（还没 render）：只给 globs + optional —— 报告不存在时 canvas_apply 记一条
+  //     warning 并跳过该节点，**角色卡照常投影**（否则整次 apply 会被一份还没生成的报告搞失败）；
+  //   · Step 8（render 完）：给 --html 写 page.file，**不设 optional** —— 文件缺失就是硬错误。
+  const page = htmlPath
+    ? { file: relToCwd(htmlPath), height: PAGE_HEIGHT }
+    : { globs: [...PAGE_GLOBS], height: PAGE_HEIGHT, optional: true };
+  nodes.push({
+    key: 'cast:page',
+    kind: 'page',
+    title: GROUP_PAGE,
+    group: GROUP_PAGE,
+    page,
+    meta: { readonly: true },
+  });
+
+  return {
+    schemaVersion: PLAN_SCHEMA_VERSION,
+    skill: SKILL_NAME,
+    dataset: { name: datasetName, path: dsPath },
+    groupOrder: [...GROUP_ORDER],
+    nodes,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* 校验（确定性，不依赖插件）                                           */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 校验 plan 自身的一致性。返回错误数组（空 = 合法）。
+ * 只查「plan 说自己是什么」与「节点内部是否自洽」，不读数据集内容。
+ */
+export function validatePlan(plan) {
+  const errors = [];
+  if (!plan || typeof plan !== 'object' || Array.isArray(plan)) return ['plan 必须是对象'];
+  if (plan.schemaVersion !== PLAN_SCHEMA_VERSION) errors.push(`schemaVersion 必须是 ${PLAN_SCHEMA_VERSION}`);
+  if (!str(plan.skill).trim()) errors.push('缺 skill');
+  if (!plan.dataset || !str(plan.dataset.name).trim() || !str(plan.dataset.path).trim()) {
+    errors.push('缺 dataset.name / dataset.path');
+  }
+  if (!Array.isArray(plan.nodes) || !plan.nodes.length) return errors.concat('nodes 必须是非空数组');
+
+  const seen = new Set();
+  let forms = 0;
+  let pages = 0;
+  for (const [i, n] of plan.nodes.entries()) {
+    const at = `nodes[${i}]`;
+    if (!n || typeof n !== 'object') { errors.push(`${at} 必须是对象`); continue; }
+    const key = str(n.key).trim();
+    if (!key) errors.push(`${at} 缺 key`);
+    else if (seen.has(key)) errors.push(`${at} key 重复：${key}`);
+    else seen.add(key);
+    if (!str(n.title).trim()) errors.push(`${at} 缺 title`);
+    if (!str(n.group).trim()) errors.push(`${at} 缺 group`);
+
+    if (n.kind === 'form') {
+      forms += 1;
+      if (!str(n.source?.path).trim()) errors.push(`${at}（${key}）缺 source.path`);
+      if (!Array.isArray(n.fields)) { errors.push(`${at}（${key}）缺 fields`); continue; }
+      const fkeys = new Set();
+      const editableKeys = new Set();
+      const derivedKeys = new Set();
+      for (const [j, f] of n.fields.entries()) {
+        const fat = `${at}.fields[${j}]`;
+        if (!f || typeof f !== 'object') { errors.push(`${fat} 必须是对象`); continue; }
+        const fk = str(f.key).trim();
+        if (!fk) errors.push(`${fat} 缺 key`);
+        else if (fkeys.has(fk)) errors.push(`${fat} key 重复：${fk}`);
+        else fkeys.add(fk);
+        if (!FIELD_TYPES.includes(str(f.type))) errors.push(`${fat}（${fk}）字段类型不支持：${f.type}`);
+        if (f.type !== 'derived' && !str(f.path).trim()) errors.push(`${fat}（${fk}）缺 path`);
+        if (f.type === 'derived') {
+          if (!str(f.derive).trim()) errors.push(`${fat}（${fk}）缺 derive`);
+          derivedKeys.add(fk);
+        }
+        if (f.editable === true) {
+          if (!EDITABLE_FIELDS.includes(fk)) errors.push(`${fat}（${fk}）不是可编辑字段（可编辑只允许 ${EDITABLE_FIELDS.join(' / ')}）`);
+          else editableKeys.add(fk);
+        }
+      }
+      for (const want of REQUIRED_FIELD_KEYS) {
+        if (!fkeys.has(want)) errors.push(`${at}（${key}）fields 缺 ${want}`);
+      }
+      for (const dk of derivedKeys) {
+        if (!n.derived || typeof n.derived !== 'object' || !Object.prototype.hasOwnProperty.call(n.derived, dk)) {
+          errors.push(`${at}（${key}）derived 缺 ${dk}（derived 字段按同名键取值，缺了会渲染成空）`);
+        }
+      }
+      if (!n.values || typeof n.values !== 'object' || Array.isArray(n.values)) {
+        errors.push(`${at}（${key}）缺 values 对象`);
+      } else {
+        const vkeys = Object.keys(n.values).sort().join(',');
+        const ekeys = [...editableKeys].sort().join(',');
+        if (vkeys !== ekeys) errors.push(`${at}（${key}）values 键与可编辑字段不一致：values=${vkeys || '(空)'}，fields=${ekeys || '(空)'}`);
+        for (const [vk, vv] of Object.entries(n.values)) {
+          if (typeof vv !== 'string') errors.push(`${at}（${key}）values.${vk} 必须是字符串`);
+        }
+      }
+      if (!str(n.meta?.character).trim()) errors.push(`${at}（${key}）meta.character 缺失`);
+    } else if (n.kind === 'page') {
+      pages += 1;
+      const hasFile = !!str(n.page?.file).trim();
+      const hasGlobs = Array.isArray(n.page?.globs) && n.page.globs.some((g) => str(g).trim());
+      if (!hasFile && !hasGlobs) errors.push(`${at}（${key}）page 需要 page.file 或 page.globs`);
+    } else {
+      errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 form / page）`);
+    }
+  }
+  if (!forms) errors.push('没有任何 form 节点（角色卡）');
+  if (pages !== 1) errors.push(`page 节点必须恰好 1 个（当前 ${pages}）`);
+  return errors;
+}
+
+/**
+ * 用 cast 数据反查 plan（结构对了不等于数据对得上）：
+ *   · 每个字段的 path 必须能在该角色里取到（否则 canvas_apply 直接失败）；
+ *   · 数据里真实存在的可编辑字段必须都声明（否则人改了没处回写）；
+ *   · values / derived.importance / 标题 / meta 与数据逐值一致；
+ *   · 角色卡数 === 角色数（一个角色一张卡，不多不少）。
+ */
+export function validatePlanAgainst(cast, plan) {
+  const errors = [];
+  const characters = Array.isArray(cast?.characters) ? cast.characters : [];
+  const SRC_RE = /^characters\[(\d+)\]$/;
+  for (const n of plan?.nodes || []) {
+    if (n.kind !== 'form') continue;
+    const m = SRC_RE.exec(str(n.source?.path));
+    if (!m) { errors.push(`${n.key} source.path 不是 characters[i] 形式：${n.source?.path}`); continue; }
+    const c = characters[Number(m[1])];
+    if (!c || typeof c !== 'object') { errors.push(`${n.key} 在 cast 里取不到该角色`); continue; }
+    const fields = Array.isArray(n.fields) ? n.fields : [];
+    for (const f of fields) {
+      if (f.type === 'derived') continue;
+      if (!hasPath(c, f.path)) {
+        errors.push(`${n.key} 字段 ${f.key} 的 path「${f.path}」在数据里取不到（canvas_apply 会失败）`);
+      }
+    }
+    for (const k of EDITABLE_FIELDS) {
+      if (!hasPath(c, k)) continue;
+      if (!fields.some((f) => f.key === k)) errors.push(`${n.key} 漏声明字段 ${k}（数据里有，fields 里没有）`);
+    }
+    const wantTitle = `${displayNameOf(c, Number(m[1]))} 角色卡`;
+    if (str(n.title) !== wantTitle) errors.push(`${n.key} 标题「${n.title}」与角色名对不上（应为「${wantTitle}」）`);
+    if (str(n.meta?.character) !== displayNameOf(c, Number(m[1]))) errors.push(`${n.key} meta.character 与角色名不一致`);
+    for (const f of fields) {
+      if (f.editable !== true) continue;
+      if (n.values?.[f.key] !== str(readPath(c, f.path))) errors.push(`${n.key} values.${f.key} 与数据不一致`);
+    }
+    const impField = fields.find((f) => f.key === 'importance');
+    if (impField && hasPath(c, 'importance') && str(n.derived?.importance) !== str(c.importance)) {
+      errors.push(`${n.key} derived.importance=${n.derived?.importance} 与数据 ${str(c.importance)} 不一致`);
+    }
+  }
+  const forms = (plan?.nodes || []).filter((n) => n.kind === 'form').length;
+  if (forms !== characters.length) errors.push(`角色卡数 ${forms} 与 cast 角色数 ${characters.length} 不一致`);
+  return errors;
+}
+
+/* ------------------------------------------------------------------ */
+/* CLI                                                                 */
+/* ------------------------------------------------------------------ */
+
+const USAGE = `用法：
+  node plan.mjs <cast.json> --out <canvas-plan.json> [--dataset <相对路径>] [--html <报告HTML>]
+
+  <cast.json>         本 skill 的 cast.json（Step 6 的 assemble 产物）
+  --out               canvas-plan.json 的落盘路径（必需）
+  --dataset           plan.dataset.path（缺省 = cast.json 相对 cwd 的路径）
+  --html              报告 HTML 的相对路径；给了就写 page.file（文件缺失＝硬错误）。
+                      不给则 page.globs + optional（*cast*-report.html /
+                      reports/cast.html）——Step 6 报告还没生成，apply 会跳过该节点
+`;
+
+function parseArgs(argv) {
+  const args = { file: '', out: '', dataset: '', html: '' };
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i];
+    if (a === '--help' || a === '-h') { args.help = true; continue; }
+    if (a === '--out' || a === '--dataset' || a === '--html') {
+      const v = argv[i + 1];
+      if (v === undefined || v.startsWith('--')) throw new Error(`${a} 缺值`);
+      args[a.slice(2)] = v;
+      i += 1;
+      continue;
+    }
+    if (a.startsWith('--')) throw new Error(`未知参数：${a}`);
+    if (args.file) throw new Error(`多余的参数：${a}`);
+    args.file = a;
+  }
+  return args;
+}
+
+function main(argv) {
+  const args = parseArgs(argv);
+  if (args.help) { process.stdout.write(USAGE); return; }
+  if (!args.file) throw new Error(`缺 <cast.json>\n\n${USAGE}`);
+  if (!args.out) throw new Error(`缺 --out\n\n${USAGE}`);
+
+  const castPath = resolve(args.file);
+  if (!existsSync(castPath)) throw new Error(`cast 不存在：${args.file}`);
+  let cast;
+  try {
+    cast = JSON.parse(readFileSync(castPath, 'utf8'));
+  } catch (error) {
+    throw new Error(`cast 解析失败：${args.file} — ${error?.message || error}`);
+  }
+
+  const plan = buildPlan(cast, {
+    datasetPath: args.dataset || args.file,
+    htmlPath: args.html || undefined,
+  });
+
+  const errors = validatePlan(plan);
+  const dataErrors = validatePlanAgainst(cast, plan);
+  if (errors.length) throw new Error(`plan 不合法：\n  - ${errors.join('\n  - ')}`);
+  if (dataErrors.length) throw new Error(`plan 与 cast 数据对不上：\n  - ${dataErrors.join('\n  - ')}`);
+
+  const outAbs = resolve(args.out);
+  mkdirSync(dirname(outAbs), { recursive: true });
+  writeFileSync(outAbs, JSON.stringify(plan, null, 2) + '\n', 'utf8');
+
+  const forms = plan.nodes.filter((n) => n.kind === 'form');
+  const page = plan.nodes.find((n) => n.kind === 'page');
+  const lines = [
+    `✓ ${plan.nodes.length} 个节点（${forms.length} 张角色卡 + 1 个角色表报告页）→ ${args.out}`,
+    `  dataset：${plan.dataset.name} → ${plan.dataset.path}`,
+    `  角色卡标题：${forms[0]?.title || '—'}${forms.length > 1 ? ` … ${forms[forms.length - 1].title}` : ''}`,
+    page.page.file
+      ? `  报告页：${page.page.file}`
+      : `  报告页：globs ${page.page.globs.join(' / ')}（optional——Step 8 render 后用 --html 重跑补上）`,
+  ];
+  process.stdout.write(lines.join('\n') + '\n');
+}
+
+// 软链安装时 argv[1] 是链接路径，两边都取 realpath 才能比得上
+function isMainModule() {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (isMainModule()) {
+  process.stdout.on('error', (e) => {
+    if (e.code === 'EPIPE') process.exit(0);
+    throw e;
+  });
+  try {
+    main(process.argv.slice(2));
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+  }
+}

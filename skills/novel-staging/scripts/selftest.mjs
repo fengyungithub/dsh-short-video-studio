@@ -5,7 +5,8 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -29,6 +30,14 @@ import {
   stagingCore,
   validateStaging,
 } from './novel-staging.mjs';
+import {
+  buildPlan,
+  deepEqual,
+  sceneNumbers,
+  stagingTitle,
+  validatePlan,
+  validatePlanAgainst,
+} from './plan.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (...p) => JSON.parse(readFileSync(join(here, '..', ...p), 'utf8'));
@@ -48,6 +57,11 @@ function eq(actual, expected, msg) {
 }
 const clone = () => JSON.parse(JSON.stringify(FIXTURE));
 const gate = (d, id, opts = {}) => gateReport(d, opts).find((g) => g.id === id);
+function throws(fn, msg) {
+  assert.throws(fn);
+  passed++;
+  void msg;
+}
 const near = (a, b) => Math.abs(a - b) < 1e-9;
 
 /* ---------------- 平面几何 ---------------- */
@@ -318,6 +332,137 @@ const ROUND = { name: '红木圆桌', alt: 'round table', plan: [0.3, 0.3, 0.7, 
   ok(english.status === 0 && /<html lang="en">/.test(english.stdout), '默认 HTML 支持英文界面');
   const conflict = render('--html', '--md');
   ok(conflict.status !== 0 && conflict.stdout === '', '格式冲突时不输出混合产物');
+}
+
+/* ---------------- 画布投影计划（plan.mjs） ---------------- */
+/*
+ * plan 是「skill 产 plan、插件只 apply」那一半的产物：确定性、可快照。
+ * 这里对账四件事——节点数与粒度、标题/key/data、items 按 sceneId 匹配、校验器真的会拦。
+ */
+{
+  const opts = { datasetPath: 'work/渡口-staging.json' };
+  const plan = buildPlan(FIXTURE, opts);
+
+  eq(plan.schemaVersion, 1, 'plan schemaVersion 是 1');
+  eq(plan.skill, 'novel-staging', 'plan 声明 skill 名');
+  eq(plan.dataset.name, 'staging', 'plan 数据集名是 staging');
+  eq(plan.dataset.path, 'work/渡口-staging.json', 'plan 数据集路径原样透传（正斜杠）');
+  eq(plan.groupOrder.join(','), '⑤ 站位', '分组顺序只有 ⑤ 站位');
+  eq(plan.nodes.length, FIXTURE.scenes.length, '一场一个节点（样例 9 场 = 9 个）');
+  ok(plan.nodes.every((n) => n.kind === 'stage'), '只产 stage 节点');
+  ok(!plan.nodes.some((n) => n.kind === 'page'), '不出报告 page 节点（站位卡即报告）');
+  eq(new Set(plan.nodes.map((n) => n.key)).size, plan.nodes.length, 'plan 的 key 全唯一');
+
+  const first = plan.nodes[0];
+  eq(first.key, 'staging:scenes[0]', '站位卡 key 用全局数组下标');
+  eq(first.title, 'EP01-S1 S02 站位', '标题 = EP 补零 - S场号 + 地点 + 站位');
+  eq(first.group, '⑤ 站位', '站位卡分组');
+  eq(first.source.path, 'scenes[0]', '站位卡 source 坐标指向该场（回写锚点）');
+  eq(Object.keys(first.data).sort().join(','), 'extras,extrasWhere,items,places,scene,why', 'data 键就是画布要的那六个');
+  eq(first.data.scene, { ep: 1, scene: 1, sceneId: 'S02', lighting: '浓雾清晨' }, 'data.scene 取自该场');
+  eq(first.data.items.length, 7, 'items 按 sceneId 从 locations[S02] 取（7 件）');
+  eq(first.data.items[0], { name: '靠岸的渡船', plan: [0.12, 0.02, 0.38, 0.3], on: true }, 'items 只留 name / plan / on（没有 alt）');
+  ok(first.data.items.every((it) => Object.keys(it).sort().join(',') === 'name,on,plan'), '每件东西都只有三个键');
+  eq(first.data.places, FIXTURE.scenes[0].places, 'places 原样搬（插件回写就靠它）');
+  eq(first.data.extras, 0, 'extras 原样');
+  eq(first.data.extrasWhere, null, 'extrasWhere 原样');
+  eq(first.data.why, FIXTURE.scenes[0].why, 'why 原样');
+  eq(first.meta.itemCount, 7, 'meta 带 items 件数，方便核对');
+
+  // 地点认图结果按 sceneId 匹配，不按出现顺序；同一 sceneId 重复登记取第一条
+  const reloc = clone();
+  reloc.locations.reverse();
+  eq(buildPlan(reloc, opts).nodes[0].data.items[0].name, '靠岸的渡船', '地点顺序打乱也按 sceneId 匹配');
+  const dup = clone();
+  dup.locations.push({ sceneId: 'S02', name: '重复登记', readFrom: 'prompt', items: [{ name: '假东西', plan: [0, 0, 1, 1], on: true }] });
+  eq(buildPlan(dup, opts).nodes[0].data.items.length, 7, '同一 sceneId 重复登记时取第一条认图结果');
+
+  // 场号兜底按「集内下标 + 1」算，不是全局下标
+  const sparse = buildPlan({ locations: [], scenes: [{ ep: 1 }, { ep: 1 }, { ep: 2 }] }, { datasetPath: 'x.json' });
+  eq(sparse.nodes.map((n) => n.title).join(','), 'EP01-S1 站位,EP01-S2 站位,EP02-S1 站位', '没有 scene 字段时场号按集内下标 + 1');
+  eq(sceneNumbers([{ ep: 5, scene: 2 }, { ep: 6 }]).map((n) => `${n.ep}-${n.scene}`).join(','), '5-2,6-1', 'sceneNumbers 按集分别计数');
+  eq(stagingTitle(3, 4, ''), 'EP03-S4 站位', '没有 sceneId 时标题省略那一段');
+
+  // 校验器：干净 plan 无错，坏 plan 逐项拦得住
+  eq(validatePlan(plan).length, 0, '样例 plan 校验通过');
+  eq(validatePlanAgainst(FIXTURE, plan).length, 0, '样例 plan 与 staging 数据对账通过');
+
+  // 数据没齐：地点没认图 / items 空 / 没写 sceneId —— 都不许投影出去让人对着空平面拖
+  const miss = clone();
+  miss.scenes[0].sceneId = 'S99';
+  ok(validatePlanAgainst(miss, buildPlan(miss, opts)).some((e) => e.includes('S99') && e.includes('认图结果')), '地点没认图 → 对账拦');
+  const empty = clone();
+  empty.locations[1].items = [];
+  const emptyErrs = validatePlanAgainst(empty, buildPlan(empty, opts));
+  eq(emptyErrs.length, 1, 'items 空：同一地点只报一条（共用该地点的 6 场不重复刷屏）');
+  ok(emptyErrs[0].includes('还没认图'), 'items 空 → 对账拦');
+  const noId = clone();
+  noId.scenes[2].sceneId = null;
+  ok(validatePlanAgainst(noId, buildPlan(noId, opts)).some((e) => e.includes('没写 sceneId')), '没写 sceneId → 对账拦');
+  const noPlaces = clone();
+  delete noPlaces.scenes[0].places;
+  ok(validatePlanAgainst(noPlaces, buildPlan(noPlaces, opts)).some((e) => e.includes('没有 places')), '还没排站位 → 对账拦');
+
+  // 手工改坏的 plan 都要被拦住（结构 / data / 粒度）
+  const altLeak = JSON.parse(JSON.stringify(plan));
+  altLeak.nodes[0].data.items[0].alt = 'moored ferry';
+  ok(validatePlan(altLeak).some((e) => e.includes('alt')), 'items 混进 alt → 校验器拦');
+  const noItems = JSON.parse(JSON.stringify(plan));
+  delete noItems.nodes[0].data.items;
+  ok(validatePlan(noItems).some((e) => e.includes('data.items')), '缺 data.items → 校验器拦');
+  const badScene = JSON.parse(JSON.stringify(plan));
+  badScene.nodes[0].data.scene.ep = 0;
+  ok(validatePlan(badScene).some((e) => e.includes('data.scene.ep')), 'data.scene.ep 非法 → 校验器拦');
+  const badWhy = JSON.parse(JSON.stringify(plan));
+  badWhy.nodes[0].data.why = null;
+  ok(validatePlan(badWhy).some((e) => e.includes('data.why')), 'data.why 非字符串 → 校验器拦');
+  const pageLeak = JSON.parse(JSON.stringify(plan));
+  pageLeak.nodes.push({ key: 'staging:page', kind: 'page', title: '⑤ 站位报告', group: '⑤ 站位', source: { path: 'scenes[0]' }, page: { globs: ['*.html'] } });
+  ok(validatePlan(pageLeak).some((e) => e.includes('不出报告 page 节点')), '不允许报告 page 节点');
+  const dupKey = JSON.parse(JSON.stringify(plan));
+  dupKey.nodes[1].key = dupKey.nodes[0].key;
+  ok(validatePlan(dupKey).some((e) => e.includes('key 重复')), '校验器拦重复 key');
+  const tamperedPlaces = JSON.parse(JSON.stringify(plan));
+  tamperedPlaces.nodes[0].data.places[0].facing = 'south';
+  ok(validatePlanAgainst(FIXTURE, tamperedPlaces).some((e) => e.includes('data.places')), 'places 与数据不一致 → 对账拦');
+  const tamperedItems = JSON.parse(JSON.stringify(plan));
+  tamperedItems.nodes[0].data.items[0].plan = [0, 0, 1, 1];
+  ok(validatePlanAgainst(FIXTURE, tamperedItems).some((e) => e.includes('data.items')), 'items 与 locations 不一致 → 对账拦');
+  const tamperedTitle = JSON.parse(JSON.stringify(plan));
+  tamperedTitle.nodes[1].title = 'EP01-S9 S01 站位';
+  ok(validatePlanAgainst(FIXTURE, tamperedTitle).some((e) => e.includes('标题应为')), '标题与场次对不上 → 对账拦');
+  const shortPlan = JSON.parse(JSON.stringify(plan));
+  shortPlan.nodes.pop();
+  ok(validatePlanAgainst(FIXTURE, shortPlan).some((e) => e.includes('站位卡数')), '少一张站位卡 → 对账拦');
+
+  // 纯结构
+  throws(() => buildPlan(null, opts), '非对象 staging 抛错');
+  throws(() => buildPlan({}, opts), '缺 scenes 抛错');
+  throws(() => buildPlan({ scenes: [] }, opts), '空 scenes 抛错');
+  throws(() => buildPlan(FIXTURE, {}), '缺 datasetPath 抛错');
+  eq(deepEqual({ a: 1, b: [2] }, { b: [2], a: 1 }), true, 'deepEqual 不看对象键序');
+  eq(deepEqual({ a: 1 }, { a: '1' }), false, 'deepEqual 区分类型');
+  eq(deepEqual([1, 2], [1, 2, 3]), false, 'deepEqual 看数组长度');
+}
+
+/* ---------------- plan CLI ---------------- */
+{
+  const cli = join(here, 'plan.mjs');
+  const fixture = join(here, '..', 'examples', '渡口-staging.json');
+  const outDir = mkdtempSync(join(tmpdir(), 'stg-plan-'));
+  const out = join(outDir, 'canvas-plan.json');
+
+  const run = spawnSync(process.execPath, [cli, fixture, '--out', out, '--dataset', 'work/staging.json'], { encoding: 'utf8' });
+  eq(run.status, 0, 'plan CLI 跑通样例');
+  ok(/9 张站位卡/.test(run.stdout), 'CLI 汇报 9 张站位卡');
+  const written = JSON.parse(readFileSync(out, 'utf8'));
+  eq(written.dataset.path, 'work/staging.json', '--dataset 写进 plan.dataset.path');
+  eq(written.nodes.length, 9, 'CLI 产物 9 个节点');
+
+  const noOut = spawnSync(process.execPath, [cli, fixture], { encoding: 'utf8' });
+  ok(noOut.status !== 0 && /--out/.test(noOut.stderr), '缺 --out 时退出码非 0 并说明用法');
+  const badFlag = spawnSync(process.execPath, [cli, fixture, '--out', out, '--html', 'x.html'], { encoding: 'utf8' });
+  ok(badFlag.status !== 0 && /未知参数/.test(badFlag.stderr), '没有 --html：本 skill 不出报告 page 节点');
 }
 
 console.log(`✓ ${passed} 项自测全部通过`);

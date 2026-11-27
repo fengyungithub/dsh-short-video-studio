@@ -1,39 +1,86 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "skill": "novel-outline",
   "dataset": "outline",
-  "note": "本文件声明「outline.json 的哪些内容上画布、以什么节点、可改哪些字段」。执行者是 skill 流程里的 AI：每个 STEP 结束时按本文件调 canvas_put 写对应节点。画布上的改动按 source.path + source.fields 自动写回 outline.json（双向同步）。",
-  "units": [
-    {
-      "id": "report",
-      "step": "Step 7",
-      "kind": "report",
-      "title": "① 改编大纲报告",
-      "group": "① 大纲",
-      "globs": [
-        "*outline*-report.html",
-        "reports/outline.html"
-      ],
-      "height": 1000,
-      "note": "整份报告嵌入（KPI 带 / 关键决策 / 爽点时间轴 / 调度矩阵 / 14 道质量门）。只读。"
-    },
+  "note": "分集梗概 → 画布分集卡 + 报告页。**运行时执行者只有一个：scripts/plan.mjs 产 canvas-plan.json，插件 canvas_apply 投影**；本文件是人读契约 + lint 输入，插件不执行这里的模板，AI 也不手写节点。粒度：**每集一个 form 节点**（一集梗概 = 一个审阅单元），场景数 / 出场角色数是卡里的只读派生字段；报告一个 page 节点。字段值来自 outline.json（episodes[i]）。",
+  "plan": {
+    "generator": "{baseDir}/scripts/plan.mjs",
+    "cli": "node {baseDir}/scripts/plan.mjs <outline.json> --out <输出目录>/canvas-plan.json [--dataset <相对路径>] [--html <报告HTML>]",
+    "out": "canvas-plan.json",
+    "apply": "canvas_apply({ planPath, dryRun })",
+    "pullStep": "Step 6",
+    "pull": "canvas_pull({ apply: true })"
+  },
+  "groupOrder": ["① 大纲"],
+  "nodes": [
     {
       "id": "episode-brief",
       "step": "Step 5",
       "each": "episodes",
-      "kind": "text",
+      "kind": "form",
+      "key": "outline:episodes[{{i}}]",
       "title": "EP{{ep|pad2}} 梗概",
       "group": "① 大纲",
       "source": {
-        "path": "episodes[{{i}}]",
-        "fields": [
-          "hook",
-          "synopsis",
-          "suspense"
-        ]
+        "path": "episodes[{{i}}]"
       },
-      "render": "**开场钩子**：{{hook}}\n\n**梗概**：{{synopsis}}\n\n**结尾悬念**：{{suspense}}",
-      "note": "每集一个节点。可改的是这三段文字，改完自动写回 outline.json 的 episodes[i]。"
+      "fields": [
+        {
+          "key": "hook",
+          "label": "开场钩子",
+          "type": "markdown",
+          "path": "hook",
+          "editable": true,
+          "rows": 3
+        },
+        {
+          "key": "synopsis",
+          "label": "本集梗概",
+          "type": "markdown",
+          "path": "synopsis",
+          "editable": true,
+          "rows": 8
+        },
+        {
+          "key": "suspense",
+          "label": "结尾悬念",
+          "type": "markdown",
+          "path": "suspense",
+          "editable": true,
+          "rows": 3
+        },
+        {
+          "key": "sceneCount",
+          "label": "场景数",
+          "type": "derived",
+          "editable": false,
+          "derive": "sceneIds.length"
+        },
+        {
+          "key": "characterCount",
+          "label": "出场角色数",
+          "type": "derived",
+          "editable": false,
+          "derive": "characterIds.length"
+        }
+      ],
+      "values": ["hook", "synopsis", "suspense"],
+      "derived": ["sceneCount", "characterCount"],
+      "note": "每集一个节点，key 用数组下标（`outline:episodes[0]`），标题集号补零（`EP01 梗概`）。三个可编辑字段人审时直接改（改完 Step 6 校验前 `canvas_pull({apply:true})` 回写 outline.json 的 `episodes[i]`）；`sceneCount` / `characterCount` 由 `sceneIds` / `characterIds` 长度派生，只读、不手填。字段只声明**该集数据里真实存在的路径**：某集缺 hook/suspense 就不出那一栏（声明了取不到路径的字段，`canvas_apply` 会以「字段路径取不到」失败）；`sceneIds` / `characterIds` 不是数组时不声明对应派生字段。"
+    },
+    {
+      "id": "page",
+      "step": "Step 7",
+      "kind": "page",
+      "key": "outline:page",
+      "title": "① 改编大纲报告",
+      "group": "① 大纲",
+      "page": {
+        "globs": ["*outline*-report.html", "reports/outline.html"],
+        "height": 1000
+      },
+      "meta": { "readonly": true },
+      "note": "整份报告嵌入（KPI 带 / 关键决策 / 爽点时间轴 / 调度矩阵 / 场景概览 / 14 道质量门 / 导出 JSON）。只读。节点永远在、不许省略：plan.mjs 给了 --html 就写 page.file（**不设 optional，文件缺失即硬错误**）；否则保留 globs + `optional:true`——Step 5 报告还没 render 时 canvas_apply 记一条 warning 跳过该节点，分集卡照常投影，Step 7 用 --html 重跑补上。"
     }
   ]
 }

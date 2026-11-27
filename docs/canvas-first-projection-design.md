@@ -623,6 +623,8 @@ A：只有**同一个字段**两边都改才冲突；人改 A、skill 改 B 会�
 | `page` 节点 | `lib/canvas-api.js` / `studio/app.js` | `report` 归一为 `page`（旧节点/旧参数继续可读）；内容寻址拷贝，重投影不产生新文件 |
 | 字段级回写 | `POST /canvas/node/<id>/fields` | 只写 `editable` 字段；`baseHash` 不一致返回 409（base/canvas/json 三方值）；force 显式覆盖；审计记录 |
 | skill 读回 | `canvas_pull({apply:true})` | 把 dirty 字段写回 JSON，冲突整批不写 |
+| 数组字段 | `json` 字段类型 | 结构化数组（剧本 `flow`）用 JSON 文本编辑，保存前 parse；`cuts` 仍只读 |
+| 站位回写 | `POST /canvas/node`（stage） | 拖动/坐站/朝向改 `params.data` 时同步回 staging.json 的 places/why |
 | 媒体卡 | `studio/app.js` | 无媒体 → 提示词 +「生成」；有媒体 → 媒体 + 折叠提示词 +「重生成」；按钮调 `POST /canvas/node/<id>/generate` |
 | storyboard plan | `skills/novel-storyboard/scripts/plan.mjs` | 10 个段卡 + 1 个报告页；`music` 等可选字段按数据实际存在才声明 |
 | 安装链路 | `syncBundledSkills` | 旧版无 `contentHash` 的安装戳：备份到 `~/.dsh/skills/.backup/` 后升级，不再永远拿不到新 skill |
@@ -630,14 +632,15 @@ A：只有**同一个字段**两边都改才冲突；人改 A、skill 改 B 会�
 ### 10.2 测试
 
 - `node scripts/smoke-canvas-apply.mjs`：22 项（投影 / 幂等 / 回写 / 冲突 / 报告缺失 / page 别名）
-- `node scripts/smoke-canvas-fields.mjs`：13 项（真实 HTTP `/fields`：保存 / 409 / force / 非法字段）
+- `node scripts/smoke-canvas-fields.mjs`：19 项（真实 HTTP `/fields`：保存 / 409 / force / 非法字段 / stage 回写 / json 字段）
+- `node scripts/smoke-canvas-projections.mjs`：36 项（六 skill 全量 48 节点 / 幂等 / pull 回写）
 - `scripts/preview-canvas.mjs --assert`：135 项（含 form 字段渲染与保存请求体）
 - `npm run smoke`：全量通过。
 
 ### 10.3 还没做（P2/P3）
 
-- 其余 5 个 skill 的 plan 生成器与画布章迁移（目前仍用 `report` 旧 kind，能渲染但不走新链路）。
-- `list` / 数组字段的逐行编辑器（`cuts` / `flow` 仍只读）。
+- ~~其余 5 个 skill 的 plan 生成器与画布章迁移~~ **已完成**（六 skill 全量 48 节点）。
+- `list` / 数组字段的逐行编辑器（`cuts` 仍只读；`flow` 已有 `json` 字段可编辑）。
 - 结构编辑（画布增删段/切）与批准指纹绑定。
 - `canvas_apply` 与创作批准门的正式关系（当前投影不触发批准门）。
 - 安装端默认 `skillSync` 在开发态仍关闭；需要 `DSH_SVS_SKILL_SYNC=on` 或手动 `npm run skills:sync` 才会把新版 skill 推到 `~/.dsh/skills`（旧戳会先备份到 `~/.dsh/skills/.backup/`）。

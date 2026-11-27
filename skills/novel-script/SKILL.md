@@ -91,7 +91,36 @@ node {baseDir}/scripts/novel-script.mjs seed <outline.json> --eps 1-3 > <workdir
 
 写完把 `seedNote` 删掉。
 
+**画布**（本步产物落画布，不是最后一次性导出）：一批（≤ 3 集）写完就生成 plan 并投影——用户在写下一批之前就该读到这几场戏。
+
+```bash
+cd <输出目录>
+node {baseDir}/scripts/plan.mjs <剧名>-script.json --out canvas-plan.json
+```
+
+```js
+canvas_apply({ planPath: '<输出目录>/canvas-plan.json', dryRun: true })  // 先看「将创建 N / 更新 M」
+canvas_apply({ planPath: '<输出目录>/canvas-plan.json' })                // 每场一个场次卡
+canvas_get({})   // 断言：④ 剧本 分组里的 form 节点数 == script.json 的场数，标题 EP01-S1 S02 …
+```
+
+plan 的 dataset 路径缺省是 script.json 相对 cwd 的路径，插件按**画布工作区根**解析——cwd 与工作区根不一致时用 `--dataset <工作区内相对路径>` 显式对齐（Step 4 的 `--html` 同理）。
+
+**不要手写 `canvas_put`**：节点由 `plan.mjs` 确定性产出（一场一个 `form` 节点，key `script:episodes[e].scenes[s]`，节拍流是卡里的 `json` 字段、人物/道具是只读 `list` 字段）。节点数对不上（≠ 场数）就修 JSON 重跑 plan，别手工补节点。
+
+这一步报告还没 render，plan 里的 `page` 节点是 `optional`——`canvas_apply` 会给一条「找不到 HTML，按 optional 跳过」的 warning，场次卡照常投影，**这是正常的**；Step 4 用 `--html` 重跑就补上。不要因为它跳过就删 page 节点。
+
+字段只声明**该场数据里真实存在的路径**——`lighting`（有光照状态才写）与 `props`（可省略）没写的场卡就没有那一栏；声明了取不到路径的字段，`canvas_apply` 会直接以「字段路径取不到」失败。`flow` 与 `characters` 是 schema 必填，**无条件声明**（缺了就让 apply 硬失败，而不是投影出一张没有戏的卡）。
+
 ### Step 3 — 校验 ⛔ 不能跳
+
+**先把人改的字段拉回来**——Step 2 之后人可能在画布上改了节拍流（`flow`，JSON 文本）或光照：
+
+```js
+canvas_pull({ apply: true })   // 画布可编辑字段（flow / lighting）→ 写回 script.json
+```
+
+validate 读的是**回写后的** JSON；不 pull 就是在校验投影时的旧快照。`flow` 是 json 字段（保存前已 parse），回写的是**数组**不是字符串；画布侧改坏了 JSON 会在编辑时就报错、不会落盘。回写检测到「JSON 与画布两边都改过同一字段」会整批不写并返回冲突清单——按清单决定留哪边，再重跑 pull。
 
 ```bash
 node {baseDir}/scripts/novel-script.mjs validate <script.json> \
@@ -115,6 +144,20 @@ node {baseDir}/scripts/novel-script.mjs render <剧名>-script.json --html \
 
 报告含：KPI 带（含台词占比）、时长仪表（每集条形打在目标区间带上，超欠标红）、分集剧本（一排两集，场次信息超过 300px 渐隐截断、点开展开）、场次总表、**台词本**（一排两个，按角色聚合、列表六行高可滚动、整组复制；给了 `--cast` 每个角色组头带**音色提示词**按钮——台词和音色一页配齐直接跑 TTS）、质量门面板、导出 JSON（下载的就是 script.json 原样）。
 
+**报告进画布**：HTML 出来之后重跑 plan（带上 `--html`），把 `page` 节点补上——场次卡按 key 幂等，不会重复创建：
+
+```bash
+cd <输出目录>
+node {baseDir}/scripts/plan.mjs <剧名>-script.json --out canvas-plan.json --html script-report.html
+```
+
+```js
+canvas_apply({ planPath: '<输出目录>/canvas-plan.json' })
+canvas_get({})   // 断言：④ 剧本 分组 form 节点数 == 场数；④ 剧本报告 分组恰好 1 个 page 节点
+```
+
+这一步**必须给 `--html`**：此时 `page` 不再是 `optional`，文件缺失就是硬错误（`canvas_apply` 直接失败）——报告已生成却投影不出来，比一条警告更该被看见。`--html` 的路径同样按**画布工作区根**解析（cwd 就是工作区根时写文件名即可；plan.mjs 发现 cwd 下找不到会打一条提示，别忽略它）。
+
 汇报一句话说清：几集几场几句台词、预估总时长 vs 目标、哪几集贴着容差边、报告路径；没过的门明说。
 
 最终落地：
@@ -123,7 +166,8 @@ node {baseDir}/scripts/novel-script.mjs render <剧名>-script.json --html \
 <输出目录>/
 ├── <剧名>-script.json
 ├── <剧名>-script.md
-└── script-report.html             ← 双击就能开
+├── script-report.html             ← 双击就能开
+└── canvas-plan.json               ← plan.mjs 产，喂 canvas_apply 投影到画布
 ```
 
 ---
@@ -141,38 +185,22 @@ seed 吃 outline.json；validate/render 的 `--outline` `--art` 负责对账和�
 
 ## 画布产物（本 skill 与宿主画布的契约）
 
-本 skill 的产物要**按步骤逐步写到画布**，不是最后一次性导出。规则在同目录的
-`canvas.json` 里（机器可读），本节是给执行者的说明。
+机器可读的声明在同目录 `canvas.json`（节点粒度 / 字段 schema / 所属 STEP / key 规则）。运行时**只有一个执行者**：
+`{baseDir}/scripts/plan.mjs` 把 script.json 展开成 `canvas-plan.json`，由插件 `canvas_apply` 投影到画布
+（按 `key` 幂等，重跑同一份 plan 不产生重复节点）。逐 STEP 的动作写在 Step 2 / Step 3 / Step 4 的「画布」段里，这里不重复。
 
-**何时写**：第 5 步写完全部场次之后
-**写什么**：**每场一个文本节点**（不是每集），标题 `EP01-S1 S02`，分组 `④ 剧本`
+三条规矩：
 
-每个节点都要带 `source` 数据坐标——它是双向同步的锚点：
+- **不再手写 `canvas_put`**，统一走 plan + `canvas_apply`——AI 只调 apply、核对数量，不渲染 plan、不拼路径。
+- 粒度：**一个场 = 一个 `form` 节点**（key `script:episodes[e].scenes[s]`）；场的节拍流是卡里的可编辑 **`json`** 字段（`rows:18`，动作拍 / 台词行原样是数组），出场人物与道具是只读 `list` 字段，都不拆节点；报告是一个 **`page`** 节点（不是旧的 `report` kind）。
+- 双向同步：可编辑字段（`flow` / `lighting`）在画布上改 → Step 3 前 `canvas_pull({apply:true})` 回写 JSON；`characters` / `props` / `beats` 只读，重投影无条件刷新。
 
-```js
-canvas_put({ nodes: [{
-  kind: '…', title: '…', group: '…', content: '…',
-  editable: [/* 可改字段 */],
-  values: { /* 各字段当前值 */ },
-  source: { dataset: 'script', path: 'episodes[0].scenes[0]', fields: ['flow'] },
-}] })
-```
+**为什么按场不按集**：`script.json` 的 scenes 数组是场；一集 1–2 场。按场建节点，回写 path 能精确到
+`episodes[i].scenes[j]`；按集建节点就得拆回场次，容易错。
 
-content 用**剧本格式**，人读起来就是戏：
-
-```
-S02 · 浓雾清晨
-人物：C01、C03、C04｜道具：P01
-
-（动作）冷开场：一个年轻女人抱着旧皮箱，在雾里的河岸土路上跑，鞋底踏得水洼直响。
-（动作）跑到头，雾里才露出栈桥，只剩三步能见。
-【C03】「上船喽——过河的抓紧，雾要变天。」（扯着嗓子，不急不躁）
-```
-
-**为什么按场不按集**：`script.json` 的 scenes 数组是场；一集可能有 1–2 场。
-按场建节点，回写时 path 能精确到 `episodes[i].scenes[j]`；按集建节点就得拆回场次，容易错。
-
-**为什么不是最后一次性导出**：用户在这一步就要逐条审读、改词；等全部做完再看已经晚了。
+**验收**：`canvas_get({})` 里 **④ 剧本** 分组的 `form` 节点数 **== script.json 的场数**（样例《渡口》= 9），
+标题形如 `EP01-S1 S02`——集号补零、**S 序号是该集内下标 + 1**（ep5 有两场就是 `EP05-S1 S03` 与 `EP05-S2 S01`，
+不是全局第 6/7 场）；**④ 剧本报告** 分组恰好 **1 个 page 节点**。对不上就修 JSON 重跑 plan，不要手工补/删节点。
 
 ## 边界
 
@@ -187,7 +215,7 @@ S02 · 浓雾清晨
 node {baseDir}/scripts/selftest.mjs
 ```
 
-154 项断言，不调模型、不花额度。10 道质量门每一道都有击穿用例。改完脚本先跑这个。
+228 项断言，不调模型、不花额度。10 道质量门每一道都有击穿用例；`plan.mjs` 的场次卡粒度 / 可选字段（lighting、props）/ json 节拍流字段 / values 与派生节拍数 / page 节点（含 optional 语义）/ 标题的**集内 S 序号** / 两道校验器也各有击穿用例。改完脚本先跑这个。
 
 ## 自带样例
 

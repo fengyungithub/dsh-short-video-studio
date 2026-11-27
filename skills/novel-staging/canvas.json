@@ -1,21 +1,32 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "skill": "novel-staging",
   "dataset": "staging",
-  "note": "站位 → 画布**「站位」复合节点**（kind=stage）。每场一个节点：上半是平面图（可拖小人），下半是站位文本（可改）。数据全部来自 staging.json —— items 给矩形坐标，places 给人落在哪件东西上。**不嵌 report.html、不出独立报告节点**：画布自己渲染，样式统一、无需跨文档通信。用户明确要求只上「每场文本+拖动」。",
-  "units": [
+  "note": "站位 → 画布**「站位」复合节点**（kind=stage）。**运行时执行者只有一个：scripts/plan.mjs 产 canvas-plan.json，插件 canvas_apply 投影**；本文件是人读契约 + lint 输入，插件不执行这里的模板，AI 也不手写节点。粒度：**每场一个 stage 节点**，上半是平面图（items 画矩形 + places 画小人，可拖），下半是站位文本（可改）。数据全部来自 staging.json —— items 从 locations[] 按 sceneId 匹配取矩形坐标，places 给人落在哪件东西上。**不出报告 page 节点**：站位卡本身就是画布上的报告；HTML 报告仍可按需生成，但不上画布（spec ⑤ 的节点数就是场数，样例《渡口》9 场 = 9 个节点）。",
+  "plan": {
+    "generator": "{baseDir}/scripts/plan.mjs",
+    "cli": "node {baseDir}/scripts/plan.mjs <staging.json> --out <输出目录>/canvas-plan.json [--dataset <相对路径>]",
+    "out": "canvas-plan.json",
+    "apply": "canvas_apply({ planPath, dryRun })",
+    "pullStep": "Step 4",
+    "pull": "canvas_pull({ apply: true })"
+  },
+  "groupOrder": ["⑤ 站位"],
+  "report": {
+    "onCanvas": false,
+    "note": "站位报告不上画布：站位卡自己渲染平面图与站位文本，再嵌一份 report.html 就是两份同一数据。HTML 报告（Step 5）仍是给人看的默认可视交付，只是不作为画布节点。"
+  },
+  "nodes": [
     {
       "id": "scene-staging",
-      "step": "Step 5",
+      "step": "Step 3",
       "each": "scenes",
       "kind": "stage",
+      "key": "staging:scenes[{{i}}]",
       "title": "EP{{ep|pad2}}-S{{scene}} {{sceneId}} 站位",
       "group": "⑤ 站位",
       "source": {
-        "path": "scenes[{{i}}]",
-        "fields": [
-          "places"
-        ]
+        "path": "scenes[{{i}}]"
       },
       "data": {
         "scene": {
@@ -24,13 +35,19 @@
           "sceneId": "{{sceneId}}",
           "lighting": "{{lighting}}"
         },
-        "items": "{{_locationItems}}",
-        "places": "{{places}}",
-        "extras": "{{extras}}",
-        "extrasWhere": "{{extrasWhere}}",
-        "why": "{{why}}"
+        "items": {
+          "from": "locations[].items",
+          "match": "locations[].sceneId === scenes[i].sceneId",
+          "keep": ["name", "plan", "on"],
+          "note": "只上平面图要用的三个键。alt / box / round / readFrom 是认图过程字段，画布不用；地点物品清单不单独成节点，只在站位卡里当底稿。"
+        },
+        "places": "原样",
+        "extras": "原样",
+        "extrasWhere": "原样",
+        "why": "原样"
       },
-      "note": "items 从 locations[] 里按 sceneId 匹配取（{name, plan:[x1,y1,x2,y2], on}）；places 是 {name,present,item,side,along,posture,facing}。拖动只改 places；文本改动也改 places。两者同步。"
+      "writeback": ["places", "extras", "extrasWhere", "why"],
+      "note": "标题里 ep 补零、场号用 scene 字段（缺了用集内下标 + 1）、sceneId 缺省就省略那一段（`EP01-S1 站位`）；key 用全局数组下标。画布上拖动 / 点选改坐站朝向 / 改站位文本，都只改 data.places，由插件 POST /canvas/node 的 stage 回写把 places / extras / extrasWhere / why 同步回 staging.json（`source.dataset + source.path` 就是回写锚点，所以 source 必须有）。items 是脚本从场景图认出来的，人不该手改——改了拖动就失准，所以 item 变更只在认图（Step 2）里做，不在画布上做。"
     }
   ]
 }

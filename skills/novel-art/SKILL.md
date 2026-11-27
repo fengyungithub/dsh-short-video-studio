@@ -88,7 +88,34 @@ node {baseDir}/scripts/novel-art.mjs seed <outline.json> > <workdir>/art.json
 
 **叙事道具优先吃大纲**：`outline.json` 从 1.1.0 起带 `props`，`seed` 会把道具表连同「承载什么」「托起哪几个爽点」「哪几集出现」一起搬过来，这一层只填设计字段（尺度、锚点、状态变体、白底提示词）。**大纲没有 props 就从原文提取**，那时这步是模型的活：只收**有特写、跨集出现、承载剧情**的，通常 3–8 件，跟主角数量一个量级。每件按 `references/prop-pass.md` 填：戏剧功能、锚点、状态变体、尺度、白底无手提示词。皮箱这种「跟人走的道具」就该在这——塞进场景锚点和角色画像都不对。
 
+**画布**（本步产物立刻落画布，不是最后一次性导出）：场景设定与道具填完之后生成 plan 并投影——
+
+```bash
+cd <输出目录>
+node {baseDir}/scripts/plan.mjs <剧名>-art.json --out canvas-plan.json
+```
+
+```js
+canvas_apply({ planPath: '<输出目录>/canvas-plan.json', dryRun: true })  // 先看「将创建 N / 更新 M」
+canvas_apply({ planPath: '<输出目录>/canvas-plan.json' })                // 每场景/每道具一个卡
+canvas_get({})   // 断言：③ 场景卡 的 form 节点数 == 场景数，③ 道具卡 == 道具数，标题 S01 渡船船舱 / P01 旧皮箱 …
+```
+
+**不要手写 `canvas_put`**：节点由 `plan.mjs` 确定性产出（一个场景一个 `form` 节点 key `art:scenes[i]`，一个道具一个 `form` 节点 key `art:props[i]`；锚点 / 光照 / 状态是卡里的只读列表字段，不拆节点）。数量对不上就修 JSON 重跑 plan，别手工补节点。
+
+这一步报告还没 render，plan 里的 `page` 节点是 `optional`——`canvas_apply` 会给一条「找不到 HTML，按 optional 跳过」的 warning，卡片照常投影，**这是正常的**；Step 4 用 `--html` 重跑就补上。不要因为它跳过就删 page 节点。
+
+字段按**该条数据里真实存在的路径**声明：没有 `lighting` 的场景就不出光照那一栏，缺 `image.negativePrompt` 的就不出反向词；声明了取不到路径的字段，`canvas_apply` 会直接以「字段路径取不到」失败。
+
 ### Step 3 — 校验 ⛔ 不能跳
+
+**先把人改的字段拉回来**——Step 2 之后人可能在画布上改了设计意图 / 提示词 / 反向词 / 尺度：
+
+```js
+canvas_pull({ apply: true })   // 画布可编辑字段 → 写回 art.json（image.prompt 这类点号路径按 path 回写）
+```
+
+validate 读的是**回写后的** JSON；不 pull 就是在校验投影时的旧快照。
 
 ```bash
 node {baseDir}/scripts/novel-art.mjs validate <art.json> --cast <cast.json>
@@ -108,6 +135,19 @@ node {baseDir}/scripts/novel-art.mjs render <剧名>-art.json --html > art-repor
 
 报告界面默认中文；用户要英文界面就加 `--lang en`（或在 art.json 顶层写 `"lang": "en"`，`--lang` 优先）。`render` 默认去 art.json 同级的 `images/<slug>-sheet.png` 找图（场景和道具都找），图在别处就用 `--images <目录>` 指过去——**本 skill 不产生这些文件**，下游出完图重跑一次 render 就能嵌进报告。报告含：KPI 带、场景清单、场景设定卡、道具清单、道具设定卡（锚点核对表 / 状态变体 / 提示词包全带复制按钮）、质量门面板、导出 JSON（下载的就是 art.json 原样）。
 
+**报告进画布**：HTML 出来之后重跑 plan（带上 `--html`），把 `page` 节点补上——卡片按 key 幂等，不会重复创建：
+
+```bash
+node {baseDir}/scripts/plan.mjs <剧名>-art.json --out canvas-plan.json --html art-report.html
+```
+
+```js
+canvas_apply({ planPath: '<输出目录>/canvas-plan.json' })
+canvas_get({})   // 断言：③ 美术报告 分组里恰好 1 个 page 节点（标题「③ 美术报告」）
+```
+
+报告节点叫 `page`（`kind=page`），不是 `report`。**这一步必须给 `--html`**：此时 `page` 不再是 `optional`，文件缺失就是硬错误（`canvas_apply` 直接失败）——报告已生成却投影不出来，比一条警告更该被看见。
+
 汇报一句话说清：几个场景（主场景/变体各几）、几件道具、锚点总数、报告路径；没过的门明说。
 
 **不要说「已出图」**——这一步不存在了，交付的是提示词。
@@ -119,6 +159,7 @@ node {baseDir}/scripts/novel-art.mjs render <剧名>-art.json --html > art-repor
 ├── <剧名>-art.json
 ├── <剧名>-art.md
 ├── art-report.html                ← 双击就能开
+├── canvas-plan.json               ← plan.mjs 产，喂 canvas_apply 投影到画布
 └── images/                        ← 本 skill 不写这个目录
     └── <slug>-sheet.png           ← 下游出完图放这儿，render 会捡起来
 ```
@@ -137,38 +178,19 @@ seed 吃 outline.json 的场景与道具两块（大纲没有 `props` 时道具�
 
 ## 画布产物（本 skill 与宿主画布的契约）
 
-本 skill 的产物要**按步骤逐步写到画布**，不是最后一次性导出。规则在同目录的
-`canvas.json` 里（机器可读），本节是给执行者的说明。
+机器可读的声明在同目录 `canvas.json`（节点粒度 / 字段 schema / 所属 STEP / key 规则）。运行时**只有一个执行者**：
+`{baseDir}/scripts/plan.mjs` 把 art.json 展开成 `canvas-plan.json`，由插件 `canvas_apply` 投影到画布
+（按 `key` 幂等，重跑同一份 plan 不产生重复节点）。逐 STEP 的动作写在 Step 2 / Step 3 / Step 4 的「画布」段里，这里不重复。
 
-**何时写**：第 3 步出完场景、第 4 步出完道具之后
-**写什么**：每个场景一个文本节点（标题 `S01 渡船船舱`，分组 `③ 场景卡`）；每个道具一个（标题 `P01 旧皮箱`，分组 `③ 道具卡`）
+三条规矩：
 
-每个节点都要带 `source` 数据坐标——它是双向同步的锚点：
+- **不再手写 `canvas_put`**，统一走 plan + `canvas_apply`——AI 只调 apply、核对数量，不渲染 plan、不拼路径。
+- 粒度：**一个场景 = 一个 `form` 节点**（key `art:scenes[i]`，标题 `S01 渡船船舱`），**一个道具 = 一个 `form` 节点**（key `art:props[i]`，标题 `P01 旧皮箱`）。可编辑的是 `summary` / `scale` / `prompt` / `negativePrompt`；锚点 / 光照 / 状态是只读 `list` 字段（`{{name}}`/`{{desc}}`、`{{state}}`/`{{prompt}}` 逐条渲染），不拆节点。报告是一个 **`page`** 节点（`kind=page`，标题 `③ 美术报告`）。
+- 双向同步：可编辑字段在画布上改 → Step 3 校验前 `canvas_pull({apply:true})` 回写 `art.json`；`prompt` / `negativePrompt` 的 path 落在 `image.*` 上，回写按 path 走。只读清单重投影无条件刷新。
 
-```js
-canvas_put({ nodes: [{
-  kind: '…', title: '…', group: '…', content: '…',
-  editable: [/* 可改字段 */],
-  values: { /* 各字段当前值 */ },
-  source: { dataset: 'art', path: 'scenes[0]', fields: ['summary', 'image.prompt'] },
-}] })
-```
-
-锚点与光照用**文本行**呈现（人读舒适、可直接改）：
-
-```
-**一致性锚点**：
-1. 补丁船篷：篷布右后角一块颜色更深的方形补丁，漏下一道光缝
-2. 磨白的坐板：第二排坐板中段被四十年乘客磨出浅色包浆
-
-**光照时段变体**：
-- 晨雾：dense white morning fog outside the canopy, soft diffuse light…
-- 雾散近岸：fog thinning to warm haze, low golden sunlight…
-```
-
-道具有**状态弧**（合上 / 打开），场景没有——这是两者的结构差异，渲染时别混。
-
-**为什么不是最后一次性导出**：用户在这一步就要逐条审读、改词；等全部做完再看已经晚了。
+**验收**：`canvas_get({})` 里 **③ 场景卡** 的 `form` 节点数 == scenes 数、**③ 道具卡** == props 数（样例《渡口》= 3 + 2），
+标题形如 `S01 渡船船舱` / `P01 旧皮箱`；报告页在 Step 2 时还没 HTML（按 `optional` 跳过），**Step 4 用 `--html` 重跑后 ③ 美术报告 分组里恰好 1 个 `page` 节点**。
+对不上就修 JSON 重跑 plan，不要手工补/删节点。
 
 ## 边界
 

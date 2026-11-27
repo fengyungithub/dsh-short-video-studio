@@ -66,6 +66,7 @@ node scripts/novel-staging.mjs render staging.json > staging-report.html  # HTML
 node scripts/novel-staging.mjs render staging.json --lang en > staging-report.html # English UI
 node scripts/novel-staging.mjs render staging.json --md > staging.md # optional text export
 node scripts/novel-staging.mjs blocking staging.json --lang en       # each scene's opening blocking
+node scripts/plan.mjs staging.json --out canvas-plan.json             # canvas projection plan (one stage card per scene)
 ```
 
 ## Self-test
@@ -74,6 +75,6 @@ node scripts/novel-staging.mjs blocking staging.json --lang en       # each scen
 node scripts/selftest.mjs
 ```
 
-99 assertions: top-view geometry, landing spots, sentences, seed, each of the 8 gates broken one by one, rendering (both UIs, escaping, pictures), and a rebuild of the embedded code from its own source to check it matches the command line. No model calls, under a second.
+157 assertions: top-view geometry, landing spots, sentences, seed, each of the 8 gates broken one by one, rendering (both UIs, escaping, pictures), the canvas plan (node granularity, items matched by sceneId, both validators, CLI), and a rebuild of the embedded code from its own source to check it matches the command line. No model calls, under a second.
 
 **Tested on macOS + Node 24 only.** Nothing platform-specific in the code, but Linux and older Node are **not verified**.

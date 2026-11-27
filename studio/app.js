@@ -545,7 +545,7 @@ import { markdownToHtml } from './markdown.js'
   // ---- 字段卡（kind=form）：按 params.fields 渲染结构化字段 ---------------------
   // 同步元数据由后端维护：values（画布当前值）/ base（上次同步基线）/ dirty（人改未回写）
   // / derived（只读计算值）。保存只提交改动的那个字段；两边都改过 → 409 三方冲突。
-  const FORM_EDITABLE_TYPES = new Set(['text', 'markdown', 'number', 'select', 'toggle', 'lines'])
+  const FORM_EDITABLE_TYPES = new Set(['text', 'markdown', 'number', 'select', 'toggle', 'lines', 'json'])
   const FORM_KNOWN_TYPES = new Set([...FORM_EDITABLE_TYPES, 'list', 'derived', 'media', 'mediaList'])
 
   function fieldRawValue(node, key) {
@@ -891,6 +891,30 @@ import { markdownToHtml } from './markdown.js'
       box.appendChild(cb)
       box.appendChild(txt)
       row.appendChild(box)
+    } else if (editable && type === 'json') {
+      // 结构化字段（数组/对象）：用 JSON 文本编辑，保存前必须能 parse。
+      // 这是 array 字段（剧本 flow / 分镜 cuts）的第一版编辑形态；不静默把坏 JSON 写回。
+      const ta = document.createElement('textarea')
+      ta.className = 'field-textarea json'
+      ta.rows = Number(field.rows) > 0 ? Number(field.rows) : 10
+      ta.value = value === undefined ? 'null' : JSON.stringify(value, null, 2)
+      let timer = null
+      const commit = () => {
+        let parsed
+        try { parsed = JSON.parse(ta.value) } catch (e) {
+          err.textContent = 'JSON 格式错误：' + (e.message || String(e))
+          return
+        }
+        err.textContent = ''
+        commitFormField(node, field, parsed, ui)
+      }
+      ta.addEventListener('input', () => { if (timer) clearTimeout(timer); timer = setTimeout(commit, 700) })
+      ta.addEventListener('change', commit)
+      ui.reset = (v) => {
+        ta.value = v === undefined ? 'null' : JSON.stringify(v, null, 2)
+        ui.lastSubmitted = null
+      }
+      row.appendChild(ta)
     } else if (editable) {
       const ta = document.createElement('textarea')
       ta.className = 'field-textarea' + (type === 'markdown' ? ' markdown' : '')

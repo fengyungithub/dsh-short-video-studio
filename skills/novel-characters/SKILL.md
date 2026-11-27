@@ -174,10 +174,40 @@ node {baseDir}/scripts/novel-characters.mjs assemble <workdir> \
 
 同档角色的先后是戏份顺序，来自 Step 4 留下的 `<workdir>/merged.json`（assemble 自动读，也可用 `--order` 指别的文件）。报告左栏「按戏份排序」的序号就靠它——看到「同档角色将按文件名序」的警告说明 merged.json 丢了，回 Step 4 重新生成。
 
-### Step 7 — 校验 ⛔ 不能跳
+**画布**（角色卡出完立刻投影，不是最后一次性导出——用户在这一步就要逐条审读、改词，等全部做完再看已经晚了）：cast.json 一落地就生成 plan 并投影——
 
 ```bash
-node {baseDir}/scripts/novel-characters.mjs validate <cast.json> <book.txt>
+# 从工作区根跑：plan 把 dataset.path / page.file 写成相对工作区根的路径，canvas_apply 才找得到数据文件
+# （已经 cd 进 <输出目录> 的话，改用 --dataset <工作区相对路径>，别让路径口径对不上）
+node {baseDir}/scripts/plan.mjs <输出目录>/<书名>-cast.json --out <输出目录>/canvas-plan.json
+```
+
+```js
+canvas_apply({ planPath: '<输出目录>/canvas-plan.json', dryRun: true })  // 先看「将创建 N / 更新 M」
+canvas_apply({ planPath: '<输出目录>/canvas-plan.json' })                // 每角色一张角色卡
+canvas_get({})   // 断言：② 角色卡 分组里的 form 节点数 == 角色数，标题「沈知微 角色卡」…
+```
+
+**不要手写 `canvas_put`**：节点由 `plan.mjs` 确定性产出（一个角色一个 `form` 节点，key `cast:characters[i]`，性格关键词是卡里的只读 `list`、分档是只读 `derived`，都不拆节点）。节点数对不上（≠ 角色数）就修 JSON 重跑 plan，别手工补节点。
+
+这一步报告还没 render，plan 里的 `page` 节点是 `optional`——`canvas_apply` 会给一条「找不到 HTML，按 optional 跳过」的 warning，角色卡照常投影，**这是正常的**；Step 8 用 `--html` 重跑就补上。不要因为它跳过就删 page 节点。
+
+字段只声明**该角色数据里真实存在的路径**——手改过、半成品的 cast.json 缺某个路径时，那一栏就不出现（不会让整次 apply 在「字段路径取不到」上失败）；反之声明了取不到路径的字段，`canvas_apply` 会直接失败。`persona.appearance`（给人读的画像，跟随 `--lang`）和 `image.prompt`（给图像模型的英文版面指令）是两样东西，都在卡上——人审时一眼看出「设计意图」和「下发的提示词」对不对得上。
+
+**角色图不在这一步**：卡上是文字，图要走 character-refs / 生成工具；出完图重跑一次 render 就把图嵌进报告了。本 plan **不产媒体节点**。
+
+### Step 7 — 校验 ⛔ 不能跳
+
+**先把人改的字段拉回来**——Step 6 之后人可能在画布上改了一句话 / 画像 / 气质 / 音色提示词 / 形象提示词：
+
+```js
+canvas_pull({ apply: true })   // 画布可编辑字段 → 写回 cast.json
+```
+
+validate 读的是**回写后的** JSON；不 pull 就是在校验投影时的旧快照。
+
+```bash
+node {baseDir}/scripts/novel-characters.mjs validate <书名>-cast.json <book.txt>
 ```
 
 记得带上 `--lang`（Step 0 定的）。检查：结构、`importance` 枚举、**引文逐字**、**出图提示词不含人名**、**语言分工**（人类字段跟随 `lang`、出图/TTS 提示词永远英文）、以及**非内置语言必须带 `ui`**。
@@ -188,8 +218,8 @@ node {baseDir}/scripts/novel-characters.mjs validate <cast.json> <book.txt>
 
 ```bash
 cd <输出目录>
-node {baseDir}/scripts/novel-characters.mjs render <cast.json> --md   > <书名>-cast.md
-node {baseDir}/scripts/novel-characters.mjs render <cast.json> --html > report.html
+node {baseDir}/scripts/novel-characters.mjs render <书名>-cast.json --md   > <书名>-cast.md
+node {baseDir}/scripts/novel-characters.mjs render <书名>-cast.json --html > report.html
 ```
 
 语言取 `cast.json` 里的 `lang`，要临时覆盖就加 `--lang <code>`。
@@ -199,6 +229,19 @@ node {baseDir}/scripts/novel-characters.mjs render <cast.json> --html > report.h
 
 report.html 的样式约定见 `{baseDir}/references/report-style.md`——要改样式先读它，别把它改回通用卡片墙。
 
+**报告进画布**：HTML 出来之后重跑 plan（带上 `--html`），把 `page` 节点补上——角色卡节点按 key 幂等，不会重复创建：
+
+```bash
+node {baseDir}/scripts/plan.mjs <输出目录>/<书名>-cast.json --out <输出目录>/canvas-plan.json --html <输出目录>/report.html
+```
+
+```js
+canvas_apply({ planPath: '<输出目录>/canvas-plan.json' })
+canvas_get({})   // 断言：② 角色表报告 分组里恰好 1 个 page 节点
+```
+
+报告节点叫 `page`（`kind=page`），不是 `report`。**这一步必须给 `--html`**：此时 `page` 不再是 `optional`，文件缺失就是硬错误（`canvas_apply` 直接失败）——报告已生成却投影不出来，比一条警告更该被看见。
+
 最终落地：
 
 ```
@@ -206,6 +249,7 @@ report.html 的样式约定见 `{baseDir}/references/report-style.md`——要�
 ├── <书名>-cast.json
 ├── <书名>-cast.md
 ├── report.html                    ← 双击就能开
+├── canvas-plan.json               ← plan.mjs 产，喂 canvas_apply 投影到画布
 └── images/                        ← 本 skill 不写这个目录
     └── <slug>-sheet.png           ← 下游出完图放这儿，render 会捡起来
 ```
@@ -220,32 +264,21 @@ report.html 的样式约定见 `{baseDir}/references/report-style.md`——要�
 
 ## 画布产物（本 skill 与宿主画布的契约）
 
-本 skill 的产物要**按步骤逐步写到画布**，不是最后一次性导出。规则在同目录的
-`canvas.json` 里（机器可读），本节是给执行者的说明。
+机器可读的声明在同目录 `canvas.json`（节点粒度 / 字段 schema / 所属 STEP / key 规则）。运行时**只有一个执行者**：
+`{baseDir}/scripts/plan.mjs` 把 cast.json 展开成 `canvas-plan.json`，由插件 `canvas_apply` 投影到画布
+（按 `key` 幂等，重跑同一份 plan 不产生重复节点）。逐 STEP 的动作写在 Step 6 / Step 7 / Step 8 的「画布」段里，这里不重复。
 
-**何时写**：第 4 步出完角色表之后
-**写什么**：每个角色一个 `character` 复合节点，标题 `<角色名> 角色卡`，分组 `② 角色卡`
+三条规矩：
 
-每个节点都要带 `source` 数据坐标——它是双向同步的锚点：
+- **不再手写 `canvas_put`**，统一走 plan + `canvas_apply`——AI 只调 apply、核对数量，不渲染 plan、不拼路径。
+- 粒度：**一个角色 = 一个 `form` 节点**（key `cast:characters[i]`，标题 `<角色名> 角色卡`）；性格关键词是卡里的只读 `list`，分档是只读 `derived`，都不拆节点；报告是一个 **`page`** 节点，不是 `report`。
+- 双向同步：五个可编辑字段（`oneLiner` / `persona.appearance` / `persona.temperament` / `voice.prompt` / `image.prompt`）在画布上改 → Step 7 前 `canvas_pull({apply:true})` 回写 cast.json；`persona.personality` / `importance` 只读，重投影无条件刷新。`image.prompt` 里写着版面指令（左半身像 + 右三视图 + 细节条），改它就是改下游那张设定图，别顺手删句。
 
-```js
-canvas_put({ nodes: [{
-  kind: '…', title: '…', group: '…', content: '…',
-  editable: [/* 可改字段 */],
-  values: { /* 各字段当前值 */ },
-  source: { dataset: 'cast', path: 'characters[0]', fields: ['oneLiner', 'persona.appearance', 'voice.prompt'] },
-}] })
-```
+**角色图不在这张卡里**：本 skill 只产提示词，出图是 character-refs / 生成工具的活；它们出完图重跑一次 `render`，报告就把图嵌进去了（plan 投影的是数据，不含媒体节点）。
 
-**与 character-refs 合并**：如果同目录下已有 `<角色名>/asset.json`（character-refs 的产物），
-把 4 个视图的图与分层字段（脸/发/身形/皮肤）一并塞进同一张卡的 `data`；没有就留空，
-等 character-refs 出图后再调一次 `canvas_put` 回填（同一 title+group 是原地更新）。
-
-外形用 character-refs 的**分层**（可改，各带 `source` 标记：stated / inferred / default），
-novel-characters 的 88 字散文放进 `data.appearanceText` **只读展示**——它是设计意图，
-真正驱动出图的是分层。
-
-**为什么不是最后一次性导出**：用户在这一步就要逐条审读、改词；等全部做完再看已经晚了。
+**验收**：`canvas_get({})` 里 **② 角色卡** 分组的 `form` 节点数 **== cast.json 的角色数**（样例《渡口》= 4），
+标题形如 `沈知微 角色卡`；**② 角色表报告** 分组恰好 **1 个 page 节点**。
+对不上就修 JSON 重跑 plan，不要手工补/删节点。
 
 ## 边界
 
@@ -261,7 +294,7 @@ novel-characters 的 88 字散文放进 `data.appearanceText` **只读展示**�
 node {baseDir}/scripts/selftest.mjs
 ```
 
-329 项断言，不调模型、不花额度，覆盖分块 / 归并 / 合成 / 多语言 / 校验 / 渲染的全部确定性逻辑。改完脚本先跑这个。
+426 项断言，不调模型、不花额度，覆盖分块 / 归并 / 合成 / 多语言 / 校验 / 渲染 / 画布投影计划（plan.mjs）的全部确定性逻辑。改完脚本先跑这个。
 
 ## 自带样例
 

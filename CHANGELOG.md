@@ -19,9 +19,11 @@
 - **storyboard 试点**：`skills/novel-storyboard/scripts/plan.mjs` 产 10 段卡 + 1 报告页；SKILL.md 的画布动作进真实 Step 2/3/4，不再手写 `canvas_put`。
 - **安装链路**：旧版无 `contentHash` 的 skill 安装戳不再永远「保守不覆盖」——先备份到 `~/.dsh/skills/.backup/` 再升级（否则新画布契约永远到不了用户机器）。
 
-**测试**：新增 `smoke-canvas-apply`（22）/ `smoke-canvas-fields`（13）；`preview-canvas --assert` 135 项；`npm run smoke` 全量通过。
+**测试**：新增 `smoke-canvas-apply`（22）/ `smoke-canvas-fields`（19）/ `smoke-canvas-projections`（36）；`preview-canvas --assert` 135 项；`npm run smoke` 全量通过。
 
-**还没做**：其余 5 个 skill 迁移、数组字段逐行编辑、结构编辑、批准指纹绑定（P2/P3）。
+**迁移**：outline / art / characters / script / staging 五个 skill 已全部走 plan + canvas_apply（六 skill 合计 48 节点）；剧本 `flow` 用 `json` 字段编辑；staging 的拖动/坐站/朝向即时回写 staging.json。
+
+**还没做**：数组逐行编辑器、结构编辑、批准指纹绑定（P2/P3）。
 
 ### Unreleased — `content.some` 的真根因：`output.render` 返回裸字符串
 

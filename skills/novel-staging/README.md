@@ -66,6 +66,7 @@ node scripts/novel-staging.mjs render staging.json > staging-report.html  # 默�
 node scripts/novel-staging.mjs render staging.json --lang en > staging-report.html # 英文界面报告
 node scripts/novel-staging.mjs render staging.json --md > staging.md # 按需导出文本版
 node scripts/novel-staging.mjs blocking staging.json                 # 每场的开场走位句
+node scripts/plan.mjs staging.json --out canvas-plan.json              # 画布投影计划（每场一张站位卡）
 ```
 
 ## 文件
@@ -74,7 +75,8 @@ node scripts/novel-staging.mjs blocking staging.json                 # 每场的
 SKILL.md                 给 agent 读的工作流
 scripts/
   novel-staging.mjs      seed / validate / checkup / blocking / render / slug
-  selftest.mjs           99 项断言，不调模型
+  plan.mjs               staging.json → canvas-plan.json（画布投影，每场一个 stage 节点）
+  selftest.mjs           157 项断言，不调模型
 references/
   schema.md              staging.json 结构 + 坐标系
   read-pass.md           怎么从场景图里认东西（没有图时怎么推算）
@@ -93,6 +95,6 @@ assets/
 node scripts/selftest.mjs
 ```
 
-99 项断言，覆盖平面几何 / 拖动落点 / 走位句 / seed / 8 道门逐项击穿 / 渲染（中英界面、转义、嵌图），还会单独拿嵌进页面的那份算法的源码重建一份核对。不调模型、不花额度、1 秒跑完。改完脚本先跑这个。
+157 项断言，覆盖平面几何 / 拖动落点 / 走位句 / seed / 8 道门逐项击穿 / 渲染（中英界面、转义、嵌图）/ 画布 plan（节点粒度、items 按 sceneId 匹配、两道校验器、CLI），还会单独拿嵌进页面的那份算法的源码重建一份核对。不调模型、不花额度、1 秒跑完。改完脚本先跑这个。
 
 **只在 macOS + Node 24 上实测过。** 代码没有平台相关调用，Linux 和更低版本 Node 理论上没问题，但**没验过**。

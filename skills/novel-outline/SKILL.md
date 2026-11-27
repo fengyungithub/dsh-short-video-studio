@@ -108,7 +108,34 @@ node {baseDir}/scripts/novel-outline.mjs validate <workdir>/outline.json --stage
 
 合并时按 ep 排序拼进 outline.json 的 `episodes`。
 
+**画布**（本步产物立刻落画布，不是最后一次性导出）：梗概合并进 `episodes` 之后生成 plan 并投影——
+
+```bash
+cd <输出目录>
+node {baseDir}/scripts/plan.mjs <书名>-outline.json --out canvas-plan.json
+```
+
+```js
+canvas_apply({ planPath: '<输出目录>/canvas-plan.json', dryRun: true })  // 先看「将创建 N / 更新 M」
+canvas_apply({ planPath: '<输出目录>/canvas-plan.json' })                // 每集一个分集卡
+canvas_get({})   // 断言：① 大纲 分组里的 form 节点数 == 集数，标题 EP01 梗概 / EP02 梗概 …
+```
+
+**不要手写 `canvas_put`**：节点由 `plan.mjs` 确定性产出（一集一个 `form` 节点，key `outline:episodes[i]`，标题集号补零）。节点数对不上（≠ 集数）就修 JSON 重跑 plan，别手工补节点。
+
+这一步报告还没 render，plan 里的 `page` 节点是 `optional`——`canvas_apply` 会给一条「找不到 HTML，按 optional 跳过」的 warning，分集卡照常投影，**这是正常的**；Step 7 用 `--html` 重跑就补上。不要因为它跳过就删 page 节点。
+
+字段按**该集数据里真实存在的路径**声明：缺 `hook` / `suspense` 的集卡就不会有那一栏；声明了取不到路径的字段，`canvas_apply` 会直接以「字段路径取不到」失败。
+
 ### Step 6 — 校验 ⛔ 不能跳
+
+**先把人改的字段拉回来**——Step 5 之后人可能在画布上改了开场钩子 / 本集梗概 / 结尾悬念：
+
+```js
+canvas_pull({ apply: true })   // 画布可编辑字段 → 写回 outline.json
+```
+
+validate 读的是**回写后的** JSON；不 pull 就是在校验投影时的旧快照。
 
 ```bash
 node {baseDir}/scripts/novel-outline.mjs validate <输出目录>/<书名>-outline.json
@@ -130,6 +157,19 @@ node {baseDir}/scripts/novel-outline.mjs render <书名>-outline.json --html > o
 
 report 里自带：KPI 带、关键决策（拍板三件事，大爆点列表和角色位统计自动算）、爽点时间轴（空档标在轴上，超阈值变红）、每集调度矩阵、场景概览卡、资产量折算、质量门（✓/✗ 烘进页面，未过弹病灶横幅）、导出 JSON 按钮（下载的就是 outline.json 原样）。
 
+**报告进画布**：HTML 出来之后重跑 plan（带上 `--html`），把 `page` 节点补上——分集卡按 key 幂等，不会重复创建：
+
+```bash
+node {baseDir}/scripts/plan.mjs <书名>-outline.json --out canvas-plan.json --html outline-report.html
+```
+
+```js
+canvas_apply({ planPath: '<输出目录>/canvas-plan.json' })
+canvas_get({})   // 断言：① 大纲 分组里恰好 1 个 page 节点（标题「① 改编大纲报告」）
+```
+
+报告节点叫 `page`（`kind=page`），不是 `report`。**这一步必须给 `--html`**：此时 `page` 不再是 `optional`，文件缺失就是硬错误（`canvas_apply` 直接失败）——报告已生成却投影不出来，比一条警告更该被看见。
+
 汇报一句话说清：几集、几个角色几个场景、爽点分布、报告路径；被截断或有没过的门要明说。
 
 最终落地：
@@ -138,46 +178,27 @@ report 里自带：KPI 带、关键决策（拍板三件事，大爆点列表和
 <输出目录>/
 ├── <书名>-outline.json
 ├── <书名>-outline.md
-└── outline-report.html            ← 双击就能开
+├── outline-report.html            ← 双击就能开
+└── canvas-plan.json               ← plan.mjs 产，喂 canvas_apply 投影到画布
 ```
 
 ---
 
 ## 画布产物（本 skill 与宿主画布的契约）
 
-本 skill 的产物要**按步骤逐步写到画布**，不是最后一次性导出。规则在同目录的
-`canvas.json` 里（机器可读），本节是给执行者的说明。
+机器可读的声明在同目录 `canvas.json`（节点粒度 / 字段 schema / 所属 STEP / key 规则）。运行时**只有一个执行者**：
+`{baseDir}/scripts/plan.mjs` 把 outline.json 展开成 `canvas-plan.json`，由插件 `canvas_apply` 投影到画布
+（按 `key` 幂等，重跑同一份 plan 不产生重复节点）。逐 STEP 的动作写在 Step 5 / Step 6 / Step 7 的「画布」段里，这里不重复。
 
-| 何时 | 写什么 | 工具 |
-| --- | --- | --- |
-| **Step 5** 出完分集梗概（合并进 `episodes` 之后） | 每集一个文本节点，标题 `EP01 梗概`…，分组 `① 大纲` | `canvas_put` |
-| **Step 7** 生成 `outline-report.html` 之后 | 1 个报告节点，标题 `① 改编大纲报告`，分组 `① 大纲` | `canvas_put` |
+三条规矩：
 
-**每个节点都要带 `source` 数据坐标**，它是双向同步的锚点：
+- **不再手写 `canvas_put`**，统一走 plan + `canvas_apply`——AI 只调 apply、核对数量，不渲染 plan、不拼路径。
+- 粒度：**一集 = 一个 `form` 节点**（key `outline:episodes[i]`），可编辑的是 `hook` / `synopsis` / `suspense` 三段文字，`sceneCount` / `characterCount` 是只读派生计数；报告是一个 **`page`** 节点（`kind=page`，标题 `① 改编大纲报告`）。
+- 双向同步：三个可编辑字段在画布上改 → Step 6 校验前 `canvas_pull({apply:true})` 回写 `outline.json` 的 `episodes[i]`；派生计数只读，重投影无条件刷新。
 
-```js
-canvas_put({
-  nodes: [{
-    kind: 'text',
-    title: 'EP01 梗概',
-    group: '① 大纲',
-    content: '**开场钩子**：…\n\n**梗概**：…\n\n**结尾悬念**：…',
-    editable: ['hook', 'synopsis', 'suspense'],
-    values: { hook: '…', synopsis: '…', suspense: '…' },
-    source: { dataset: 'outline', path: 'episodes[0]', fields: ['hook', 'synopsis', 'suspense'] },
-  }],
-})
-```
-
-- `path` 用 JSON 路径定位到那一集；`fields` 是**可改 = 回写目标**的键
-- 人在画布上改这三段文字 → 宿主按 `source` 自动写回 `outline.json` 的 `episodes[0]`
-- 本 skill 重跑时按 `(title, group)` 原地更新，不会产生重复节点
-
-**为什么不是最后一次性导出**：用户在大纲阶段就要逐集审读、改词；等他改完再看报告已经晚了。
-逐步写入让每一步的产物立刻可审。
-
-**报告节点为什么只读**：`outline-report.html` 是渲染产物，改它没有意义——要改的是数据，
-也就是上面那些梗概节点。
+**验收**：`canvas_get({})` 里 **① 大纲** 分组的 `form` 节点数 **== outline.json 的集数**（样例《渡口》= 6），
+标题形如 `EP01 梗概`；报告页在 Step 5 时还没 HTML（按 `optional` 跳过），**Step 7 用 `--html` 重跑后同一分组里恰好 1 个 `page` 节点**。
+对不上就修 JSON 重跑 plan，不要手工补/删节点。
 
 ---
 

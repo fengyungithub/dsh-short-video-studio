@@ -47,9 +47,9 @@ metadata:
 | 俯视平面 | 在透视的场景图上「桌子北侧」只是桌子后面一小条，前后深浅说不清；摆平了从上往下看，方位一目了然 |
 | 开场站位（每场） | 谁开场就在、谁后来才进；坐还是站跟着剧本；主位、对立、孤立用位置说出来 |
 | 开场走位句 | 程序按站位写，一字不差交给分镜：「胡二爷坐在第三排坐板上，面朝北；其余座位空着，没有其他人。」 |
-| 能调整的报告 | 人在页面上拖动、改坐站和朝向，改完导出就是新的 staging.json，不用手改 JSON |
+| 能调整的报告 | 人在页面上拖动、改坐站和朝向，改完导出就是新的 staging.json，不用手改 JSON；画布上的站位卡同样能拖，改动由插件直接回写 staging.json |
 
-`{baseDir}` = 本文件所在目录。脚本 `{baseDir}/scripts/novel-staging.mjs`，零依赖，`node` 直接跑。
+`{baseDir}` = 本文件所在目录。脚本 `{baseDir}/scripts/novel-staging.mjs`，零依赖，`node` 直接跑；画布投影由 `{baseDir}/scripts/plan.mjs` 产 `canvas-plan.json`，插件 `canvas_apply` 消费。
 
 **边界（不做的事）**：不写分镜、不写剧本、不出图。只管**开场那一刻**——中途谁站起来、走到哪，是分镜的事，分镜从这一刻往后接着写。
 
@@ -84,7 +84,36 @@ node {baseDir}/scripts/novel-staging.mjs seed <script.json> --art <art.json> --o
 
 最重的三条：**后来才进来的人开场不在**；**剧本没写有别人就没有群演**；**只使用认出来的那些东西**。
 
+**画布**（本步产物落画布，不是最后一次性导出）：全部场次排完立刻生成 plan 并投影——
+
+```bash
+cd <输出目录>
+node {baseDir}/scripts/plan.mjs staging.json --out canvas-plan.json
+```
+
+```js
+canvas_apply({ planPath: '<输出目录>/canvas-plan.json', dryRun: true })  // 先看「将创建 N / 更新 M」
+canvas_apply({ planPath: '<输出目录>/canvas-plan.json' })                // 每场一张站位卡
+canvas_get({})   // 断言：⑤ 站位 分组里的 stage 节点数 == 场数，标题 EP01-S1 S02 站位 …
+```
+
+**不要手写 `canvas_put`**：节点由 `plan.mjs` 确定性产出（一场一个 `stage` 复合节点，key `staging:scenes[i]`）。节点数对不上（≠ 场数）就修 staging.json 重跑 plan，别手工补节点。
+
+重跑 plan 前确认 `staging.json` 已经是回写后的版本：`plan.mjs` 每次重读文件，但**拿改动前的旧 `canvas-plan.json` 重投会把画布上的拖动改回旧值**（plan 里的 `data` 是整张卡的真相）。
+
+**这里没有报告 page 节点**：站位卡上半是平面图（可拖）、下半是站位文本（可改），它就是画布上的报告；plan 只为每场出一张卡，`canvas_apply` 的节点数应**等于场数**。
+
+`data.items` 是 plan 按 `sceneId` 从 `locations[]` 取出来的（只保留 `name` / `plan` / `on`）。某个地点还没认图、items 是空的，`plan.mjs` 会直接报「还没认图」而不是投影一张空平面给你拖——先回 Step 2 认图。
+
 ### Step 4 — 校验 ⛔ 不能跳
+
+**画布上的改动不用手动搬**：Step 3 投影之后，人可能在画布上拖动过站位、点选改过坐站和朝向、改过站位文本。这些改的是 `node.params.data`，插件 `POST /canvas/node` 的 stage 回写会把 `places` / `extras` / `extrasWhere` / `why` 同步回 `source.path` 指的那一场（`scenes[i]`），不等导出、不等覆盖。
+
+```js
+canvas_pull({ apply: true })   // 照调一次即可：stage 节点目前没有可拉字段（编辑走 data，不走 fields）
+```
+
+`canvas_pull` 对 stage 是空操作（`source.fields` 为空），调它不报错、与其它 skill 的流程保持一致；**validate 读的永远是回写后的 staging.json**，不是投影时的旧快照。
 
 ```bash
 node {baseDir}/scripts/novel-staging.mjs validate <staging.json> --script <script.json> --art <art.json>
@@ -112,6 +141,8 @@ node {baseDir}/scripts/novel-staging.mjs render staging.json > staging-report.ht
 
 把导出的文件覆盖回 `staging.json`，**再跑一次 Step 4**。报告界面默认中文，`--lang en` 出英文界面（走位句改用认图时写的另一种语言名字）。图在别处就用 `--images <目录>` 指过去。
 
+**报告不进画布**：同一个 skill 在画布上已经有每场的站位卡（平面图可拖 + 站位文本可改），再嵌一份 `staging-report.html` 就是同一份数据画两遍，所以 plan 里没有 page 节点。`staging-report.html` 仍是给人看的默认可视交付，只是**不作为画布节点**；反过来，如果人在画布上拖过站位，这份 HTML 就是旧快照——以回写后的 `staging.json` 为准，需要最新报告就重跑 `render`（要投影到画布就跑 `plan.mjs`，重跑幂等，不会多出节点）。
+
 用户也可以用一句话要求调整（「把胡二爷挪到船头」）：照 `staging-pass.md`「按一句话调整」改，只动说到的人，再校验。
 
 ### Step 6 — 交给分镜
@@ -130,7 +161,8 @@ node {baseDir}/scripts/novel-staging.mjs blocking staging.json --lang en  # 英�
 ```
 <输出目录>/
 ├── staging-report.html            ← 默认主交付，双击打开，拖动调整并导出 JSON
-├── staging.json                   ← 工作数据，供校验、渲染和后续交接
+├── staging.json                   ← 工作数据，供校验、渲染、画布回写和后续交接
+├── canvas-plan.json               ← plan.mjs 产，喂 canvas_apply 投影到画布（不上画布的报告不进 plan）
 └── images/                        ← 本 skill 不写这个目录
     └── <地点名>-sheet.png          ← novel-art 的场景设定图放这儿，认图和报告都使用它
 ```
@@ -151,36 +183,29 @@ seed 吃 script.json，`--art` 给地点名字，`--outline` 给人物名字。n
 
 ## 画布产物（本 skill 与宿主画布的契约）
 
-本 skill 的产物要**按步骤逐步写到画布**，不是最后一次性导出。规则在同目录的
-`canvas.json` 里（机器可读），本节是给执行者的说明。
+机器可读的声明在同目录 `canvas.json`（节点粒度 / data schema / key 规则 / 回写键）。运行时**只有一个执行者**：
+`{baseDir}/scripts/plan.mjs` 把 staging.json 展开成 `canvas-plan.json`，由插件 `canvas_apply` 投影到画布
+（按 `key` 幂等，重跑同一份 plan 不产生重复节点）。逐 STEP 的动作写在 Step 3 / Step 4 / Step 5 的「画布」段里，这里不重复。
 
-**何时写**：第 5 步排完全部场次站位之后
-**写什么**：**每场一个 `stage` 复合节点**，标题 `EP01-S1 S02 站位`，分组 `⑤ 站位`
+四条规矩：
 
-每个节点都要带 `source` 数据坐标——它是双向同步的锚点：
+- **不再手写 `canvas_put`**，统一走 plan + `canvas_apply`——AI 只调 apply、核对数量，不渲染 plan、不拼路径。
+- 粒度：**一场 = 一个 `stage` 复合节点**（key `staging:scenes[i]`，标题 `EP01-S1 S02 站位`，分组 `⑤ 站位`）。
+  数据在 `node.params.data`：`scene`（`ep` / `scene` / `sceneId` / `lighting`）、`items`（从 `locations[]` 按 `sceneId` 匹配的 `{name, plan, on}`）、
+  `places`、`extras`、`extrasWhere`、`why`。
+- **没有报告 page 节点**：站位卡上半平面图（可拖）、下半站位文本（可改），它本身就是画布上的报告；
+  `staging-report.html` 仍然生成，但不上画布——同一份数据不画两遍（spec ⑤ 的节点总数是 9 = 场数）。
+- 双向同步：画布上拖动 / 点选改坐站朝向 / 改站位文本 → 插件 `POST /canvas/node` 的 stage 回写把
+  `places` / `extras` / `extrasWhere` / `why` 同步回 staging.json 的 `scenes[i]`（锚点就是节点的 `source`）。
+  Step 4 前照调 `canvas_pull({apply:true})`：对 stage 目前没有可拉字段（编辑走 `data`，不走 `fields`），不报错。
 
-```js
-canvas_put({ nodes: [{
-  kind: '…', title: '…', group: '…', content: '…',
-  editable: [/* 可改字段 */],
-  values: { /* 各字段当前值 */ },
-  source: { dataset: 'staging', path: 'scenes[0]', fields: ['places'] },
-}] })
-```
-
-**画布自己渲染平面图，不嵌 report.html**。节点 `data` 里放：
-
-- `items`：从 `locations[]` 按 `sceneId` 匹配取，每项 `{name, plan:[x1,y1,x2,y2], on}`（归一化 0–1）
-- `places`：本场的 `{name, present, item, side, along, posture, facing}`
-- `scene` / `extras` / `extrasWhere` / `why`
-
-画布渲染成：上半平面图（矩形 + 可拖的小人），下半站位文本。
-**拖动只改 `places`；改文本也改 `places`**——两个视图同一份数据。
-
-地点里的「可站可坐物件清单」（items）**不单独上画布**：它们是脚本从场景图认出来的，
-人不该手改——改了拖动就失准。只在站位节点内部当平面图的底稿用。
+**items 为什么不单独上画布**：它们是脚本从场景图认出来的，人不该手改——改了拖动就失准。
+只在站位卡内部当平面图的底稿用；要改就回 Step 2 重新认图。
 
 **为什么不是最后一次性导出**：用户在这一步就要逐条审读、改词；等全部做完再看已经晚了。
+
+**验收**：`canvas_get({})` 里 **⑤ 站位** 分组的 `stage` 节点数 **== staging.json 的场数**（样例《渡口》= 9），
+标题形如 `EP01-S1 S02 站位`；**没有 page 节点**。对不上就修 staging.json 重跑 plan，不要手工补/删节点。
 
 ## 边界
 
@@ -194,7 +219,7 @@ canvas_put({ nodes: [{
 node {baseDir}/scripts/selftest.mjs
 ```
 
-99 项断言，不调模型、不花额度。8 道质量门每一道都有击穿用例；平面几何、拖动落点、走位句、seed、报告（中英界面、转义、嵌图）都覆盖；还会单独拿嵌进页面的那份算法的源码重建一份，核对跟命令行算的一样。改完脚本先跑这个。
+157 项断言，不调模型、不花额度。8 道质量门每一道都有击穿用例；平面几何、拖动落点、走位句、seed、报告（中英界面、转义、嵌图）都覆盖；还会单独拿嵌进页面的那份算法的源码重建一份，核对跟命令行算的一样。`plan.mjs` 的节点粒度 / 标题与 key / items 按 `sceneId` 匹配 / 四个回写键的原样透传 / 两道校验器（含「不出 page 节点」）/ CLI 也有击穿用例。改完脚本先跑这个。
 
 ## 自带样例
 

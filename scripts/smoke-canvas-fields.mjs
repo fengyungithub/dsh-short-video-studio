@@ -109,6 +109,48 @@ console.log('# 5 生成按钮：无提示词 / 非媒体节点被拒')
   ok(formGen.status === 400, 'form 节点不支持直接生成 → 400', await formGen.text())
 }
 
+console.log('# 6 stage 节点：拖动改 data.places → 写回 staging.json')
+{
+  const staging = { scenes: [{ ep: 1, scene: 1, sceneId: 'S01', lighting: '晨雾', places: [{ name: 'A', present: true, item: '桌', side: 'on', along: 0.5, posture: 'sit', facing: 'north' }], extras: 0, why: 'w' }] }
+  writeFileSync(join(ws, 'out', 'stage.json'), JSON.stringify(staging, null, 2))
+  const stagePlan = { schemaVersion: 1, skill: 'novel-staging', dataset: { name: 'staging', path: 'out/stage.json' }, nodes: [{
+    key: 'staging:scenes[0]', kind: 'stage', title: 'EP01-S1 S01 站位', group: '⑤ 站位', source: { path: 'scenes[0]' },
+    data: { scene: { ep: 1, scene: 1, sceneId: 'S01', lighting: '晨雾' }, items: [{ name: '桌', plan: [0, 0, 1, 1], on: true }], places: staging.scenes[0].places, extras: 0, why: 'w' },
+  }] }
+  const r = await call('canvas_apply', { plan: stagePlan })
+  ok(r.ok === true, 'stage plan 投影成功', r.error)
+  const p = JSON.parse(readFileSync(projectFile, 'utf8'))
+  const stageNode = p.nodes.find((n) => n.kind === 'stage')
+  const changed = JSON.parse(JSON.stringify(stageNode.params.data))
+  changed.places[0].posture = 'stand'
+  changed.places[0].facing = 'south'
+  const nodeRes = await fetch(`${base}/api/canvas/node?sessionId=${SID}&workspaceId=w`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-dsh-svs-token': token },
+    body: JSON.stringify({ id: stageNode.id, params: { ...stageNode.params, data: changed } }),
+  })
+  ok(nodeRes.status === 200, 'POST /canvas/node 成功', await nodeRes.text())
+  const json = JSON.parse(readFileSync(join(ws, 'out', 'stage.json'), 'utf8'))
+  ok(json.scenes[0].places[0].posture === 'stand' && json.scenes[0].places[0].facing === 'south', 'staging.json 已回写站位', JSON.stringify(json.scenes[0].places[0]))
+}
+
+console.log('# 7 json 字段：数组/对象整体回写')
+{
+  writeFileSync(join(ws, 'out', 'json.json'), JSON.stringify({ scene: { flow: [{ action: 'a' }] } }, null, 2))
+  const jsonPlan = { schemaVersion: 1, skill: 'novel-script', dataset: { name: 'json', path: 'out/json.json' }, nodes: [{
+    key: 'json:0', kind: 'form', title: 'JSON 卡', group: 'g', source: { path: 'scene' },
+    fields: [{ key: 'flow', label: 'flow', type: 'json', path: 'flow', editable: true, rows: 8 }],
+    values: { flow: [{ action: 'a' }] },
+  }] }
+  const applied = await call('canvas_apply', { plan: jsonPlan })
+  ok(applied.ok === true, 'json 字段 plan 投影成功', applied.error)
+  const p = JSON.parse(readFileSync(projectFile, 'utf8'))
+  const node = p.nodes.find((n) => n.params?.key === 'json:0')
+  const r = await post(`/canvas/node/${node.id}/fields`, { changes: { flow: [{ action: 'b' }] } })
+  ok(r.status === 200, 'json 字段 200', await r.text())
+  const json = JSON.parse(readFileSync(join(ws, 'out', 'json.json'), 'utf8'))
+  ok(json.scene.flow?.[0]?.action === 'b', 'JSON 数组整体回写', JSON.stringify(json))
+}
+
 server.close()
 console.log(`\n${passed} 通过 / ${failed} 失败`)
 if (failed) process.exit(1)
