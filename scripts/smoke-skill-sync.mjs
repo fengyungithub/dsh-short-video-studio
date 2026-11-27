@@ -12,7 +12,7 @@
 const { _internals } = await import('../lib/index.js')
 const decide = _internals.skillSyncDecision
 const { join } = await import('node:path')
-const { existsSync, readdirSync } = await import('node:fs')
+const { existsSync, readdirSync, readFileSync } = await import('node:fs')
 const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs')
 const { tmpdir } = await import('node:os')
 const { dirname } = await import('node:path')
@@ -131,6 +131,10 @@ console.log('[5] 端到端：apply() 是否真的不写 ~/.dsh/skills')
       .filter((d) => d.isDirectory()).map((d) => d.name).sort()
     const got = [...installed].sort()
     ok('  装出来的 = <包>/skills/ 的目录集合', JSON.stringify(got) === JSON.stringify(src), `期望 ${src.join(',')} / 实得 ${got.join(',')}`)
+    const sb = join(on.skillsDir, 'novel-storyboard')
+    ok('  副本里有 canvas.json（画布投影契约）', existsSync(join(sb, 'canvas.json')))
+    ok('  副本里有 plan.mjs（确定性 plan 生成器）', existsSync(join(sb, 'scripts', 'plan.mjs')))
+    ok('  副本 SKILL.md 含画布步骤（不是旧版附录）', readFileSync(join(sb, 'SKILL.md'), 'utf8').includes('canvas_apply'))
   }
 
   process.env.HOME = SAVE_HOME

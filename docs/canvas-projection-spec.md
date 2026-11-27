@@ -1,6 +1,10 @@
 # 画布投影规格（按制片流程逐 skill 确认）
 
 > 每个 skill 决定何时写、写什么、依赖谁；插件只记类型 / 参数 / 元数据 / 依赖。
+>
+> **v1.24**：下表的「报告节点」统一改用 `kind: page`（`report` 保留为旧别名，旧节点照常渲染）；
+> 结构化产物（分集梗概 / 场次卡 / 段卡）用 `kind: form`（字段级可编辑 + `source` 坐标）。
+> `novel-storyboard` 已按新机制落地（`scripts/plan.mjs` + `canvas_apply`），其余 skill 待迁移。
 
 ## ① novel-outline（改编大纲）
 | 节点 | 数量 | 内容 | 可改 |

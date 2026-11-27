@@ -62,6 +62,61 @@ const PROJECT = {
     { id: 'n-scene', kind: 'image', title: '场景卡 · 发射台', group: '场景', status: 'ready', order: 3, media: 'demo/scene.png', params: { capability: 'image.text2image', width: 1344, height: 768 } },
     { id: 'n-shot', kind: 'video', title: 'S01 片段', group: '场景', status: 'pending', order: 4, media: 'demo/shot.mp4' },
     { id: 'n-fail', kind: 'image', title: 'S02 片段', group: '场景', status: 'failed', order: 5, error: 'ComfyUI 连接超时（样例数据）' },
+    // 复合节点（v1.23）：站位卡（平面图 + 可拖 + 坐站/朝向/托盘）与角色卡（图组 + 分层字段）
+    {
+      id: 'n-stage', kind: 'stage', title: 'EP01-S1 S02 站位', group: '站位', status: 'ready', order: 6,
+      params: {
+        data: {
+          scene: { ep: 1, scene: 1, sceneId: 'S02', lighting: '浓雾清晨' },
+          items: [
+            { name: '靠岸的渡船', plan: [0.12, 0.02, 0.38, 0.3], on: true },
+            { name: '栈桥岸端', plan: [0.42, 0.46, 0.58, 0.8], on: true },
+            { name: '岸端土坡', plan: [0.1, 0.84, 0.9, 0.98], on: true },
+          ],
+          places: [
+            { name: '沈知微', present: true, item: '岸端土坡', side: 'on', along: 0.5, posture: 'stand', facing: 'north' },
+            { name: '老周', present: true, item: '靠岸的渡船', side: 'on', along: 0.5, posture: 'sit', facing: 'south' },
+            { name: '胡二爷', present: false, item: null, side: null, along: null, posture: null, facing: null },
+          ],
+          extras: 0, extrasWhere: null,
+          why: '冷开场沈知微在岸边土路上跑来，老周蹲在船头抽旱烟；胡二爷后赶到，开场不在。',
+        },
+      },
+    },
+    {
+      id: 'n-char', kind: 'character', title: '沈知微 角色卡', group: '角色', status: 'ready', order: 7,
+      params: {
+        data: {
+          name: '沈知微',
+          oneLiner: '十九岁，抱着一只旧皮箱独自过河北上。',
+          appearanceText: '身形单薄，习惯性地往内缩。梳两条长辫，辫梢系着褪色的红绳。',
+          layers: {
+            face: { text: '麦色的脸，圆脸，眉眼弯弯', source: 'stated' },
+            hair: { text: '一条粗辫盘在脑后', source: 'stated' },
+            build: { text: '身形单薄，站得结实挺直', source: 'inferred' },
+          },
+          voice: { timbre: '轻而带气声的年轻女声' },
+          views: [{ id: 'front-full', media: 'demo/scene.png', v: 1 }],
+          prompt: 'A slender nineteen-year-old Chinese girl of the 1930s…',
+        },
+      },
+    },
+    {
+      id: 'n-form', kind: 'form', title: 'E01-01 分镜段', group: '分镜', status: 'ready', order: 9,
+      params: {
+        key: 'storyboard:episodes[0].segments[0]', layout: 'segment',
+        source: { dataset: 'storyboard', path: 'episodes[0].segments[0]' },
+        fields: [
+          { key: 'h3Prompt', label: 'H3 视频提示词', type: 'markdown', path: 'h3Prompt', editable: true, rows: 6 },
+          { key: 'blocking', label: '开场走位', type: 'text', path: 'blocking', editable: true },
+          { key: 'cuts', label: '本段的切（只读）', type: 'list', path: 'cuts', editable: false, item: { title: '#{{index}} · {{size}}', body: '{{frame}}' } },
+          { key: 'duration', label: '总时长', type: 'derived', editable: false },
+        ],
+        values: { h3Prompt: '原始提示词', blocking: '她站在岸边', cuts: [{ size: 'medium', frame: '中景' }, { size: 'wide', frame: '大远景' }] },
+        base: { h3Prompt: { hash: 'sha256:x', rev: 0 }, blocking: { hash: 'sha256:y', rev: 0 } },
+        dirty: ['h3Prompt'], derived: { duration: '15s' },
+      },
+    },
     { id: 'n-frame', kind: 'image', title: 'S01 检查帧', group: 'ungrouped', status: 'ready', order: 6, media: 'demo/frame.png', params: { capability: 'image.from_video' } },
     {
       id: 'n-prompt', kind: 'text', title: 'S01 片段 提示词（分档）', group: '角色', status: 'ready', order: 8,
@@ -124,6 +179,18 @@ const server = createServer((req, res) => {
     jsonRes(res, 200, { ok: true, assets: assets.map((a) => ({ ...a, displayName: a.name, displayState: a.state })) })
     return
   }
+  if (req.method === 'POST' && /^api\/canvas\/node\/[^/]+\/fields$/.test(rel)) {
+    let raw = ''
+    req.on('data', (c) => { raw += c })
+    req.on('end', () => {
+      let body = {}
+      try { body = JSON.parse(raw || '{}') } catch { body = {} }
+      const node = PROJECT.nodes.find((n) => n.id === 'n-form')
+      const values = { ...(node.params.values || {}), ...(body.changes || {}) }
+      jsonRes(res, 200, { ok: true, changed: true, node: { ...node, params: { ...node.params, values, dirty: [] } } })
+    })
+    return
+  }
   if (rel === 'media') { res.writeHead(200, { 'content-type': 'image/png' }).end(PNG); return }
   const file = rel === '' ? 'index.html' : normalize(rel)
   const full = join(STUDIO, file)
@@ -169,11 +236,26 @@ async function openDetail(p, nodeId) {
     const x = document.querySelector('.detail-dialog .dialog-x')
     if (x) x.click()
   })
-  await p.evaluate((id) => {
+  const found = await p.evaluate((id) => {
     const c = document.querySelector(`.node-thumb[data-node-id="${id}"]`)
-    if (c) c.click()
+    if (c) { c.click(); return true }
+    return false
   }, nodeId)
-  await p.waitForSelector('.detail-dialog .node', { timeout: 5000 })
+  if (!found) console.warn('[preview] thumb missing:', nodeId)
+  try {
+    await p.waitForSelector('.detail-dialog .node', { timeout: 5000 })
+  } catch (e) {
+    const dbg = await p.evaluate((id) => ({
+      hosts: document.querySelectorAll('.dialog-host').length,
+      detail: document.querySelectorAll('.detail-dialog').length,
+      nodes: document.querySelectorAll('.detail-dialog .node').length,
+      body: document.querySelector('.detail-dialog .dialog-body')?.innerHTML?.slice(0, 300) || '',
+      thumb: !!document.querySelector(`.node-thumb[data-node-id="${id}"]`),
+      err: window.__lastPreviewError || '',
+    }), nodeId)
+    console.warn('[preview] openDetail failed:', nodeId, JSON.stringify(dbg))
+    throw e
+  }
 }
 async function closeDetail(p) {
   await p.evaluate(() => {
@@ -189,6 +271,7 @@ try {
   for (const theme of themes) {
     console.log(`\n[${theme}] ?theme=${theme}`)
     const p = await browser.newPage()
+  p.on('pageerror', (e) => console.error('[pageerror]', e?.message || String(e)))
     await p.setViewport({ width: 1100, height: 2200, deviceScaleFactor: 1 })
     await p.goto(`${PAGE}&theme=${theme}`, { waitUntil: 'networkidle0' })
     await p.waitForSelector('.node-thumb', { timeout: 10000 })
@@ -618,6 +701,105 @@ try {
       const info = await detailOf(id)
       ok(`${want} 节点 ${id} 详情里有「入库」按钮`, info.buttons.includes('入库'), JSON.stringify(info))
     }
+    // 复合节点（v1.23）：站位卡与角色卡必须真的渲染出结构，不能退化成「（空）」文本节点
+    await openDetail(p, 'n-stage')
+    const stageInfo = await p.evaluate(() => {
+      const card = document.querySelector('.detail-dialog .node')
+      if (!card) return { missing: true }
+      return {
+        plane: !!card.querySelector('.stage-plane'),
+        itemRects: card.querySelectorAll('.stage-item').length,
+        tokens: card.querySelectorAll('.stage-token').length,
+        ctl: !!card.querySelector('.stage-ctl'),
+        tray: !!card.querySelector('.stage-tray'),
+        zoom: !!card.querySelector('.stage-zoom'),
+        text: !!card.querySelector('.stage-text'),
+        emptyText: /（空）/.test(card.querySelector('.node-body')?.textContent || ''),
+      }
+    })
+    await closeDetail(p)
+    ok('站位卡渲染平面图（不是退化成文本节点）', stageInfo.plane && !stageInfo.emptyText, JSON.stringify(stageInfo))
+    ok('站位卡画出物件矩形', stageInfo.itemRects >= 3, `实际 ${stageInfo.itemRects}`)
+    ok('站位卡画出在场的人（含朝向箭头）', stageInfo.tokens >= 2, `实际 ${stageInfo.tokens}`)
+    ok('站位卡有坐站/朝向控制条', stageInfo.ctl, JSON.stringify(stageInfo))
+    ok('站位卡有场外托盘（不在场的人）', stageInfo.tray, JSON.stringify(stageInfo))
+    ok('站位卡有缩放控件', stageInfo.zoom, JSON.stringify(stageInfo))
+    ok('站位卡有可编辑站位文本', stageInfo.text, JSON.stringify(stageInfo))
+
+    // 点一个人 → 控制条要出现坐站两档与 8 个朝向
+    await openDetail(p, 'n-stage')
+    const ctlDetail = await p.evaluate(() => {
+      const card = document.querySelector('.detail-dialog .node')
+      const tok = card.querySelector('.stage-token')
+      if (tok) tok.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+      const ctl = card.querySelector('.stage-ctl')
+      return {
+        postureBtns: ctl ? [...ctl.querySelectorAll('.stage-seg button')].map((b) => b.textContent.trim()) : [],
+        facingBtns: ctl ? ctl.querySelectorAll('.stage-facings button').length : 0,
+        hasOut: !!(ctl && ctl.querySelector('.stage-out')),
+      }
+    })
+    await closeDetail(p)
+    ok('点选后出现「坐着/站着」两档', ctlDetail.postureBtns.length === 2, JSON.stringify(ctlDetail.postureBtns))
+    ok('点选后出现 8 向朝向按钮', ctlDetail.facingBtns === 8, `实际 ${ctlDetail.facingBtns}`)
+    ok('点选后可「移出：开场不在」', ctlDetail.hasOut, JSON.stringify(ctlDetail))
+
+    await openDetail(p, 'n-char')
+    const charInfo = await p.evaluate(() => {
+      const card = document.querySelector('.detail-dialog .node')
+      if (!card) return { missing: true }
+      return {
+        views: card.querySelectorAll('.char-view').length,
+        layers: card.querySelectorAll('.char-layer').length,
+        hasSrcTag: !!card.querySelector('.char-layer-src'),
+        hasAppearanceRo: !!card.querySelector('.char-appearance-ro'),
+        hasPrompt: !!card.querySelector('.char-prompt'),
+        emptyText: /（空）/.test(card.querySelector('.node-body')?.textContent || ''),
+      }
+    })
+    await closeDetail(p)
+    ok('角色卡渲染图组（不是退化成文本节点）', charInfo.views >= 1 && !charInfo.emptyText, JSON.stringify(charInfo))
+    ok('角色卡渲染分层字段', charInfo.layers >= 3, `实际 ${charInfo.layers}`)
+    ok('角色卡标出字段来源（你说的/推断/默认）', charInfo.hasSrcTag, JSON.stringify(charInfo))
+    ok('角色卡有只读的外形散文', charInfo.hasAppearanceRo, JSON.stringify(charInfo))
+    ok('角色卡有可编辑的出图提示词', charInfo.hasPrompt, JSON.stringify(charInfo))
+
+    // 字段卡（kind=form）：可编辑字段 / 只读列表 / 派生值，改字段走 /fields 路由
+    const fieldPosts = []
+    p.on('request', (r) => {
+      if (r.method() === 'POST' && /\/canvas\/node\/[^/]+\/fields/.test(r.url())) fieldPosts.push(r.postData() || '')
+    })
+    await openDetail(p, 'n-form')
+    const formInfo = await p.evaluate(() => {
+      const card = document.querySelector('.detail-dialog .node .form-card')
+      if (!card) return { missing: true }
+      return {
+        fields: card.querySelectorAll('.form-field').length,
+        textareas: card.querySelectorAll('.field-textarea').length,
+        listItems: card.querySelectorAll('.form-list-item').length,
+        derived: (card.querySelector('.form-derived') || {}).textContent || '',
+        sync: (card.querySelector('.sync-badge') || {}).textContent || '',
+        editableCount: card.querySelectorAll('textarea.field-textarea, input.field-input, select.field-input').length,
+      }
+    })
+    await closeDetail(p)
+    ok('字段卡渲染字段行（不是退化成文本）', !formInfo.missing && formInfo.fields === 4, JSON.stringify(formInfo))
+    ok('字段卡给出可编辑控件（提示词/走位）', formInfo.editableCount >= 2, JSON.stringify(formInfo))
+    ok('字段卡把切清单渲染成只读列表', formInfo.listItems === 2, JSON.stringify(formInfo))
+    ok('字段卡显示派生总时长', formInfo.derived.includes('15'), JSON.stringify(formInfo))
+    ok('字段卡显示同步状态（dirty）', formInfo.sync.includes('未同步'), JSON.stringify(formInfo))
+
+    await openDetail(p, 'n-form')
+    await p.evaluate(() => {
+      const ta = document.querySelector('.detail-dialog .node .form-field[data-field-key="h3Prompt"] textarea')
+      ta.value = '画布改后的提示词'
+      ta.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await new Promise((r) => setTimeout(r, 600))
+    await closeDetail(p)
+    ok('改字段走 POST /fields（不是整段 /canvas/node）', fieldPosts.length === 1, JSON.stringify(fieldPosts))
+    ok('请求体只带改动字段', fieldPosts[0] && fieldPosts[0].includes('"h3Prompt"') && fieldPosts[0].includes('画布改后的提示词'), fieldPosts[0] || '')
+
     const failedInfo = await detailOf('n-fail')
     ok('生成失败的图节点也仍有入库按钮（入库只看节点类型，不看生成状态）', failedInfo.buttons.includes('入库'), JSON.stringify(failedInfo))
 

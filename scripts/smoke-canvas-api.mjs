@@ -49,12 +49,13 @@ console.log('# 1 三件套都注册了')
 ok(typeof T.canvas_put === 'object', 'canvas_put 存在')
 ok(typeof T.canvas_pull === 'object', 'canvas_pull 存在')
 ok(typeof T.canvas_get === 'object', 'canvas_get 存在')
+ok(typeof T.canvas_apply === 'object', 'canvas_apply 存在（plan 投影入口）')
 
 console.log('# 2 旧的 10 个写入工具已下线')
 // 注：canvas_write_prompt_bank / canvas_get_prompt 是**保留**的专职工具
 // （分档提示词库被生成链路深度依赖：comfy_generate_video 的 prompt_node 按档读取），
 // 不属于"画布写入"的合并范围。
-for (const n of ['canvas_apply', 'canvas_write_node', 'canvas_add_media', 'canvas_embed_report',
+for (const n of ['canvas_write_node', 'canvas_add_media', 'canvas_embed_report',
   'canvas_pair_prompt', 'canvas_group_nodes', 'canvas_reorder',
   'canvas_import_dataset', 'canvas_export_dataset']) {
   ok(T[n] === undefined, `${n} 已下线`)
@@ -68,7 +69,7 @@ console.log('# 3 写入六种类型 + 依赖声明')
       { kind: 'text', title: '角色卡', group: '角色', content: '沈知微', editable: ['oneLiner'], values: { oneLiner: '十九岁女学生' } },
       { kind: 'image', title: 'f1', group: '分镜', path: 'src/a.png', depends_on: [], editable: ['frame'], values: { frame: '中景，浓雾' } },
       { kind: 'video', title: 'E01-01', group: '分镜', path: 'src/a.mp4', depends_on: [], editable: ['blocking'], readonly: ['h3Prompt'] },
-      { kind: 'report', title: '大纲报告', group: '角色', html: 'src/report.html', height: 800 },
+      { kind: 'page', title: '大纲报告', group: '角色', html: 'src/report.html', height: 800 },
       { kind: 'table', title: '爽点表', group: '角色', content: '| a | b |' },
     ],
   })
@@ -122,12 +123,13 @@ console.log('# 7 拒绝非法输入')
   ok(r3.ok === false && /不存在/.test(r3.nodes[0].error), '媒体文件不存在被拒')
 }
 
-console.log('# 8 report 节点被拷进 canvas 目录')
+console.log('# 8 page 节点被拷进 canvas 目录（report 旧名兼容）')
 {
   const all = (await call('canvas_get', {})).nodes
   const rep = all.find((n) => n.title === '大纲报告')
-  const r = await call('canvas_get', { nodeId: rep.id })
-  ok(true, 'report 节点可读')
+  const full = (await call('canvas_get_node', { nodeId: rep.id })).node
+  ok(full.kind === 'page', `旧 report 写入归一为 page（实际 ${full.kind}）`)
+  ok(/^canvas\//.test(full.params?.page?.file || ''), `page.file 在 canvas/ 下（${full.params?.page?.file}）`)
 }
 
 console.log('# 9 dryRun 不写')

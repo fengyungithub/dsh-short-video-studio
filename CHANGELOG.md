@@ -5,6 +5,24 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 画布优先落地：`canvas_apply` / `form` 字段卡 / `page` 节点 / 字段级回写
+
+**用户问题**：skill 会生成 JSON / report.html，但画布上没有节点；画布上也没法改字段、改完也不回原始数据。
+
+**这一版落地的机制**（详见 `docs/canvas-first-projection-design.md`）：
+
+- **`canvas_apply`**：读 skill 产出的 `canvas-plan.json` → 校验 / 注册数据集 / 按稳定 `key` 幂等 upsert / 算字段基线。重跑同一 plan 全 `unchanged`；dryRun 先看 diff；报告 HTML 缺失显式失败。
+- **`form` 节点**：字段级 schema + `values` / `base` / `dirty` / `derived`。段卡、场次卡、分集梗概等结构化产物用它；`list`（切）、`derived`（总时长）只读，文本类字段可直接改。
+- **`page` 节点**：原 `report` 收敛为 `page`（旧 kind / 旧 `params.report` 兼容，写入归一为 page）；「报告」只是页面的一种用途。
+- **字段级回写**：`POST /canvas/node/<id>/fields` 只写 `editable` 字段，按 `baseHash` 检测冲突（409 返回 base/canvas/json 三方值），`force` 显式覆盖；`canvas_pull({apply:true})` 在校验前把 dirty 字段写回 JSON。
+- **媒体卡**：无媒体时显示提示词 +「生成」；有媒体时显示媒体 + 折叠提示词 +「重生成」，按钮直连生成工具（`POST /canvas/node/<id>/generate`）。
+- **storyboard 试点**：`skills/novel-storyboard/scripts/plan.mjs` 产 10 段卡 + 1 报告页；SKILL.md 的画布动作进真实 Step 2/3/4，不再手写 `canvas_put`。
+- **安装链路**：旧版无 `contentHash` 的 skill 安装戳不再永远「保守不覆盖」——先备份到 `~/.dsh/skills/.backup/` 再升级（否则新画布契约永远到不了用户机器）。
+
+**测试**：新增 `smoke-canvas-apply`（22）/ `smoke-canvas-fields`（13）；`preview-canvas --assert` 135 项；`npm run smoke` 全量通过。
+
+**还没做**：其余 5 个 skill 迁移、数组字段逐行编辑、结构编辑、批准指纹绑定（P2/P3）。
+
 ### Unreleased — `content.some` 的真根因：`output.render` 返回裸字符串
 
 **症状**：`canvas_put` / `canvas_apply` 等工具调用后报

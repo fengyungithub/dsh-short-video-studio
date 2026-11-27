@@ -1,32 +1,100 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "skill": "novel-storyboard",
   "dataset": "storyboard",
-  "note": "分镜 → 画布段卡。**每段一个节点（10 个），该段的 2–4 个切内嵌在卡里**，不单独建节点——因为一段就是一次视频生成，切是段内的剪切。段卡上有 h3Prompt / 走位 / 环境声 / 音乐（可改）+ 该段的切清单（每切的出图提示词/景别/运镜/时长，可改）。",
-  "units": [
+  "note": "分镜 → 画布段卡 + 报告页。**运行时执行者只有一个：scripts/plan.mjs 产 canvas-plan.json，插件 canvas_apply 投影**；本文件是人读契约 + lint 输入，插件不执行这里的模板，AI 也不手写节点。粒度：**每段一个 form 节点**（一段 = 一次视频生成），该段的切（cuts）是卡里的只读列表字段、不拆节点；报告一个 page 节点。字段值来自 storyboard.json（episodes[].segments[]），派生总时长由 cuts 求和。",
+  "plan": {
+    "generator": "{baseDir}/scripts/plan.mjs",
+    "cli": "node {baseDir}/scripts/plan.mjs <storyboard.json> --out <输出目录>/canvas-plan.json [--dataset <相对路径>] [--html <报告HTML>]",
+    "out": "canvas-plan.json",
+    "apply": "canvas_apply({ planPath, dryRun })",
+    "pullStep": "Step 3",
+    "pull": "canvas_pull({ apply: true })"
+  },
+  "groupOrder": ["⑥ 分镜", "⑥ 分镜报告"],
+  "nodes": [
     {
       "id": "segment-card",
-      "step": "Step 6",
+      "step": "Step 2",
       "each": "episodes[].segments",
-      "kind": "text",
-      "title": "{{id}} 片段",
+      "kind": "form",
+      "layout": "segment",
+      "key": "storyboard:episodes[{{epi}}].segments[{{si}}]",
+      "title": "{{id}} 分镜段",
       "group": "⑥ 分镜",
       "source": {
-        "path": "episodes[{{epi}}].segments[{{si}}]",
-        "fields": ["h3Prompt", "blocking", "soundscape", "music"]
+        "path": "episodes[{{epi}}].segments[{{si}}]"
       },
-      "render": "**开场走位**：{{blocking}}\n\n**环境声**：{{soundscape}}\n**音乐**：{{music}}\n\n**视频提示词（h3Prompt）**：\n{{h3Prompt}}\n\n**本段的切**：\n{{_cutLines}}",
-      "note": "切渲染成「1. f1｜medium / Tracking Shot / 3s｜中景，浓雾清晨…」。段的 h3Prompt 里的 Picture 对齐指令由切点推导，改切时长会影响它——这是 skill 内部的一致性约束，validate 会查。"
+      "fields": [
+        {
+          "key": "h3Prompt",
+          "label": "H3 视频提示词",
+          "type": "markdown",
+          "path": "h3Prompt",
+          "editable": true,
+          "rows": 14
+        },
+        {
+          "key": "blocking",
+          "label": "开场走位",
+          "type": "text",
+          "path": "blocking",
+          "editable": true,
+          "rows": 3
+        },
+        {
+          "key": "soundscape",
+          "label": "环境声",
+          "type": "text",
+          "path": "soundscape",
+          "editable": true,
+          "rows": 2
+        },
+        {
+          "key": "music",
+          "label": "音乐",
+          "type": "text",
+          "path": "music",
+          "editable": true,
+          "rows": 2
+        },
+        {
+          "key": "cuts",
+          "label": "本段的切（只读）",
+          "type": "list",
+          "path": "cuts",
+          "editable": false,
+          "item": {
+            "title": "#{{index}} · {{size}} / {{camera}} / {{seconds}}s",
+            "body": "{{frame}}"
+          }
+        },
+        {
+          "key": "duration",
+          "label": "总时长",
+          "type": "derived",
+          "editable": false,
+          "derive": "sum(cuts[].seconds)"
+        }
+      ],
+      "values": ["h3Prompt", "blocking", "soundscape", "music"],
+      "optional": ["music"],
+      "derived": ["duration"],
+      "note": "字段按**该段数据里真实存在的路径**声明：四个可编辑字段里 `music` 是可选（schema 里「有配乐再写」），没有配乐的段不声明这一栏——声明了取不到路径的字段，canvas_apply 会以「字段路径取不到」失败。可编辑字段人审时直接改（改完 Step 3 前 canvas_pull 回写 storyboard.json）；cuts 只读、按 `#序号 · 景别 / 运镜 / 秒数` 逐行渲染；duration 由切秒数求和派生，不手填。h3Prompt 里的对齐指令（`Picture k aligns with the X.XX-second mark`）由切点推导——改切时长会让它失效，validate 会查这一致性。"
     },
     {
-      "id": "storyboard-report",
-      "step": "Step 8",
-      "kind": "report",
+      "id": "page",
+      "step": "Step 4",
+      "kind": "page",
+      "key": "storyboard:page",
       "title": "⑥ 分镜报告",
-      "group": "⑥ 分镜",
-      "globs": ["*storyboard*-report.html", "reports/storyboard.html"],
-      "height": 1200,
-      "note": "整份报告嵌入（分镜节奏带 / 分集分镜表 / 生成批次单 / 配音对齐单 / 18 道质量门 / 导出 JSON）。只读。"
+      "group": "⑥ 分镜报告",
+      "page": {
+        "globs": ["*storyboard*-report.html", "reports/storyboard.html"],
+        "height": 1200
+      },
+      "meta": { "readonly": true },
+      "note": "整份报告嵌入（分镜节奏带 / 分集分镜表 / 生成批次单 / 配音对齐单 / 18 道质量门 / 导出 JSON）。只读。节点永远在、不许省略：plan.mjs 给了 --html 就写 page.file（**不设 optional，文件缺失即硬错误**）；否则保留 globs + `optional:true`——Step 2 报告还没 render 时 canvas_apply 记一条 warning 跳过该节点，段卡照常投影，Step 4 用 --html 重跑补上。"
     }
   ]
 }

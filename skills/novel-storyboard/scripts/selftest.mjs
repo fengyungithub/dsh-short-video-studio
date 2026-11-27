@@ -38,6 +38,7 @@ import {
   slug,
   validateStoryboard,
 } from './novel-storyboard.mjs';
+import { buildPlan, validatePlan, validatePlanAgainst } from './plan.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const FIXTURE = JSON.parse(readFileSync(join(here, '../examples/渡口-storyboard.json'), 'utf8'));
@@ -58,6 +59,10 @@ function eq(actual, expected, label) {
 }
 const clone = (x) => structuredClone(x);
 const gate = (doc, id, ctx = CTX) => gateReport(doc, ctx).find((g) => g.id === id);
+/** 断言 fn 会抛错（抛错内容不参与断言，具体信息由调用方的 ok 标签说明）。 */
+function throws(fn) {
+  try { fn(); return false; } catch { return true; }
+}
 
 /* ---------------- expandScript ---------------- */
 
@@ -929,4 +934,106 @@ ok(html.includes('老周'), 'html 里 ID 换成名字');
   ok(renderMarkdown(doc, CTX).includes('| ots-shot-reverse |'), '不挂卡库时配方列退回裸 id');
   ok(renderMarkdown(FIXTURE, CTX).includes('| — |'), '没引用配方的切在配方列写 —');
 }
+/* ---------------- 画布投影计划（plan.mjs） ---------------- */
+/*
+ * plan 是「skill 产 plan、插件只 apply」那一半的产物：确定性、可快照。
+ * 这里对账三件事——节点数/粒度、字段值与派生、校验器真的会拦。
+ */
+
+{
+  const opts = { datasetPath: 'work/渡口-storyboard.json' };
+  const plan = buildPlan(FIXTURE, opts);
+  const forms = plan.nodes.filter((n) => n.kind === 'form');
+  const pages = plan.nodes.filter((n) => n.kind === 'page');
+  const segCount = FIXTURE.episodes.reduce((n, ep) => n + ep.segments.length, 0);
+
+  eq(plan.schemaVersion, 1, 'plan schemaVersion 是 1');
+  eq(plan.skill, 'novel-storyboard', 'plan 声明 skill 名');
+  eq(plan.dataset.name, 'storyboard', 'plan 数据集名是 storyboard');
+  eq(plan.dataset.path, 'work/渡口-storyboard.json', 'plan 数据集路径原样透传（正斜杠）');
+  eq(plan.nodes.length, segCount + 1, '节点数 = 段数 + 1 个报告页');
+  eq(forms.length, segCount, '每段一个 form 节点（不拆切）');
+  eq(pages.length, 1, 'page 节点恰好一个——找不到 HTML 也不许丢');
+  eq(new Set(plan.nodes.map((n) => n.key)).size, plan.nodes.length, 'plan 的 key 全唯一');
+
+  const first = forms[0];
+  eq(first.key, 'storyboard:episodes[0].segments[0]', '段卡 key 用数组下标');
+  eq(first.title, 'E01-01 分镜段', '段卡标题 = 段号 + 分镜段');
+  eq(first.group, '⑥ 分镜', '段卡分组');
+  eq(first.layout, 'segment', '段卡布局是 segment');
+  eq(first.source.path, 'episodes[0].segments[0]', '段卡 source 坐标指向该段');
+  eq(first.fields.map((f) => f.key).join(','), 'h3Prompt,blocking,soundscape,music,cuts,duration', '段卡字段齐全且有序');
+
+  // music 是可选字段：数据里没有这个键的段就不声明它——
+  // 否则 canvas_apply 会在「字段路径取不到：缺键 music」上直接失败。
+  const noMusic = forms.find((n) => n.key === 'storyboard:episodes[0].segments[1]');
+  ok(!noMusic.fields.some((f) => f.key === 'music'), '没有配乐的段不声明 music 字段（apply 才不会失败）');
+  ok(!('music' in noMusic.values), '没有配乐的段 values 里也没有 music');
+  eq(forms.filter((n) => n.fields.some((f) => f.key === 'music')).length, 4, '样例里 4 段有配乐，各自声明 music');
+
+  const seg0 = FIXTURE.episodes[0].segments[0];
+  for (const k of ['h3Prompt', 'blocking', 'soundscape', 'music']) eq(first.values[k], seg0[k], `values.${k} 取自该段`);
+  eq(first.derived.duration, segSeconds(seg0), 'derived.duration 由 cut 秒数求和');
+  const total = forms.reduce((n, x) => n + x.derived.duration, 0);
+  eq(Math.round(total * 10) / 10, 119, '全片派生总时长 119s（样例基准）');
+  eq(first.fields.find((f) => f.key === 'cuts').item.title, '#{{index}} · {{size}} / {{camera}} / {{seconds}}s', 'cuts 行模板固定（不展开成节点）');
+  eq(first.meta.segment, 'E01-01', 'meta 带段号');
+
+  // page：默认留 globs，--html 时写 page.file
+  eq(plan.nodes[plan.nodes.length - 1].key, 'storyboard:page', '报告节点 key 固定');
+  ok(Array.isArray(plan.nodes[plan.nodes.length - 1].page.globs), '不给 --html 时保留 globs');
+  eq(plan.nodes[plan.nodes.length - 1].page.optional, true, 'Step 2 的 page 是 optional（报告还没生成也能投影段卡）');
+  const withHtml = buildPlan(FIXTURE, { ...opts, htmlPath: 'work/storyboard-report.html' });
+  eq(withHtml.nodes[withHtml.nodes.length - 1].page.file, 'work/storyboard-report.html', '给了 --html 时写 page.file');
+  eq(withHtml.nodes[withHtml.nodes.length - 1].page.optional, undefined, '给了 --html 后 page 不再是 optional（缺文件即硬错误）');
+
+  // 兜底：段没有 id 时用 E0x-0y，集号取 ep 字段
+  const noId = buildPlan({ episodes: [{ ep: 2, segments: [{ cuts: [{ seconds: 3 }] }, {}] }] }, opts);
+  eq(noId.nodes[0].title, 'E02-01 分镜段', '没有 id 时段号兜底 E02-01');
+  eq(noId.nodes[1].title, 'E02-02 分镜段', '兜底按段序号递增');
+  eq(noId.nodes[1].derived.duration, 0, '没有切时派生时长为 0（不崩）');
+
+  // 校验器：干净 plan 无错，坏 plan 逐项拦得住
+  eq(validatePlan(plan).length, 0, '样例 plan 校验通过');
+  eq(validatePlanAgainst(FIXTURE, plan).length, 0, '样例 plan 与 storyboard 数据对账通过');
+  const badMusic = clone(plan);
+  const nm = badMusic.nodes.find((n) => n.key === 'storyboard:episodes[0].segments[1]');
+  nm.fields.splice(3, 0, { key: 'music', label: '音乐', type: 'text', path: 'music', editable: true });
+  nm.values.music = '';
+  ok(validatePlanAgainst(FIXTURE, badMusic).some((e) => e.includes('music')), '数据里没有 music 却声明该字段 → 数据对账拦');
+  const dropped = clone(plan);
+  const d0 = dropped.nodes[0];
+  d0.fields = d0.fields.filter((f) => f.key !== 'h3Prompt');
+  delete d0.values.h3Prompt;
+  ok(validatePlanAgainst(FIXTURE, dropped).some((e) => e.includes('漏声明字段 h3Prompt')), '数据里有 h3Prompt 却没声明 → 数据对账拦');
+  const badDur = clone(plan);
+  badDur.nodes[0].derived.duration = 999;
+  ok(validatePlanAgainst(FIXTURE, badDur).some((e) => e.includes('不一致')), '派生时长与切秒数对不上 → 数据对账拦');
+  const shortPlan = clone(plan);
+  shortPlan.nodes = shortPlan.nodes.filter((n) => n.key !== 'storyboard:episodes[0].segments[3]');
+  ok(validatePlanAgainst(FIXTURE, shortPlan).some((e) => e.includes('段卡数')), '少一个段卡 → 数据对账拦');
+  ok(throws(() => buildPlan(null, opts)), '非对象 storyboard 抛错');
+  ok(throws(() => buildPlan({}, opts)), '缺 episodes 抛错');
+  ok(throws(() => buildPlan(FIXTURE, {})), '缺 datasetPath 抛错');
+
+  const dup = clone(plan);
+  dup.nodes[1].key = dup.nodes[0].key;
+  ok(validatePlan(dup).some((e) => e.includes('key 重复')), '校验器拦重复 key');
+  const missing = clone(plan);
+  missing.nodes[0].fields = missing.nodes[0].fields.filter((f) => f.key !== 'duration');
+  ok(validatePlan(missing).some((e) => e.includes('缺 duration')), '校验器拦缺字段');
+  const badKind = clone(plan);
+  badKind.nodes[0].kind = 'text';
+  ok(validatePlan(badKind).some((e) => e.includes('kind 不支持')), '校验器拦非 form/page 的 kind');
+  const badValue = clone(plan);
+  badValue.nodes[0].values.blocking = 3;
+  ok(validatePlan(badValue).some((e) => e.includes('blocking 必须是字符串')), '校验器拦 values 类型错');
+  const noPage = clone(plan);
+  noPage.nodes = noPage.nodes.filter((n) => n.kind !== 'page');
+  ok(validatePlan(noPage).some((e) => e.includes('page 节点必须恰好 1 个')), '校验器拦缺报告页');
+  const noDuration = clone(plan);
+  delete noDuration.nodes[0].derived;
+  ok(validatePlan(noDuration).some((e) => e.includes('derived.duration')), '校验器拦缺派生时长');
+}
+
 console.log(`✓ ${passed} 项自测全部通过`);

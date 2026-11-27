@@ -130,9 +130,16 @@ import { markdownToHtml } from './markdown.js'
       headers: { 'content-type': 'application/json', 'x-dsh-svs-token': TOKEN, ...(init?.headers || {}) },
     })
     if (!res.ok) {
-      let msg = res.status
-      try { msg = (await res.json()).message || msg } catch {}
-      throw new Error(msg)
+      // 非 2xx 也把 body 读出来：字段保存的 409 冲突（code:'conflict' + conflict 三方值）
+      // 需要原样交给调用方处理，不能只剩一句「409」。
+      let payload = null
+      try { payload = await res.json() } catch (e) { payload = null }
+      const msg = (payload && payload.message) || res.status
+      const err = new Error(msg)
+      err.status = res.status
+      err.code = payload && payload.code
+      err.payload = payload
+      throw err
     }
     return res.json()
   }
@@ -142,60 +149,177 @@ import { markdownToHtml } from './markdown.js'
    * 改动只落 `node.params.prompt`；回写由「回写」按钮显式触发（不自动写，避免误改 JSON）。
    */
   /**
-   * 站位卡（v1.23）：上半是平面图（整件东西画矩形、人画成小人，可拖），下半是站位文本。
-   * 数据来自 params.data：{ items:[{name,plan:[x1,y1,x2,y2],on}], places:[{name,item,side,along,posture,facing}], scene }
-   * 几何算法从 novel-staging 移植（落点 = 拖到哪个矩形最近；side/along 由落点反推）。
+   * 站位卡（v1.23+）：与 novel-staging 的 report.html **功能对齐**。
+   *
+   * 报告有的能力：拖动 / 点选 / 坐站切换 / 8 向朝向 / 移出到场外托盘 / 还原。
+   * 画布自己渲染所以不走 iframe，交互直接改 params.data.places，右侧文本同步刷新。
+   *
+   * data: { scene:{ep,scene,sceneId,lighting}, items:[{name,plan,on}],
+   *         places:[{name,present,item,side,along,posture,facing}],
+   *         absent:[{name,posture,facing}], extras, extrasWhere, why }
    */
   function appendStageCard(body, node) {
     const data = node.params.data || {}
     const items = Array.isArray(data.items) ? data.items : []
     const places = Array.isArray(data.places) ? data.places : []
+    let selected = null       // 当前选中的人名
+    let zoom = 1              // 平面图缩放（与报告的 −/+ 对应）
 
+    const head = document.createElement('div')
+    head.className = 'stage-head'
+    head.textContent = [
+      data.scene?.ep != null ? `EP${String(data.scene.ep).padStart(2, '0')}` : '',
+      data.scene?.scene != null ? `-S${data.scene.scene}` : '',
+      data.scene?.sceneId || '',
+      data.scene?.lighting || '',
+    ].filter(Boolean).join(' ')
+    if (head.textContent) body.appendChild(head)
+
+    // ── 平面图 ──────────────────────────────────────────────
+    const planeWrap = document.createElement('div')
+    planeWrap.className = 'stage-plane-wrap'
     const plane = document.createElement('div')
     plane.className = 'stage-plane'
-    // 平面图：归一化 0–1 坐标直接映射成百分比（与 skill 的 plan 一致）
-    for (const it of items) {
-      const r = document.createElement('div')
-      r.className = 'stage-item' + (it.on === false ? ' off' : '')
-      const [x1, y1, x2, y2] = it.plan || [0, 0, 0, 0]
-      r.style.left = `${x1 * 100}%`
-      r.style.top = `${y1 * 100}%`
-      r.style.width = `${Math.max(0.02, x2 - x1) * 100}%`
-      r.style.height = `${Math.max(0.02, y2 - y1) * 100}%`
-      const lb = document.createElement('span')
-      lb.className = 'stage-item-name'
-      lb.textContent = it.name
-      r.appendChild(lb)
-      plane.appendChild(r)
-    }
-    // 位置换算：人在哪个矩形上 + along（沿长边的比例）
-    const placeOf = (p) => {
-      const it = items.find((x) => x.name === p.item)
-      if (!it) return { left: 50, top: 50 }
-      const [x1, y1, x2, y2] = it.plan || [0, 0, 0, 0]
-      const along = Number.isFinite(p.along) ? p.along : 0.5
-      const w = x2 - x1
-      const h = y2 - y1
-      // 横长沿 x 排，竖长沿 y 排（与 skill 的排序一致）
-      if (w >= h) return { left: (x1 + w * along) * 100, top: ((y1 + y2) / 2) * 100 }
-      return { left: ((x1 + x2) / 2) * 100, top: (y1 + h * along) * 100 }
-    }
-    for (const p of places) {
-      if (p.present === false) continue
-      const tok = document.createElement('div')
-      tok.className = 'stage-token' + (p.posture === 'sit' ? ' sit' : '') + (p.side === 'left' ? ' side-l' : p.side === 'right' ? ' side-r' : '')
-      const at = placeOf(p)
-      tok.style.left = `${at.left}%`
-      tok.style.top = `${at.top}%`
-      tok.title = `${p.name} · ${p.posture === 'sit' ? '坐' : '站'} · 面朝${FACING_ZH[p.facing] || p.facing || '?'}`
-      tok.textContent = p.name
-      tok.dataset.name = p.name
-      plane.appendChild(tok)
-    }
-    body.appendChild(plane)
+    planeWrap.appendChild(plane)
+    body.appendChild(planeWrap)
 
-    // 拖拽：把小人拖到某个矩形上 → 反推 item + along + side（算法从 novel-staging 移植）
-    // 只改 params.data.places，不立刻写盘；松手时保存一次。
+    const paint = () => {
+      plane.style.transform = `scale(${zoom})`
+      plane.innerHTML = ''
+      for (const it of items) {
+        const r = document.createElement('div')
+        r.className = 'stage-item' + (it.on === false ? ' off' : '')
+        const [x1, y1, x2, y2] = it.plan || [0, 0, 0, 0]
+        r.style.left = `${x1 * 100}%`
+        r.style.top = `${y1 * 100}%`
+        r.style.width = `${Math.max(0.02, x2 - x1) * 100}%`
+        r.style.height = `${Math.max(0.02, y2 - y1) * 100}%`
+        const lb = document.createElement('span')
+        lb.className = 'stage-item-name'
+        lb.textContent = it.name
+        r.appendChild(lb)
+        plane.appendChild(r)
+      }
+      for (const p of places) {
+        if (p.present === false) continue
+        const tok = document.createElement('div')
+        tok.className = 'stage-token'
+          + (p.posture === 'sit' ? ' sit' : '')
+          + (selected === p.name ? ' sel' : '')
+        const at = placePoint(p, items)
+        tok.style.left = `${at.left}%`
+        tok.style.top = `${at.top}%`
+        tok.dataset.name = p.name
+        tok.title = `${p.name} · ${p.posture === 'sit' ? '坐' : '站'} · ${FACING_ZH[p.facing] || '?'}`
+        tok.textContent = `${p.name} ${facingArrow(p.facing)}`
+        plane.appendChild(tok)
+      }
+    }
+    paint()
+
+    // ── 选中后的控制条（坐站 / 朝向 / 移出）────────────────
+    const ctl = document.createElement('div')
+    ctl.className = 'stage-ctl'
+    body.appendChild(ctl)
+
+    const patch = async (updater) => {
+      const nextPlaces = places.map((p) => (updater(p) || p))
+      try {
+        await api('/canvas/node', { method: 'POST', body: JSON.stringify({ id: node.id, params: { ...node.params, data: { ...data, places: nextPlaces } } }) })
+        load()
+      } catch (err) { console.error('[canvas] 保存站位失败', err) }
+    }
+
+    const paintCtl = () => {
+      ctl.innerHTML = ''
+      const cur = places.find((p) => p.name === selected)
+      if (!cur) {
+        const hint = document.createElement('span')
+        hint.className = 'stage-hint'
+        hint.textContent = '点一下平面上的人，调整坐站和朝向；拖动调整位置'
+        ctl.appendChild(hint)
+        return
+      }
+      const nameEl = document.createElement('b')
+      nameEl.className = 'stage-ctl-name'
+      nameEl.textContent = cur.name
+      ctl.appendChild(nameEl)
+
+      // 坐 / 站
+      const seg = document.createElement('span')
+      seg.className = 'stage-seg'
+      for (const [v, label] of [['sit', '坐着'], ['stand', '站着']]) {
+        const b = document.createElement('button')
+        b.textContent = label
+        b.className = cur.posture === v ? 'on' : ''
+        b.addEventListener('click', () => patch((p) => (p.name === selected ? { ...p, posture: v } : p)))
+        seg.appendChild(b)
+      }
+      ctl.appendChild(seg)
+
+      // 朝向 8 向
+      const fx = document.createElement('span')
+      fx.className = 'stage-facings'
+      for (const [v, label] of Object.entries(FACING_ZH)) {
+        const b = document.createElement('button')
+        b.textContent = label
+        b.title = label
+        b.className = cur.facing === v ? 'on' : ''
+        b.addEventListener('click', () => patch((p) => (p.name === selected ? { ...p, facing: v } : p)))
+        fx.appendChild(b)
+      }
+      ctl.appendChild(fx)
+
+      // 移出 / 移入
+      const out = document.createElement('button')
+      out.className = 'stage-out'
+      out.textContent = cur.present === false ? '移入：开场在场' : '移出：开场不在'
+      out.addEventListener('click', () => {
+        patch((p) => (p.name === selected ? { ...p, present: cur.present === false } : p))
+        selected = null
+      })
+      ctl.appendChild(out)
+    }
+    paintCtl()
+
+    // ── 场外托盘（不在场的人）──────────────────────────────
+    const tray = document.createElement('div')
+    tray.className = 'stage-tray'
+    const trayLabel = document.createElement('span')
+    trayLabel.className = 'stage-tray-label'
+    trayLabel.textContent = '开场不在场——点一下就是移回场里'
+    tray.appendChild(trayLabel)
+    for (const p of places.filter((x) => x.present === false)) {
+      const chip = document.createElement('button')
+      chip.className = 'stage-chip'
+      chip.textContent = p.name
+      chip.addEventListener('click', () => patch((x) => (x.name === p.name ? { ...x, present: true } : x)))
+      tray.appendChild(chip)
+    }
+    if (!places.some((x) => x.present === false)) {
+      const none = document.createElement('span')
+      none.className = 'stage-tray-empty'
+      none.textContent = '都在场'
+      tray.appendChild(none)
+    }
+    body.appendChild(tray)
+
+    // ── 缩放（与报告的 −/+ 对应）────────────────────────────
+    const zoomBar = document.createElement('div')
+    zoomBar.className = 'stage-zoom'
+    for (const [label, delta, title] of [['−', -0.15, '缩小'], ['+', 0.15, '放大'], ['复位', 0, '回到 100%']]) {
+      const b = document.createElement('button')
+      b.textContent = label
+      b.title = title
+      b.addEventListener('click', () => {
+        zoom = delta === 0 ? 1 : Math.min(2.5, Math.max(0.5, zoom + delta))
+        paint()
+      })
+      zoomBar.appendChild(b)
+    }
+    body.appendChild(zoomBar)
+
+    // ── 拖动 + 点选 ────────────────────────────────────────
     let dragEl = null
     const onMove = (ev) => {
       if (!dragEl) return
@@ -206,6 +330,7 @@ import { markdownToHtml } from './markdown.js'
       dragEl.style.top = `${y * 100}%`
       dragEl.dataset.px = String(x)
       dragEl.dataset.py = String(y)
+      dragEl.dataset.moved = '1'
     }
     const onUp = async () => {
       if (!dragEl) return
@@ -213,10 +338,10 @@ import { markdownToHtml } from './markdown.js'
       window.removeEventListener('pointerup', onUp)
       const el = dragEl
       dragEl = null
+      if (el.dataset.moved !== '1') return   // 没移动 = 只是点选
       const px = Number(el.dataset.px)
       const py = Number(el.dataset.py)
       if (!Number.isFinite(px) || !Number.isFinite(py)) return
-      // 落点 → 落在哪个矩形内（取面积最小的那个，避免大框盖住小框）
       const hit = items.filter((it) => it.on !== false && it.plan).find((it) => {
         const [x1, y1, x2, y2] = it.plan
         return px >= x1 && px <= x2 && py >= y1 && py <= y2
@@ -228,27 +353,26 @@ import { markdownToHtml } from './markdown.js'
       const [x1, y1, x2, y2] = hit.plan
       const w = x2 - x1
       const h = y2 - y1
-      // 沿长边的比例（横长沿 x，竖长沿 y）
       const along = w >= h ? (px - x1) / w : (py - y1) / h
       const name = el.dataset.name
-      const nextPlaces = places.map((pl) => (pl.name === name
-        ? { ...pl, present: true, item: hit.name, side: 'on', along: Math.min(1, Math.max(0, along)) }
-        : pl))
-      try {
-        await api('/canvas/node', { method: 'POST', body: JSON.stringify({ id: node.id, params: { ...node.params, data: { ...data, places: nextPlaces } } }) })
-        load()
-      } catch (err) { console.error('[canvas] 保存拖动结果失败', err) }
+      await patch((p) => (p.name === name
+        ? { ...p, present: true, item: hit.name, side: 'on', along: Math.min(1, Math.max(0, along)) }
+        : p))
     }
-    plane.querySelectorAll('.stage-token').forEach((el) => {
-      el.addEventListener('pointerdown', (ev) => {
-        ev.preventDefault()
-        dragEl = el
-        window.addEventListener('pointermove', onMove)
-        window.addEventListener('pointerup', onUp)
-      })
+    plane.addEventListener('pointerdown', (ev) => {
+      const tok = ev.target.closest('.stage-token')
+      if (!tok) { selected = null; paint(); paintCtl(); return }
+      ev.preventDefault()
+      tok.dataset.moved = ''
+      selected = tok.dataset.name
+      paint()
+      paintCtl()
+      dragEl = tok
+      window.addEventListener('pointermove', onMove)
+      window.addEventListener('pointerup', onUp)
     })
 
-    // 站位文本（可改；改完按“名字：坐在「物件」上，面朝X”的格式回写 params.data.places）
+    // ── 站位文本（可改，与图形双向同步）────────────────────
     const ta = document.createElement('textarea')
     ta.className = 'stage-text'
     ta.rows = Math.max(2, places.length + 1)
@@ -256,48 +380,75 @@ import { markdownToHtml } from './markdown.js'
     ta.addEventListener('change', async () => {
       try {
         const next = parseStageLines(ta.value, places)
-        const data2 = { ...data, places: next }
-        await api('/canvas/node', { method: 'POST', body: JSON.stringify({ id: node.id, params: { ...node.params, data: data2 } }) })
+        await api('/canvas/node', { method: 'POST', body: JSON.stringify({ id: node.id, params: { ...node.params, data: { ...data, places: next } } }) })
         load()
       } catch (err) { console.error('[canvas] 保存站位失败', err) }
     })
     body.appendChild(ta)
-    const hint = document.createElement('p')
-    hint.className = 'form-note'
-    hint.textContent = '拖动小人可改站位；也可直接改上面的文字。两者同步。'
-    body.appendChild(hint)
+    if (data.why) {
+      const why = document.createElement('p')
+      why.className = 'stage-why'
+      why.textContent = `为什么这么排：${data.why}`
+      body.appendChild(why)
+    }
   }
 
-  const FACING_ZH = { north: '北', south: '南', east: '东', west: '西', northeast: '东北', northwest: '西北', southeast: '东南', southwest: '西南' }
+  /** 八向方位的中文名（与 novel-staging 的 facingNames 一致）。 */
+  const FACING_ZH = {
+    north: '正北', northeast: '东北', east: '正东', southeast: '东南',
+    south: '正南', southwest: '西南', west: '正西', northwest: '西北',
+  }
 
-  /** 一位 → 一行文本（与 novel-staging 的 blocking 句式一致）。 */
+  /** 站位文本的一行：图形改完 → 文本同步（人也可以直接改文本，见 parseStageLines）。 */
   function stageLine(p) {
+    const face = FACING_ZH[p.facing] || p.facing || '正前方'
     if (p.present === false) return `${p.name}：开场不在场`
-    const posture = p.posture === 'sit' ? '坐在' : '站在'
-    const side = p.side === 'left' ? '的左侧' : p.side === 'right' ? '的右侧' : '上'
-    return `${p.name}：${posture}「${p.item || '?'}」${side}，面朝${FACING_ZH[p.facing] || p.facing || '?'}`
+    const where = p.item ? `${p.posture === 'sit' ? '坐在' : '站在'}${p.item}` : (p.posture === 'sit' ? '坐着' : '站着')
+    const side = p.side === 'left' ? '左侧' : p.side === 'right' ? '右侧' : '中间'
+    return `${p.name}：${where}${side}，面朝${face}`
   }
 
-  /** 一行文本 → 一位（解析失败就保留原值，不破坏数据）。 */
-  function parseStageLines(text, prev) {
-    const byName = new Map(prev.map((p) => [p.name, p]))
-    return text.split('\n').map((l) => l.trim()).filter(Boolean).map((line) => {
-      const m = line.match(/^(.+?)[：:]\s*(.*)$/)
-      const name = m ? m[1].trim() : line
-      const rest = m ? m[2] : ''
-      const old = byName.get(name) || { name }
-      if (/开场不在场/.test(rest)) return { ...old, present: false }
-      const pm = rest.match(/(坐在|站在)「(.+?)」(的左侧|的右侧|上)?，面朝(.+)$/)
-      if (!pm) return { ...old, present: true }
-      const facingKey = Object.entries(FACING_ZH).find(([, zh]) => zh === pm[4].trim())?.[0] || old.facing
-      return {
-        ...old, present: true,
-        posture: pm[1] === '坐在' ? 'sit' : 'stand',
-        item: pm[2],
-        side: pm[3] === '的左侧' ? 'left' : pm[3] === '的右侧' ? 'right' : 'on',
-        facing: facingKey,
+  /** 把站位文本解析回 places（只改识别到的字段，顺序沿用原 places；宁可少改不乱改）。 */
+  function parseStageLines(text, places) {
+    const byName = new Map(places.map((p) => [p.name, { ...p }]))
+    for (const raw of String(text || '').split(/\r?\n/)) {
+      const line = raw.trim()
+      if (!line) continue
+      const m = line.match(/^(.+?)[：:]/)
+      if (!m) continue
+      const name = m[1].trim()
+      const cur = byName.get(name)
+      if (!cur) continue
+      if (/不在场|不在/.test(line)) { cur.present = false; continue }
+      cur.present = true
+      cur.posture = /坐/.test(line) ? 'sit' : 'stand'
+      const hit = places.find((p) => p.item && line.includes(p.item))
+      if (hit) cur.item = hit.item
+      if (/左侧/.test(line)) cur.side = 'left'
+      else if (/右侧/.test(line)) cur.side = 'right'
+      else if (/中间|中心/.test(line)) cur.side = 'on'
+      for (const [key, zh] of Object.entries(FACING_ZH)) {
+        if (line.includes(zh)) { cur.facing = key; break }
       }
-    })
+    }
+    return places.map((p) => byName.get(p.name) || p)
+  }
+
+  /** 朝向 → 箭头（平面上直观看出人物面朝哪）。 */
+  function facingArrow(f) {
+    return { north: '↑', northeast: '↗', east: '→', southeast: '↘', south: '↓', southwest: '↙', west: '←', northwest: '↖' }[f] || ''
+  }
+
+  /** 一位 → 平面坐标（他站在哪件东西上、沿长边第几成）。 */
+  function placePoint(p, items) {
+    const it = items.find((x) => x.name === p.item)
+    if (!it) return { left: 50, top: 88 }   // 找不到物件就放在底部（与报告的兜底一致）
+    const [x1, y1, x2, y2] = it.plan || [0, 0, 0, 0]
+    const along = Number.isFinite(p.along) ? p.along : 0.5
+    const w = x2 - x1
+    const h = y2 - y1
+    if (w >= h) return { left: (x1 + w * along) * 100, top: ((y1 + y2) / 2) * 100 }
+    return { left: ((x1 + x2) / 2) * 100, top: (y1 + h * along) * 100 }
   }
 
   /**
@@ -391,17 +542,468 @@ import { markdownToHtml } from './markdown.js'
     }
   }
 
-  function appendPromptEditor(body, node) {
+  // ---- 字段卡（kind=form）：按 params.fields 渲染结构化字段 ---------------------
+  // 同步元数据由后端维护：values（画布当前值）/ base（上次同步基线）/ dirty（人改未回写）
+  // / derived（只读计算值）。保存只提交改动的那个字段；两边都改过 → 409 三方冲突。
+  const FORM_EDITABLE_TYPES = new Set(['text', 'markdown', 'number', 'select', 'toggle', 'lines'])
+  const FORM_KNOWN_TYPES = new Set([...FORM_EDITABLE_TYPES, 'list', 'derived', 'media', 'mediaList'])
+
+  function fieldRawValue(node, key) {
+    const values = node.params && node.params.values
+    if (!values || typeof values !== 'object') return undefined
+    return Object.prototype.hasOwnProperty.call(values, key) ? values[key] : undefined
+  }
+
+  /** 字段值的可读文本（对象/数组给 JSON，别渲染成 [object Object]）。 */
+  function fieldText(v) {
+    if (v === undefined || v === null) return ''
+    if (typeof v === 'string') return v
+    if (typeof v === 'number' || typeof v === 'boolean') return String(v)
+    try { return JSON.stringify(v, null, 2) } catch (e) { return String(v) }
+  }
+
+  /** list 字段 item 模板：{{index}}（1 起）+ {{任意字段}}（支持 a.b 点号）。 */
+  function fillFieldTemplate(tpl, scope) {
+    return String(tpl == null ? '' : tpl).replace(/\{\{\s*([^{}\s]+)\s*\}\}/g, (m, name) => {
+      if (name === 'index') return String(scope.index)
+      let cur = scope.item
+      for (const seg of name.split('.')) {
+        if (cur === null || cur === undefined || typeof cur !== 'object') { cur = undefined; break }
+        cur = cur[seg]
+      }
+      if (cur === undefined || cur === null) return ''
+      return typeof cur === 'object' ? fieldText(cur) : String(cur)
+    })
+  }
+
+  /** select 的 options 两种写法都吃：['值'] 与 [['值','标签']]（对象 {value,label} 也认）。 */
+  function formFieldOptions(field) {
+    const out = []
+    const raw = Array.isArray(field.options) ? field.options : []
+    for (const opt of raw) {
+      if (Array.isArray(opt)) out.push({ value: String(opt[0] === undefined ? '' : opt[0]), label: String(opt[1] === undefined ? opt[0] : opt[1]) })
+      else if (opt && typeof opt === 'object') out.push({ value: String(opt.value ?? opt.key ?? ''), label: String(opt.label ?? opt.value ?? '') })
+      else out.push({ value: String(opt), label: String(opt) })
+    }
+    return out
+  }
+
+  /** media / mediaList 字段：值可能是路径字符串、对象（media/file/path/src）或它们的数组。 */
+  function formFieldMediaPaths(value) {
+    const out = []
+    const push = (v) => {
+      if (v === undefined || v === null || v === '') return
+      if (typeof v === 'string') { out.push(v); return }
+      if (Array.isArray(v)) { for (const x of v) push(x); return }
+      if (typeof v === 'object') {
+        const p = v.media || v.file || v.path || v.src
+        if (typeof p === 'string' && p) out.push(p)
+      }
+    }
+    push(value)
+    return out
+  }
+
+  function formListElement(field, value) {
+    const box = document.createElement('div')
+    box.className = 'form-list'
+    const arr = Array.isArray(value) ? value : (value === undefined || value === null ? [] : [value])
+    if (!arr.length) {
+      const empty = document.createElement('div')
+      empty.className = 'field-readonly'
+      empty.textContent = '（空）'
+      box.appendChild(empty)
+      return box
+    }
+    const tpl = field.item && typeof field.item === 'object' ? field.item : null
+    arr.forEach((entry, i) => {
+      const item = document.createElement('div')
+      item.className = 'form-list-item'
+      const scope = { index: i + 1, item: entry && typeof entry === 'object' ? entry : { value: entry } }
+      const t = document.createElement('div')
+      t.className = 'form-list-title'
+      t.textContent = tpl && tpl.title ? fillFieldTemplate(tpl.title, scope) : '#' + (i + 1)
+      const b = document.createElement('div')
+      b.className = 'form-list-body'
+      b.textContent = tpl && tpl.body
+        ? fillFieldTemplate(tpl.body, scope)
+        : (typeof entry === 'string' ? entry : fieldText(entry))
+      item.appendChild(t)
+      item.appendChild(b)
+      box.appendChild(item)
+    })
+    return box
+  }
+
+  function formMediaElement(value) {
+    const wrap = document.createElement('div')
+    wrap.className = 'form-media'
+    const paths = formFieldMediaPaths(value)
+    if (!paths.length) {
+      const empty = document.createElement('div')
+      empty.className = 'field-readonly'
+      empty.textContent = '（无媒体）'
+      wrap.appendChild(empty)
+      return wrap
+    }
+    for (const p of paths) {
+      if (/\.(mp4|webm|mov|m4v)$/i.test(p)) {
+        const v = document.createElement('video')
+        v.controls = true
+        v.preload = 'metadata'
+        v.src = mediaUrl(p)
+        wrap.appendChild(v)
+      } else {
+        const img = document.createElement('img')
+        img.loading = 'lazy'
+        img.alt = ''
+        img.src = mediaUrl(p)
+        wrap.appendChild(img)
+      }
+    }
+    return wrap
+  }
+
+  function formReadonlyElement(field, node) {
+    const type = String(field.type || '')
+    if (type === 'list') return formListElement(field, fieldRawValue(node, field.key))
+    if (type === 'derived') {
+      const derived = node.params && node.params.derived && typeof node.params.derived === 'object'
+        ? node.params.derived[field.key]
+        : undefined
+      const d = document.createElement('div')
+      d.className = 'field-readonly form-derived'
+      d.textContent = derived === undefined || derived === null || derived === '' ? '—' : fieldText(derived)
+      return d
+    }
+    if (type === 'media' || type === 'mediaList') return formMediaElement(fieldRawValue(node, field.key))
+    // 未知类型：只读 JSON，不猜编辑语义
+    const pre = document.createElement('pre')
+    pre.className = 'field-json'
+    pre.textContent = fieldText(fieldRawValue(node, field.key)) || '（空）'
+    return pre
+  }
+
+  /** 保存单个字段（changes 里只有这一个键）；force=true 用于「用画布值覆盖」。 */
+  function saveFormField(node, field, value, force) {
+    const changes = {}
+    changes[field.key] = value
+    return api('/canvas/node/' + encodeURIComponent(node.id) + '/fields', {
+      method: 'POST',
+      body: JSON.stringify(force ? { changes, force: true } : { changes }),
+    })
+  }
+
+  /** 用保存响应里的节点覆盖本地快照（values/base/dirty 都以服务端为准）。 */
+  function applySavedNode(node, r) {
+    if (!r || !r.node) return
+    if (r.node.params) node.params = r.node.params
+    if (r.node.status) node.status = r.node.status
+  }
+
+  /** 409 冲突：base / canvas / json 三方值摆出来，让人选边（复用页面已有的 openDialog）。 */
+  function openFieldConflict(field, conflict) {
+    return new Promise((resolve) => {
+      const dlg = openDialog('字段冲突：' + (field.label || field.key || ''))
+      const intro = document.createElement('p')
+      intro.className = 'conflict-intro'
+      intro.textContent = '这个字段在画布和 JSON 两边都被改过，无法自动合并。选一个值继续：'
+      dlg.body.appendChild(intro)
+      const rows = [
+        ['base（上次同步的指纹）', conflict.base],
+        ['canvas（画布当前）', conflict.canvas],
+        ['json（JSON 当前）', conflict.json],
+      ]
+      for (const [name, v] of rows) {
+        const box = document.createElement('div')
+        box.className = 'conflict-block'
+        const h = document.createElement('div')
+        h.className = 'conflict-label'
+        h.textContent = name
+        const pre = document.createElement('pre')
+        pre.className = 'conflict-value'
+        const text = fieldText(v)
+        pre.textContent = (text.length > 2000 ? text.slice(0, 2000) + '…' : text) || '（空）'
+        box.appendChild(h)
+        box.appendChild(pre)
+        dlg.body.appendChild(box)
+      }
+      // ✕ 关掉对话框 = 什么都不做（输入框保持原样）。用观察 host 移除来兜住，避免 promise 永远挂着。
+      const host = dlg.box.parentElement
+      let done = false
+      let observer = null
+      const finish = (val) => {
+        if (done) return
+        done = true
+        if (observer) observer.disconnect()
+        dlg.close()
+        resolve(val)
+      }
+      if (host && typeof MutationObserver === 'function') {
+        observer = new MutationObserver(() => { if (!document.body.contains(host)) finish('cancel') })
+        observer.observe(document.body, { childList: true })
+      }
+      dlg.foot.appendChild(dialogBtn('取消', () => finish('cancel')))
+      dlg.foot.appendChild(dialogBtn('采用 JSON 值', () => finish('json')))
+      dlg.foot.appendChild(dialogBtn('用画布值覆盖', () => finish('canvas'), 'btn-accent'))
+    })
+  }
+
+  /**
+   * 提交一个字段的改动。
+   * 成功 → 该字段给「已保存」轻提示；失败 → 字段下方红字（不整页 alert）；
+   * 409 → 三方冲突对话框：覆盖（force 重发）或采用 JSON 值（重置输入框）。
+   */
+  async function commitFormField(node, field, value, ui) {
+    const sig = JSON.stringify(value === undefined ? null : value)
+    if (ui.lastSubmitted === sig) return
+    if (ui.busy) { ui.pending = { value, sig }; return }
+    ui.busy = true
+    ui.lastSubmitted = sig
+    if (ui.err) ui.err.textContent = ''
+    if (ui.hint) { ui.hint.textContent = '保存中…'; ui.hint.className = 'field-saved' }
+    try {
+      const r = await saveFormField(node, field, value, false)
+      applySavedNode(node, r)
+      if (ui.repaint) ui.repaint()
+      if (ui.hint) {
+        ui.hint.textContent = '已保存'
+        ui.hint.className = 'field-saved saved'
+        clearTimeout(ui.savedTimer)
+        ui.savedTimer = setTimeout(() => {
+          if (!ui.hint) return
+          ui.hint.textContent = ''
+          ui.hint.className = 'field-saved'
+        }, 2000)
+      }
+    } catch (e) {
+      ui.lastSubmitted = null
+      if (e && e.code === 'conflict' && e.payload && e.payload.conflict) {
+        const conflict = e.payload.conflict
+        const choice = await openFieldConflict(field, conflict)
+        if (choice === 'canvas') {
+          try {
+            const r2 = await saveFormField(node, field, value, true)
+            applySavedNode(node, r2)
+            if (ui.repaint) ui.repaint()
+            if (ui.hint) {
+              ui.hint.textContent = '已保存（用画布值覆盖）'
+              ui.hint.className = 'field-saved saved'
+            }
+          } catch (e2) {
+            if (ui.err) ui.err.textContent = '覆盖失败：' + (e2.message || String(e2))
+          }
+        } else if (choice === 'json') {
+          if (ui.reset) ui.reset(conflict.json)
+          if (ui.hint) {
+            ui.hint.textContent = '已恢复为 JSON 值'
+            ui.hint.className = 'field-saved'
+          }
+        } else if (ui.hint) {
+          ui.hint.textContent = ''
+          ui.hint.className = 'field-saved'
+        }
+      } else if (ui.err) {
+        if (ui.hint) { ui.hint.textContent = ''; ui.hint.className = 'field-saved' }
+        ui.err.textContent = '保存失败：' + (e.message || String(e))
+      }
+    } finally {
+      ui.busy = false
+      const pending = ui.pending
+      ui.pending = null
+      if (pending && pending.sig !== ui.lastSubmitted) commitFormField(node, field, pending.value, ui)
+    }
+  }
+
+  /** 文本类控件：input 防抖 400ms 保存，change（失焦/回车）立即保存。 */
+  function bindFieldTextControl(control, node, field, ui, read, write) {
+    let timer = null
+    const flush = () => {
+      if (timer) { clearTimeout(timer); timer = null }
+      commitFormField(node, field, read(), ui)
+    }
+    control.addEventListener('input', () => {
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(flush, 400)
+    })
+    control.addEventListener('change', flush)
+    ui.reset = (jsonValue) => {
+      write(jsonValue)
+      ui.lastSubmitted = null
+    }
+  }
+
+  function appendFormField(container, field, node, ctx) {
+    const row = document.createElement('div')
+    row.className = 'form-field'
+    row.dataset.fieldKey = String(field.key || '')
+    const labelEl = document.createElement('div')
+    labelEl.className = 'field-label'
+    labelEl.textContent = field.label || field.key || '（未命名字段）'
+    row.appendChild(labelEl)
+
+    const type = String(field.type || '')
+    // 后端只接受 editable === true 的字段（canvas_apply 投影时会把布尔值规范化），
+    // 这里用同一个判据，避免给出「能改但保存被拒」的输入框。
+    const editable = field.editable === true && FORM_EDITABLE_TYPES.has(type)
+    const hint = document.createElement('div')
+    hint.className = 'field-saved'
+    const err = document.createElement('div')
+    err.className = 'field-error'
+    const ui = { hint, err, reset: null, repaint: ctx.repaint, busy: false, pending: null, lastSubmitted: null, savedTimer: null }
+    const value = fieldRawValue(node, field.key)
+
+    if (editable && type === 'number') {
+      const input = document.createElement('input')
+      input.type = 'number'
+      input.className = 'field-input'
+      input.value = value === undefined || value === null || value === '' ? '' : String(value)
+      input.addEventListener('change', () => commitFormField(node, field, input.value === '' ? null : Number(input.value), ui))
+      ui.reset = (v) => { input.value = v === undefined || v === null || v === '' ? '' : String(v); ui.lastSubmitted = null }
+      row.appendChild(input)
+    } else if (editable && type === 'select') {
+      const sel = document.createElement('select')
+      sel.className = 'field-input'
+      const options = formFieldOptions(field)
+      const cur = value === undefined || value === null ? '' : String(value)
+      if (!options.some((o) => o.value === cur)) options.unshift({ value: cur, label: cur === '' ? '（未选）' : cur })
+      for (const o of options) {
+        const opt = document.createElement('option')
+        opt.value = o.value
+        opt.textContent = o.label
+        sel.appendChild(opt)
+      }
+      sel.value = cur
+      sel.addEventListener('change', () => commitFormField(node, field, sel.value, ui))
+      ui.reset = (v) => { sel.value = v === undefined || v === null ? '' : String(v); ui.lastSubmitted = null }
+      row.appendChild(sel)
+    } else if (editable && type === 'toggle') {
+      const box = document.createElement('label')
+      box.className = 'field-toggle'
+      const cb = document.createElement('input')
+      cb.type = 'checkbox'
+      cb.checked = Boolean(value)
+      cb.addEventListener('change', () => commitFormField(node, field, cb.checked, ui))
+      ui.reset = (v) => { cb.checked = Boolean(v); ui.lastSubmitted = null }
+      const txt = document.createElement('span')
+      txt.textContent = cb.checked ? '开' : '关'
+      cb.addEventListener('change', () => { txt.textContent = cb.checked ? '开' : '关' })
+      box.appendChild(cb)
+      box.appendChild(txt)
+      row.appendChild(box)
+    } else if (editable) {
+      const ta = document.createElement('textarea')
+      ta.className = 'field-textarea' + (type === 'markdown' ? ' markdown' : '')
+      ta.rows = Number(field.rows) > 0 ? Number(field.rows) : 3
+      const isLines = type === 'lines'
+      const read = () => (isLines ? String(ta.value).split(/\r?\n/) : ta.value)
+      const write = (v) => {
+        ta.value = isLines
+          ? (Array.isArray(v) ? v : String(v === undefined || v === null ? '' : v).split(/\r?\n/)).join('\n')
+          : (v === undefined || v === null ? '' : String(v))
+      }
+      write(value)
+      bindFieldTextControl(ta, node, field, ui, read, write)
+      row.appendChild(ta)
+    } else {
+      row.appendChild(formReadonlyElement(field, node))
+      const tag = document.createElement('span')
+      tag.className = 'field-tag'
+      tag.textContent = !FORM_KNOWN_TYPES.has(type) ? '不支持编辑'
+        : type === 'derived' ? '只读 · 派生'
+          : type === 'list' ? '只读'
+            : '只读'
+      labelEl.appendChild(tag)
+    }
+
+    row.appendChild(hint)
+    row.appendChild(err)
+    container.appendChild(row)
+  }
+
+  /**
+   * 字段卡：layout=default 单列；layout=segment（分镜段卡）提示词占大区、只读切列表与
+   * 派生时长进右栏。顶部小标签显示同步状态（未同步 N / 已同步 dataset）。
+   */
+  function appendFormCard(body, node) {
+    const card = document.createElement('div')
+    const layout = String(node.params && node.params.layout ? node.params.layout : 'default')
+    card.className = 'form-card layout-' + layout
+    const head = document.createElement('div')
+    head.className = 'form-card-head'
+    const badge = document.createElement('span')
+    badge.className = 'sync-badge'
+    const repaint = () => {
+      const dirty = Array.isArray(node.params && node.params.dirty) ? node.params.dirty : []
+      const source = node.params && node.params.source && typeof node.params.source === 'object' ? node.params.source : null
+      if (dirty.length) {
+        badge.textContent = '未同步 ' + dirty.length
+        badge.title = '这些字段改在画布上、还没回写 JSON：' + dirty.join('、')
+        badge.classList.add('dirty')
+        badge.hidden = false
+      } else if (source && source.dataset) {
+        badge.textContent = '已同步 ' + source.dataset
+        badge.title = source.path ? source.dataset + ' › ' + source.path : String(source.dataset)
+        badge.classList.remove('dirty')
+        badge.hidden = false
+      } else {
+        badge.textContent = ''
+        badge.title = ''
+        badge.classList.remove('dirty')
+        badge.hidden = true
+      }
+      head.hidden = badge.hidden
+    }
+    repaint()
+    head.appendChild(badge)
+    card.appendChild(head)
+
+    const fields = Array.isArray(node.params && node.params.fields) ? node.params.fields : []
+    if (!fields.length) {
+      const empty = document.createElement('div')
+      empty.className = 'field-readonly'
+      empty.textContent = '（这张字段卡还没有声明字段）'
+      card.appendChild(empty)
+      body.appendChild(card)
+      return
+    }
+
+    const ctx = { repaint }
+    if (layout === 'segment') {
+      // 分镜段卡：左栏放可编辑正文（提示词/走位/环境声…），右栏放只读的切列表与派生指标
+      const grid = document.createElement('div')
+      grid.className = 'form-segment'
+      const main = document.createElement('div')
+      main.className = 'form-main'
+      const aside = document.createElement('div')
+      aside.className = 'form-aside'
+      for (const field of fields) {
+        const type = String(field.type || '')
+        const toAside = type === 'list' || type === 'derived'
+        appendFormField(toAside ? aside : main, field, node, ctx)
+      }
+      if (aside.childNodes.length) grid.appendChild(aside)
+      if (main.childNodes.length) grid.insertBefore(main, grid.firstChild)
+      card.appendChild(grid)
+    } else {
+      const box = document.createElement('div')
+      box.className = 'form-fields'
+      for (const field of fields) appendFormField(box, field, node, ctx)
+      card.appendChild(box)
+    }
+    body.appendChild(card)
+  }
+
+  function appendPromptEditor(body, node, opts) {
+    const o = opts || {}
+    const p = node.params && typeof node.params === 'object' ? node.params : {}
+    const prompt = p.prompt !== undefined && p.prompt !== null ? String(p.prompt) : ''
     const wrap = document.createElement('div')
     wrap.className = 'prompt-editor'
-    const label = document.createElement('div')
-    label.className = 'prompt-editor-label'
-    label.textContent = node.params.promptLabel || '提示词'
-    wrap.appendChild(label)
     const ta = document.createElement('textarea')
     ta.className = 'prompt-editor-text'
-    ta.value = node.params.prompt
-    ta.rows = Math.min(12, Math.max(3, Math.round(String(node.params.prompt).length / 60)))
+    ta.value = prompt
+    ta.rows = Math.min(12, Math.max(3, Math.round(prompt.length / 60)))
     ta.addEventListener('change', async () => {
       try {
         await api('/canvas/node', {
@@ -411,11 +1013,29 @@ import { markdownToHtml } from './markdown.js'
         ta.classList.add('dirty')
       } catch (err) { console.error('[canvas] 保存提示词失败', err) }
     })
-    wrap.appendChild(ta)
-    if (node.params.source?.dataset) {
+    if (o.collapsed) {
+      // 媒体产物已有画面：提示词折叠在下方，默认不占版面
+      const det = document.createElement('details')
+      det.className = 'media-prompt'
+      const sm = document.createElement('summary')
+      sm.textContent = (p.promptLabel || '提示词') + '（' + prompt.length + ' 字）'
+      det.appendChild(sm)
+      det.appendChild(ta)
+      wrap.appendChild(det)
+    } else {
+      const label = document.createElement('div')
+      label.className = 'prompt-editor-label'
+      label.textContent = p.promptLabel || '提示词'
+      wrap.appendChild(label)
+      wrap.appendChild(ta)
+    }
+    const actions = document.createElement('div')
+    actions.className = 'form-actions'
+    if (o.generateLabel) actions.appendChild(nodeGenerateButton(node, ta, o.generateLabel))
+    if (p.source?.dataset) {
       const btn = document.createElement('button')
       btn.className = 'prompt-editor-writeback'
-      btn.textContent = '回写到 ' + node.params.source.dataset + '.json'
+      btn.textContent = '回写到 ' + p.source.dataset + '.json'
       btn.addEventListener('click', async () => {
         btn.disabled = true
         try {
@@ -427,9 +1047,45 @@ import { markdownToHtml } from './markdown.js'
           btn.disabled = false
         }
       })
-      wrap.appendChild(btn)
+      actions.appendChild(btn)
     }
+    if (actions.childNodes.length) wrap.appendChild(actions)
     body.appendChild(wrap)
+  }
+
+  /** 生成 / 重生成按钮：POST /canvas/node/<id>/generate，成功后整页刷新（拿到新节点）。 */
+  function nodeGenerateButton(node, ta, label) {
+    const btn = document.createElement('button')
+    btn.className = 'btn btn-accent'
+    btn.textContent = label || '生成'
+    // 空提示词按钮保持不可点：避免点了才在后端报 400
+    const syncEnabled = () => {
+      const has = Boolean(ta && String(ta.value || '').trim())
+      btn.disabled = !has
+      btn.title = has ? '' : '先写提示词再生成'
+    }
+    if (ta) ta.addEventListener('input', syncEnabled)
+    syncEnabled()
+    btn.addEventListener('click', async () => {
+      const body = { prompt: ta && typeof ta.value === 'string' ? ta.value : (node.params?.prompt || '') }
+      const tier = node.params?.tier
+      if (tier === 'fast' || tier === 'balanced' || tier === 'quality') body.tier = tier
+      const oldText = btn.textContent
+      btn.disabled = true
+      btn.textContent = '生成中…'
+      try {
+        await api('/canvas/node/' + encodeURIComponent(node.id) + '/generate', {
+          method: 'POST',
+          body: JSON.stringify(body),
+        })
+        await load()
+      } catch (e) {
+        btn.disabled = false
+        btn.textContent = oldText
+        alertBox('生成失败：' + (e.message || String(e)))
+      }
+    })
+    return btn
   }
 
   function mediaUrl(media) {
@@ -1410,6 +2066,33 @@ import { markdownToHtml } from './markdown.js'
       wrap.appendChild(table)
       return wrap
     }
+    if (node.kind === 'page' || (node.params && (node.params.page || node.params.report))) {
+      // 嵌入页：缩略图不塞 iframe（小格里没法看），给文件名
+      const pre = document.createElement('div')
+      pre.className = 'text-preview'
+      const file = String(node.params?.page?.file || node.params?.report?.file || '')
+      pre.textContent = (file.split('/').pop() || '（页面）')
+      return pre
+    }
+    if (node.kind === 'form') {
+      // 字段卡：缩略图拿前几个字段的可读值，比一行「（空）」好认
+      const pre = document.createElement('div')
+      pre.className = 'text-preview'
+      const fields = Array.isArray(node.params?.fields) ? node.params.fields : []
+      const lines = []
+      for (const f of fields) {
+        if (lines.length >= 4) break
+        const type = String(f.type || '')
+        if (type === 'list' || type === 'derived' || type === 'media' || type === 'mediaList') continue
+        const v = fieldRawValue(node, f.key)
+        const t = Array.isArray(v)
+          ? v.length + ' 项'
+          : fieldText(v).replace(/\s+/g, ' ').trim()
+        if (t) lines.push((f.label || f.key || '') + '：' + t.slice(0, 60))
+      }
+      pre.textContent = lines.join('\n') || node.content || '（空字段卡）'
+      return pre
+    }
     const pre = document.createElement('div')
     pre.className = 'text-preview'
     const text = prompt || node.content || ''
@@ -1417,7 +2100,7 @@ import { markdownToHtml } from './markdown.js'
     return pre
   }
 
-  const KIND_ICON = { image: '🖼', video: '🎬', audio: '🎧', text: '📄', table: '📊' }
+  const KIND_ICON = { image: '🖼', video: '🎬', audio: '🎧', text: '📄', table: '📊', form: '🧾', page: '🖥' }
 
   /** 卡片墙 / 单行横滑用的小卡：缩略图 + 标题 + 角标 + 提示词摘要。点开进详情。 */
   function nodeThumb(node, promptIndex) {
@@ -1569,15 +2252,23 @@ import { markdownToHtml } from './markdown.js'
       return card
     }
 
-    // 嵌入报告节点（v1.21）：report.html 直接 iframe 进画布。
+    // 结构化字段卡（kind=form）：字段 / 列表 / 派生 / 媒体槽都在卡内渲染，改字段即保存。
+    if (node.kind === 'form') {
+      appendFormCard(body, node)
+      card.appendChild(body)
+      return card
+    }
+
+    // 嵌入页面（kind=page，新；kind=report 为旧名）：HTML 直接 iframe 进画布。
     // 报告里的交互（staging 的拖拽）照常可用；导出通过 postMessage 回父窗，由画布侧接收并回写。
-    if (node.params?.report?.file) {
+    const embed = node.params?.page || node.params?.report
+    if (embed?.file) {
       const wrap = document.createElement('div')
       wrap.className = 'report-embed'
       const f = document.createElement('iframe')
-      f.src = mediaUrl(node.params.report.file)
+      f.src = mediaUrl(embed.file)
       f.style.width = '100%'
-      f.style.height = `${Number(node.params.report.height) || 900}px`
+      f.style.height = `${Number(embed.height) || 900}px`
       f.style.border = '0'
       f.style.borderRadius = '8px'
       f.setAttribute('loading', 'lazy')
@@ -1587,6 +2278,7 @@ import { markdownToHtml } from './markdown.js'
       return card
     }
 
+    const isMediaKind = node.kind === 'image' || node.kind === 'video' || node.kind === 'audio'
     if (node.media) {
       if (node.kind === 'video') {
         const v = document.createElement('video')
@@ -1604,9 +2296,6 @@ import { markdownToHtml } from './markdown.js'
         img.alt = node.title || ''
         a.appendChild(img)
         body.appendChild(a)
-        // 资产卡：媒体节点自带提示词（params.prompt）时，在同一张卡里给出可编辑的提示词区。
-        // 这里改的提示词写回 node.params.prompt，并由「回写」按钮同步到 source 指向的 JSON 字段。
-        if (node.params?.prompt) appendPromptEditor(body, node)
       } else if (node.kind === 'audio') {
         // 音频节点：原生播放器（与 <video> 共用 mediaUrl）；文件名/标题在卡片头部
         const a = document.createElement('audio')
@@ -1622,6 +2311,24 @@ import { markdownToHtml } from './markdown.js'
         a.target = '_blank'
         a.textContent = '下载媒体'
         body.appendChild(a)
+      }
+    }
+
+    // 媒体卡的提示词区：已有产物 → 折叠在媒体下方 + 「重生成」；还没产物 → 直接给编辑器 + 「生成」；
+    // 两者都没有 → 一行提示（没有提示词就无从生成，不给按钮）。音频不提供生成按钮。
+    if (isMediaKind) {
+      const canEditPrompt = node.kind === 'image' || node.kind === 'video'
+      if (node.params?.prompt || (canEditPrompt && !node.media)) {
+        // 没媒体时也要给一个空提示词框：先写提示词，再点「生成」；有媒体时折叠起来 + 「重生成」
+        appendPromptEditor(body, node, {
+          collapsed: Boolean(node.media),
+          generateLabel: node.kind === 'audio' ? '' : (node.media ? '重生成' : '生成'),
+        })
+      } else if (!node.media) {
+        const hint = document.createElement('div')
+        hint.className = 'media-prompt-empty'
+        hint.textContent = '尚无提示词（生成前需要先有提示词）'
+        body.appendChild(hint)
       }
     }
 

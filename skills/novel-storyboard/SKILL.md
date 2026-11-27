@@ -98,7 +98,34 @@ node {baseDir}/scripts/novel-storyboard.mjs seed <script.json> --eps 1-3 --aspec
 
 切完把 `seedScenes` 删掉。
 
+**画布**（本步产物落画布，不是最后一次性导出）：JSON 出完立刻生成 plan 并投影——
+
+```bash
+cd <输出目录>
+node {baseDir}/scripts/plan.mjs <剧名>-storyboard.json --out canvas-plan.json
+```
+
+```js
+canvas_apply({ planPath: '<输出目录>/canvas-plan.json', dryRun: true })  // 先看「将创建 N / 更新 M」
+canvas_apply({ planPath: '<输出目录>/canvas-plan.json' })                // 每段一个段卡
+canvas_get({})   // 断言：⑥ 分镜 分组里的 form 节点数 == 段数，标题 E01-01 分镜段 …
+```
+
+**不要手写 `canvas_put`**：节点由 `plan.mjs` 确定性产出（一个段一个 `form` 节点，key `storyboard:episodes[e].segments[s]`，切是卡里的只读字段）。节点数对不上（≠ 段数）就修 JSON 重跑 plan，别手工补节点。
+
+这一步报告还没 render，plan 里的 `page` 节点是 `optional`——`canvas_apply` 会给一条「找不到 HTML，按 optional 跳过」的 warning，段卡照常投影，**这是正常的**；Step 4 用 `--html` 重跑就补上。不要因为它跳过就删 page 节点。
+
+字段只声明**该段数据里真实存在的路径**——`music` 是可选字段（有配乐才写），没有配乐的段卡就不会有这一栏；声明了取不到路径的字段，`canvas_apply` 会直接以「字段路径取不到」失败。
+
 ### Step 3 — 校验 ⛔ 不能跳
+
+**先把人改的字段拉回来**——Step 2 之后人可能在画布上改了 h3Prompt / 开场走位 / 环境声 / 音乐：
+
+```js
+canvas_pull({ apply: true })   // 画布可编辑字段 → 写回 storyboard.json
+```
+
+validate 读的是**回写后的** JSON；不 pull 就是在校验投影时的旧快照。
 
 ```bash
 node {baseDir}/scripts/novel-storyboard.mjs validate <storyboard.json> \
@@ -126,6 +153,19 @@ node {baseDir}/scripts/novel-storyboard.mjs render <剧名>-storyboard.json --ht
 
 报告界面语言用 `--lang zh|en` 指定（优先级 `--lang` > JSON 顶层 `lang` 字段 > 默认中文）——只切界面标签，与 `promptLang`（H3 提示词语言）互相独立。主分镜图与子分镜条按顶层 `aspectRatio` 排版；旧数据的 `_meta.orientation` 与 frame 末尾画幅标签只作兼容。`render` 用 `--frames <目录>` 找分镜图（`<目录>/<段号>/f<切序>.png`，默认当前目录）、用 `--images <目录>` 找批次单的场景设定图（`<目录>/<场景 slug>-sheet.png`，默认 `./images`），两个都可以指到任意路径——**本 skill 不产生这些文件**，下游出完图重跑一次 render 就能嵌进报告。`export --frames <目录>` 会把找得到的分镜图拷进投产包，不用手动往包里放。报告含：KPI 带、分镜节奏带（粗分隔 = 段边界、片宽 = 分镜时长占比、颜色深浅 = 景别远近、点击跳段卡）、分集分镜表（主分镜图 + 子分镜条 + 逐切分镜行 + 分镜图/H3 提示词复制按钮）、生成批次单、配音对齐单、质量门、导出 JSON。Markdown 版每段附完整 H3 提示词，直接复制可用。
 
+**报告进画布**：HTML 出来之后重跑 plan（带上 `--html`），把 `page` 节点补上——段卡节点按 key 幂等，不会重复创建：
+
+```bash
+node {baseDir}/scripts/plan.mjs <剧名>-storyboard.json --out canvas-plan.json --html storyboard-report.html
+```
+
+```js
+canvas_apply({ planPath: '<输出目录>/canvas-plan.json' })
+canvas_get({})   // 断言：⑥ 分镜报告 分组里恰好 1 个 page 节点
+```
+
+报告节点叫 `page`（`kind=page`），不是 `report`。**这一步必须给 `--html`**：此时 `page` 不再是 `optional`，文件缺失就是硬错误（`canvas_apply` 直接失败）——报告已生成却投影不出来，比一条警告更该被看见。
+
 汇报一句话说清：几集几镜、总时长 vs 目标、几个生成批次、报告路径；没过的门明说。
 
 **不要说「已出图」**——这一步不存在了，交付的是提示词和挂图清单。
@@ -137,6 +177,7 @@ node {baseDir}/scripts/novel-storyboard.mjs render <剧名>-storyboard.json --ht
 ├── <剧名>-storyboard.json
 ├── <剧名>-storyboard.md
 ├── storyboard-report.html         ← 双击就能开
+├── canvas-plan.json               ← plan.mjs 产，喂 canvas_apply 投影到画布
 ├── manifest.json                  ← export 生成
 └── E01-01/                        ← 一段一个文件夹 = 一次 H3 生成的全部材料
     ├── f1.png                     ← 主分镜图（下游出完放这儿）
@@ -160,45 +201,19 @@ novel-storyboard → storyboard.json （怎么拍：镜头、首帧、批次）
 
 ## 画布产物（本 skill 与宿主画布的契约）
 
-本 skill 的产物要**按步骤逐步写到画布**，不是最后一次性导出。规则在同目录的
-`canvas.json` 里（机器可读），本节是给执行者的说明。
+机器可读的声明在同目录 `canvas.json`（节点粒度 / 字段 schema / 所属 STEP / key 规则）。运行时**只有一个执行者**：
+`{baseDir}/scripts/plan.mjs` 把 storyboard.json 展开成 `canvas-plan.json`，由插件 `canvas_apply` 投影到画布
+（按 `key` 幂等，重跑同一份 plan 不产生重复节点）。逐 STEP 的动作写在 Step 2 / Step 3 / Step 4 的「画布」段里，这里不重复。
 
-**何时写**：第 6 步出完全部分镜之后
-**写什么**：**每段一个节点**（不是每切），标题 `E01-01 片段`，分组 `⑥ 分镜`
+三条规矩：
 
-每个节点都要带 `source` 数据坐标——它是双向同步的锚点：
+- **不再手写 `canvas_put`**，统一走 plan + `canvas_apply`——AI 只调 apply、核对数量，不渲染 plan、不拼路径。
+- 粒度：**一个段 = 一个 `form` 节点**（`layout=segment`，key `storyboard:episodes[e].segments[s]`）；段内的切是卡里的只读 `list` 字段（`#序号 · 景别 / 运镜 / 秒数` + 分镜图提示词），不拆节点；报告是一个 **`page`** 节点。
+- 双向同步：四个可编辑字段（`h3Prompt` / `blocking` / `soundscape` / `music`）在画布上改 → Step 3 前 `canvas_pull({apply:true})` 回写 JSON；`cuts` / `duration` 只读派生，重投影无条件刷新。`h3Prompt` 里的对齐指令由切点推导，改切时长要重跑，别手改。
 
-```js
-canvas_put({ nodes: [{
-  kind: '…', title: '…', group: '…', content: '…',
-  editable: [/* 可改字段 */],
-  values: { /* 各字段当前值 */ },
-  source: { dataset: 'storyboard', path: 'episodes[0].segments[0]', fields: ['h3Prompt', 'blocking', 'soundscape', 'music'] },
-}] })
-```
-
-**段 = 一次视频生成**，切是段内的剪切。所以段一个节点，**2–4 个切内嵌在卡里**：
-
-```
-**开场走位**：开场只有沈知微一人：她在画面中央偏右，背对镜头…
-
-**环境声**：雾里河岸土路上急促的脚步踩着水洼…
-**音乐**：极慢速度的低音弦乐持续音
-
-**视频提示词（h3Prompt）**：
-How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns…
-[Shot 1] A medium tracking shot follows…
-…
-
-**本段的切**：
-1. f1｜medium / Tracking Shot / 3s｜中景，浓雾清晨的河岸土路上…
-2. f2｜extreme-wide / Static Shot / 3s｜大远景，浓雾吞没的木栈桥…
-```
-
-**h3Prompt 里的对齐指令**（`Picture k aligns with the X.XX-second mark`）由切点推导，
-改切时长会让它失效——`validate` 会查这一致性，别手改对齐指令。
-
-**为什么不是最后一次性导出**：用户在这一步就要逐条审读、改词；等全部做完再看已经晚了。
+**验收**：`canvas_get({})` 里 **⑥ 分镜** 分组的 `form` 节点数 **== storyboard.json 的段数**（样例《渡口》= 10），
+标题形如 `E01-01 分镜段`；**⑥ 分镜报告** 分组恰好 **1 个 page 节点**。
+对不上就修 JSON 重跑 plan，不要手工补/删节点。
 
 ## 边界
 
@@ -225,7 +240,7 @@ node {baseDir}/scripts/novel-storyboard.mjs stats
 node {baseDir}/scripts/selftest.mjs
 ```
 
-336 项断言，不调模型、不花额度。18 道质量门每一道都有击穿用例。改完脚本先跑这个。
+384 项断言，不调模型、不花额度。18 道质量门每一道都有击穿用例；`plan.mjs` 的段卡粒度 / 可选字段 / values / 派生时长 / page 节点（含 optional 语义）/ 两道校验器也各有击穿用例。改完脚本先跑这个。
 
 ## 自带样例
 
