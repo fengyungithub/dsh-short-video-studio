@@ -849,6 +849,49 @@ import { markdownToHtml } from './markdown.js'
     try { return JSON.stringify(a) === JSON.stringify(b) } catch (e) { return false }
   }
 
+  /** 参考图集：每张图自带操作（正面=重出锚点，其余=重出这张；未确认锚点可确认）。 */
+  function appendRefGallery(node) {
+    const wrap = document.createElement('div')
+    wrap.className = 'ref-gallery'
+    const views = Array.isArray(node.params?.values?.views) ? node.params.values.views : []
+    for (const v of views) {
+      if (!v || !v.file) continue
+      const view = String(v.view || '')
+      const item = document.createElement('div')
+      item.className = 'ref-item'
+      item.dataset.view = view
+      const img = document.createElement('img')
+      img.src = mediaUrl(v.file)
+      img.alt = (node.title || '') + ' · ' + (REF_VIEW_LABEL[view] || view)
+      img.loading = 'lazy'
+      item.appendChild(img)
+      const actions = document.createElement('div')
+      actions.className = 'ref-actions'
+      const reroll = document.createElement('button')
+      reroll.className = 'btn small ' + (view === 'front-full' ? 'btn-accent' : '')
+      reroll.type = 'button'
+      reroll.textContent = view === 'front-full' ? '重出锚点' : '重出这张'
+      reroll.title = 'seed 随机'
+      reroll.onclick = (e) => { e.stopPropagation(); openRerollDialog(node, view) }
+      actions.appendChild(reroll)
+      if (view === 'front-full' && v.confirmed !== true) {
+        const confirmBtn = document.createElement('button')
+        confirmBtn.className = 'btn small'
+        confirmBtn.type = 'button'
+        confirmBtn.textContent = '确认锚点'
+        confirmBtn.onclick = (e) => { e.stopPropagation(); openConfirmAnchorDialog(node) }
+        actions.appendChild(confirmBtn)
+      }
+      item.appendChild(actions)
+      const cap = document.createElement('div')
+      cap.className = 'ref-caption'
+      cap.textContent = (REF_VIEW_LABEL[view] || view) + ' · v' + (v.current ?? '')
+      item.appendChild(cap)
+      wrap.appendChild(item)
+    }
+    return wrap
+  }
+
   /** 预览态：字段值只读展示（不创建输入框）。 */
   function appendFormPreviewField(container, field, node) {
     const row = document.createElement('div')
@@ -861,7 +904,9 @@ import { markdownToHtml } from './markdown.js'
     const type = String(field.type || '')
     const value = fieldRawValue(node, field.key)
     let el
-    if (['list', 'derived', 'media', 'mediaList'].includes(type)) {
+    if (field.key === 'views' && node.params?.meta?.assetType === 'character-refs') {
+      el = appendRefGallery(node)
+    } else if (['list', 'derived', 'media', 'mediaList'].includes(type)) {
       el = formReadonlyElement(field, node)
     } else if (type === 'markdown') {
       el = document.createElement('div')
@@ -897,7 +942,9 @@ import { markdownToHtml } from './markdown.js'
     const type = String(field.type || '')
     const editable = field.editable === true && FORM_EDITABLE_TYPES.has(type)
     if (!editable) {
-      row.appendChild(formReadonlyElement(field, node))
+      row.appendChild(field.key === 'views' && node.params?.meta?.assetType === 'character-refs'
+        ? appendRefGallery(node)
+        : formReadonlyElement(field, node))
       const tag = document.createElement('span')
       tag.className = 'field-tag'
       tag.textContent = type === 'derived' ? '只读 · 派生' : '只读'
@@ -2481,21 +2528,6 @@ import { markdownToHtml } from './markdown.js'
       + '然后重出 face-front / side-full / back-full，最后 plan/apply 回画布。')
   }
 
-  /** 参考图集「重建」：把重出任务交给 AI（character-refs 是独立出图管线，不在画布内直接跑）。 */
-  async function openRebuildDialog(node) {
-    const meta = node.params?.meta || {}
-    const assetJson = meta.assetJson || ''
-    if (!assetJson) { alertBox('这个节点没有 assetJson，无法重建'); return }
-    const yes = await confirmBox('重建「' + (node.title || node.id) + '」？\n会按当前设定重出过期/缺失视图；锚点未确认时会先停下等你确认。不会改 cast 角色设定卡。')
-    if (!yes) return
-    askAi('重建角色参考图集：' + assetJson + '（' + (meta.character || node.title || '') + '）。\n'
-      + '步骤：\n'
-      + '1) 先跑 character-refs check ' + assetJson + '，列出过期/缺失。\n'
-      + '2) 按当前 layers/outfit 重出过期或缺失的视图；锚点没确认时先出锚点并停下等确认。\n'
-      + '3) 重出完成后跑 plan.mjs ' + assetJson + ' --out <同目录>/canvas-plan.json，并 canvas_apply 回本节点。\n'
-      + '参考图集和 cast 角色设定是两个节点，不要合并。')
-  }
-
   function openNodeDetail(node, promptIndex) {
     const prompt = promptForNode(node, promptIndex)
     const dlg = openDialog(node.title || '(无标题)')
@@ -2735,37 +2767,6 @@ import { markdownToHtml } from './markdown.js'
         : '让 AI 按修改意见编辑本节点'
       aiBtn.onclick = () => openAiModifyDialog(node)
       actions.appendChild(aiBtn)
-    }
-
-    // ②b 参考图集：抽卡重出锚点 / 确认锚点 / 重建
-    const isCharRefs = node.kind === 'record' && (node.params?.meta?.assetType === 'character-refs' || node.params?.meta?.assetJson)
-    if (isCharRefs) {
-      const reroll = document.createElement('button')
-      reroll.className = 'btn'
-      reroll.type = 'button'
-      reroll.textContent = '重出锚点'
-      reroll.title = '抽卡重出正面全身锚点（可选 seed），交给 AI 执行'
-      reroll.onclick = () => openRerollDialog(node, 'front-full')
-      actions.appendChild(reroll)
-      const anchor = (node.params?.values?.catalog || []).find((v) => v.view === 'front-full')
-      if (anchor && anchor.confirmed !== true) {
-        const confirmBtn = document.createElement('button')
-        confirmBtn.className = 'btn'
-        confirmBtn.type = 'button'
-        confirmBtn.textContent = '确认锚点'
-        confirmBtn.title = '当前锚点未确认；确认后重出派生图'
-        confirmBtn.onclick = () => openConfirmAnchorDialog(node)
-        actions.appendChild(confirmBtn)
-      }
-    }
-    if (isCharRefs) {
-      const rebuild = document.createElement('button')
-      rebuild.className = 'btn'
-      rebuild.type = 'button'
-      rebuild.textContent = '重建'
-      rebuild.title = '按当前设定重出参考图（交给 AI 执行 character-refs）'
-      rebuild.onclick = () => openRebuildDialog(node)
-      actions.appendChild(rebuild)
     }
 
     // ③ 入库（只对可登记为资产的 kind）

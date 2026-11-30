@@ -1033,7 +1033,14 @@ table.node-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .form-card { display: flex; flex-direction: column; gap: 10px; }
 .form-mode-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .form-mode-actions .btn { padding: 4px 12px; font-size: 12.5px; }
-.form-field.preview .field-label { margin-bottom: 2px; }
+.form-field.preview .field-label { margin-bottom: 2px; }.ref-gallery { display: flex; flex-wrap: wrap; gap: 10px; }
+.ref-item { position: relative; width: 168px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--panel-2); }
+.ref-item img { display: block; width: 100%; height: 210px; object-fit: contain; background: #fff; }
+.ref-actions { display: flex; flex-wrap: wrap; gap: 4px; padding: 5px 6px; background: var(--panel); border-top: 1px solid var(--border); }
+.ref-actions .btn { min-height: 24px; padding: 2px 7px; font-size: 11.5px; }
+.ref-caption { padding: 4px 7px 6px; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (hover: none) { .ref-item img { height: 190px; } }
+
 .form-preview-text { white-space: pre-wrap; line-height: 1.65; color: var(--text); font-size: 13px; }
 .form-preview-markdown { line-height: 1.65; color: var(--text); font-size: 13px; }
 .form-preview-markdown .text-content { margin: 0; }

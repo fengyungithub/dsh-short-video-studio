@@ -5,6 +5,13 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 参考图集操作移到每张图上
+
+- 移除详情底部的 `重出锚点` / `重建`。
+- 每张参考图下方直接给按钮：正面 = `重出锚点`，其余 = `重出这张`；锚点未确认时正面额外显示 `确认锚点`。
+- 底部只保留 `编辑` / `AI 修改` / 分组 / ↑↓ / 删除。
+- UI 资源 v23。
+
 ### Unreleased — 参考图集 UI：重出锚点 / 确认锚点
 
 - 参考图集底部新增 `重出锚点`：弹窗可选 seed，交给 Agent 跑 character-refs `gen front-full`；先看图，不自动确认。
