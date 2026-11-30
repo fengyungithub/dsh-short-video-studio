@@ -5,6 +5,12 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 只读 record 不挂编辑/AI 修改
+
+- 参考图集这类 record 全是 mediaList/list/derived，没有可编辑字段：不再显示「编辑」，也不显示「AI 修改」。
+- 仍保留删除/分组/↑↓ 等通用动作；asset.json 仍是脚本真相源。
+- UI 资源 v20；preview-canvas 保持 156 项。
+
 ### Unreleased — 详情移除底部「关闭」，动作栏继续悬浮
 
 - 详情底部只保留模式栏和动作栏；关闭统一用右上角 X / Esc，避免重复入口。

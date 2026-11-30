@@ -1034,11 +1034,13 @@ import { markdownToHtml } from './markdown.js'
       empty.textContent = '（这张记录卡还没有声明字段）'
       card.appendChild(empty); body.appendChild(card); return
     }
+    // 参考图集这类只读 record：全是 mediaList/list/derived，没有可编辑字段，不挂编辑模式栏
+    const hasEditable = fields.some((f) => f.editable === true && FORM_EDITABLE_TYPES.has(String(f.type || '')))
 
     const modeBar = document.createElement('div')
     modeBar.className = 'form-mode-actions'
     const host = document.createElement('div')
-    card.appendChild(modeBar)
+    if (hasEditable) card.appendChild(modeBar)
     card.appendChild(host)
     const state = { editing: false, draft: {}, readers: {}, errors: {}, dirty: false }
     const ctx = {
@@ -1050,6 +1052,12 @@ import { markdownToHtml } from './markdown.js'
     const render = () => {
       modeBar.innerHTML = ''
       host.innerHTML = ''
+      if (!hasEditable) {
+        appendFormFields(host, fields, layout, node, (box, f) => appendFormPreviewField(box, f, node))
+        repaint()
+        syncDetailActions(card)
+        return
+      }
       if (state.editing) {
         const save = document.createElement('button')
         save.className = 'btn btn-accent'; save.type = 'button'; save.textContent = '保存'
@@ -2646,8 +2654,10 @@ import { markdownToHtml } from './markdown.js'
       actions.appendChild(dl)
     }
 
-    // ② AI 修改：先收修改意见；page 不提供，audio 暂不提供（只改提示词意义不大）
-    if (!isPage && node.kind !== 'audio') {
+    // ② AI 修改：先收修改意见；page / audio / 只读 record 不提供
+    const readOnlyRecord = isRecordNode(node) && !(Array.isArray(node.params?.fields) ? node.params.fields : [])
+      .some((f) => f.editable === true && FORM_EDITABLE_TYPES.has(String(f.type || '')))
+    if (!isPage && node.kind !== 'audio' && !readOnlyRecord) {
       const aiBtn = document.createElement('button')
       aiBtn.className = 'btn'
       aiBtn.type = 'button'
