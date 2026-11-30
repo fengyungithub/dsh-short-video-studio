@@ -143,10 +143,9 @@ function sceneOrdOf(sceneIndex) {
   return sceneIndex + 1;
 }
 
-/** 场次标题：`EP01-S1 S02` —— 集号补零、S 序号用集内下标，后接 sceneId。 */
-function titleOf(epNumber, sceneIndex, scene) {
-  const sid = str(scene?.sceneId).trim() || `S${pad2(sceneIndex + 1)}`;
-  return `EP${pad2(epNumber)}-S${sceneOrdOf(sceneIndex)} ${sid}`;
+/** 场次标题：`EP01-S1` —— 集号补零、S 序号用集内下标；sceneId 留在数据里，不进标题。 */
+function titleOf(epNumber, sceneIndex) {
+  return `EP${pad2(epNumber)}-S${sceneOrdOf(sceneIndex)}`;
 }
 
 /** 键序无关的 JSON 规范化，用于 values 与数据的逐值对账。 */
@@ -195,7 +194,7 @@ export function buildPlan(script, opts = {}) {
         key: `script:episodes[${e}].scenes[${s}]`,
         kind: 'record',
         layout: CARD_LAYOUT,
-        title: titleOf(epNumber, s, scene),
+        title: titleOf(epNumber, s),
         group: GROUP_SECTION,
         source: { path: `episodes[${e}].scenes[${s}]` },
         fields,
@@ -322,7 +321,7 @@ export function validatePlan(plan) {
  *   · 每个字段的 path 必须能在该场里取到（否则 canvas_apply 直接失败）；
  *   · 数据里真实存在的可编辑字段必须都声明（否则人改了没处回写）；
  *   · values 与数据逐值一致（flow 是数组，按深比较）、derived.beats === flow.length；
- *   · 标题形如 `EP01-S1 S02`——S 序号必须是**集内下标 + 1**，用全局 sceneSeq 会被这里拦下；
+ *   · 标题形如 `EP01-S1`——S 序号必须是**集内下标 + 1**，用全局 sceneSeq 会被这里拦下；
  *   · 场次卡数 === 场数（一场一个节点，不多不少）。
  */
 export function validatePlanAgainst(script, plan) {
@@ -361,7 +360,7 @@ export function validatePlanAgainst(script, plan) {
       }
     }
     const epNumber = epNumberOf(ep, Number(m[1]));
-    const wantTitle = titleOf(epNumber, Number(m[2]), scene);
+    const wantTitle = titleOf(epNumber, Number(m[2]));
     if (str(n.title) !== wantTitle) {
       errors.push(`${n.key} 标题「${n.title}」应为「${wantTitle}」（S 序号用集内下标 + 1）`);
     }

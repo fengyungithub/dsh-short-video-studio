@@ -101,7 +101,7 @@ node {baseDir}/scripts/plan.mjs <剧名>-script.json --out canvas-plan.json
 ```js
 canvas_apply({ planPath: '<输出目录>/canvas-plan.json', dryRun: true })  // 先看「将创建 N / 更新 M」
 canvas_apply({ planPath: '<输出目录>/canvas-plan.json' })                // 每场一个场次卡
-canvas_get({})   // 断言：④ 剧本 分组里的 record 节点数 == script.json 的场数，标题 EP01-S1 S02 …
+canvas_get({})   // 断言：④ 剧本 分组里的 record 节点数 == script.json 的场数，标题 EP01-S1 …
 ```
 
 plan 的 dataset 路径缺省是 script.json 相对 cwd 的路径，插件按**画布工作区根**解析——cwd 与工作区根不一致时用 `--dataset <工作区内相对路径>` 显式对齐（Step 4 的 `--html` 同理）。
@@ -199,7 +199,7 @@ seed 吃 outline.json；validate/render 的 `--outline` `--art` 负责对账和�
 `episodes[i].scenes[j]`；按集建节点就得拆回场次，容易错。
 
 **验收**：`canvas_get({})` 里 **④ 剧本** 分组的 `record` 节点数 **== script.json 的场数**（样例《渡口》= 9），
-标题形如 `EP01-S1 S02`——集号补零、**S 序号是该集内下标 + 1**（ep5 有两场就是 `EP05-S1 S03` 与 `EP05-S2 S01`，
+标题形如 `EP01-S1`——集号补零、**S 序号是该集内下标 + 1**（ep5 有两场就是 `EP05-S1` 与 `EP05-S2`；sceneId 留在数据里，不进标题，
 不是全局第 6/7 场）；**④ 剧本报告** 分组恰好 **1 个 page 节点**。对不上就修 JSON 重跑 plan，不要手工补/删节点。
 
 ## 边界

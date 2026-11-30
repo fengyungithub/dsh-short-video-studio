@@ -447,7 +447,7 @@ ok(html.includes('lang="zh"'), '默认报告 html lang 是 zh');
 
   const first = forms[0];
   eq(first.key, 'script:episodes[0].scenes[0]', '场次卡 key 用数组下标');
-  eq(first.title, 'EP01-S1 S02', '场次卡标题 = 集号 + 集内 S 序号 + sceneId');
+  eq(first.title, 'EP01-S1', '场次卡标题 = 集号 + 集内 S 序号');
   eq(first.group, '④ 剧本', '场次卡分组');
   eq(first.layout, 'default', '场次卡布局是 default');
   eq(first.source.path, 'episodes[0].scenes[0]', '场次卡 source 坐标指向该场');
@@ -480,11 +480,11 @@ ok(html.includes('lang="zh"'), '默认报告 html lang 是 zh');
   eq(forms.filter((n) => n.fields.some((f) => f.key === 'lighting')).length, 8, '样例 8 场有光照、各自声明 lighting');
 
   // S 序号用集内下标 + 1，不是全局 sceneSeq
-  eq(forms[1].title, 'EP01-S2 S01', '同集第二场 S 序号是 2');
-  eq(forms[2].title, 'EP02-S1 S01', '跨集回到 S1（不累计全局场号）');
-  eq(forms[5].title, 'EP05-S1 S03', '集内第一场 = S1，即使 sceneId 是 S03');
-  eq(forms[6].title, 'EP05-S2 S01', '同集第二场 = S2');
-  eq(forms[forms.length - 1].title, 'EP06-S2 S02', '最后一集第二场');
+  eq(forms[1].title, 'EP01-S2', '同集第二场 S 序号是 2');
+  eq(forms[2].title, 'EP02-S1', '跨集回到 S1（不累计全局场号）');
+  eq(forms[5].title, 'EP05-S1', '集内第一场 = S1，即使 sceneId 是 S03');
+  eq(forms[6].title, 'EP05-S2', '同集第二场 = S2');
+  eq(forms[forms.length - 1].title, 'EP06-S2', '最后一集第二场');
   eq(forms.reduce((n, x) => n + x.derived.beats, 0), 210, '全场节拍总数 210（样例基准）');
   eq(first.meta.scene, 1, 'meta 带集内场次序号');
   eq(first.meta.sceneId, 'S02', 'meta 带 sceneId');
@@ -570,8 +570,8 @@ ok(html.includes('lang="zh"'), '默认报告 html lang 是 zh');
 
   // 兜底：场没有 sceneId 时标题退化成 S+集内序号；没有 flow 不崩
   const bare = buildPlan({ episodes: [{ ep: 2, scenes: [{}, {}] }] }, opts);
-  eq(bare.nodes[0].title, 'EP02-S1 S01', '没有 sceneId 时标题兜底 EP02-S1 S01');
-  eq(bare.nodes[1].title, 'EP02-S2 S02', '兜底按集内场序号递增');
+  eq(bare.nodes[0].title, 'EP02-S1', '没有 sceneId 时标题兜底 EP02-S1');
+  eq(bare.nodes[1].title, 'EP02-S2', '按集内场序号递增');
   eq(bare.nodes[0].derived.beats, 0, '没有 flow 时节拍数为 0（不崩）');
   eq(bare.nodes[0].fields.map((f) => f.key).join(','), 'flow,characters,beats', '必填字段无条件声明；可省略的 lighting/props 没数据就不声明');
   const noCast = { episodes: [{ ep: 2, scenes: [{ flow: [] }] }] };
