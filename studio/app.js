@@ -2613,9 +2613,9 @@ import { markdownToHtml } from './markdown.js'
     return parts.join(' · ')
   }
 
-  /** 是否是结构化记录节点（record）。form 是旧 kind，保留兼容；form 只是编辑态，不是类型。 */
+  /** 是否是结构化记录节点（record）。form 只是编辑态，不是类型。 */
   function isRecordNode(node) {
-    return node?.kind === 'record' || node?.kind === 'form'
+    return node?.kind === 'record'
   }
 
   /** 卡片缩略图内容：按 kind 分派。视频**不挂 controls**（419 个播放器会拖垮页面），靠 preload=metadata 取首帧当海报。 */
@@ -2909,7 +2909,7 @@ import { markdownToHtml } from './markdown.js'
       return card
     }
 
-    // 结构化记录（kind=record；旧 form 兼容）：fields 决定表单编辑态，不是节点类型。
+    // 结构化记录（kind=record）：fields 决定表单编辑态；form 不是节点类型。
     const isForm = isRecordNode(node)
     if (isForm) appendFormCard(body, node)
 

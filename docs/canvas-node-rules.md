@@ -277,7 +277,7 @@ cast 卡的 `image.prompt` 只是给 character-refs 的输入；改它会让 B �
 | 规则 | 状态 | 位置 |
 |---|---|---|
 | kind 只表达内容 | ✅ | `lib/canvas-api.js:PUT_KINDS` |
-| `form` 只是编辑态 | ✅ | `params.editor`；旧 form 别名→record |
+| `form` 不是节点类型 | ✅ | 只是 `params.editor`；旧 kind=form 别名已移除 |
 | 依赖持久化 | ✅ `params.dependsOn` | `canvas_put` / `canvas_apply` |
 | 依赖边不落盘 | ✅ 读时派生 | `lib/graph.js:deriveEdges` |
 | 失效不落盘 | ✅ 读时计算 | `lib/graph.js:staleness` |
