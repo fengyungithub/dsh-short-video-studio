@@ -59,6 +59,32 @@
 - 分组是可输入 + 候选列表，不是按钮。
 - **删除默认软删除**：普通节点点删除 → 移入回收站（可恢复）；回收站里的节点再点删除 → 二次确认后彻底删除。回收站提供「恢复」按钮。
 
+### gallery 的每项 action（插件通用能力）
+
+`mediaList` 字段可带 `actions`，插件只按描述渲染，不认具体 skill：
+
+```jsonc
+{
+  "key": "views",
+  "type": "mediaList",
+  "actions": [
+    {
+      "id": "reroll-anchor",
+      "label": "重出锚点",
+      "when": { "view": "front-full" },
+      "inputs": [{ "key": "seed", "label": "seed（留空 = 随机）", "type": "number" }],
+      "run": { "type": "agent", "prompt": "…{{seedText}}…{{seedArg}}…" }
+    }
+  ]
+}
+```
+
+- `when` 支持相等、`{not:…}`、`{truthy:…}`；
+- `inputs` 生成弹窗字段；
+- `run.type = "agent"` 时，插件只做 `{{变量}}` 插值并 `askAi`，不执行具体命令；
+- 未知 `run.type` 不渲染，避免死按钮。
+- skill 负责「数据是什么 + 每项动作的文案/prompt」；插件负责「怎么排、怎么点」。
+
 ## 6. 状态
 
 | 状态 | 展示 | 行为 |

@@ -877,20 +877,86 @@ import { markdownToHtml } from './markdown.js'
     close.focus()
   }
 
-  /** 参考图集：每张图自带操作（正面=重出锚点，其余=重出这张；未确认锚点可确认）。 */
-  function appendRefGallery(node) {
+  function galleryWhenMatches(when, item) {
+    if (!when || typeof when !== 'object') return true
+    for (const [key, expected] of Object.entries(when)) {
+      const actual = item[key]
+      if (expected && typeof expected === 'object') {
+        if ('not' in expected && actual === expected.not) return false
+        if ('equals' in expected && actual !== expected.equals) return false
+        if ('truthy' in expected && Boolean(actual) !== Boolean(expected.truthy)) return false
+      } else if (actual !== expected) return false
+    }
+    return true
+  }
+
+  function interpolateTemplate(template, vars) {
+    return String(template ?? '').replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, key) => (
+      vars[key] === undefined || vars[key] === null ? '' : String(vars[key])
+    ))
+  }
+
+  function galleryVars(item, inputs) {
+    const vars = { ...item }
+    for (const [key, value] of Object.entries(inputs || {})) vars[key] = value
+    vars.seedText = vars.seed ? String(vars.seed) : '随机'
+    vars.seedArg = vars.seed ? ' --seed ' + Number(vars.seed) : ''
+    return vars
+  }
+
+  function runGalleryAction(node, item, action) {
+    if (!action || !action.run || action.run.type !== 'agent' || !action.run.prompt) {
+      console.warn('[canvas] 未知的 gallery action：', action)
+      return
+    }
+    const inputs = Array.isArray(action.inputs) ? action.inputs : []
+    if (!inputs.length) {
+      askAi(interpolateTemplate(action.run.prompt, galleryVars(item, {})))
+      return
+    }
+    const dlg = openDialog(action.dialogTitle || action.label || '操作')
+    const tip = document.createElement('p')
+    tip.className = 'field-readonly'
+    tip.textContent = action.help || ''
+    if (action.help) dlg.body.appendChild(tip)
+    const getters = {}
+    for (const input of inputs) {
+      const lab = document.createElement('label')
+      lab.className = 'field-label'
+      lab.textContent = input.label || input.key
+      const el = document.createElement('input')
+      el.type = input.type === 'number' ? 'number' : 'text'
+      el.className = 'field-input'
+      el.placeholder = input.placeholder || ''
+      dlg.body.appendChild(lab)
+      dlg.body.appendChild(el)
+      getters[input.key] = () => el.value.trim()
+    }
+    const submit = () => {
+      const values = {}
+      for (const [key, get] of Object.entries(getters)) values[key] = get()
+      dlg.close()
+      askAi(interpolateTemplate(action.run.prompt, galleryVars(item, values)))
+    }
+    dlg.foot.appendChild(dialogBtn('取消', () => dlg.close()))
+    dlg.foot.appendChild(dialogBtn('交给 AI', submit, 'btn-accent'))
+    const first = dlg.body.querySelector('input')
+    if (first) first.focus()
+  }
+
+  /** 通用画廊：字段值是多条媒体，每条按 field.actions 渲染动作（插件不认具体 skill）。 */
+  function appendMediaGallery(node, field) {
     const wrap = document.createElement('div')
-    wrap.className = 'ref-gallery'
-    const views = Array.isArray(node.params?.values?.views) ? node.params.values.views : []
-    for (const v of views) {
-      if (!v || !v.file) continue
-      const view = String(v.view || '')
-      const item = document.createElement('div')
-      item.className = 'ref-item'
-      item.dataset.view = view
+    wrap.className = 'media-gallery'
+    const items = fieldRawValue(node, field.key)
+    const actions = Array.isArray(field.actions) ? field.actions : []
+    for (const item of Array.isArray(items) ? items : []) {
+      if (!item || !item.file) continue
+      const box = document.createElement('div')
+      box.className = 'media-gallery-item'
       const img = document.createElement('img')
-      img.src = mediaUrl(v.file)
-      img.alt = (node.title || '') + ' · ' + (REF_VIEW_LABEL[view] || view)
+      img.src = mediaUrl(item.file)
+      img.alt = (node.title || '') + ' · ' + (item.label || item.view || '')
       img.loading = 'lazy'
       img.title = '点击放大'
       img.tabIndex = 0
@@ -898,30 +964,27 @@ import { markdownToHtml } from './markdown.js'
       const openBig = () => openImageLightbox(img.src, img.alt)
       img.addEventListener('click', openBig)
       img.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openBig() } })
-      item.appendChild(img)
-      const actions = document.createElement('div')
-      actions.className = 'ref-actions'
-      const reroll = document.createElement('button')
-      reroll.className = 'btn small ' + (view === 'front-full' ? 'btn-accent' : '')
-      reroll.type = 'button'
-      reroll.textContent = view === 'front-full' ? '重出锚点' : '重出这张'
-      reroll.title = 'seed 随机'
-      reroll.onclick = (e) => { e.stopPropagation(); openRerollDialog(node, view) }
-      actions.appendChild(reroll)
-      if (view === 'front-full' && v.confirmed !== true) {
-        const confirmBtn = document.createElement('button')
-        confirmBtn.className = 'btn small'
-        confirmBtn.type = 'button'
-        confirmBtn.textContent = '确认锚点'
-        confirmBtn.onclick = (e) => { e.stopPropagation(); openConfirmAnchorDialog(node) }
-        actions.appendChild(confirmBtn)
+      box.appendChild(img)
+      const usable = actions.filter((action) => galleryWhenMatches(action.when, item) && action.run?.type === 'agent' && action.run.prompt)
+      if (usable.length) {
+        const bar = document.createElement('div')
+        bar.className = 'media-gallery-actions'
+        for (const action of usable) {
+          const btn = document.createElement('button')
+          btn.className = 'btn small' + (action.primary ? ' btn-accent' : '')
+          btn.type = 'button'
+          btn.textContent = action.label || action.id || '操作'
+          btn.title = action.title || action.label || ''
+          btn.onclick = (e) => { e.stopPropagation(); runGalleryAction(node, item, action) }
+          bar.appendChild(btn)
+        }
+        box.appendChild(bar)
       }
-      item.appendChild(actions)
       const cap = document.createElement('div')
-      cap.className = 'ref-caption'
-      cap.textContent = (REF_VIEW_LABEL[view] || view) + ' · v' + (v.current ?? '')
-      item.appendChild(cap)
-      wrap.appendChild(item)
+      cap.className = 'media-gallery-caption'
+      cap.textContent = (item.label || item.view || '') + ' · v' + (item.current ?? '')
+      box.appendChild(cap)
+      wrap.appendChild(box)
     }
     return wrap
   }
@@ -938,8 +1001,8 @@ import { markdownToHtml } from './markdown.js'
     const type = String(field.type || '')
     const value = fieldRawValue(node, field.key)
     let el
-    if (field.key === 'views' && node.params?.meta?.assetType === 'character-refs') {
-      el = appendRefGallery(node)
+    if (field.type === 'mediaList' && Array.isArray(field.actions) && field.actions.length) {
+      el = appendMediaGallery(node, field)
     } else if (['list', 'derived', 'media', 'mediaList'].includes(type)) {
       el = formReadonlyElement(field, node)
     } else if (type === 'markdown') {
@@ -976,8 +1039,8 @@ import { markdownToHtml } from './markdown.js'
     const type = String(field.type || '')
     const editable = field.editable === true && FORM_EDITABLE_TYPES.has(type)
     if (!editable) {
-      row.appendChild(field.key === 'views' && node.params?.meta?.assetType === 'character-refs'
-        ? appendRefGallery(node)
+      row.appendChild(field.type === 'mediaList' && Array.isArray(field.actions) && field.actions.length
+        ? appendMediaGallery(node, field)
         : formReadonlyElement(field, node))
       const tag = document.createElement('span')
       tag.className = 'field-tag'
@@ -2507,62 +2570,6 @@ import { markdownToHtml } from './markdown.js'
     host.replaceChildren()
     if (mode) host.appendChild(mode)
     if (actions) host.appendChild(actions)
-  }
-
-  const REF_VIEW_LABEL = {
-    'front-full': '正面全身（锚点）',
-    'face-front': '正脸大头照',
-    'side-full': '侧面 90°',
-    'back-full': '背面',
-    'face-45': '45° 大头照',
-  }
-
-  /** 参考图集：抽卡重出某个视图（默认锚点）。先收 seed，再交给 Agent。 */
-  function openRerollDialog(node, view = 'front-full') {
-    const meta = node.params?.meta || {}
-    const assetJson = meta.assetJson || ''
-    if (!assetJson) { alertBox('这个节点没有 assetJson，无法重出'); return }
-    const label = REF_VIEW_LABEL[view] || view
-    const dlg = openDialog('抽卡重出 · ' + label)
-    const tip = document.createElement('p')
-    tip.className = 'field-readonly'
-    tip.textContent = '只重出这一张，旧版本保留；锚点出新版后需要你确认，再重出派生图。'
-    dlg.body.appendChild(tip)
-    const lab = document.createElement('label')
-    lab.className = 'field-label'
-    lab.textContent = 'seed（留空 = 随机）'
-    const seed = document.createElement('input')
-    seed.type = 'number'
-    seed.className = 'field-input'
-    seed.placeholder = '例如 1001'
-    dlg.body.appendChild(lab)
-    dlg.body.appendChild(seed)
-    const submit = () => {
-      const seedText = seed.value.trim()
-      const seedArg = seedText ? ' --seed ' + Number(seedText) : ''
-      dlg.close()
-      const isAnchor = view === 'front-full'
-      const tail = isAnchor
-        ? '要求：只出这一张；出完立即重跑 plan + canvas_apply，让画布显示新版本（待确认），但不要自动 confirm；我确认后再 confirm，并重出 face-front / side-full / back-full。旧版本保留。'
-        : '要求：只出这一张；出完立即重跑 plan + canvas_apply，让画布显示新版本。派生视图不需要 confirm；不要改其他视图；旧版本保留。'
-      askAi('请重出角色参考图集 ' + assetJson + ' 的 ' + label + '（view=' + view + '），角色 ' + (meta.character || node.title || '') + '。\n'
-        + 'seed：' + (seedText || '随机') + '。\n'
-        + '请运行：node ~/.dsh/skills/character-refs/scripts/character-refs.mjs gen ' + assetJson + ' ' + view + seedArg + '\n'
-        + tail)
-    }
-    dlg.foot.appendChild(dialogBtn('取消', () => dlg.close()))
-    dlg.foot.appendChild(dialogBtn('交给 AI', submit, 'btn-accent'))
-    seed.focus()
-  }
-
-  /** 参考图集：锚点确认（交给 Agent）。 */
-  function openConfirmAnchorDialog(node) {
-    const meta = node.params?.meta || {}
-    const assetJson = meta.assetJson || ''
-    if (!assetJson) { alertBox('这个节点没有 assetJson'); return }
-    askAi('请确认角色参考图集 ' + assetJson + ' 的锚点（front-full）。\n'
-      + '先让我看当前锚点；确认后运行：node ~/.dsh/skills/character-refs/scripts/character-refs.mjs confirm ' + assetJson + '\n'
-      + '然后重出 face-front / side-full / back-full，最后 plan/apply 回画布。')
   }
 
   function openNodeDetail(node, promptIndex) {

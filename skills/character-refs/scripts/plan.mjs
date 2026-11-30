@@ -18,6 +18,13 @@ export const PLAN_SCHEMA_VERSION = 1
 export const SKILL_NAME = 'character-refs'
 export const GROUP = '② 角色图'
 export const GROUP_ORDER = [GROUP]
+export const VIEW_LABELS = {
+  'front-full': '正面全身（锚点）',
+  'face-front': '正脸大头照',
+  'side-full': '侧面 90°',
+  'back-full': '背面',
+  'face-45': '45° 大头照',
+}
 
 const str = (v) => (v == null ? '' : String(v))
 const posix = (p) => String(p ?? '').split(sep).join('/').replace(/\\/g, '/')
@@ -47,6 +54,7 @@ export function collectViews(asset, assetDir, cwd = process.cwd()) {
       const abs = resolve(assetDir, current.file)
       if (!existsSync(abs)) continue
       out.push({
+        label: VIEW_LABELS[viewId] || viewId,
         outfit: outfitId,
         outfitLabel,
         view: viewId,
@@ -95,7 +103,45 @@ export function buildPlan(asset, opts = {}) {
         { key: 'layers.build', label: '身形体态', type: 'markdown', path: 'build.en', editable: true, rows: 3 },
         { key: 'layers.skin', label: '皮肤', type: 'markdown', path: 'skin.en', editable: true, rows: 3 },
         { key: 'layers.backCue', label: '背面线索', type: 'markdown', path: 'backCue.en', editable: true, rows: 3 },
-        { key: 'views', label: '参考图（当前版本）', type: 'mediaList', editable: false },
+        {
+          key: 'views', label: '参考图（当前版本）', type: 'mediaList', editable: false,
+          actions: [
+            {
+              id: 'reroll-anchor', label: '重出锚点', primary: true,
+              when: { view: 'front-full' },
+              inputs: [{ key: 'seed', label: 'seed（留空 = 随机）', type: 'number', placeholder: '例如 1001' }],
+              run: {
+                type: 'agent',
+                prompt: '请重出角色参考图集 ' + dsPath + ' 的 正面全身（锚点）（view=front-full），角色 ' + name + '。\n'
+                  + 'seed：{{seedText}}。\n'
+                  + '请运行：node ~/.dsh/skills/character-refs/scripts/character-refs.mjs gen ' + dsPath + ' front-full{{seedArg}}\n'
+                  + '要求：只出这一张；出完立即重跑 plan + canvas_apply，让画布显示新版本（待确认），但不要自动 confirm；我确认后再 confirm，并重出 face-front / side-full / back-full。旧版本保留。',
+              },
+            },
+            {
+              id: 'reroll-view', label: '重出这张',
+              when: { view: { not: 'front-full' } },
+              inputs: [{ key: 'seed', label: 'seed（留空 = 随机）', type: 'number', placeholder: '例如 1001' }],
+              run: {
+                type: 'agent',
+                prompt: '请重出角色参考图集 ' + dsPath + ' 的 {{label}}（view={{view}}），角色 ' + name + '。\n'
+                  + 'seed：{{seedText}}。\n'
+                  + '请运行：node ~/.dsh/skills/character-refs/scripts/character-refs.mjs gen ' + dsPath + ' {{view}}{{seedArg}}\n'
+                  + '要求：只出这一张；出完立即重跑 plan + canvas_apply，让画布显示新版本。派生视图不需要 confirm；不要改其他视图；旧版本保留。',
+              },
+            },
+            {
+              id: 'confirm-anchor', label: '确认锚点',
+              when: { view: 'front-full', confirmed: false },
+              run: {
+                type: 'agent',
+                prompt: '请确认角色参考图集 ' + dsPath + ' 的锚点（front-full）。\n'
+                  + '先让我看当前锚点；确认后运行：node ~/.dsh/skills/character-refs/scripts/character-refs.mjs confirm ' + dsPath + '\n'
+                  + '然后重出 face-front / side-full / back-full，最后 plan/apply 回画布。',
+              },
+            },
+          ],
+        },
         {
           key: 'catalog', label: '视图与版本', type: 'list', editable: false,
           item: { title: '{{outfitLabel}} · {{view}}', body: '当前 v{{current}}｜版本 {{versionsText}}｜{{confirmedText}}' },

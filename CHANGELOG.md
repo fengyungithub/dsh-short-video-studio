@@ -5,6 +5,14 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 参考图集动作改为 plan 声明，插件通用渲染
+
+- skill 的 plan 在 `views` 字段声明 `actions`（reroll-anchor / reroll-view / confirm-anchor），含 `when`、`inputs`、`run.type=agent` 与 prompt 模板。
+- 插件删除 `assetType === 'character-refs'` 特判和写死的 `front-full` 逻辑，改为通用 `appendMediaGallery`：按 `when` 过滤、按 inputs 弹窗、只做模板插值交给 Agent。
+- 其他 skill 的图集只要声明 `mediaList.actions` 即可复用；未知 action type 不渲染。
+- `canvas-plan` 保留字段 `actions`；smoke-canvas-charrefs 19 项。
+- UI 资源 v26。
+
 ### Unreleased — 重出后立即回画布
 
 - 参考图「重出锚点」「重出这张」的 Agent 指令改为：出图后立即 plan + canvas_apply。
