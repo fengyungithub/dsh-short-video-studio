@@ -1350,6 +1350,66 @@ import { markdownToHtml } from './markdown.js'
    * 记录卡：默认预览态；点「编辑」才进入表单，点「保存」批量提交并回预览。
    * form 只是编辑态（params.editor），不是节点类型。
    */
+  const themeManifestCache = new Map()
+  async function loadThemeManifest(themeId) {
+    if (themeManifestCache.has(themeId)) return themeManifestCache.get(themeId)
+    const r = await api('/canvas/theme?id=' + encodeURIComponent(themeId))
+    const t = r && r.theme ? r.theme : null
+    if (!t) throw new Error('theme manifest empty: ' + themeId)
+    themeManifestCache.set(themeId, t)
+    return t
+  }
+
+  function themeAssetUrl(themeId, file) {
+    const skill = String(themeId || '').split('/')[0]
+    return ROUTE_ROOT + '/skill-theme/' + encodeURIComponent(skill) + '/' + String(file || '').split('/').map(encodeURIComponent).join('/')
+  }
+
+  function ensureThemeCss(themeId, theme) {
+    if (!theme?.css) return
+    const id = 'dsh-theme-' + themeId.replace(/[^a-z0-9-]/gi, '-')
+    if (document.getElementById(id)) return
+    const link = document.createElement('link')
+    link.id = id
+    link.rel = 'stylesheet'
+    link.href = themeAssetUrl(themeId, theme.css)
+    document.head.appendChild(link)
+  }
+
+  async function mountThemeView(host, node) {
+    const themeId = String(node.params?.view?.theme || '')
+    if (!themeId) return false
+    const theme = await loadThemeManifest(themeId)
+    ensureThemeCss(themeId, theme)
+    const mod = await import(themeAssetUrl(themeId, theme.client || theme.entry))
+    const mount = mod.default || mod.mount
+    if (typeof mount !== 'function') throw new Error('theme module 没有 mount: ' + themeId)
+    const ctx = {
+      node,
+      role: node.role || node.params?.role || '',
+      data: node.params?.data || {},
+      fields: node.params?.fields || [],
+      patchData: async (data) => {
+        await api('/canvas/node', { method: 'POST', body: JSON.stringify({ id: node.id, params: { ...node.params, data } }) })
+        await load()
+      },
+      reload: load,
+    }
+    await mount(host, ctx)
+    return true
+  }
+
+  function appendThemeCard(body, node) {
+    const host = document.createElement('div')
+    host.className = 'theme-view'
+    body.appendChild(host)
+    mountThemeView(host, node).catch((err) => {
+      console.warn('[canvas] theme 加载失败，回退默认 entity 模板：', err)
+      host.remove()
+      appendFormCard(body, node)
+    })
+  }
+
   function appendFormCard(body, node) {
     const card = document.createElement('div')
     const layout = String(node.params && node.params.layout ? node.params.layout : 'default')
@@ -2933,8 +2993,14 @@ import { markdownToHtml } from './markdown.js'
       return card
     }
 
-    // 结构化记录（kind=record）：fields 决定表单编辑态；form 不是节点类型。
+    // 结构化实体：有 view.theme 时交给 skill 主题；否则走默认 entity 模板。
     const isForm = isEntityNode(node)
+    if (isForm && node.params?.view?.theme) {
+      appendThemeCard(body, node)
+      card.appendChild(body)
+      appendNodeActions(card, node)
+      return card
+    }
     if (isForm) appendFormCard(body, node)
 
     // text / table：预览 → 编辑 → 保存，和 record 的模式栏一致（配置卡除外）。

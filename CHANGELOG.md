@@ -5,6 +5,15 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — P3 theme 基础设施
+
+- view 描述持久化（canvas-plan / canvas_apply）。
+- 新增 `GET /canvas/theme?id=skill/theme` 主题清单路由。
+- 新增 `/skill-theme/<skill>/<file>` 静态资源路由（仅 css/js/json，限制在 skill 目录）。
+- 前端 theme loader：manifest → CSS → dynamic import → mount(ctx)；失败回退默认 entity 模板。
+- 尚未迁移 staging 主题（P4）。
+- UI 资源 v43。
+
 ### Unreleased — record→entity P1 + P2 默认模板注册表
 
 - P1：`record` 机械改名为 `entity`；`form` 旧 kind 别名彻底删除，仅保留 `params.editor='form'`。
