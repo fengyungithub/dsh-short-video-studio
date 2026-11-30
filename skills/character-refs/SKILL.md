@@ -200,7 +200,8 @@ canvas_get({})   // 断言：② 角色图 分组里 1 个 record，标题「<�
 ```
 
 - cast 卡（novel-characters）是角色设定（文字 + 设定图）；本节点是参考图集（`mediaList` 当前版本 + `catalog` 版本目录 + 可编辑的 layers），两者按 `meta.character` 关联，**存储不合并**。
-- 画布里可以**编辑 layers**（写回 asset.json），也可以点 **`重建`** 把重出任务交给 AI 跑本 skill 的 `check/gen`；`views` 只读，不直接改生成的 prompt。
+- 画布里可以**编辑 layers**（写回 asset.json）；`views` 只读，不直接改生成的 prompt。
+- 三个 UI 动作都交给 Agent 执行：**`重出锚点`**（选 seed 抽卡，先出锚点不自动确认）、**`确认锚点`**（确认后重出派生图）、**`重建`**（只补过期/缺失）。
 - 从画布改过 layers 后，跑 `check/gen` 前先 `canvas_pull({ apply: true })` 回写 asset.json。
 - 重出/升档后重跑 plan：同一 key 原地更新，`values.views` 切到新版本，不产生新节点。
 - `views` 来自 `asset.json` 的 `outfits[].views[].current`；版本历史留在 `asset.json`，画布只展示当前版本。报告 `character-refs.html` 仍是独立文件，不作为画布节点。

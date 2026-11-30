@@ -2428,6 +2428,59 @@ import { markdownToHtml } from './markdown.js'
     if (actions) host.appendChild(actions)
   }
 
+  const REF_VIEW_LABEL = {
+    'front-full': '正面全身（锚点）',
+    'face-front': '正脸大头照',
+    'side-full': '侧面 90°',
+    'back-full': '背面',
+    'face-45': '45° 大头照',
+  }
+
+  /** 参考图集：抽卡重出某个视图（默认锚点）。先收 seed，再交给 Agent。 */
+  function openRerollDialog(node, view = 'front-full') {
+    const meta = node.params?.meta || {}
+    const assetJson = meta.assetJson || ''
+    if (!assetJson) { alertBox('这个节点没有 assetJson，无法重出'); return }
+    const label = REF_VIEW_LABEL[view] || view
+    const dlg = openDialog('抽卡重出 · ' + label)
+    const tip = document.createElement('p')
+    tip.className = 'field-readonly'
+    tip.textContent = '只重出这一张，旧版本保留；锚点出新版后需要你确认，再重出派生图。'
+    dlg.body.appendChild(tip)
+    const lab = document.createElement('label')
+    lab.className = 'field-label'
+    lab.textContent = 'seed（留空 = 随机）'
+    const seed = document.createElement('input')
+    seed.type = 'number'
+    seed.className = 'field-input'
+    seed.placeholder = '例如 1001'
+    dlg.body.appendChild(lab)
+    dlg.body.appendChild(seed)
+    const submit = () => {
+      const seedText = seed.value.trim()
+      const seedArg = seedText ? ' --seed ' + Number(seedText) : ''
+      dlg.close()
+      askAi('请重出角色参考图集 ' + assetJson + ' 的 ' + label + '（view=' + view + '），角色 ' + (meta.character || node.title || '') + '。\n'
+        + 'seed：' + (seedText || '随机') + '。\n'
+        + '请运行：node ~/.dsh/skills/character-refs/scripts/character-refs.mjs gen ' + assetJson + ' ' + view + seedArg + '\n'
+        + '要求：先只出这一张，把新版本图和路径给我看，不要自动 confirm。\n'
+        + '我确认后再 confirm，并重出 face-front / side-full / back-full，最后 plan/apply 回画布；旧版本保留。')
+    }
+    dlg.foot.appendChild(dialogBtn('取消', () => dlg.close()))
+    dlg.foot.appendChild(dialogBtn('交给 AI', submit, 'btn-accent'))
+    seed.focus()
+  }
+
+  /** 参考图集：锚点确认（交给 Agent）。 */
+  function openConfirmAnchorDialog(node) {
+    const meta = node.params?.meta || {}
+    const assetJson = meta.assetJson || ''
+    if (!assetJson) { alertBox('这个节点没有 assetJson'); return }
+    askAi('请确认角色参考图集 ' + assetJson + ' 的锚点（front-full）。\n'
+      + '先让我看当前锚点；确认后运行：node ~/.dsh/skills/character-refs/scripts/character-refs.mjs confirm ' + assetJson + '\n'
+      + '然后重出 face-front / side-full / back-full，最后 plan/apply 回画布。')
+  }
+
   /** 参考图集「重建」：把重出任务交给 AI（character-refs 是独立出图管线，不在画布内直接跑）。 */
   async function openRebuildDialog(node) {
     const meta = node.params?.meta || {}
@@ -2684,8 +2737,28 @@ import { markdownToHtml } from './markdown.js'
       actions.appendChild(aiBtn)
     }
 
-    // ②b 参考图集重建（交给 AI 跑 character-refs 管线）
-    if (node.kind === 'record' && (node.params?.meta?.assetType === 'character-refs' || node.params?.meta?.assetJson)) {
+    // ②b 参考图集：抽卡重出锚点 / 确认锚点 / 重建
+    const isCharRefs = node.kind === 'record' && (node.params?.meta?.assetType === 'character-refs' || node.params?.meta?.assetJson)
+    if (isCharRefs) {
+      const reroll = document.createElement('button')
+      reroll.className = 'btn'
+      reroll.type = 'button'
+      reroll.textContent = '重出锚点'
+      reroll.title = '抽卡重出正面全身锚点（可选 seed），交给 AI 执行'
+      reroll.onclick = () => openRerollDialog(node, 'front-full')
+      actions.appendChild(reroll)
+      const anchor = (node.params?.values?.catalog || []).find((v) => v.view === 'front-full')
+      if (anchor && anchor.confirmed !== true) {
+        const confirmBtn = document.createElement('button')
+        confirmBtn.className = 'btn'
+        confirmBtn.type = 'button'
+        confirmBtn.textContent = '确认锚点'
+        confirmBtn.title = '当前锚点未确认；确认后重出派生图'
+        confirmBtn.onclick = () => openConfirmAnchorDialog(node)
+        actions.appendChild(confirmBtn)
+      }
+    }
+    if (isCharRefs) {
       const rebuild = document.createElement('button')
       rebuild.className = 'btn'
       rebuild.type = 'button'

@@ -5,6 +5,13 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 参考图集 UI：重出锚点 / 确认锚点
+
+- 参考图集底部新增 `重出锚点`：弹窗可选 seed，交给 Agent 跑 character-refs `gen front-full`；先看图，不自动确认。
+- 锚点未确认时显示 `确认锚点`：交给 Agent 跑 `confirm` 并重出派生图。
+- 保留 `重建`（只补过期/缺失）与 `编辑`（layers 回写）。
+- UI 资源 v22。
+
 ### Unreleased — 角色设定内嵌设定图；参考图集可编辑/重建
 
 - cast 卡改名 **角色设定**（标题/分组/报告），不再叫「角色卡」。
