@@ -849,6 +849,34 @@ import { markdownToHtml } from './markdown.js'
     try { return JSON.stringify(a) === JSON.stringify(b) } catch (e) { return false }
   }
 
+  /** 参考图灯箱：点图放大；点背景 / ✕ / Esc 关闭。 */
+  function openImageLightbox(src, alt) {
+    const host = document.createElement('div')
+    host.className = 'image-lightbox-host'
+    const box = document.createElement('div')
+    box.className = 'image-lightbox'
+    const img = document.createElement('img')
+    img.src = src
+    img.alt = alt || ''
+    const close = document.createElement('button')
+    close.className = 'image-lightbox-close'
+    close.type = 'button'
+    close.textContent = '✕'
+    close.title = '关闭'
+    close.setAttribute('aria-label', '关闭大图')
+    const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); done() } }
+    const done = () => { document.removeEventListener('keydown', onKey, true); host.remove() }
+    close.onclick = done
+    host.onclick = (e) => { if (e.target === host) done() }
+    box.onclick = (e) => e.stopPropagation()
+    box.appendChild(img)
+    box.appendChild(close)
+    host.appendChild(box)
+    document.body.appendChild(host)
+    document.addEventListener('keydown', onKey, true)
+    close.focus()
+  }
+
   /** 参考图集：每张图自带操作（正面=重出锚点，其余=重出这张；未确认锚点可确认）。 */
   function appendRefGallery(node) {
     const wrap = document.createElement('div')
@@ -864,6 +892,12 @@ import { markdownToHtml } from './markdown.js'
       img.src = mediaUrl(v.file)
       img.alt = (node.title || '') + ' · ' + (REF_VIEW_LABEL[view] || view)
       img.loading = 'lazy'
+      img.title = '点击放大'
+      img.tabIndex = 0
+      img.style.cursor = 'zoom-in'
+      const openBig = () => openImageLightbox(img.src, img.alt)
+      img.addEventListener('click', openBig)
+      img.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openBig() } })
       item.appendChild(img)
       const actions = document.createElement('div')
       actions.className = 'ref-actions'

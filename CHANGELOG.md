@@ -5,6 +5,12 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 参考图点击放大
+
+- 参考图集里的图片可点击开灯箱；点背景 / ✕ / Esc 关闭。
+- 缩略图 cursor 改为 zoom-in，键盘 Enter/Space 也能打开。
+- UI 资源 v24。
+
 ### Unreleased — 参考图集操作移到每张图上
 
 - 移除详情底部的 `重出锚点` / `重建`。
