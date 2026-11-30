@@ -924,7 +924,53 @@ import { markdownToHtml } from './markdown.js'
     return vars
   }
 
+  async function runSkillGalleryAction(node, item, action) {
+    const inputs = Array.isArray(action.inputs) ? action.inputs : []
+    const execute = async (values) => {
+      const cleanup = beginNodeLoading(node, null)
+      try {
+        await api('/canvas/node/' + encodeURIComponent(node.id) + '/action', {
+          method: 'POST',
+          body: JSON.stringify({ actionId: action.id, skill: action.run.skill, view: item.view, seed: values?.seed ?? null }),
+        })
+        cleanup()
+        closeNodeDetail()
+        await load()
+      } catch (e) {
+        cleanup()
+        alertBox('抽卡失败：' + (e.message || String(e)))
+      }
+    }
+    if (!inputs.length) { await execute({}); return }
+    const dlg = openDialog(action.dialogTitle || action.label || '抽卡')
+    const getters = {}
+    for (const input of inputs) {
+      const lab = document.createElement('label')
+      lab.className = 'field-label'
+      lab.textContent = input.label || input.key
+      const el = document.createElement('input')
+      el.type = input.type === 'number' ? 'number' : 'text'
+      el.className = 'field-input'
+      el.placeholder = input.placeholder || ''
+      dlg.body.appendChild(lab); dlg.body.appendChild(el)
+      getters[input.key] = () => el.value.trim()
+    }
+    const submit = () => {
+      const values = {}
+      for (const [key, get] of Object.entries(getters)) values[key] = get()
+      dlg.close()
+      execute(values)
+    }
+    dlg.foot.appendChild(dialogBtn('取消', () => dlg.close()))
+    dlg.foot.appendChild(dialogBtn('抽卡', submit, 'btn-accent'))
+    const first = dlg.body.querySelector('input'); if (first) first.focus()
+  }
+
   function runGalleryAction(node, item, action) {
+    if (action && action.run && action.run.type === 'skill') {
+      runSkillGalleryAction(node, item, action)
+      return
+    }
     if (!action || !action.run || action.run.type !== 'agent' || !action.run.prompt) {
       console.warn('[canvas] 未知的 gallery action：', action)
       return

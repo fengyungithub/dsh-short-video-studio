@@ -17,6 +17,14 @@
 - 首屏先看图，设定描述和版本历史下移，突出图像。
 - 只改 skill 模板，不改插件渲染器。
 
+### Unreleased — 参考图集单图抽卡直出（第 1 步）
+
+- plan 的 reroll action 改为 `run.type='skill'`（character-refs / reroll）。
+- 新增 `POST /canvas/node/<id>/action`：gen --model plugin → request tool → record → plan/apply。
+- UI 每张图「抽卡」直接调后端，不再弹 seed 后交给 Agent；seed 可选。
+- 实测胡二爷 face-front：v1 → v2，catalog 更新。
+- v34。
+
 ### Unreleased — 抽卡完成后关闭详情，避免按钮停留在「抽卡中…」
 
 - `load()` 只重绘画布，不重绘已打开的详情；成功后先关闭详情再 reload。

@@ -133,7 +133,9 @@ export function buildPlan(asset, opts = {}) {
               when: { view: 'front-full' },
               inputs: [{ key: 'seed', label: 'seed（留空 = 随机）', type: 'number', placeholder: '例如 1001' }],
               run: {
-                type: 'agent',
+                type: 'skill',
+                skill: 'character-refs',
+                command: 'reroll',
                 prompt: '请重出角色参考图集 ' + dsPath + ' 的 正面全身（锚点）（view=front-full），角色 ' + name + '。\n'
                   + 'seed：{{seedText}}。\n'
                   + '请运行：node ~/.dsh/skills/character-refs/scripts/character-refs.mjs gen ' + dsPath + ' front-full --model plugin{{seedArg}}\n'
@@ -147,7 +149,9 @@ export function buildPlan(asset, opts = {}) {
               when: { view: { not: 'front-full' } },
               inputs: [{ key: 'seed', label: 'seed（留空 = 随机）', type: 'number', placeholder: '例如 1001' }],
               run: {
-                type: 'agent',
+                type: 'skill',
+                skill: 'character-refs',
+                command: 'reroll',
                 prompt: '请重出角色参考图集 ' + dsPath + ' 的 {{label}}（view={{view}}），角色 ' + name + '。\n'
                   + 'seed：{{seedText}}。\n'
                   + '请运行：node ~/.dsh/skills/character-refs/scripts/character-refs.mjs gen ' + dsPath + ' {{view}} --model plugin{{seedArg}}\n'
