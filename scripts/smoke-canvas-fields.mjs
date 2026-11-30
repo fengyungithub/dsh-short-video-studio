@@ -114,13 +114,16 @@ console.log('# 6 stage 节点：拖动改 data.places → 写回 staging.json')
   const staging = { scenes: [{ ep: 1, scene: 1, sceneId: 'S01', lighting: '晨雾', places: [{ name: 'A', present: true, item: '桌', side: 'on', along: 0.5, posture: 'sit', facing: 'north' }], extras: 0, why: 'w' }] }
   writeFileSync(join(ws, 'out', 'stage.json'), JSON.stringify(staging, null, 2))
   const stagePlan = { schemaVersion: 1, skill: 'novel-staging', dataset: { name: 'staging', path: 'out/stage.json' }, nodes: [{
-    key: 'staging:scenes[0]', kind: 'stage', title: 'EP01-S1 S01 站位', group: '⑤ 站位', source: { path: 'scenes[0]' },
+    key: 'staging:scenes[0]', kind: 'entity', title: 'EP01-S1 站位', group: '⑤ 站位', source: { path: 'scenes[0]' },
+    view: { theme: 'novel-staging/stage', writeback: ['places', 'extras', 'why'] },
+    fields: [{ key: 'why', label: 'why', type: 'text', path: 'why', editable: true }],
+    values: { why: 'w' },
     data: { scene: { ep: 1, scene: 1, sceneId: 'S01', lighting: '晨雾' }, items: [{ name: '桌', plan: [0, 0, 1, 1], on: true }], places: staging.scenes[0].places, extras: 0, why: 'w' },
   }] }
   const r = await call('canvas_apply', { plan: stagePlan })
   ok(r.ok === true, 'stage plan 投影成功', r.error)
   const p = JSON.parse(readFileSync(projectFile, 'utf8'))
-  const stageNode = p.nodes.find((n) => n.kind === 'stage')
+  const stageNode = p.nodes.find((n) => n.title.includes('站位'))
   const changed = JSON.parse(JSON.stringify(stageNode.params.data))
   changed.places[0].posture = 'stand'
   changed.places[0].facing = 'south'

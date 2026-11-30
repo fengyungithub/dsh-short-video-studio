@@ -5,6 +5,14 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — P4 staging 迁移到 skill theme
+
+- `novel-staging/theme.json` + `view/stage.js` + `view/stage.css`：拖动/点选/托盘/文本全部归 skill。
+- plan 输出 `view.theme=novel-staging/stage`，默认 template 只保留 why 字段。
+- 插件删除 `appendStageCard`、stage section、stage CSS；改为通用 view.writeback。
+- 画布 9 张站位卡已切到主题视图。
+- v44；npm run smoke 全绿。
+
 ### Unreleased — P3 theme 基础设施
 
 - view 描述持久化（canvas-plan / canvas_apply）。

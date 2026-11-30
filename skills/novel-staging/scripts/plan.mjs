@@ -192,14 +192,18 @@ export function buildPlan(staging, opts = {}) {
     return {
       key: `staging:scenes[${i}]`,
       kind: 'entity',
-      layout: 'stage',
+      layout: 'default',
       title: stagingTitle(ep, sceneNo),
       group: GROUP_SECTION,
       source: { path: `scenes[${i}]` },
+      view: {
+        theme: 'novel-staging/stage',
+        version: '1.0.0',
+        writeback: ['places', 'extras', 'extrasWhere', 'why'],
+      },
       template: {
         version: 1,
         sections: [
-          { type: 'stage' },
           { type: 'fields', fields: ['why'] },
         ],
       },
@@ -379,7 +383,7 @@ export function validatePlanAgainst(staging, plan) {
       ? `地点 ${sceneId} 在 locations[] 里没有认图结果（${where}用到它；先认图再投影）`
       : `地点「${rec.name || sceneId}」（${sceneId}）还没认图：items 空（${where}用到它）`);
   }
-  const stages = (plan?.nodes || []).filter((n) => n.kind === 'entity' && n.layout === 'stage').length;
+  const stages = (plan?.nodes || []).filter((n) => n.kind === 'entity' && n.view?.theme === 'novel-staging/stage').length;
   if (stages !== scenes.length) errors.push(`站位卡数 ${stages} 与场数 ${scenes.length} 不一致`);
   return errors;
 }
@@ -446,7 +450,7 @@ function main(argv) {
   mkdirSync(dirname(outAbs), { recursive: true });
   writeFileSync(outAbs, JSON.stringify(plan, null, 2) + '\n', 'utf8');
 
-  const stages = plan.nodes.filter((n) => n.kind === 'entity' && n.layout === 'stage');
+  const stages = plan.nodes.filter((n) => n.kind === 'entity' && n.view?.theme === 'novel-staging/stage');
   const counts = stages.map((n) => n.data.items.length);
   const locations = new Set(stages.map((n) => n.data.scene.sceneId).filter(Boolean));
   const lines = [

@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "novel-staging/stage",
+  "version": "1.0.0",
+  "extends": "entity.default",
+  "match": { "kind": "entity", "role": "staging" },
+  "template": {
+    "sections": [{ "type": "stage" }]
+  },
+  "css": "view/stage.css",
+  "client": "view/stage.js",
+  "apiVersion": 1,
+  "writeback": ["places", "extras", "extrasWhere", "why"]
+}

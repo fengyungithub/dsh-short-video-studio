@@ -33,6 +33,7 @@ import { dirname, join, normalize } from 'node:path'
 import { PROBE_CONTRAST } from './lib/ui-probe.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
+const SKILLS = join(ROOT, 'skills')
 const STUDIO = join(ROOT, 'studio')
 const OUT = join(ROOT, 'e2e-out', 'ui')
 const ROUTE_ROOT = '/dsh-short-video-studio'
@@ -64,8 +65,11 @@ const PROJECT = {
     { id: 'n-fail', kind: 'image', title: 'S02 片段', group: '场景', status: 'failed', order: 5, error: 'ComfyUI 连接超时（样例数据）' },
     // 复合节点（v1.23）：站位卡（平面图 + 可拖 + 坐站/朝向/托盘）与角色卡（图组 + 分层字段）
     {
-      id: 'n-stage', kind: 'stage', title: 'EP01-S1 S02 站位', group: '站位', status: 'ready', order: 6,
+      id: 'n-stage', kind: 'entity', title: 'EP01-S1 站位', group: '站位', status: 'ready', order: 6,
       params: {
+        view: { theme: 'novel-staging/stage', version: '1.0.0' },
+        fields: [{ key: 'why', label: '开场走位', type: 'markdown', path: 'why', editable: true, rows: 4 }],
+        values: { why: '冷开场沈知微在岸边土路上跑来，老周蹲在船头抽旱烟；胡二爷后赶到，开场不在。' },
         data: {
           scene: { ep: 1, scene: 1, sceneId: 'S02', lighting: '浓雾清晨' },
           items: [
@@ -151,6 +155,8 @@ const server = createServer((req, res) => {
   if (!p.startsWith(ROUTE_ROOT)) { res.writeHead(404).end('not found'); return }
   const rel = p.slice(ROUTE_ROOT.length).replace(/^\/+/, '')
   if (rel === 'api/canvas') { jsonRes(res, 200, PROJECT); return }
+  if (rel === 'api/canvas/theme') { jsonRes(res, 200, { ok: true, theme: JSON.parse(readFileSync(join(SKILLS, 'novel-staging', 'theme.json'), 'utf8')) }); return }
+  if (rel.startsWith('skill-theme/novel-staging/')) { const f = join(SKILLS, 'novel-staging', ...rel.slice('skill-theme/novel-staging/'.length).split('/')); if (!existsSync(f)) { res.writeHead(404).end(); return } res.writeHead(200, { 'content-type': f.endsWith('.css') ? 'text/css' : 'text/javascript' }).end(readFileSync(f)); return }
   if (rel === 'api/assets/to-canvas') { jsonRes(res, 200, { ok: true, nodeId: 'n-from-lib' }); return }
   if (rel === 'api/assets/rename') {
     let raw = ''
