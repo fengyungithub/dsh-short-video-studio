@@ -95,6 +95,9 @@ console.log('# 1 asset.json → 1 个参考图集 record')
   ok(n.params.values.views.find((v) => v.view === 'front-full').file.includes('front-full.v2.png'), '当前版本 = v2')
   ok(n.params.values.views.every((v) => v.file.startsWith(`canvas/${SID}/`) && existsSync(join(ws, v.file))), '附件已拷进 canvas/<sid>/（媒体路由可伺服）', JSON.stringify(n.params.values.views.map((v) => v.file)))
   ok(n.params.values.catalog[0].versionsText === 'v1 / v2', '版本目录', JSON.stringify(n.params.values.catalog[0]))
+  const faceCatalog = n.params.values.catalog.find((v) => v.view === 'face-front')
+  ok(n.params.values.catalog[0].confirmedText === '已确认' || n.params.values.catalog[0].confirmedText === '待确认', '锚点显示确认状态')
+  ok(faceCatalog?.confirmedText === '已生成', '派生图不显示未确认（显示已生成）', JSON.stringify(faceCatalog))
 }
 
 console.log('# 2 重投幂等')

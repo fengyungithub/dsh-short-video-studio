@@ -5,6 +5,13 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 派生图不再显示「未确认」
+
+- `confirm` 只对锚点 front-full 有意义；派生图没有确认门。
+- catalog 状态改为：锚点「已确认 / 待确认」，派生图「已生成」。
+- 不新增派生图确认按钮；避免制造不存在的状态。
+- `smoke-canvas-charrefs` 23 项。
+
 ### Unreleased — 列表卡显示也由 skill 模板规定
 
 - plan 节点新增 `card`（`mediaCover`）：选封面图、副标题、角标条件。

@@ -6,9 +6,9 @@
 //   - asset.json（character-refs）= 参考图集，本 plan 产出；
 //   - 两个节点按 meta.character 关联，**不合并**；生成图只写回本节点，不写 cast 卡。
 //
-// 节点形态：kind=record、layout=gallery、无 source（图集不是 JSON 字段的镜像），
+// 节点形态：kind=record、layout=gallery、source=asset.json›layers（可编辑），
 //           views = mediaList（当前生效版本的文件），catalog = 只读版本清单。
-//           asset.json 仍是脚本的真相源；画布只展示，不手改 views。
+//           只有锚点（front-full）有确认门；派生图没有确认状态。
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
@@ -82,7 +82,7 @@ export function buildPlan(asset, opts = {}) {
   const catalog = views.map((v) => ({
     ...v,
     versionsText: v.versions.map((x) => `v${x}`).join(' / '),
-    confirmedText: v.confirmed ? '已确认' : '未确认',
+    confirmedText: v.view === 'front-full' ? (v.confirmed ? '已确认' : '待确认') : '已生成',
   }))
   const name = str(asset.name).trim()
   return {
