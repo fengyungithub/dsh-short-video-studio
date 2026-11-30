@@ -161,7 +161,7 @@ import { markdownToHtml } from './markdown.js'
   function appendStageCard(body, node) {
     const data = node.params.data || {}
     const items = Array.isArray(data.items) ? data.items : []
-    const places = Array.isArray(data.places) ? data.places : []
+    let places = Array.isArray(data.places) ? data.places : []
     let selected = null       // 当前选中的人名
     let zoom = 1              // 平面图缩放（与报告的 −/+ 对应）
 
@@ -225,6 +225,11 @@ import { markdownToHtml } from './markdown.js'
       const nextPlaces = places.map((p) => (updater(p) || p))
       try {
         await api('/canvas/node', { method: 'POST', body: JSON.stringify({ id: node.id, params: { ...node.params, data: { ...data, places: nextPlaces } } }) })
+        // 本地先联动：平面图、控制条、下方站位文本一起更新（参考 staging-report 的 drawScene）
+        places = nextPlaces
+        paint()
+        paintCtl()
+        if (ta) ta.value = places.map(stageLine).join('\n')
         load()
       } catch (err) { console.error('[canvas] 保存站位失败', err) }
     }

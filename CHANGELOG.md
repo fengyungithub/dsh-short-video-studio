@@ -32,6 +32,12 @@
 - 下次 plan/apply 用真实 stale 刷新。
 - 只改 skill/plan 与字段路由，不改卡片布局。
 
+### Unreleased — 站位拖动后下方文字联动
+
+- 拖动/移出后本地更新 places、重画平面图、刷新 textarea（参考 staging-report 的 drawScene）。
+- 不再只发 API + load 导致详情文本停在旧值。
+- UI 资源 v37。
+
 ### Unreleased — 站位卡拖动修复
 
 - pointerdown 重建 token 后重新取节点，避免 dragEl 指向已脱离 DOM 的旧 token。
