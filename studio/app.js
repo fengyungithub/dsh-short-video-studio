@@ -170,7 +170,6 @@ import { markdownToHtml } from './markdown.js'
     head.textContent = [
       data.scene?.ep != null ? `EP${String(data.scene.ep).padStart(2, '0')}` : '',
       data.scene?.scene != null ? `-S${data.scene.scene}` : '',
-      data.scene?.sceneId || '',
       data.scene?.lighting || '',
     ].filter(Boolean).join(' ')
     if (head.textContent) body.appendChild(head)
@@ -1243,6 +1242,9 @@ import { markdownToHtml } from './markdown.js'
         const field = byKey.get(String(section.field || ''))
         if (!field) continue
         host.appendChild(appendMediaGallery(node, field, { columns: section.columns }))
+        rendered += 1
+      } else if (section.type === 'stage') {
+        appendStageCard(host, node)
         rendered += 1
       } else {
         console.warn('[canvas] 未知 template section：', section.type)

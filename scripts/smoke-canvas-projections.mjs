@@ -53,7 +53,7 @@ const SRC = {
   storyboard: 'skills/novel-storyboard/examples/渡口-storyboard.json',
 }
 const builders = { outline: outlinePlan, art: artPlan, cast: castPlan, script: scriptPlan, staging: stagingPlan, storyboard: storyboardPlan }
-const EXPECT = { outline: { form: 6, page: 1 }, art: { form: 5, page: 1 }, cast: { form: 4, page: 1 }, script: { form: 9, page: 1 }, staging: { form: 0, page: 0, stage: 9 }, storyboard: { form: 10, page: 1 } }
+const EXPECT = { outline: { form: 6, page: 1 }, art: { form: 5, page: 1 }, cast: { form: 4, page: 1 }, script: { form: 9, page: 1 }, staging: { form: 9, page: 0 }, storyboard: { form: 10, page: 1 } }
 const HTML = { outline: 'outline', art: 'art', cast: 'cast', script: 'script', storyboard: 'storyboard' }
 
 let total = 0

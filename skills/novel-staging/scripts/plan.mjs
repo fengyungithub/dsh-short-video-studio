@@ -191,10 +191,22 @@ export function buildPlan(staging, opts = {}) {
     const items = itemsFor(staging, sceneId);
     return {
       key: `staging:scenes[${i}]`,
-      kind: 'stage',
+      kind: 'record',
+      layout: 'stage',
       title: stagingTitle(ep, sceneNo),
       group: GROUP_SECTION,
       source: { path: `scenes[${i}]` },
+      template: {
+        version: 1,
+        sections: [
+          { type: 'stage' },
+          { type: 'fields', fields: ['why'] },
+        ],
+      },
+      fields: [
+        { key: 'why', label: '开场走位', type: 'markdown', path: 'why', editable: false, rows: 4 },
+      ],
+      values: { why: str(scene?.why) },
       data: {
         scene: { ep, scene: sceneNo, sceneId, lighting: str(scene?.lighting) },
         items,
@@ -246,8 +258,8 @@ export function validatePlan(plan) {
     if (!str(n.title).trim()) errors.push(`${at} 缺 title`);
     if (!str(n.group).trim()) errors.push(`${at}（${key}）缺 group`);
 
-    if (n.kind !== 'stage') {
-      errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 stage 站位卡，不出报告 page 节点）`);
+    if (n.kind !== 'record') {
+      errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 record 站位卡，不出报告 page 节点）`);
       continue;
     }
     // stage 节点必须能对准数据（插件靠它算失效与回写锚点）
@@ -314,7 +326,7 @@ export function validatePlanAgainst(staging, plan) {
   // 逐场重复报会把真正要改的那一处淹掉
   const locationProblems = new Map();   // sceneId → { problem, scenes, name }
   for (const n of plan?.nodes || []) {
-    if (n.kind !== 'stage') continue;
+    if (n.kind !== 'record') continue;
     const m = SRC_RE.exec(str(n.source?.path));
     if (!m) { errors.push(`${n.key} source.path 不是 scenes[i] 形式：${n.source?.path}`); continue; }
     const idx = Number(m[1]);
@@ -367,7 +379,7 @@ export function validatePlanAgainst(staging, plan) {
       ? `地点 ${sceneId} 在 locations[] 里没有认图结果（${where}用到它；先认图再投影）`
       : `地点「${rec.name || sceneId}」（${sceneId}）还没认图：items 空（${where}用到它）`);
   }
-  const stages = (plan?.nodes || []).filter((n) => n.kind === 'stage').length;
+  const stages = (plan?.nodes || []).filter((n) => n.kind === 'record' && n.layout === 'stage').length;
   if (stages !== scenes.length) errors.push(`站位卡数 ${stages} 与场数 ${scenes.length} 不一致`);
   return errors;
 }
@@ -434,7 +446,7 @@ function main(argv) {
   mkdirSync(dirname(outAbs), { recursive: true });
   writeFileSync(outAbs, JSON.stringify(plan, null, 2) + '\n', 'utf8');
 
-  const stages = plan.nodes.filter((n) => n.kind === 'stage');
+  const stages = plan.nodes.filter((n) => n.kind === 'record' && n.layout === 'stage');
   const counts = stages.map((n) => n.data.items.length);
   const locations = new Set(stages.map((n) => n.data.scene.sceneId).filter(Boolean));
   const lines = [

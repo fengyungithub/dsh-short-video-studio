@@ -94,7 +94,7 @@ node {baseDir}/scripts/plan.mjs staging.json --out canvas-plan.json
 ```js
 canvas_apply({ planPath: '<输出目录>/canvas-plan.json', dryRun: true })  // 先看「将创建 N / 更新 M」
 canvas_apply({ planPath: '<输出目录>/canvas-plan.json' })                // 每场一张站位卡
-canvas_get({})   // 断言：⑤ 站位 分组里的 stage 节点数 == 场数，标题 EP01-S1 站位 …
+canvas_get({})   // 断言：⑤ 站位 分组里的 record 站位卡数 == 场数，标题 EP01-S1 站位 …
 ```
 
 **不要手写 `canvas_put`**：节点由 `plan.mjs` 确定性产出（一场一个 `stage` 复合节点，key `staging:scenes[i]`）。节点数对不上（≠ 场数）就修 staging.json 重跑 plan，别手工补节点。
@@ -110,7 +110,7 @@ canvas_get({})   // 断言：⑤ 站位 分组里的 stage 节点数 == 场数�
 **画布上的改动不用手动搬**：Step 3 投影之后，人可能在画布上拖动过站位、点选改过坐站和朝向、改过站位文本。这些改的是 `node.params.data`，插件 `POST /canvas/node` 的 stage 回写会把 `places` / `extras` / `extrasWhere` / `why` 同步回 `source.path` 指的那一场（`scenes[i]`），不等导出、不等覆盖。
 
 ```js
-canvas_pull({ apply: true })   // 照调一次即可：stage 节点目前没有可拉字段（编辑走 data，不走 fields）
+canvas_pull({ apply: true })   // 照调一次即可：站位卡是 record + stage 模板；编辑走 data，不走 fields
 ```
 
 `canvas_pull` 对 stage 是空操作（`source.fields` 为空），调它不报错、与其它 skill 的流程保持一致；**validate 读的永远是回写后的 staging.json**，不是投影时的旧快照。
