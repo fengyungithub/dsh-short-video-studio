@@ -101,12 +101,12 @@ node {baseDir}/scripts/plan.mjs <剧名>-script.json --out canvas-plan.json
 ```js
 canvas_apply({ planPath: '<输出目录>/canvas-plan.json', dryRun: true })  // 先看「将创建 N / 更新 M」
 canvas_apply({ planPath: '<输出目录>/canvas-plan.json' })                // 每场一个场次卡
-canvas_get({})   // 断言：④ 剧本 分组里的 record 节点数 == script.json 的场数，标题 EP01-S1 …
+canvas_get({})   // 断言：④ 剧本 分组里的 entity 节点数 == script.json 的场数，标题 EP01-S1 …
 ```
 
 plan 的 dataset 路径缺省是 script.json 相对 cwd 的路径，插件按**画布工作区根**解析——cwd 与工作区根不一致时用 `--dataset <工作区内相对路径>` 显式对齐（Step 4 的 `--html` 同理）。
 
-**不要手写 `canvas_put`**：节点由 `plan.mjs` 确定性产出（一场一个 `record` 节点，key `script:episodes[e].scenes[s]`，节拍流是卡里的 `json` 字段、人物/道具是只读 `list` 字段）。节点数对不上（≠ 场数）就修 JSON 重跑 plan，别手工补节点。
+**不要手写 `canvas_put`**：节点由 `plan.mjs` 确定性产出（一场一个 `entity` 节点，key `script:episodes[e].scenes[s]`，节拍流是卡里的 `json` 字段、人物/道具是只读 `list` 字段）。节点数对不上（≠ 场数）就修 JSON 重跑 plan，别手工补节点。
 
 这一步报告还没 render，plan 里的 `page` 节点是 `optional`——`canvas_apply` 会给一条「找不到 HTML，按 optional 跳过」的 warning，场次卡照常投影，**这是正常的**；Step 4 用 `--html` 重跑就补上。不要因为它跳过就删 page 节点。
 
@@ -153,7 +153,7 @@ node {baseDir}/scripts/plan.mjs <剧名>-script.json --out canvas-plan.json --ht
 
 ```js
 canvas_apply({ planPath: '<输出目录>/canvas-plan.json' })
-canvas_get({})   // 断言：④ 剧本 分组 record 节点数 == 场数；④ 剧本报告 分组恰好 1 个 page 节点
+canvas_get({})   // 断言：④ 剧本 分组 entity 节点数 == 场数；④ 剧本报告 分组恰好 1 个 page 节点
 ```
 
 这一步**必须给 `--html`**：此时 `page` 不再是 `optional`，文件缺失就是硬错误（`canvas_apply` 直接失败）——报告已生成却投影不出来，比一条警告更该被看见。`--html` 的路径同样按**画布工作区根**解析（cwd 就是工作区根时写文件名即可；plan.mjs 发现 cwd 下找不到会打一条提示，别忽略它）。
@@ -192,13 +192,13 @@ seed 吃 outline.json；validate/render 的 `--outline` `--art` 负责对账和�
 三条规矩：
 
 - **不再手写 `canvas_put`**，统一走 plan + `canvas_apply`——AI 只调 apply、核对数量，不渲染 plan、不拼路径。
-- 粒度：**一个场 = 一个 `record` 节点**（key `script:episodes[e].scenes[s]`）；场的节拍流是卡里的可编辑 **`json`** 字段（`rows:18`，动作拍 / 台词行原样是数组），出场人物与道具是只读 `list` 字段，都不拆节点；报告是一个 **`page`** 节点（不是旧的 `report` kind）。
+- 粒度：**一个场 = 一个 `entity` 节点**（key `script:episodes[e].scenes[s]`）；场的节拍流是卡里的可编辑 **`json`** 字段（`rows:18`，动作拍 / 台词行原样是数组），出场人物与道具是只读 `list` 字段，都不拆节点；报告是一个 **`page`** 节点（不是旧的 `report` kind）。
 - 双向同步：可编辑字段（`flow` / `lighting`）在画布上改 → Step 3 前 `canvas_pull({apply:true})` 回写 JSON；`characters` / `props` / `beats` 只读，重投影无条件刷新。
 
 **为什么按场不按集**：`script.json` 的 scenes 数组是场；一集 1–2 场。按场建节点，回写 path 能精确到
 `episodes[i].scenes[j]`；按集建节点就得拆回场次，容易错。
 
-**验收**：`canvas_get({})` 里 **④ 剧本** 分组的 `record` 节点数 **== script.json 的场数**（样例《渡口》= 9），
+**验收**：`canvas_get({})` 里 **④ 剧本** 分组的 `entity` 节点数 **== script.json 的场数**（样例《渡口》= 9），
 标题形如 `EP01-S1`——集号补零、**S 序号是该集内下标 + 1**（ep5 有两场就是 `EP05-S1` 与 `EP05-S2`；sceneId 留在数据里，不进标题，
 不是全局第 6/7 场）；**④ 剧本报告** 分组恰好 **1 个 page 节点**。对不上就修 JSON 重跑 plan，不要手工补/删节点。
 

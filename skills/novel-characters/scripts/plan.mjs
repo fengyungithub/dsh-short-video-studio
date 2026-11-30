@@ -177,7 +177,7 @@ export function buildPlan(cast, opts = {}) {
     if (fields.some((f) => f.key === 'importance')) derived.importance = str(c.importance);
     nodes.push({
       key: `cast:characters[${i}]`,
-      kind: 'record',
+      kind: 'entity',
       layout: 'default',
       template: {
         version: 1,
@@ -269,7 +269,7 @@ export function validatePlan(plan) {
     if (!str(n.title).trim()) errors.push(`${at} 缺 title`);
     if (!str(n.group).trim()) errors.push(`${at} 缺 group`);
 
-    if (n.kind === 'record') {
+    if (n.kind === 'entity') {
       forms += 1;
       if (!str(n.source?.path).trim()) errors.push(`${at}（${key}）缺 source.path`);
       if (!Array.isArray(n.fields)) { errors.push(`${at}（${key}）缺 fields`); continue; }
@@ -325,7 +325,7 @@ export function validatePlan(plan) {
       const hasGlobs = Array.isArray(n.page?.globs) && n.page.globs.some((g) => str(g).trim());
       if (!hasFile && !hasGlobs) errors.push(`${at}（${key}）page 需要 page.file 或 page.globs`);
     } else {
-      errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 record / page）`);
+      errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 entity / page）`);
     }
   }
   if (!forms) errors.push('没有任何 record 节点（角色设定）');
@@ -345,7 +345,7 @@ export function validatePlanAgainst(cast, plan) {
   const characters = Array.isArray(cast?.characters) ? cast.characters : [];
   const SRC_RE = /^characters\[(\d+)\]$/;
   for (const n of plan?.nodes || []) {
-    if (n.kind !== 'record') continue;
+    if (n.kind !== 'entity') continue;
     const m = SRC_RE.exec(str(n.source?.path));
     if (!m) { errors.push(`${n.key} source.path 不是 characters[i] 形式：${n.source?.path}`); continue; }
     const c = characters[Number(m[1])];
@@ -375,7 +375,7 @@ export function validatePlanAgainst(cast, plan) {
       errors.push(`${n.key} derived.importance=${n.derived?.importance} 与数据 ${str(c.importance)} 不一致`);
     }
   }
-  const forms = (plan?.nodes || []).filter((n) => n.kind === 'record').length;
+  const forms = (plan?.nodes || []).filter((n) => n.kind === 'entity').length;
   if (forms !== characters.length) errors.push(`角色设定数 ${forms} 与 cast 角色数 ${characters.length} 不一致`);
   return errors;
 }
@@ -443,7 +443,7 @@ function main(argv) {
   mkdirSync(dirname(outAbs), { recursive: true });
   writeFileSync(outAbs, JSON.stringify(plan, null, 2) + '\n', 'utf8');
 
-  const forms = plan.nodes.filter((n) => n.kind === 'record');
+  const forms = plan.nodes.filter((n) => n.kind === 'entity');
   const page = plan.nodes.find((n) => n.kind === 'page');
   const lines = [
     `✓ ${plan.nodes.length} 个节点（${forms.length} 张角色设定 + 1 个角色设定报告页）→ ${args.out}`,

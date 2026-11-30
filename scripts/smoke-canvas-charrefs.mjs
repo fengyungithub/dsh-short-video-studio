@@ -80,7 +80,7 @@ console.log('# 1 asset.json → 1 个参考图集 record')
   const p = JSON.parse(readFileSync(projectFile, 'utf8'))
   const n = p.nodes[0]
   ok(p.nodes.length === 1, '只有参考图集节点，没有额外 media 节点')
-  ok(n.kind === 'record' && n.params.layout === 'gallery', 'record + gallery')
+  ok(n.kind === 'entity' && n.params.layout === 'gallery', 'entity + gallery')
   ok(n.params.meta.character === '阿禾', 'meta.character 关联 cast')
   ok(n.params.meta.assetType === 'character-refs', 'meta.assetType 标记参考图集')
   ok(n.params.template?.sections?.length === 3, 'template.sections 由 plan 声明')

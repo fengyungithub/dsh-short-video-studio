@@ -100,10 +100,10 @@ node {baseDir}/scripts/plan.mjs <剧名>-art.json --out canvas-plan.json
 
 canvas_apply({ planPath: '<输出目录>/canvas-plan.json', dryRun: true })  // 先看「将创建 N / 更新 M」
 canvas_apply({ planPath: '<输出目录>/canvas-plan.json' })                // 每场景/每道具一个卡
-canvas_get({})   // 断言：③ 场景卡 的 record 节点数 == 场景数，③ 道具卡 == 道具数，标题 S01 渡船船舱 / P01 旧皮箱 …
+canvas_get({})   // 断言：③ 场景卡 的 entity 节点数 == 场景数，③ 道具卡 == 道具数，标题 S01 渡船船舱 / P01 旧皮箱 …
 ```
 
-**不要手写 `canvas_put`**：节点由 `plan.mjs` 确定性产出（一个场景一个 `record` 节点 key `art:scenes[i]`，一个道具一个 `record` 节点 key `art:props[i]`；锚点 / 光照 / 状态是卡里的只读列表字段，不拆节点）。数量对不上就修 JSON 重跑 plan，别手工补节点。
+**不要手写 `canvas_put`**：节点由 `plan.mjs` 确定性产出（一个场景一个 `entity` 节点 key `art:scenes[i]`，一个道具一个 `entity` 节点 key `art:props[i]`；锚点 / 光照 / 状态是卡里的只读列表字段，不拆节点）。数量对不上就修 JSON 重跑 plan，别手工补节点。
 
 这一步报告还没 render，plan 里的 `page` 节点是 `optional`——`canvas_apply` 会给一条「找不到 HTML，按 optional 跳过」的 warning，卡片照常投影，**这是正常的**；Step 4 用 `--html` 重跑就补上。不要因为它跳过就删 page 节点。
 
@@ -187,10 +187,10 @@ seed 吃 outline.json 的场景与道具两块（大纲没有 `props` 时道具�
 三条规矩：
 
 - **不再手写 `canvas_put`**，统一走 plan + `canvas_apply`——AI 只调 apply、核对数量，不渲染 plan、不拼路径。
-- 粒度：**一个场景 = 一个 `record` 节点**（key `art:scenes[i]`，标题 `S01 渡船船舱`），**一个道具 = 一个 `record` 节点**（key `art:props[i]`，标题 `P01 旧皮箱`）。可编辑的是 `summary` / `scale` / `prompt` / `negativePrompt`；锚点 / 光照 / 状态是只读 `list` 字段（`{{name}}`/`{{desc}}`、`{{state}}`/`{{prompt}}` 逐条渲染），不拆节点。报告是一个 **`page`** 节点（`kind=page`，标题 `③ 美术报告`）。
+- 粒度：**一个场景 = 一个 `entity` 节点**（key `art:scenes[i]`，标题 `S01 渡船船舱`），**一个道具 = 一个 `entity` 节点**（key `art:props[i]`，标题 `P01 旧皮箱`）。可编辑的是 `summary` / `scale` / `prompt` / `negativePrompt`；锚点 / 光照 / 状态是只读 `list` 字段（`{{name}}`/`{{desc}}`、`{{state}}`/`{{prompt}}` 逐条渲染），不拆节点。报告是一个 **`page`** 节点（`kind=page`，标题 `③ 美术报告`）。
 - 双向同步：可编辑字段在画布上改 → Step 3 校验前 `canvas_pull({apply:true})` 回写 `art.json`；`prompt` / `negativePrompt` 的 path 落在 `image.*` 上，回写按 path 走。只读清单重投影无条件刷新。
 
-**验收**：`canvas_get({})` 里 **③ 场景卡** 的 `record` 节点数 == scenes 数、**③ 道具卡** == props 数（样例《渡口》= 3 + 2），
+**验收**：`canvas_get({})` 里 **③ 场景卡** 的 `entity` 节点数 == scenes 数、**③ 道具卡** == props 数（样例《渡口》= 3 + 2），
 标题形如 `S01 渡船船舱` / `P01 旧皮箱`；报告页在 Step 2 时还没 HTML（按 `optional` 跳过），**Step 4 用 `--html` 重跑后 ③ 美术报告 分组里恰好 1 个 `page` 节点**。
 对不上就修 JSON 重跑 plan，不要手工补/删节点。
 

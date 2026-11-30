@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "skill": "character-refs",
   "dataset": "character-refs:<角色 slug>（每份 asset.json 一个数据集）",
-  "note": "角色参考图集 → 画布。**每个角色一个 record 节点，不合并进 cast 角色设定**：cast 卡（novel-characters）是文字设定+设定图，本节点是参考图集（mediaList 视图 + 版本目录）。两者按 meta.character 关联；生成/重出只写回本节点，不写 cast。asset.json 仍是脚本的真相源：画布可编辑 layers（写回 asset.json），views 只读；重出后重跑 plan。",
+  "note": "角色参考图集 → 画布。**每个角色一个 entity 节点，不合并进 cast 角色设定**：cast 卡（novel-characters）是文字设定+设定图，本节点是参考图集（mediaList 视图 + 版本目录）。两者按 meta.character 关联；生成/重出只写回本节点，不写 cast。asset.json 仍是脚本的真相源：画布可编辑 layers（写回 asset.json），views 只读；重出后重跑 plan。",
   "plan": {
     "generator": "{baseDir}/scripts/plan.mjs",
     "cli": "node {baseDir}/scripts/plan.mjs <asset.json> --out <输出目录>/<角色>-canvas-plan.json [--dataset <相对路径>]",
@@ -17,7 +17,7 @@
     {
       "id": "character-refs-gallery",
       "step": "Step 5",
-      "kind": "record",
+      "kind": "entity",
       "layout": "gallery",
       "key": "charrefs:<slug(name)>",
       "title": "<name> 参考图集",

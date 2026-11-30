@@ -2614,8 +2614,8 @@ import { markdownToHtml } from './markdown.js'
   }
 
   /** 是否是结构化记录节点（record）。form 只是编辑态，不是类型。 */
-  function isRecordNode(node) {
-    return node?.kind === 'record'
+  function isEntityNode(node) {
+    return node?.kind === 'entity'
   }
 
   /** 卡片缩略图内容：按 kind 分派。视频**不挂 controls**（419 个播放器会拖垮页面），靠 preload=metadata 取首帧当海报。 */
@@ -2671,7 +2671,7 @@ import { markdownToHtml } from './markdown.js'
       pre.textContent = (file.split('/').pop() || '（页面）')
       return pre
     }
-    if (isRecordNode(node)) {
+    if (isEntityNode(node)) {
       // 字段卡：缩略图拿前几个字段的可读值，比一行「（空）」好认
       const pre = document.createElement('div')
       pre.className = 'text-preview'
@@ -2697,7 +2697,7 @@ import { markdownToHtml } from './markdown.js'
     return pre
   }
 
-  const KIND_ICON = { image: '🖼', video: '🎬', audio: '🎧', text: '📄', table: '📊', record: '🧾', form: '🧾', page: '🖥' }
+  const KIND_ICON = { image: '🖼', video: '🎬', audio: '🎧', text: '📄', table: '📊', entity: '🧾', page: '🖥' }
 
   /** 卡片墙 / 单行横滑用的小卡：缩略图 + 标题 + 角标 + 提示词摘要。点开进详情。 */
   function nodeThumb(node, promptIndex) {
@@ -2910,7 +2910,7 @@ import { markdownToHtml } from './markdown.js'
     }
 
     // 结构化记录（kind=record）：fields 决定表单编辑态；form 不是节点类型。
-    const isForm = isRecordNode(node)
+    const isForm = isEntityNode(node)
     if (isForm) appendFormCard(body, node)
 
     // text / table：预览 → 编辑 → 保存，和 record 的模式栏一致（配置卡除外）。
@@ -3062,7 +3062,7 @@ import { markdownToHtml } from './markdown.js'
     const isMedia = node.kind === 'image' || node.kind === 'video' || node.kind === 'audio'
 
     // ① record 的生成 / 重生成（写回 media 字段）
-    if (node.kind === 'record' && node.params?.generate) {
+    if (node.kind === 'entity' && node.params?.generate) {
       const gen = recordGenerateButton(node)
       if (gen) actions.appendChild(gen)
     }
@@ -3091,7 +3091,7 @@ import { markdownToHtml } from './markdown.js'
     }
 
     // ② AI 修改：先收修改意见；page / audio / 只读 record 不提供
-    const readOnlyRecord = isRecordNode(node) && !(Array.isArray(node.params?.fields) ? node.params.fields : [])
+    const readOnlyRecord = isEntityNode(node) && !(Array.isArray(node.params?.fields) ? node.params.fields : [])
       .some((f) => f.editable === true && FORM_EDITABLE_TYPES.has(String(f.type || '')))
     if (!isPage && node.kind !== 'audio' && !readOnlyRecord) {
       const aiBtn = document.createElement('button')

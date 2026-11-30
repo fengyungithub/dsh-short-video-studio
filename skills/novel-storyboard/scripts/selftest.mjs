@@ -943,7 +943,7 @@ ok(html.includes('老周'), 'html 里 ID 换成名字');
 {
   const opts = { datasetPath: 'work/渡口-storyboard.json' };
   const plan = buildPlan(FIXTURE, opts);
-  const forms = plan.nodes.filter((n) => n.kind === 'record');
+  const forms = plan.nodes.filter((n) => n.kind === 'entity');
   const pages = plan.nodes.filter((n) => n.kind === 'page');
   const segCount = FIXTURE.episodes.reduce((n, ep) => n + ep.segments.length, 0);
 

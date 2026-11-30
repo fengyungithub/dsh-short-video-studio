@@ -185,10 +185,10 @@ node {baseDir}/scripts/plan.mjs <输出目录>/<书名>-cast.json --out <输出�
 ```js
 canvas_apply({ planPath: '<输出目录>/canvas-plan.json', dryRun: true })  // 先看「将创建 N / 更新 M」
 canvas_apply({ planPath: '<输出目录>/canvas-plan.json' })                // 每角色一张角色设定
-canvas_get({})   // 断言：② 角色设定 分组里的 record 节点数 == 角色数，标题「沈知微 角色设定」…
+canvas_get({})   // 断言：② 角色设定 分组里的 entity 节点数 == 角色数，标题「沈知微 角色设定」…
 ```
 
-**不要手写 `canvas_put`**：节点由 `plan.mjs` 确定性产出（一个角色一个 `record` 节点，key `cast:characters[i]`，性格关键词是卡里的只读 `list`、分档是只读 `derived`，都不拆节点）。节点数对不上（≠ 角色数）就修 JSON 重跑 plan，别手工补节点。
+**不要手写 `canvas_put`**：节点由 `plan.mjs` 确定性产出（一个角色一个 `entity` 节点，key `cast:characters[i]`，性格关键词是卡里的只读 `list`、分档是只读 `derived`，都不拆节点）。节点数对不上（≠ 角色数）就修 JSON 重跑 plan，别手工补节点。
 
 这一步报告还没 render，plan 里的 `page` 节点是 `optional`——`canvas_apply` 会给一条「找不到 HTML，按 optional 跳过」的 warning，角色设定照常投影，**这是正常的**；Step 8 用 `--html` 重跑就补上。不要因为它跳过就删 page 节点。
 
@@ -271,12 +271,12 @@ canvas_get({})   // 断言：② 角色设定报告 分组里恰好 1 个 page �
 三条规矩：
 
 - **不再手写 `canvas_put`**，统一走 plan + `canvas_apply`——AI 只调 apply、核对数量，不渲染 plan、不拼路径。
-- 粒度：**一个角色 = 一个 `record` 节点**（key `cast:characters[i]`，标题 `<角色名> 角色设定`）；性格关键词是卡里的只读 `list`，分档是只读 `derived`，都不拆节点；报告是一个 **`page`** 节点，不是 `report`。
+- 粒度：**一个角色 = 一个 `entity` 节点**（key `cast:characters[i]`，标题 `<角色名> 角色设定`）；性格关键词是卡里的只读 `list`，分档是只读 `derived`，都不拆节点；报告是一个 **`page`** 节点，不是 `report`。
 - 双向同步：五个可编辑字段（`oneLiner` / `persona.appearance` / `persona.temperament` / `voice.prompt` / `image.prompt`）在画布上改 → Step 7 前 `canvas_pull({apply:true})` 回写 cast.json；`persona.personality` / `importance` 只读，重投影无条件刷新。`image.prompt` 里写着版面指令（左半身像 + 右三视图 + 细节条），改它就是改下游那张设定图，别顺手删句。
 
 **角色图不在这张卡里**：本 skill 只产提示词，出图是 character-refs / 生成工具的活；它们出完图重跑一次 `render`，报告就把图嵌进去了（plan 投影的是数据，不含媒体节点）。
 
-**验收**：`canvas_get({})` 里 **② 角色设定** 分组的 `record` 节点数 **== cast.json 的角色数**（样例《渡口》= 4），
+**验收**：`canvas_get({})` 里 **② 角色设定** 分组的 `entity` 节点数 **== cast.json 的角色数**（样例《渡口》= 4），
 标题形如 `沈知微 角色设定`；**② 角色设定报告** 分组恰好 **1 个 page 节点**。
 对不上就修 JSON 重跑 plan，不要手工补/删节点。
 

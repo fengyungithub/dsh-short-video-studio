@@ -195,7 +195,7 @@ export function buildPlan(art, opts = {}) {
     for (const f of fields) if (f.editable) values[f.key] = str(getPath(scene, f.path).value);
     nodes.push({
       key: `art:scenes[${i}]`,
-      kind: 'record',
+      kind: 'entity',
       title: cardTitle(scene, 'S', i),
       group: GROUP_SCENES,
       source: { path: `scenes[${i}]` },
@@ -212,7 +212,7 @@ export function buildPlan(art, opts = {}) {
     for (const f of fields) if (f.editable) values[f.key] = str(getPath(prop, f.path).value);
     nodes.push({
       key: `art:props[${i}]`,
-      kind: 'record',
+      kind: 'entity',
       title: cardTitle(prop, 'P', i),
       group: GROUP_PROPS,
       source: { path: `props[${i}]` },
@@ -279,7 +279,7 @@ export function validatePlan(plan) {
     if (!str(n.title).trim()) errors.push(`${at} 缺 title`);
     if (!str(n.group).trim()) errors.push(`${at} 缺 group`);
 
-    if (n.kind === 'record') {
+    if (n.kind === 'entity') {
       forms += 1;
       if (!str(n.source?.path).trim()) errors.push(`${at}（${key}）缺 source.path`);
       if (!Array.isArray(n.fields) || !n.fields.length) { errors.push(`${at}（${key}）缺 fields`); continue; }
@@ -323,7 +323,7 @@ export function validatePlan(plan) {
       if (!hasFile && !hasGlobs) errors.push(`${at}（${key}）page 需要 page.file 或 page.globs`);
       if (hasFile && n.page?.optional === true) errors.push(`${at}（${key}）给了 page.file 就不该再标 optional`);
     } else {
-      errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 record / page）`);
+      errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 entity / page）`);
     }
   }
   if (!forms) errors.push('没有任何 record 节点（场景卡 / 道具卡）');
@@ -354,7 +354,7 @@ export function validatePlanAgainst(art, plan) {
   let sceneForms = 0;
   let propForms = 0;
   for (const n of plan?.nodes || []) {
-    if (n.kind !== 'record') continue;
+    if (n.kind !== 'entity') continue;
     const srcPath = str(n.source?.path);
     const isScene = SCENE_RE.test(srcPath);
     const isProp = PROP_RE.test(srcPath);
@@ -477,8 +477,8 @@ function main(argv) {
   mkdirSync(dirname(outAbs), { recursive: true });
   writeFileSync(outAbs, JSON.stringify(plan, null, 2) + '\n', 'utf8');
 
-  const scenes = plan.nodes.filter((n) => n.kind === 'record' && n.meta?.assetKind === 'scene');
-  const props = plan.nodes.filter((n) => n.kind === 'record' && n.meta?.assetKind === 'prop');
+  const scenes = plan.nodes.filter((n) => n.kind === 'entity' && n.meta?.assetKind === 'scene');
+  const props = plan.nodes.filter((n) => n.kind === 'entity' && n.meta?.assetKind === 'prop');
   const page = plan.nodes.find((n) => n.kind === 'page');
   const titles = (arr) => (arr.length ? `${arr[0].title}${arr.length > 1 ? ` … ${arr[arr.length - 1].title}` : ''}` : '—');
   const lines = [

@@ -895,7 +895,7 @@ ok(/blob\.type !== 'image\/png'/.test(sheetHtml), '非 PNG 先转码——Safari
   const cloneDoc = () => JSON.parse(JSON.stringify(CAST_DOC));
   const opts = { datasetPath: 'out/渡口-cast.json' };
   const plan = buildPlan(CAST_DOC, opts);
-  const forms = plan.nodes.filter((n) => n.kind === 'record');
+  const forms = plan.nodes.filter((n) => n.kind === 'entity');
   const pages = plan.nodes.filter((n) => n.kind === 'page');
 
   eq(plan.schemaVersion, 1, 'plan schemaVersion 是 1');

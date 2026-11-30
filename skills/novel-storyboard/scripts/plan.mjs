@@ -143,7 +143,7 @@ export function buildPlan(board, opts = {}) {
       for (const f of fields) if (f.editable) values[f.key] = str(seg?.[f.path]);
       nodes.push({
         key: `storyboard:episodes[${e}].segments[${s}]`,
-        kind: 'record',
+        kind: 'entity',
         layout: 'segment',
         title: `${segId} 分镜段`,
         group: GROUP_SECTION,
@@ -214,7 +214,7 @@ export function validatePlan(plan) {
     if (!str(n.title).trim()) errors.push(`${at} 缺 title`);
     if (!str(n.group).trim()) errors.push(`${at} 缺 group`);
 
-    if (n.kind === 'record') {
+    if (n.kind === 'entity') {
       forms += 1;
       if (!str(n.source?.path).trim()) errors.push(`${at}（${key}）缺 source.path`);
       if (!Array.isArray(n.fields)) { errors.push(`${at}（${key}）缺 fields`); continue; }
@@ -258,7 +258,7 @@ export function validatePlan(plan) {
       const hasGlobs = Array.isArray(n.page?.globs) && n.page.globs.some((g) => str(g).trim());
       if (!hasFile && !hasGlobs) errors.push(`${at}（${key}）page 需要 page.file 或 page.globs`);
     } else {
-      errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 record / page）`);
+      errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 entity / page）`);
     }
   }
   if (!forms) errors.push('没有任何 record 节点（段卡）');
@@ -278,7 +278,7 @@ export function validatePlanAgainst(board, plan) {
   const episodes = Array.isArray(board?.episodes) ? board.episodes : [];
   const SRC_RE = /^episodes\[(\d+)\]\.segments\[(\d+)\]$/;
   for (const n of plan?.nodes || []) {
-    if (n.kind !== 'record') continue;
+    if (n.kind !== 'entity') continue;
     const m = SRC_RE.exec(str(n.source?.path));
     if (!m) { errors.push(`${n.key} source.path 不是 episodes[e].segments[s] 形式：${n.source?.path}`); continue; }
     const seg = episodes[Number(m[1])]?.segments?.[Number(m[2])];
@@ -305,7 +305,7 @@ export function validatePlanAgainst(board, plan) {
   }
   let segTotal = 0;
   for (const ep of episodes) segTotal += Array.isArray(ep?.segments) ? ep.segments.length : 0;
-  const forms = (plan?.nodes || []).filter((n) => n.kind === 'record').length;
+  const forms = (plan?.nodes || []).filter((n) => n.kind === 'entity').length;
   if (forms !== segTotal) errors.push(`段卡数 ${forms} 与 storyboard 段数 ${segTotal} 不一致`);
   return errors;
 }
@@ -373,7 +373,7 @@ function main(argv) {
   mkdirSync(dirname(outAbs), { recursive: true });
   writeFileSync(outAbs, JSON.stringify(plan, null, 2) + '\n', 'utf8');
 
-  const forms = plan.nodes.filter((n) => n.kind === 'record');
+  const forms = plan.nodes.filter((n) => n.kind === 'entity');
   const page = plan.nodes.find((n) => n.kind === 'page');
   const total = forms.reduce((n, x) => n + (x.derived?.duration || 0), 0);
   const lines = [

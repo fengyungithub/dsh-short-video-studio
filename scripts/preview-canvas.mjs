@@ -102,7 +102,7 @@ const PROJECT = {
       },
     },
     {
-      id: 'n-form', kind: 'record', title: 'E01-01 分镜段', group: '分镜', status: 'ready', order: 9,
+      id: 'n-form', kind: 'entity', title: 'E01-01 分镜段', group: '分镜', status: 'ready', order: 9,
       params: {
         key: 'storyboard:episodes[0].segments[0]', layout: 'segment',
         source: { dataset: 'storyboard', path: 'episodes[0].segments[0]' },

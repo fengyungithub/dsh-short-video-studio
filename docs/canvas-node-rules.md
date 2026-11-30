@@ -25,24 +25,24 @@
 |---|---|---|---|
 | `text` | 单段正文 | `inline` | 简报、说明、审核意见；正文就是唯一字段 |
 | `table` | 表格 | `inline` | 镜头表、汇总表；单元格编辑第二期 |
-| `record` | 结构化记录（fields + values） | `form` | 角色设定、场景卡、道具卡、分集梗概、场次卡、段卡 |
+| `entity` | 结构化实体（fields + values + data） | `form` 编辑态 | 角色设定、场景卡、道具卡、分集梗概、场次卡、段卡 |
 | `image` | 图片产物 | 只读 + 提示词 | 角色图、分镜图、参考图 |
 | `video` | 视频产物 | 只读 + 提示词 | 片段、转场、成片 |
 | `audio` | 音频产物 | 只读 + 提示词 | BGM、声线参考 |
 | `page` | HTML 页面 | 只读 | 报告/评审页；旧 `report` 归一为 page |
-| `stage` | 站位复合节点（兼容） | 专用 | 平面图 + 站位；新节点应迁到 `record + layout:"map"` |
-| `character` | 角色复合节点（兼容） | 专用 | 图组 + 分层；新节点应迁到 `record + layout:"gallery"` |
+| `stage` | 站位复合节点（兼容） | 专用 | 平面图 + 站位；新节点应迁到 `entity + role=staging + theme=novel-staging/stage` |
+| `character` | 角色复合节点（兼容） | 专用 | 图组 + 分层；新节点应迁到 `entity + role=character + theme` |
 
 **兼容别名**：
 
-- 旧 `form` → 读入归一为 `record`；`params.editor = "form"`；
+- `form` 不是 kind；只有 `params.editor = "form"`；
 - 旧 `report` → 读入归一为 `page`。
 
-**record 的字段模型**：
+**entity 的字段模型**：
 
 ```jsonc
 {
-  "kind": "record",
+  "kind": "entity",
   "params": {
     "editor": "form",              // form 只是编辑态
     "layout": "segment",           // default / segment / map / gallery
@@ -126,7 +126,7 @@ sources          → concat
 2. **同一数据对象？** 同一集、同一场、同一段、同一角色、同一场景、同一道具 → 合并。
 3. **派生内容只服务父级？** 切（cuts）、节拍、锚点、光照、状态变体、计数 → 作为父节点的只读字段/列表，**不拆节点**。
 4. **同一份报告？** 一份报告 = 一个 `page` 节点；报告内部不再拆卡片。
-5. **独立生成/独立版本？** 每次视频生成、每张图、每个片段是独立产物 → 默认独立 media 节点；**但如果它是某个 record 的固有属性**（角色定妆图、场景空景图），应作为该 record 的 media 字段（见 §4），而不是兄弟节点。
+5. **独立生成/独立版本？** 每次视频生成、每张图、每个片段是独立产物 → 默认独立 media 节点；**但如果它是某个 entity 的固有属性**（角色定妆图、场景空景图），应作为该 entity 的 media 字段（见 §4），而不是兄弟节点。
 6. **不同阶段/不同批准？** 大纲、角色、美术、剧本、站位、分镜是不同 skill 阶段 → 不合并。
 7. **聚合视图 vs 明细？** 镜头表/汇总表是聚合，独立 `table` 或 `page`；不要和单条卡合并。
 8. **节点预算**：单画布 > 60 节点必须分组折叠；> 100 节点要提供聚合/搜索，但不靠随便合并解决。
@@ -137,7 +137,7 @@ sources          → concat
 |---|---|---|
 | 一段 + 段内 2–4 个切 | 合并（cuts 是 list 字段） | 一次视频生成，切只服务这一段 |
 | 一场剧本 + 它的节拍流 | 合并（flow 是 json 字段） | 一个场次审阅单元 |
-| 一个角色 + 外貌/音色/提示词 | 合并（record 字段） | 同一角色设定 |
+| 一个角色 + 外貌/音色/提示词 | 合并（entity 字段） | 同一角色设定 |
 | 一个角色 + 设定图 + 参考图集 | **两个节点**：cast 角色设定（内嵌设定图 media）+ character-refs 参考图集；设定图属于角色设定，参考图集独立 | 设定图的 prompt/media 同卡；参考图集有独立版本/锚点/确认 |
 | 角色图作为独立资产/多版本 | 可独立 `image` 节点 + `assetId` | 需要单独入库/复用/重生成 |
 | 一份分镜报告 | 独立 `page` | 只读聚合，整体交付 |
@@ -178,7 +178,7 @@ sources          → concat
 > **每个产物有且只有一个 owner 节点；生成产物时写回 owner 的字段，不新建同类兄弟节点。**
 
 - 角色文字设定的 owner = `cast` record；
-- 角色参考图集的 owner = `character-refs` 资产节点（record + `mediaList` 视图，或兼容的 `character` 复合节点）；
+- 角色参考图集的 owner = `character-refs` 资产节点（entity + `mediaList` 视图，或兼容的 `character` 复合节点）；
 - 单张临时图（比如这次手工出的「定妆图」）的 owner = 它自己的 image 节点；它是**临时产物**，不是 character-refs 资产，也不应该写进 cast record。
 - 生成工具应接受目标：`targetNodeId + fieldKey`；产物写回该节点的 `values[fieldKey]`（或 `params.assetId`），不产生兄弟节点。
 
@@ -189,7 +189,7 @@ sources          → concat
 | 依赖（dependsOn） | ❌ 依赖是「消费谁」，不决定归属，也不合并节点 |
 | 合并（§3） | ⚠️ 归属规则**间接**要求合并：一个 owner 只有一个卡；但合并还管派生字段、报告、阶段等 |
 | 数据同步（source/fields） | ✅ 实现机制相同：都是「值写回某节点的字段」；区别是 media 字段没有 JSON 源路径 |
-| 节点类型 | ❌ 不需要新增 kind；用 record 的 media 字段 |
+| 节点类型 | ❌ 不需要新增 kind；用 entity 的 media 字段 |
 
 所以「生成图写回角色卡」的准确归类是：
 
@@ -213,7 +213,7 @@ sources          → concat
 ```jsonc
 // 节点 A：cast 角色设定（novel-characters）
 {
-  "kind": "record",
+  "kind": "entity",
   "title": "沈知微 角色设定",
   "params": {
     "editor": "form",
@@ -227,7 +227,7 @@ sources          → concat
 
 // 节点 B：character-refs 参考图集（单独 plan / 单独脚本）
 {
-  "kind": "record",
+  "kind": "entity",
   "title": "沈知微 参考图集",
   "params": {
     "editor": "form",
@@ -265,7 +265,7 @@ cast 卡的 `image.prompt` 只是给 character-refs 的输入；改它会让 B �
 | media 字段渲染 | ✅ 前端 `formMediaElement` 已支持 | — |
 | media 字段投影 | ✅ 允许无 path；`canvas_apply` 会把源文件拷进 `canvas/<sid>/` 并改写值 | — |
 | 生成工具目标 | ❌ `comfy_generate_image` 只创建/更新 `image` 节点 | 需要 `targetNodeId + field` 写回；`/canvas/node/<id>/generate` 也只支持 image/video 节点 |
-| 角色参考图集节点 | ✅ plan 已实现（`character-refs/scripts/plan.mjs`，每份 asset.json → 1 个 record + mediaList + 版本目录）；渡口还没有 asset.json，所以画布上暂无图集节点 | 跑 character-refs 出图后，对每份 asset.json 跑 plan + canvas_apply |
+| 角色参考图集节点 | ✅ plan 已实现（`character-refs/scripts/plan.mjs`，每份 asset.json → 1 个 entity + mediaList + 版本目录）；渡口还没有 asset.json，所以画布上暂无图集节点 | 跑 character-refs 出图后，对每份 asset.json 跑 plan + canvas_apply |
 | asset 引用 | ⚠️ 有 `assetId` 元数据，但生成图未自动入库 | 归属与资产库的边界待定 |
 
 **现在画布是「角色设定（含设定图槽位）+ 参考图集」两个节点**：设定图 prompt/media 同卡，参考图集版本/锚点独立；不再有「定妆图」第三张卡。
@@ -299,9 +299,9 @@ cast 卡的 `image.prompt` 只是给 character-refs 的输入；改它会让 B �
 ├─ 不会 → 并进父节点，做字段（cuts / anchors / counts）
 └─ 会
    ├─ 它是一次独立生成/独立版本？ → 独立 media 节点（视频片段/独立图）
-   │     └─ 但如果是某个 record 的固有属性？ → 写进 record 的 media 字段（归属优先）
+   │     └─ 但如果是某个 entity 的固有属性？ → 写进 entity 的 media 字段（归属优先）
    ├─ 它是一份只读聚合？ → 独立 page（报告）
-   └─ 它是同一数据对象的另一组字段？ → 并进同一个 record
+   └─ 它是同一数据对象的另一组字段？ → 并进同一个 entity
 ```
 
 **一句话收尾**：

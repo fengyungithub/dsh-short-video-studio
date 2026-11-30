@@ -192,7 +192,7 @@ export function buildPlan(script, opts = {}) {
       const flow = Array.isArray(scene?.flow) ? scene.flow : [];
       nodes.push({
         key: `script:episodes[${e}].scenes[${s}]`,
-        kind: 'record',
+        kind: 'entity',
         layout: CARD_LAYOUT,
         title: titleOf(epNumber, s),
         group: GROUP_SECTION,
@@ -263,7 +263,7 @@ export function validatePlan(plan) {
     if (!str(n.title).trim()) errors.push(`${at} 缺 title`);
     if (!str(n.group).trim()) errors.push(`${at} 缺 group`);
 
-    if (n.kind === 'record') {
+    if (n.kind === 'entity') {
       forms += 1;
       if (!str(n.source?.path).trim()) errors.push(`${at}（${key}）缺 source.path`);
       if (!Array.isArray(n.fields)) { errors.push(`${at}（${key}）缺 fields`); continue; }
@@ -308,7 +308,7 @@ export function validatePlan(plan) {
       const hasGlobs = Array.isArray(n.page?.globs) && n.page.globs.some((g) => str(g).trim());
       if (!hasFile && !hasGlobs) errors.push(`${at}（${key}）page 需要 page.file 或 page.globs`);
     } else {
-      errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 record / page）`);
+      errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 entity / page）`);
     }
   }
   if (!forms) errors.push('没有任何 record 节点（场次卡）');
@@ -329,7 +329,7 @@ export function validatePlanAgainst(script, plan) {
   const episodes = Array.isArray(script?.episodes) ? script.episodes : [];
   const SRC_RE = /^episodes\[(\d+)\]\.scenes\[(\d+)\]$/;
   for (const n of plan?.nodes || []) {
-    if (n.kind !== 'record') continue;
+    if (n.kind !== 'entity') continue;
     const m = SRC_RE.exec(str(n.source?.path));
     if (!m) { errors.push(`${n.key} source.path 不是 episodes[e].scenes[s] 形式：${n.source?.path}`); continue; }
     const ep = episodes[Number(m[1])];
@@ -367,7 +367,7 @@ export function validatePlanAgainst(script, plan) {
   }
   let sceneTotal = 0;
   for (const ep of episodes) sceneTotal += Array.isArray(ep?.scenes) ? ep.scenes.length : 0;
-  const forms = (plan?.nodes || []).filter((n) => n.kind === 'record').length;
+  const forms = (plan?.nodes || []).filter((n) => n.kind === 'entity').length;
   if (forms !== sceneTotal) errors.push(`场次卡数 ${forms} 与 script 场数 ${sceneTotal} 不一致`);
   return errors;
 }
@@ -435,7 +435,7 @@ function main(argv) {
   mkdirSync(dirname(outAbs), { recursive: true });
   writeFileSync(outAbs, `${JSON.stringify(plan, null, 2)}\n`, 'utf8');
 
-  const forms = plan.nodes.filter((n) => n.kind === 'record');
+  const forms = plan.nodes.filter((n) => n.kind === 'entity');
   const page = plan.nodes.find((n) => n.kind === 'page');
   const beats = forms.reduce((n, x) => n + (x.derived?.beats || 0), 0);
   const lines = [

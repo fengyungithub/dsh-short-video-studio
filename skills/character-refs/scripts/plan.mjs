@@ -102,7 +102,7 @@ export function buildPlan(asset, opts = {}) {
     groupOrder: [...GROUP_ORDER],
     nodes: [{
       key: `charrefs:${slug(name)}`,
-      kind: 'record',
+      kind: 'entity',
       layout: 'gallery',
       template: {
         version: 1,
@@ -223,7 +223,7 @@ export function validatePlan(plan) {
   if (nodes.length !== 1) errors.push(`每份 asset 应只产 1 个参考图集节点（实际 ${nodes.length}）`)
   const n = nodes[0]
   if (!n) return errors
-  if (n.kind !== 'record') errors.push(`kind 必须是 record（实际 ${n.kind}）`)
+  if (n.kind !== 'entity') errors.push(`kind 必须是 entity（实际 ${n.kind}）`)
   if (n.layout !== 'gallery') errors.push('layout 必须是 gallery')
   if (!str(n.meta?.character).trim()) errors.push('缺 meta.character（与 cast 卡的关联键）')
   if (!Array.isArray(n.values?.views) || !n.values.views.length) errors.push('values.views 不能为空')

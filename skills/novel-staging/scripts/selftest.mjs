@@ -349,7 +349,7 @@ const ROUND = { name: '红木圆桌', alt: 'round table', plan: [0.3, 0.3, 0.7, 
   eq(plan.dataset.path, 'work/渡口-staging.json', 'plan 数据集路径原样透传（正斜杠）');
   eq(plan.groupOrder.join(','), '⑤ 站位', '分组顺序只有 ⑤ 站位');
   eq(plan.nodes.length, FIXTURE.scenes.length, '一场一个节点（样例 9 场 = 9 个）');
-  ok(plan.nodes.every((n) => n.kind === 'record' && n.layout === 'stage'), '只产 record 站位卡（layout=stage）');
+  ok(plan.nodes.every((n) => n.kind === 'entity' && n.layout === 'stage'), '只产 entity 站位卡（layout=stage）');
   ok(plan.nodes.every((n) => (n.template?.sections || []).some((x) => x.type === 'stage')), '站位模板声明 stage section');
   ok(!plan.nodes.some((n) => n.kind === 'page'), '不出报告 page 节点（站位卡即报告）');
   eq(new Set(plan.nodes.map((n) => n.key)).size, plan.nodes.length, 'plan 的 key 全唯一');

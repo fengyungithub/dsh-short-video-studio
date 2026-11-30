@@ -430,7 +430,7 @@ ok(html.includes('lang="zh"'), '默认报告 html lang 是 zh');
 {
   const opts = { datasetPath: 'work/渡口-script.json' };
   const plan = buildPlan(FIXTURE, opts);
-  const forms = plan.nodes.filter((n) => n.kind === 'record');
+  const forms = plan.nodes.filter((n) => n.kind === 'entity');
   const pages = plan.nodes.filter((n) => n.kind === 'page');
   const sceneCount = FIXTURE.episodes.reduce((n, ep) => n + ep.scenes.length, 0);
 

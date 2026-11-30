@@ -142,7 +142,7 @@ export function buildPlan(outline, opts = {}) {
     if (Array.isArray(ep?.characterIds)) derived.characterCount = ep.characterIds.length;
     nodes.push({
       key: `outline:episodes[${i}]`,
-      kind: 'record',
+      kind: 'entity',
       title: `EP${pad2(epNumber)} 梗概`,
       group: GROUP_OUTLINE,
       source: { path: `episodes[${i}]` },
@@ -208,7 +208,7 @@ export function validatePlan(plan) {
     if (!str(n.title).trim()) errors.push(`${at} 缺 title`);
     if (!str(n.group).trim()) errors.push(`${at} 缺 group`);
 
-    if (n.kind === 'record') {
+    if (n.kind === 'entity') {
       forms += 1;
       if (!str(n.source?.path).trim()) errors.push(`${at}（${key}）缺 source.path`);
       if (!Array.isArray(n.fields)) { errors.push(`${at}（${key}）缺 fields`); continue; }
@@ -261,7 +261,7 @@ export function validatePlan(plan) {
       if (!hasFile && !hasGlobs) errors.push(`${at}（${key}）page 需要 page.file 或 page.globs`);
       if (hasFile && n.page?.optional === true) errors.push(`${at}（${key}）给了 page.file 就不该再标 optional`);
     } else {
-      errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 record / page）`);
+      errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 entity / page）`);
     }
   }
   if (!forms) errors.push('没有任何 record 节点（分集卡）');
@@ -283,7 +283,7 @@ export function validatePlanAgainst(outline, plan) {
   const expectedKeys = new Set();
   const editableKeys = new Set(episodeEditableFields().map((f) => f.key));
   for (const n of plan?.nodes || []) {
-    if (n.kind !== 'record') continue;
+    if (n.kind !== 'entity') continue;
     const m = SRC_RE.exec(str(n.source?.path));
     if (!m) { errors.push(`${n.key} source.path 不是 episodes[i] 形式：${n.source?.path}`); continue; }
     const idx = Number(m[1]);
@@ -324,7 +324,7 @@ export function validatePlanAgainst(outline, plan) {
       if (got.ok && n.values?.[f.key] !== str(got.value)) errors.push(`${n.key} values.${f.key} 与数据不一致`);
     }
   }
-  const forms = (plan?.nodes || []).filter((n) => n.kind === 'record').length;
+  const forms = (plan?.nodes || []).filter((n) => n.kind === 'entity').length;
   if (forms !== episodes.length) errors.push(`分集卡数 ${forms} 与 outline 集数 ${episodes.length} 不一致`);
   for (const epKey of expectedKeys) {
     if (!(plan?.nodes || []).some((n) => n.key === epKey)) errors.push(`缺分集卡 ${epKey}`);
@@ -398,7 +398,7 @@ function main(argv) {
   mkdirSync(dirname(outAbs), { recursive: true });
   writeFileSync(outAbs, JSON.stringify(plan, null, 2) + '\n', 'utf8');
 
-  const forms = plan.nodes.filter((n) => n.kind === 'record');
+  const forms = plan.nodes.filter((n) => n.kind === 'entity');
   const page = plan.nodes.find((n) => n.kind === 'page');
   const lines = [
     `✓ ${plan.nodes.length} 个节点（${forms.length} 个分集卡 + 1 个报告页）→ ${args.out}`,

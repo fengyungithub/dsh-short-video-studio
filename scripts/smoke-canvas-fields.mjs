@@ -47,7 +47,7 @@ const call = (n, a) => T[n].execute({ sessionId: SID, workspaceId: 'w', ...a }, 
 const plan = buildPlan(board, { datasetPath: 'out/sb.json', htmlPath: 'out/sb-report.html' })
 await call('canvas_apply', { plan })
 const projectFile = join(ws, 'canvas', SID, 'project.json')
-const nodeId = JSON.parse(readFileSync(projectFile, 'utf8')).nodes.find((n) => n.kind === 'record').id
+const nodeId = JSON.parse(readFileSync(projectFile, 'utf8')).nodes.find((n) => n.kind === 'entity').id
 
 const server = createServer((req, res) => routes[0].handler(req, res))
 await new Promise((r) => server.listen(0, '127.0.0.1', r))
@@ -137,7 +137,7 @@ console.log('# 7 json 字段：数组/对象整体回写')
 {
   writeFileSync(join(ws, 'out', 'json.json'), JSON.stringify({ scene: { flow: [{ action: 'a' }] } }, null, 2))
   const jsonPlan = { schemaVersion: 1, skill: 'novel-script', dataset: { name: 'json', path: 'out/json.json' }, nodes: [{
-    key: 'json:0', kind: 'record', title: 'JSON 卡', group: 'g', source: { path: 'scene' },
+    key: 'json:0', kind: 'entity', title: 'JSON 卡', group: 'g', source: { path: 'scene' },
     fields: [{ key: 'flow', label: 'flow', type: 'json', path: 'flow', editable: true, rows: 8 }],
     values: { flow: [{ action: 'a' }] },
   }] }
