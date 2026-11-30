@@ -5,6 +5,14 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — record→entity P1 + P2 默认模板注册表
+
+- P1：`record` 机械改名为 `entity`；`form` 旧 kind 别名彻底删除，仅保留 `params.editor='form'`。
+- P2：前端新增 `DEFAULT_TEMPLATES` 与 `nodeTemplateOf/nodeCardOf`；显式 params > kind 默认 > 通用 fallback。
+- 当前默认值为 null，视觉/交互零变化，为 P3 theme 覆盖做准备。
+- 当前画布 37 个结构化节点已迁移为 entity。
+- UI 资源 v42。
+
 ### Unreleased — 锚点生成后立即上画布
 
 - 不等 confirm：锚点一出来就 plan/apply，画布显示待确认版本。

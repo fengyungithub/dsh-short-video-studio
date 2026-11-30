@@ -613,6 +613,30 @@ import { markdownToHtml } from './markdown.js'
   // ---- 记录卡（kind=record）：form 只是编辑态；按 params.fields 渲染字段 ---------------------
   // 同步元数据由后端维护：values（画布当前值）/ base（上次同步基线）/ dirty（人改未回写）
   // / derived（只读计算值）。保存只提交改动的那个字段；两边都改过 → 409 三方冲突。
+  // 默认 view 注册表：节点没有显式 template/card 时按 kind 兜底。
+  // P2 先保持默认值为 null（继续走现有 fallback），后续 theme 会覆盖这里。
+  const DEFAULT_TEMPLATES = {
+    entity: { template: null, card: null },
+    text: { template: null, card: null },
+    table: { template: null, card: null },
+    image: { template: null, card: null },
+    video: { template: null, card: null },
+    audio: { template: null, card: null },
+    page: { template: null, card: null },
+  }
+
+  /** 节点实际使用的 template：显式 > kind 默认 > null（走通用 fallback）。 */
+  function nodeTemplateOf(node) {
+    if (node?.params?.template) return node.params.template
+    return DEFAULT_TEMPLATES[node?.kind]?.template || null
+  }
+
+  /** 节点实际使用的列表卡：显式 > kind 默认 > null（走通用 fallback）。 */
+  function nodeCardOf(node) {
+    if (node?.params?.card) return node.params.card
+    return DEFAULT_TEMPLATES[node?.kind]?.card || null
+  }
+
   const FORM_EDITABLE_TYPES = new Set(['text', 'markdown', 'number', 'select', 'toggle', 'lines', 'json'])
   const FORM_KNOWN_TYPES = new Set([...FORM_EDITABLE_TYPES, 'list', 'derived', 'media', 'mediaList'])
 
@@ -1380,7 +1404,7 @@ import { markdownToHtml } from './markdown.js'
       modeBar.innerHTML = ''
       host.innerHTML = ''
       if (!hasEditable) {
-        appendFormTemplate(host, fields, node.params?.template, layout, node, (box, f) => appendFormPreviewField(box, f, node))
+        appendFormTemplate(host, fields, nodeTemplateOf(node), layout, node, (box, f) => appendFormPreviewField(box, f, node))
         repaint()
         syncDetailActions(card)
         return
@@ -1399,7 +1423,7 @@ import { markdownToHtml } from './markdown.js'
           modeBar.appendChild(msg)
         }
         modeBar.appendChild(save); modeBar.appendChild(cancel)
-        appendFormTemplate(host, fields, node.params?.template, layout, node, (box, f) => appendFormEditField(box, f, node, ctx))
+        appendFormTemplate(host, fields, nodeTemplateOf(node), layout, node, (box, f) => appendFormEditField(box, f, node, ctx))
       } else {
         const edit = document.createElement('button')
         edit.className = 'btn btn-accent'; edit.type = 'button'; edit.textContent = '编辑'
@@ -1410,7 +1434,7 @@ import { markdownToHtml } from './markdown.js'
           render()
         }
         modeBar.appendChild(edit)
-        appendFormTemplate(host, fields, node.params?.template, layout, node, (box, f) => appendFormPreviewField(box, f, node))
+        appendFormTemplate(host, fields, nodeTemplateOf(node), layout, node, (box, f) => appendFormPreviewField(box, f, node))
       }
       repaint()
       syncDetailActions(card)
@@ -2712,7 +2736,7 @@ import { markdownToHtml } from './markdown.js'
     const thumb = document.createElement('div')
     thumb.className = 'thumb'
     let cardSubtitle = ''
-    const cardCfg = node.params?.card
+    const cardCfg = nodeCardOf(node)
     const rawCover = cardCfg && cardCfg.type === 'mediaCover' ? fieldRawValue(node, cardCfg.field) : undefined
     const coverItems = Array.isArray(rawCover)
       ? rawCover
