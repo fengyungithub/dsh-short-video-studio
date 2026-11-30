@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>画布节点规范 v1 · 待审核</title>
+<style>
+:root{
+  color-scheme: light;
+  --bg:#f6f7f9; --panel:#ffffff; --panel-2:#eef1f5; --border:#d7dbe2;
+  --text:#1f2329; --muted:#5c6470; --accent:#2f5fd0; --accent-2:#5b3fd0;
+  --accent-ink:#1e46ad; --on-accent:#0f1115; --ok:#0d6b47; --danger:#c02020; --warn:#8a4a00;
+  --media-bg:#000000; --media-fg:#aab2bf; --overlay:rgba(11,13,18,.45);
+  --shadow:0 16px 60px rgba(11,13,18,.25); --radius:10px;
+}
+body:has(#theme-dark:checked){
+  color-scheme: dark;
+  --bg:#12141a; --panel:#1b1e27; --panel-2:#232734; --border:#363c4d;
+  --text:#e8eaf0; --muted:#9aa1b1; --accent:#5b8cff; --accent-2:#7c5cff;
+  --accent-ink:#cfe0ff; --on-accent:#ffffff; --ok:#3ddc97; --danger:#ff6b6b; --warn:#ffb454;
+  --media-bg:#000000; --media-fg:#aab2bf; --overlay:rgba(0,0,0,.55);
+  --shadow:0 16px 60px rgba(0,0,0,.5);
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.page{max-width:1440px;margin:0 auto;padding:36px 40px 80px}
+.top{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;margin-bottom:28px}
+h1{font-size:26px;line-height:1.25;margin:0 0 8px;letter-spacing:.2px}
+.sub{color:var(--muted);margin:0;max-width:860px;font-size:13.5px}
+.theme-toggle{display:flex;align-items:center;gap:8px;border:1px solid var(--border);background:var(--panel);padding:8px 12px;border-radius:999px;color:var(--muted);font-size:12.5px;white-space:nowrap;cursor:pointer}
+.theme-toggle input{accent-color:var(--accent)}
+h2{font-size:18px;margin:38px 0 12px;letter-spacing:.2px}
+h3{font-size:14px;margin:0 0 8px}
+p{margin:0 0 10px}
+.note{border:1px solid var(--border);background:var(--panel);border-radius:var(--radius);padding:14px 16px;color:var(--muted);font-size:13px}
+.note b{color:var(--text)}
+.grid{display:grid;gap:16px}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:18px}
+.card h3{display:flex;align-items:center;gap:8px}
+.kicker{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.12em;margin-bottom:6px}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:999px;padding:2px 9px;font-size:11.5px;color:var(--muted);background:var(--panel-2)}
+.pill.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,var(--border))}
+.pill.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,var(--border))}
+.pill.bad{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 40%,var(--border))}
+.pill.accent{color:var(--accent-ink);border-color:color-mix(in srgb,var(--accent) 45%,var(--border))}
+/* buttons */
+.btn{appearance:none;type:button;border:1px solid var(--border);background:var(--panel-2);color:var(--text);border-radius:8px;padding:5px 11px;font-size:12.5px;line-height:20px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:30px}
+.btn:hover{border-color:var(--accent)}
+.btn:focus-visible{outline:2px solid color-mix(in srgb,var(--accent) 40%,transparent);outline-offset:1px}
+.btn.primary{border-color:color-mix(in srgb,var(--accent) 55%,transparent);background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 24%,transparent),color-mix(in srgb,var(--accent-2) 16%,transparent));color:var(--accent-ink)}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--muted)}
+.btn.ghost:hover{border-color:var(--border);color:var(--text)}
+.btn.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,var(--border));background:transparent}
+.btn.danger{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 45%,var(--border));background:transparent}
+.btn.icon{width:30px;min-height:30px;padding:0;justify-content:center;color:var(--muted)}
+.btn:disabled{opacity:.5;cursor:default}
+.btn.small{min-height:26px;padding:3px 9px;font-size:12px}
+/* node shell */
+.node{background:var(--panel);border:1px solid var(--border);border-radius:14px;overflow:hidden}
+.node-head{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--border);background:var(--panel-2);font-size:12px;color:var(--muted)}
+.node-kind{font-size:11px;border:1px solid var(--border);border-radius:999px;padding:1px 7px;color:var(--muted);background:var(--panel)}
+.node-title{color:var(--text);font-weight:600;font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.node-id{margin-left:auto;font-size:11px;color:var(--muted)}
+.node-body{padding:16px}
+.mode-row{display:flex;justify-content:flex-end;gap:8px;margin-bottom:12px}
+.field{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+.field-label{font-size:12px;color:var(--muted);font-weight:600}
+.field-text{font-size:13px;color:var(--text);white-space:pre-wrap}
+.field-text.long{line-height:1.7}
+.field-box{border:1px solid var(--border);background:var(--panel-2);border-radius:8px;padding:9px 11px;font-size:13px;color:var(--text);line-height:1.6;white-space:pre-wrap}
+.field-box.ta{min-height:64px}
+.form-grid{display:grid;grid-template-columns:1.5fr 1fr;gap:14px}
+.list{border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.list-row{display:flex;gap:8px;padding:7px 10px;border-bottom:1px solid var(--border);font-size:12px}
+.list-row:last-child{border-bottom:0}
+.list-row b{color:var(--text);font-weight:600;min-width:24px}
+.list-row span{color:var(--muted)}
+.action-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 16px;border-top:1px solid var(--border);background:var(--panel)}
+.action-bar .divider{width:1px;height:20px;background:var(--border);margin:0 2px}
+.action-bar .spacer{flex:1}
+.group{display:flex;align-items:center;gap:6px;margin-left:2px}
+.group label{font-size:11px;color:var(--muted)}
+.group input{height:30px;border:1px solid var(--border);border-radius:8px;background:var(--panel-2);color:var(--text);padding:0 9px;font-size:12px;width:104px}
+/* media */
+.media-ph{height:170px;border-radius:10px;border:1px solid var(--border);background:
+  radial-gradient(120% 100% at 20% 20%, color-mix(in srgb,var(--accent) 16%,transparent), transparent 60%),
+  linear-gradient(135deg,var(--panel-2),var(--media-bg));position:relative;overflow:hidden}
+.media-ph:after{content:"媒体预览区";position:absolute;left:12px;bottom:10px;font-size:11px;color:var(--media-fg);letter-spacing:.04em}
+.page-ph{height:170px;border-radius:10px;border:1px dashed var(--border);background:repeating-linear-gradient(45deg,var(--panel-2),var(--panel-2) 10px,var(--panel) 10px,var(--panel) 20px);display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12px}
+/* stage */
+.stage{position:relative;height:190px;border:1px solid var(--border);border-radius:10px;background:var(--panel-2);overflow:hidden}
+.stage-item{position:absolute;border:1px solid color-mix(in srgb,var(--accent) 40%,var(--border));background:color-mix(in srgb,var(--accent) 8%,transparent);border-radius:4px;font-size:10px;color:var(--muted);padding:2px 4px}
+.stage-token{position:absolute;transform:translate(-50%,-50%);background:var(--accent);color:var(--on-accent);border-radius:999px;padding:2px 7px;font-size:11px;font-weight:600}
+.stage-ctl{display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap;font-size:11px;color:var(--muted)}
+/* table */
+table.spec{width:100%;border-collapse:collapse;font-size:12.5px}
+table.spec th,table.spec td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);vertical-align:top}
+table.spec th{color:var(--muted);font-weight:600;background:var(--panel-2)}
+table.spec td code{font-size:11.5px}
+.swatches{display:flex;gap:8px;flex-wrap:wrap}
+.sw{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--muted);min-width:84px}
+.sw i{display:block;height:28px;border-radius:7px;border:1px solid var(--border)}
+.callout{border-left:3px solid var(--accent);background:var(--panel);border:1px solid var(--border);border-left-width:3px;border-radius:8px;padding:12px 14px;color:var(--muted);font-size:13px}
+.callout b{color:var(--text)}
+@media(max-width:1000px){.g2,.g3,.form-grid{grid-template-columns:1fr}.page{padding:24px 18px 60px}.top{flex-direction:column}}
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="top">
+    <div>
+      <div class="kicker">Canvas Design Spec · v1 · 待审核</div>
+      <h1>画布节点规范</h1>
+      <p class="sub">节点是什么、怎么展示、怎么编辑、什么时候出现什么按钮。目标：<b>预览优先、类型与编辑态分离、动作顺序固定、产物有唯一归属。</b>本页是静态样式样张，未改线上 UI。</p>
+    </div>
+    <label class="theme-toggle"><input id="theme-dark" type="checkbox">深色预览</label>
+  </header>
+
+  <div class="callout"><b>一句话：</b>一个节点 = 一个审阅单元；<code>kind</code> 说明存什么，<code>fields/editor/layout</code> 说明怎么改、怎么摆；依赖说明消费谁，<code>source</code> 说明从哪同步，产物归属说明图/视频是谁的。</div>
+
+  <h2>1. 节点解剖</h2>
+  <div class="grid g2">
+    <div class="card">
+      <div class="kicker">Anatomy</div>
+      <div class="node">
+        <div class="node-head"><span class="node-kind">record</span><span class="node-title">EP01 梗概</span><span class="pill accent">已同步 outline</span><span class="node-id mono">4d16f619</span></div>
+        <div class="node-body">
+          <div class="mode-row"><button class="btn primary small">编辑</button></div>
+          <div class="field"><div class="field-label">开场钩子</div><div class="field-text">皮箱里到底装了什么，值得她指节发白</div></div>
+          <div class="field"><div class="field-label">梗概</div><div class="field-text long">浓雾清晨，老周照常开船。沈知微抱着旧皮箱最后一个踏上跳板……</div></div>
+        </div>
+        <div class="action-bar">
+          <button class="btn">重做</button>
+          <button class="btn warn">作废</button>
+          <div class="group"><label>分组</label><input value="① 大纲"></div>
+          <button class="btn icon" aria-label="上移">↑</button><button class="btn icon" aria-label="下移">↓</button>
+          <span class="spacer"></span><button class="btn danger">删除</button>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>四层结构</h3>
+      <table class="spec">
+        <tr><th>区域</th><th>放什么</th><th>规则</th></tr>
+        <tr><td>Header</td><td>kind、标题、同步/状态、短 id</td><td>只读；标题是幂等键之外的展示名</td></tr>
+        <tr><td>Mode row</td><td><code>编辑 / 保存 / 取消</code></td><td>只表达编辑态，不混入生成/删除</td></tr>
+        <tr><td>Body</td><td>字段 / 媒体 / 页面 / 平面图</td><td>由 <code>fields</code> + <code>layout</code> 决定，不看 kind 猜</td></tr>
+        <tr><td>Action bar</td><td>生成/重生成、重做、入库、作废、分组、↑↓、删除</td><td>顺序固定；最多一个 primary；删除永远最右</td></tr>
+      </table>
+      <p class="small muted" style="margin-top:10px">依赖存 <code>params.dependsOn</code>（节点 id）；边和 stale 都是读时派生，不落盘。</p>
+    </div>
+  </div>
+
+  <h2>2. 类型与布局</h2>
+  <table class="spec">
+    <tr><th>kind</th><th>存什么</th><th>默认布局 / 编辑态</th><th>典型节点</th></tr>
+    <tr><td><code>text</code></td><td>单段正文</td><td>inline；点编辑进 textarea</td><td>简报、审核意见</td></tr>
+    <tr><td><code>record</code></td><td>fields + values 的结构化记录</td><td><code>default</code> / <code>segment</code> / <code>gallery</code>；form（预览→编辑→保存）</td><td>角色卡、场景卡、场次卡、段卡</td></tr>
+    <tr><td><code>table</code></td><td>表格</td><td>inline；单元格编辑第二期</td><td>镜头表、汇总表</td></tr>
+    <tr><td><code>image / video / audio</code></td><td>媒体产物</td><td>媒体 + 提示词；生成/重生成</td><td>定妆图、片段、BGM</td></tr>
+    <tr><td><code>page</code></td><td>HTML 页面</td><td>iframe，只读</td><td>报告、评审页</td></tr>
+    <tr><td><code>stage / character</code></td><td>兼容复合节点</td><td>专用交互；新节点应迁到 <code>record + layout</code></td><td>站位卡、旧角色卡</td></tr>
+  </table>
+
+  <h2>3. record：预览 → 编辑 → 保存</h2>
+  <div class="grid g2">
+    <div class="card">
+      <div class="kicker">Preview（默认）</div>
+      <div class="node">
+        <div class="node-head"><span class="node-kind">record</span><span class="node-title">沈知微 角色卡</span><span class="pill accent">已同步 cast</span></div>
+        <div class="node-body">
+          <div class="mode-row"><button class="btn primary small">编辑</button></div>
+          <div class="field"><div class="field-label">一句话</div><div class="field-text">十九岁，抱着一只旧皮箱独自过河北上。</div></div>
+          <div class="field"><div class="field-label">人物画像</div><div class="field-text long">身形单薄，习惯性地往内缩。梳两条长辫……</div></div>
+          <div class="field"><div class="field-label">出图提示词</div><div class="field-box">A slender nineteen-year-old Chinese girl ...</div></div>
+        </div>
+        <div class="action-bar">
+          <button class="btn">重做</button><button class="btn warn">作废</button>
+          <div class="group"><label>分组</label><input value="② 角色卡"></div>
+          <button class="btn icon" aria-label="上移">↑</button><button class="btn icon" aria-label="下移">↓</button>
+          <span class="spacer"></span><button class="btn danger">删除</button>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="kicker">Edit（点编辑之后）</div>
+      <div class="node">
+        <div class="node-head"><span class="node-kind">record</span><span class="node-title">沈知微 角色卡</span><span class="pill accent">编辑中</span></div>
+        <div class="node-body">
+          <div class="mode-row"><button class="btn primary small">保存</button><button class="btn small">取消</button></div>
+          <div class="field"><div class="field-label">一句话</div><div class="field-box ta">十九岁，抱着一只旧皮箱独自过河北上。</div></div>
+          <div class="field"><div class="field-label">人物画像</div><div class="field-box ta" style="min-height:84px">身形单薄，习惯性地往内缩。梳两条长辫……</div></div>
+          <div class="field"><div class="field-label">性格关键词 <span class="pill">只读</span></div>
+            <div class="list"><div class="list-row"><b>1</b><span>拘谨</span></div><div class="list-row"><b>2</b><span>警觉</span></div></div>
+          </div>
+        </div>
+        <div class="action-bar"><span class="small muted">保存时只提交改动字段；取消丢弃草稿。</span></div>
+      </div>
+    </div>
+  </div>
+
+  <h2>4. image / page / stage</h2>
+  <div class="grid">
+    <div class="card">
+      <div class="kicker">Image · 产物 + 提示词</div>
+      <div class="node">
+        <div class="node-head"><span class="node-kind">image</span><span class="node-title">沈知微 定妆图</span><span class="pill">1344×768</span></div>
+        <div class="node-body">
+          <div class="media-ph"></div>
+          <div class="field" style="margin-top:12px"><div class="field-label">提示词</div><div class="field-box">A slender nineteen-year-old Chinese girl ...</div></div>
+        </div>
+        <div class="action-bar">
+          <button class="btn primary">重生成</button><button class="btn">替换图片</button><button class="btn">重做</button><button class="btn">入库</button>
+          <span class="divider"></span><button class="btn warn">作废</button>
+          <div class="group"><label>分组</label><input value="② 角色卡"></div>
+          <button class="btn icon" aria-label="上移">↑</button><button class="btn icon" aria-label="下移">↓</button>
+          <span class="spacer"></span><button class="btn danger">删除</button>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="kicker">Page · 只读报告</div>
+      <div class="node">
+        <div class="node-head"><span class="node-kind">page</span><span class="node-title">① 改编大纲报告</span><span class="pill">只读</span></div>
+        <div class="node-body"><div class="page-ph">报告 HTML / iframe</div></div>
+        <div class="action-bar">
+          <button class="btn">下载</button><span class="divider"></span><button class="btn warn">作废</button>
+          <div class="group"><label>分组</label><input value="① 大纲"></div>
+          <button class="btn icon" aria-label="上移">↑</button><button class="btn icon" aria-label="下移">↓</button>
+          <span class="spacer"></span><button class="btn danger">删除</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <div class="kicker">Stage · 平面图 + 站位</div>
+    <div class="node">
+      <div class="node-head"><span class="node-kind">stage</span><span class="node-title">EP01-S1 S02 站位</span><span class="pill accent">可拖</span></div>
+      <div class="node-body">
+        <div class="stage">
+          <div class="stage-item" style="left:12%;top:6%;width:26%;height:24%">靠岸的渡船</div>
+          <div class="stage-item" style="left:42%;top:46%;width:16%;height:34%">栈桥岸端</div>
+          <div class="stage-item" style="left:10%;top:84%;width:80%;height:14%">岸端土坡</div>
+          <span class="stage-token" style="left:50%;top:56%">沈知微 ↑</span>
+          <span class="stage-token" style="left:25%;top:18%">老周</span>
+        </div>
+        <div class="stage-ctl"><span>沈知微</span><button class="btn small">坐着</button><button class="btn small primary">站着</button><span class="muted">朝向：</span><span class="pill">正北</span><span class="pill">东北</span><span class="pill">正东</span><span class="muted">…</span></div>
+      </div>
+      <div class="action-bar">
+        <button class="btn">重做</button><span class="divider"></span><button class="btn warn">作废</button>
+        <div class="group"><label>分组</label><input value="⑤ 站位"></div>
+        <button class="btn icon" aria-label="上移">↑</button><button class="btn icon" aria-label="下移">↓</button>
+        <span class="spacer"></span><button class="btn danger">删除</button>
+      </div>
+    </div>
+  </div>
+
+  <h2>5. 状态与同步</h2>
+  <div class="card">
+    <div class="swatches" style="margin-bottom:14px">
+      <span class="pill ok">ready</span><span class="pill">pending</span><span class="pill accent">generating · 生成中…</span><span class="pill bad">failed</span><span class="pill warn">stale · 上游已变</span><span class="pill">deprecated · 作废</span><span class="pill warn">未同步 2</span><span class="pill accent">已同步 outline</span>
+    </div>
+    <table class="spec">
+      <tr><th>状态</th><th>出现位置</th><th>行为</th></tr>
+      <tr><td>同步标签</td><td>record header</td><td><code>dirty.length</code> → 未同步 N；否则 <code>已同步 dataset</code>；冲突时单独角标</td></tr>
+      <tr><td>生成中</td><td>image/video 媒体区 + 按钮</td><td>按钮文案改为「生成中…」并禁用；不隐藏按钮</td></tr>
+      <tr><td>stale</td><td>header 状态 pill</td><td>只标记不删除；重渲后自动回 ready</td></tr>
+      <tr><td>冲突</td><td>字段旁 + 角标</td><td>409 弹 base/canvas/json 三方；不静默覆盖</td></tr>
+    </table>
+  </div>
+
+  <h2>6. 动作栏与按钮标准</h2>
+  <div class="card">
+    <div class="grid g2">
+      <div>
+        <h3>层级</h3>
+        <p class="small muted">同一栏最多一个实心 primary。</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 14px">
+          <button class="btn primary">重生成</button><button class="btn">重做</button><button class="btn ghost">取消</button><button class="btn warn">作废</button><button class="btn danger">删除</button>
+        </div>
+        <h3>固定顺序</h3>
+        <p class="small muted"><code>生成/重生成</code> · <code>替换图片</code> · <code>重做</code> · <code>入库</code> | <code>作废/还原</code> | 分组输入 · <code>↑</code> <code>↓</code> … <code>删除</code></p>
+        <p class="small muted">按钮高度：模式栏 28px / 操作栏 30px；图标按钮 30×30；间距 8px；删除永远最右。</p>
+      </div>
+      <div>
+        <h3>禁止</h3>
+        <ul class="small muted" style="margin:0;padding-left:18px;line-height:1.9">
+          <li>两个 primary 并排</li>
+          <li>「保存」和「删除」相邻无间距</li>
+          <li>用「编辑」同时表示改字段和替换图片</li>
+          <li>图标按钮没有 <code>aria-label/title</code></li>
+          <li>删除只在 hover 出现</li>
+          <li>用「分组」按钮代替可输入的分组名</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <h2>7. 编辑、冲突与保存</h2>
+  <div class="grid g3">
+    <div class="card"><h3>预览态</h3><p class="small muted">打开节点默认只读。文字/markdown 渲染，图片、列表、版本目录只读。右上「编辑」。</p></div>
+    <div class="card"><h3>编辑态</h3><p class="small muted">可连续改多字段；「保存」一次批量提交，只带改动字段；「取消」丢弃草稿。</p></div>
+    <div class="card"><h3>冲突</h3><p class="small muted">409 显示 base/canvas/json；可「采用 JSON」或「用画布覆盖」；覆盖整批重试。</p></div>
+  </div>
+
+  <h2>8. 类型与间距</h2>
+  <div class="grid g2">
+    <div class="card">
+      <table class="spec">
+        <tr><th>元素</th><th>字号 / 行高</th><th>用途</th></tr>
+        <tr><td>节点标题</td><td>13 / 1.4</td><td>卡片头</td></tr>
+        <tr><td>字段标签</td><td>12 / 1.4</td><td>字段上方</td></tr>
+        <tr><td>正文</td><td>13 / 1.65</td><td>preview 文本</td></tr>
+        <tr><td>ID / 元数据</td><td>11 / mono</td><td>header 右侧</td></tr>
+        <tr><td>按钮</td><td>12.5 / 20px</td><td>操作栏</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <div class="swatches">
+        <span class="sw"><i style="background:var(--bg)"></i>bg</span><span class="sw"><i style="background:var(--panel)"></i>panel</span><span class="sw"><i style="background:var(--panel-2)"></i>panel-2</span><span class="sw"><i style="background:var(--border)"></i>border</span><span class="sw"><i style="background:var(--accent)"></i>accent</span><span class="sw"><i style="background:var(--warn)"></i>warn</span><span class="sw"><i style="background:var(--danger)"></i>danger</span>
+      </div>
+      <p class="small muted" style="margin-top:12px">间距 4 / 8 / 12 / 16；卡片圆角 14；控件圆角 8；弹窗 12。颜色只用语义 token，不写死色值。</p>
+    </div>
+  </div>
+
+  <p class="small muted" style="margin-top:36px">静态样张 · 仅用于审核。实现状态：record 已支持预览/编辑/保存；image 的「替换图片」、page/stage/character 的通用动作栏仍需按本规范落地。</p>
+</main>
+</body>
+</html>

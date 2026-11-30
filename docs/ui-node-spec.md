@@ -1,0 +1,85 @@
+# 画布节点规范 v1（待审核）
+
+> 日期：2026-11-30 ｜ 状态：**提案，未全量落地** ｜ 视觉样张：`docs/ui/node-spec.html`（可切深色）
+> 按钮细则：`docs/ui-button-standard.md` ｜ 架构规则：`docs/canvas-node-rules.md`
+
+## 1. 目标
+
+1. **预览优先**：打开节点先看内容，点「编辑」才进入表单。
+2. **类型与编辑态分离**：`kind` 只表达存什么；`fields / editor / layout` 表达怎么改、怎么摆。
+3. **动作顺序固定**：生成/重生成 → 替换/重做/入库 → 作废 → 分组/移动 → 删除。
+4. **产物有唯一 owner**：图/视频属于某个 record 或 media 节点，不建同类兄弟节点。
+
+## 2. 节点解剖
+
+| 区域 | 内容 | 规则 |
+|---|---|---|
+| Header | kind 角标、标题、同步/状态、短 id | 只读；标题是展示名，不是幂等键 |
+| Mode row | `编辑` / `保存` / `取消` | 只表达编辑态；不混入生成/删除 |
+| Body | fields / 媒体 / page / 平面图 | 由 `fields` + `layout` 决定 |
+| Action bar | 生成/重生成、替换图片、重做、入库、作废、分组、↑↓、删除 | 固定顺序；最多一个 primary；删除最右 |
+
+## 3. 类型
+
+| kind | 存什么 | 默认布局 / 编辑态 |
+|---|---|---|
+| `text` | 单段正文 | inline；点编辑进 textarea |
+| `record` | fields + values | `default` / `segment` / `gallery`；form（预览→编辑→保存） |
+| `table` | 表格 | inline；单元格编辑第二期 |
+| `image` / `video` / `audio` | 媒体产物 | 媒体 + 提示词；生成/重生成 |
+| `page` | HTML 页面 | iframe，只读 |
+| `stage` / `character` | 兼容复合节点 | 专用交互；新节点迁到 `record + layout` |
+
+## 4. record 的编辑语义
+
+- **预览态**：字段按只读展示；文字/markdown 渲染，图片、列表、版本目录、派生值只读。右上「编辑」。
+- **编辑态**：可编辑字段才出控件；可连续改多个字段，不自动保存。
+- **保存**：一次批量 `POST /canvas/node/<id>/fields`，只提交改动字段；成功后回预览。
+- **取消**：丢弃草稿，不写盘。
+- **冲突**：409 弹 base/canvas/json 三方；可选「采用 JSON」或「用画布覆盖」，覆盖整批重试。
+- **同步标签**：`dirty.length` → `未同步 N`；否则 `已同步 dataset`。
+
+## 5. 动作栏
+
+从左到右：
+
+```
+[生成/重生成] [替换图片] [重做] [入库] | [作废/还原] | [分组输入] [↑] [↓] … [删除]
+```
+
+- 最多一个实心 primary；删除永远最右，danger。
+- `生成` / `重生成` 由有没有产物决定；`替换图片`只用于 image，避免和顶部「编辑」重名。
+- `↑/↓` icon-only，必须有 `aria-label` + `title`。
+- 分组是可输入 + 候选列表，不是按钮。
+- 删除必须二次确认；作废不弹确认，但提供「还原」。
+
+## 6. 状态
+
+| 状态 | 展示 | 行为 |
+|---|---|---|
+| ready | 默认 | — |
+| pending / generating | header + 按钮「生成中…」 | 按钮禁用，不隐藏 |
+| failed | header 红色 + error line | 可重做 |
+| stale | warning 角标 | 只标记不删除；重渲后回 ready |
+| deprecated | 卡片降饱和 + 作废角标 | 可还原 |
+| 未同步 / 已同步 | record header 小标签 | 字段级 true source |
+
+## 7. 视觉
+
+- 字号：节点标题 13 / 字段标签 12 / 正文 13 / 按钮 12.5 / id 11 mono。
+- 行高：正文 1.65；按钮 20px。
+- 圆角：卡片 14 / 控件 8 / 弹窗 12。
+- 间距：4 / 8 / 12 / 16；按钮间距 8；组间 1px 分割线。
+- 高度：模式栏按钮 28px；操作栏 30px；图标 30×30。
+- 颜色只用语义 token（bg/panel/panel-2/border/text/muted/accent/warn/danger/ok），不写死色值。
+- 窄屏：动作栏允许换行；删除保持右对齐并在最后一行；分组/移动可换行。
+
+## 8. 落地顺序
+
+1. record：预览/编辑/保存（已完成）。
+2. image：把「编辑」改为「替换图片」，生成按钮 primary（待改）。
+3. text/table：顶部补编辑态（保存/取消）。
+4. page/stage/character：补通用动作栏。
+5. 统一 `btn-warn` / `btn-danger` / `.btn-icon` 样式；`preview-canvas` 加断言。
+
+静态样张：`docs/ui/node-spec.html`（浅色/深色可切）。
