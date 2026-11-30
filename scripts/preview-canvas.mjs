@@ -764,7 +764,7 @@ try {
     ok('角色卡有只读的外形散文', charInfo.hasAppearanceRo, JSON.stringify(charInfo))
     ok('角色卡有可编辑的出图提示词', charInfo.hasPrompt, JSON.stringify(charInfo))
 
-    // 记录卡（kind=record，form 是编辑态）：可编辑字段 / 只读列表 / 派生值，改字段走 /fields 路由
+    // 记录卡（kind=record，form 是编辑态）：默认预览；点编辑才出控件；保存批量提交
     const fieldPosts = []
     p.on('request', (r) => {
       if (r.method() === 'POST' && /\/canvas\/node\/[^/]+\/fields/.test(r.url())) fieldPosts.push(r.postData() || '')
@@ -779,25 +779,55 @@ try {
         listItems: card.querySelectorAll('.form-list-item').length,
         derived: (card.querySelector('.form-derived') || {}).textContent || '',
         sync: (card.querySelector('.sync-badge') || {}).textContent || '',
-        editableCount: card.querySelectorAll('textarea.field-textarea, input.field-input, select.field-input').length,
+        buttons: [...card.querySelectorAll('.form-mode-actions button')].map((b) => b.textContent.trim()),
+        preview: (card.querySelector('.form-preview-markdown') || {}).textContent || '',
       }
     })
-    await closeDetail(p)
-    ok('字段卡渲染字段行（不是退化成文本）', !formInfo.missing && formInfo.fields === 4, JSON.stringify(formInfo))
-    ok('字段卡给出可编辑控件（提示词/走位）', formInfo.editableCount >= 2, JSON.stringify(formInfo))
-    ok('字段卡把切清单渲染成只读列表', formInfo.listItems === 2, JSON.stringify(formInfo))
-    ok('字段卡显示派生总时长', formInfo.derived.includes('15'), JSON.stringify(formInfo))
-    ok('字段卡显示同步状态（dirty）', formInfo.sync.includes('未同步'), JSON.stringify(formInfo))
+    ok('记录卡默认是预览态（没有输入框）', !formInfo.missing && formInfo.textareas === 0, JSON.stringify(formInfo))
+    ok('记录卡预览有「编辑」按钮', formInfo.buttons.includes('编辑'), JSON.stringify(formInfo.buttons))
+    ok('记录卡渲染字段行（不是退化成文本）', formInfo.fields === 4, JSON.stringify(formInfo))
+    ok('记录卡把切清单渲染成只读列表', formInfo.listItems === 2, JSON.stringify(formInfo))
+    ok('记录卡显示派生总时长', formInfo.derived.includes('15'), JSON.stringify(formInfo))
+    ok('记录卡显示同步状态（dirty）', formInfo.sync.includes('未同步'), JSON.stringify(formInfo))
 
-    await openDetail(p, 'n-form')
+    // 点编辑 → 输入控件出现
+    await p.evaluate(() => {
+      const b = [...document.querySelectorAll('.detail-dialog .node .form-mode-actions button')].find((x) => x.textContent.trim() === '编辑')
+      if (b) b.click()
+    })
+    const editInfo = await p.evaluate(() => {
+      const card = document.querySelector('.detail-dialog .node .form-card')
+      return {
+        textareas: card.querySelectorAll('.field-textarea').length,
+        inputs: card.querySelectorAll('input.field-input, select.field-input').length,
+        buttons: [...card.querySelectorAll('.form-mode-actions button')].map((b) => b.textContent.trim()),
+      }
+    })
+    ok('点编辑后出现字段输入框', editInfo.textareas >= 2, JSON.stringify(editInfo))
+    ok('编辑态有「保存 / 取消」', editInfo.buttons.includes('保存') && editInfo.buttons.includes('取消'), JSON.stringify(editInfo.buttons))
+
+    // 改字段 → 保存（批量 /fields）
     await p.evaluate(() => {
       const ta = document.querySelector('.detail-dialog .node .form-field[data-field-key="h3Prompt"] textarea')
       ta.value = '画布改后的提示词'
-      ta.dispatchEvent(new Event('change', { bubbles: true }))
+      ta.dispatchEvent(new Event('input', { bubbles: true }))
     })
-    await new Promise((r) => setTimeout(r, 600))
+    await p.evaluate(() => {
+      const b = [...document.querySelectorAll('.detail-dialog .node .form-mode-actions button')].find((x) => x.textContent.trim() === '保存')
+      if (b) b.click()
+    })
+    await new Promise((r) => setTimeout(r, 700))
+    const savedInfo = await p.evaluate(() => {
+      const card = document.querySelector('.detail-dialog .node .form-card')
+      return {
+        textareas: card.querySelectorAll('.field-textarea').length,
+        preview: (card.querySelector('.form-preview-markdown') || {}).textContent || '',
+      }
+    })
     await closeDetail(p)
-    ok('改字段走 POST /fields（不是整段 /canvas/node）', fieldPosts.length === 1, JSON.stringify(fieldPosts))
+    ok('保存后回到预览态', savedInfo.textareas === 0, JSON.stringify(savedInfo))
+    ok('保存后预览显示新值', savedInfo.preview.includes('画布改后的提示词'), JSON.stringify(savedInfo))
+    ok('保存走一次批量 POST /fields', fieldPosts.length === 1, JSON.stringify(fieldPosts))
     ok('请求体只带改动字段', fieldPosts[0] && fieldPosts[0].includes('"h3Prompt"') && fieldPosts[0].includes('画布改后的提示词'), fieldPosts[0] || '')
 
     const failedInfo = await detailOf('n-fail')

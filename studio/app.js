@@ -684,6 +684,14 @@ import { markdownToHtml } from './markdown.js'
     return pre
   }
 
+  /** 批量保存记录卡的字段；changes = {字段key: 新值}。 */
+  function saveFormChanges(node, changes, force) {
+    return api('/canvas/node/' + encodeURIComponent(node.id) + '/fields', {
+      method: 'POST',
+      body: JSON.stringify(force ? { changes, force: true } : { changes }),
+    })
+  }
+
   /** 保存单个字段（changes 里只有这一个键）；force=true 用于「用画布值覆盖」。 */
   function saveFormField(node, field, value, force) {
     const changes = {}
@@ -833,39 +841,89 @@ import { markdownToHtml } from './markdown.js'
     }
   }
 
-  function appendFormField(container, field, node, ctx) {
-    const row = document.createElement('div')
-    row.className = 'form-field'
-    row.dataset.fieldKey = String(field.key || '')
-    const labelEl = document.createElement('div')
-    labelEl.className = 'field-label'
-    labelEl.textContent = field.label || field.key || '（未命名字段）'
-    row.appendChild(labelEl)
+  function cloneValue(v) {
+    try { return structuredClone(v) } catch (e) { try { return JSON.parse(JSON.stringify(v)) } catch (e2) { return v } }
+  }
+  function sameValue(a, b) {
+    if (a === b) return true
+    try { return JSON.stringify(a) === JSON.stringify(b) } catch (e) { return false }
+  }
 
+  /** 预览态：字段值只读展示（不创建输入框）。 */
+  function appendFormPreviewField(container, field, node) {
+    const row = document.createElement('div')
+    row.className = 'form-field preview'
+    row.dataset.fieldKey = String(field.key || '')
+    const label = document.createElement('div')
+    label.className = 'field-label'
+    label.textContent = field.label || field.key || '（未命名字段）'
+    row.appendChild(label)
     const type = String(field.type || '')
-    // 后端只接受 editable === true 的字段（canvas_apply 投影时会把布尔值规范化），
-    // 这里用同一个判据，避免给出「能改但保存被拒」的输入框。
+    const value = fieldRawValue(node, field.key)
+    let el
+    if (['list', 'derived', 'media', 'mediaList'].includes(type)) {
+      el = formReadonlyElement(field, node)
+    } else if (type === 'markdown') {
+      el = document.createElement('div')
+      el.className = 'form-preview-markdown'
+      if (value !== undefined && value !== null && String(value).trim()) el.innerHTML = renderTextContent(String(value))
+      else el.textContent = '（空）'
+    } else if (type === 'json') {
+      el = document.createElement('pre')
+      el.className = 'form-preview-json'
+      el.textContent = value === undefined ? 'null' : JSON.stringify(value, null, 2)
+    } else if (type === 'lines') {
+      el = document.createElement('div')
+      el.className = 'form-preview-text'
+      el.textContent = Array.isArray(value) ? value.join('\n') : fieldText(value)
+    } else {
+      el = document.createElement('div')
+      el.className = 'form-preview-text'
+      el.textContent = fieldText(value) || '（空）'
+    }
+    row.appendChild(el)
+    container.appendChild(row)
+  }
+
+  /** 编辑态：输入控件只改本地 draft；点「保存」才提交。 */
+  function appendFormEditField(container, field, node, ctx) {
+    const row = document.createElement('div')
+    row.className = 'form-field editing'
+    row.dataset.fieldKey = String(field.key || '')
+    const label = document.createElement('div')
+    label.className = 'field-label'
+    label.textContent = field.label || field.key || '（未命名字段）'
+    row.appendChild(label)
+    const type = String(field.type || '')
     const editable = field.editable === true && FORM_EDITABLE_TYPES.has(type)
-    const hint = document.createElement('div')
-    hint.className = 'field-saved'
+    if (!editable) {
+      row.appendChild(formReadonlyElement(field, node))
+      const tag = document.createElement('span')
+      tag.className = 'field-tag'
+      tag.textContent = type === 'derived' ? '只读 · 派生' : '只读'
+      label.appendChild(tag)
+      container.appendChild(row)
+      return
+    }
+    const initial = Object.prototype.hasOwnProperty.call(ctx.draft, field.key) ? ctx.draft[field.key] : fieldRawValue(node, field.key)
+    const set = (v) => { ctx.draft[field.key] = v; ctx.dirty = true }
     const err = document.createElement('div')
     err.className = 'field-error'
-    const ui = { hint, err, reset: null, repaint: ctx.repaint, busy: false, pending: null, lastSubmitted: null, savedTimer: null }
-    const value = fieldRawValue(node, field.key)
+    if (ctx.errors[field.key]) err.textContent = ctx.errors[field.key]
 
-    if (editable && type === 'number') {
+    if (type === 'number') {
       const input = document.createElement('input')
       input.type = 'number'
       input.className = 'field-input'
-      input.value = value === undefined || value === null || value === '' ? '' : String(value)
-      input.addEventListener('change', () => commitFormField(node, field, input.value === '' ? null : Number(input.value), ui))
-      ui.reset = (v) => { input.value = v === undefined || v === null || v === '' ? '' : String(v); ui.lastSubmitted = null }
+      input.value = initial === undefined || initial === null || initial === '' ? '' : String(initial)
+      input.addEventListener('input', () => set(input.value === '' ? null : Number(input.value)))
       row.appendChild(input)
-    } else if (editable && type === 'select') {
+      ctx.readers[field.key] = () => (input.value === '' ? null : Number(input.value))
+    } else if (type === 'select') {
       const sel = document.createElement('select')
       sel.className = 'field-input'
       const options = formFieldOptions(field)
-      const cur = value === undefined || value === null ? '' : String(value)
+      const cur = initial === undefined || initial === null ? '' : String(initial)
       if (!options.some((o) => o.value === cur)) options.unshift({ value: cur, label: cur === '' ? '（未选）' : cur })
       for (const o of options) {
         const opt = document.createElement('option')
@@ -874,80 +932,72 @@ import { markdownToHtml } from './markdown.js'
         sel.appendChild(opt)
       }
       sel.value = cur
-      sel.addEventListener('change', () => commitFormField(node, field, sel.value, ui))
-      ui.reset = (v) => { sel.value = v === undefined || v === null ? '' : String(v); ui.lastSubmitted = null }
+      sel.addEventListener('change', () => set(sel.value))
       row.appendChild(sel)
-    } else if (editable && type === 'toggle') {
+      ctx.readers[field.key] = () => sel.value
+    } else if (type === 'toggle') {
       const box = document.createElement('label')
       box.className = 'field-toggle'
       const cb = document.createElement('input')
       cb.type = 'checkbox'
-      cb.checked = Boolean(value)
-      cb.addEventListener('change', () => commitFormField(node, field, cb.checked, ui))
-      ui.reset = (v) => { cb.checked = Boolean(v); ui.lastSubmitted = null }
+      cb.checked = Boolean(initial)
       const txt = document.createElement('span')
       txt.textContent = cb.checked ? '开' : '关'
-      cb.addEventListener('change', () => { txt.textContent = cb.checked ? '开' : '关' })
-      box.appendChild(cb)
-      box.appendChild(txt)
-      row.appendChild(box)
-    } else if (editable && type === 'json') {
-      // 结构化字段（数组/对象）：用 JSON 文本编辑，保存前必须能 parse。
-      // 这是 array 字段（剧本 flow / 分镜 cuts）的第一版编辑形态；不静默把坏 JSON 写回。
+      cb.addEventListener('change', () => { txt.textContent = cb.checked ? '开' : '关'; set(cb.checked) })
+      box.appendChild(cb); box.appendChild(txt); row.appendChild(box)
+      ctx.readers[field.key] = () => cb.checked
+    } else if (type === 'json') {
       const ta = document.createElement('textarea')
       ta.className = 'field-textarea json'
       ta.rows = Number(field.rows) > 0 ? Number(field.rows) : 10
-      ta.value = value === undefined ? 'null' : JSON.stringify(value, null, 2)
-      let timer = null
-      const commit = () => {
-        let parsed
-        try { parsed = JSON.parse(ta.value) } catch (e) {
-          err.textContent = 'JSON 格式错误：' + (e.message || String(e))
-          return
-        }
-        err.textContent = ''
-        commitFormField(node, field, parsed, ui)
-      }
-      ta.addEventListener('input', () => { if (timer) clearTimeout(timer); timer = setTimeout(commit, 700) })
-      ta.addEventListener('change', commit)
-      ui.reset = (v) => {
-        ta.value = v === undefined ? 'null' : JSON.stringify(v, null, 2)
-        ui.lastSubmitted = null
-      }
+      ta.value = typeof initial === 'string' ? initial : JSON.stringify(initial === undefined ? null : initial, null, 2)
+      ta.addEventListener('input', () => set(ta.value))
       row.appendChild(ta)
-    } else if (editable) {
+      ctx.readers[field.key] = () => {
+        try { return JSON.parse(ta.value) } catch (e) { throw new Error('JSON 格式错误：' + (e.message || String(e))) }
+      }
+    } else {
       const ta = document.createElement('textarea')
       ta.className = 'field-textarea' + (type === 'markdown' ? ' markdown' : '')
       ta.rows = Number(field.rows) > 0 ? Number(field.rows) : 3
       const isLines = type === 'lines'
-      const read = () => (isLines ? String(ta.value).split(/\r?\n/) : ta.value)
-      const write = (v) => {
-        ta.value = isLines
-          ? (Array.isArray(v) ? v : String(v === undefined || v === null ? '' : v).split(/\r?\n/)).join('\n')
-          : (v === undefined || v === null ? '' : String(v))
-      }
-      write(value)
-      bindFieldTextControl(ta, node, field, ui, read, write)
+      ta.value = isLines
+        ? (Array.isArray(initial) ? initial : String(initial === undefined || initial === null ? '' : initial).split(/\r?\n/)).join('\n')
+        : (initial === undefined || initial === null ? '' : String(initial))
+      ta.addEventListener('input', () => set(isLines ? String(ta.value).split(/\r?\n/) : ta.value))
       row.appendChild(ta)
-    } else {
-      row.appendChild(formReadonlyElement(field, node))
-      const tag = document.createElement('span')
-      tag.className = 'field-tag'
-      tag.textContent = !FORM_KNOWN_TYPES.has(type) ? '不支持编辑'
-        : type === 'derived' ? '只读 · 派生'
-          : type === 'list' ? '只读'
-            : '只读'
-      labelEl.appendChild(tag)
+      ctx.readers[field.key] = () => (isLines ? String(ta.value).split(/\r?\n/) : ta.value)
     }
-
-    row.appendChild(hint)
     row.appendChild(err)
     container.appendChild(row)
   }
 
+  function appendFormFields(host, fields, layout, node, renderField) {
+    if (layout === 'segment') {
+      const grid = document.createElement('div')
+      grid.className = 'form-segment'
+      const main = document.createElement('div')
+      main.className = 'form-main'
+      const aside = document.createElement('div')
+      aside.className = 'form-aside'
+      for (const field of fields) {
+        const toAside = ['list', 'derived'].includes(String(field.type || ''))
+        renderField(toAside ? aside : main, field, node)
+      }
+      if (aside.childNodes.length) grid.appendChild(aside)
+      if (main.childNodes.length) grid.insertBefore(main, grid.firstChild)
+      host.appendChild(grid)
+    } else {
+      const box = document.createElement('div')
+      box.className = 'form-fields'
+      for (const field of fields) renderField(box, field, node)
+      host.appendChild(box)
+    }
+  }
+
   /**
-   * 字段卡：layout=default 单列；layout=segment（分镜段卡）提示词占大区、只读切列表与
-   * 派生时长进右栏。顶部小标签显示同步状态（未同步 N / 已同步 dataset）。
+   * 记录卡：默认预览态；点「编辑」才进入表单，点「保存」批量提交并回预览。
+   * form 只是编辑态（params.editor），不是节点类型。
    */
   function appendFormCard(body, node) {
     const card = document.createElement('div')
@@ -963,18 +1013,13 @@ import { markdownToHtml } from './markdown.js'
       if (dirty.length) {
         badge.textContent = '未同步 ' + dirty.length
         badge.title = '这些字段改在画布上、还没回写 JSON：' + dirty.join('、')
-        badge.classList.add('dirty')
-        badge.hidden = false
+        badge.classList.add('dirty'); badge.hidden = false
       } else if (source && source.dataset) {
         badge.textContent = '已同步 ' + source.dataset
         badge.title = source.path ? source.dataset + ' › ' + source.path : String(source.dataset)
-        badge.classList.remove('dirty')
-        badge.hidden = false
+        badge.classList.remove('dirty'); badge.hidden = false
       } else {
-        badge.textContent = ''
-        badge.title = ''
-        badge.classList.remove('dirty')
-        badge.hidden = true
+        badge.textContent = ''; badge.title = ''; badge.classList.remove('dirty'); badge.hidden = true
       }
       head.hidden = badge.hidden
     }
@@ -986,35 +1031,93 @@ import { markdownToHtml } from './markdown.js'
     if (!fields.length) {
       const empty = document.createElement('div')
       empty.className = 'field-readonly'
-      empty.textContent = '（这张字段卡还没有声明字段）'
-      card.appendChild(empty)
-      body.appendChild(card)
-      return
+      empty.textContent = '（这张记录卡还没有声明字段）'
+      card.appendChild(empty); body.appendChild(card); return
     }
 
-    const ctx = { repaint }
-    if (layout === 'segment') {
-      // 分镜段卡：左栏放可编辑正文（提示词/走位/环境声…），右栏放只读的切列表与派生指标
-      const grid = document.createElement('div')
-      grid.className = 'form-segment'
-      const main = document.createElement('div')
-      main.className = 'form-main'
-      const aside = document.createElement('div')
-      aside.className = 'form-aside'
-      for (const field of fields) {
-        const type = String(field.type || '')
-        const toAside = type === 'list' || type === 'derived'
-        appendFormField(toAside ? aside : main, field, node, ctx)
-      }
-      if (aside.childNodes.length) grid.appendChild(aside)
-      if (main.childNodes.length) grid.insertBefore(main, grid.firstChild)
-      card.appendChild(grid)
-    } else {
-      const box = document.createElement('div')
-      box.className = 'form-fields'
-      for (const field of fields) appendFormField(box, field, node, ctx)
-      card.appendChild(box)
+    const modeBar = document.createElement('div')
+    modeBar.className = 'form-mode-actions'
+    const host = document.createElement('div')
+    card.appendChild(modeBar)
+    card.appendChild(host)
+    const state = { editing: false, draft: {}, readers: {}, errors: {}, dirty: false }
+    const ctx = {
+      get draft() { return state.draft }, set draft(v) { state.draft = v },
+      get readers() { return state.readers }, get errors() { return state.errors }, set errors(v) { state.errors = v },
+      get dirty() { return state.dirty }, set dirty(v) { state.dirty = v },
     }
+
+    const render = () => {
+      modeBar.innerHTML = ''
+      host.innerHTML = ''
+      if (state.editing) {
+        const save = document.createElement('button')
+        save.className = 'btn btn-accent'; save.type = 'button'; save.textContent = '保存'
+        save.onclick = () => saveEdits(false)
+        const cancel = document.createElement('button')
+        cancel.className = 'btn'; cancel.type = 'button'; cancel.textContent = '取消'
+        cancel.onclick = () => { state.editing = false; render() }
+        if (state.errors.__save) {
+          const msg = document.createElement('span')
+          msg.className = 'form-save-error'
+          msg.textContent = state.errors.__save
+          modeBar.appendChild(msg)
+        }
+        modeBar.appendChild(save); modeBar.appendChild(cancel)
+        appendFormFields(host, fields, layout, node, (box, f) => appendFormEditField(box, f, node, ctx))
+      } else {
+        const edit = document.createElement('button')
+        edit.className = 'btn btn-accent'; edit.type = 'button'; edit.textContent = '编辑'
+        edit.onclick = () => {
+          state.editing = true
+          state.draft = cloneValue(node.params?.values || {})
+          state.readers = {}; state.errors = {}; state.dirty = false
+          render()
+        }
+        modeBar.appendChild(edit)
+        appendFormFields(host, fields, layout, node, (box, f) => appendFormPreviewField(box, f, node))
+      }
+      repaint()
+    }
+
+    async function saveEdits(force) {
+      const changes = {}
+      const errors = {}
+      for (const f of fields) {
+        if (f.editable !== true) continue
+        const reader = state.readers[f.key]
+        if (!reader) continue
+        let value
+        try { value = reader() } catch (e) { errors[f.key] = e.message || String(e); continue }
+        if (!sameValue(value, node.params?.values?.[f.key])) changes[f.key] = value
+      }
+      if (Object.keys(errors).length) {
+        state.errors = errors
+        render()
+        return
+      }
+      if (!Object.keys(changes).length) { state.editing = false; render(); return }
+      try {
+        const r = await saveFormChanges(node, changes, force)
+        applySavedNode(node, r)
+        state.editing = false
+        state.draft = cloneValue(node.params?.values || {})
+        render()
+      } catch (e) {
+        if (e && e.code === 'conflict' && e.payload && e.payload.conflict) {
+          const c = e.payload.conflict
+          const f = fields.find((x) => x.key === c.field) || { key: c.field, label: c.field }
+          const choice = await openFieldConflict(f, c)
+          if (choice === 'canvas') { await saveEdits(true); return }
+          if (choice === 'json') { state.draft[c.field] = c.json; state.errors = {}; render(); return }
+          return
+        }
+        state.errors = { __save: e.message || String(e) }
+        render()
+      }
+    }
+
+    render()
     body.appendChild(card)
   }
 

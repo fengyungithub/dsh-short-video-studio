@@ -1015,6 +1015,14 @@ table.node-table { width: 100%; border-collapse: collapse; font-size: 12px; }
    派生时长 / 媒体槽）按类型渲染。颜色一律取调色板变量，不写死色值。 */
 
 .form-card { display: flex; flex-direction: column; gap: 10px; }
+.form-mode-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.form-mode-actions .btn { padding: 4px 12px; font-size: 12.5px; }
+.form-field.preview .field-label { margin-bottom: 2px; }
+.form-preview-text { white-space: pre-wrap; line-height: 1.65; color: var(--text); font-size: 13px; }
+.form-preview-markdown { line-height: 1.65; color: var(--text); font-size: 13px; }
+.form-preview-markdown .text-content { margin: 0; }
+.form-preview-json { white-space: pre-wrap; margin: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); color: var(--text); font-size: 12px; line-height: 1.55; max-height: 320px; overflow: auto; }
+.form-mode-actions .form-save-error { color: var(--danger); font-size: 12px; margin-right: auto; align-self: center; }
 .form-card-head { display: flex; align-items: center; gap: 8px; }
 .form-card-head[hidden] { display: none; }
 .sync-badge {

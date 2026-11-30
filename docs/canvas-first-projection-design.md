@@ -635,7 +635,7 @@ A：只有**同一个字段**两边都改才冲突；人改 A、skill 改 B 会�
 - `node scripts/smoke-canvas-apply.mjs`：22 项（投影 / 幂等 / 回写 / 冲突 / 报告缺失 / page 别名）
 - `node scripts/smoke-canvas-fields.mjs`：19 项（真实 HTTP `/fields`：保存 / 409 / force / 非法字段 / stage 回写 / json 字段）
 - `node scripts/smoke-canvas-projections.mjs`：36 项（六 skill 全量 48 节点 / 幂等 / pull 回写）
-- `scripts/preview-canvas.mjs --assert`：135 项（含 record 字段渲染与保存请求体）
+- `scripts/preview-canvas.mjs --assert`：140 项（含 record 预览/编辑/保存模式）
 - `npm run smoke`：全量通过。
 
 ### 10.3 还没做（P2/P3）

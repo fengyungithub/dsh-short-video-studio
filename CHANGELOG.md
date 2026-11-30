@@ -5,6 +5,13 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — record 卡默认预览，编辑/保存显式化
+
+- 打开记录卡是**预览态**：文字/图片/列表/派生值只读展示，不再直接铺输入框。
+- 点「编辑」进入编辑态，可同时改多个字段；「保存」一次批量提交 `/fields`（只带改动字段），「取消」丢弃草稿。
+- 保存后回到预览态；409 冲突仍按字段弹出 base/canvas/json 三方选择，选「用画布值覆盖」会整批重试。
+- 资源版本 `v14` 强制加载新 UI；`preview-canvas --assert` 扩到 140 项（预览无输入框 / 编辑出现控件 / 保存回预览 / 只发一次批量请求）。
+
 ### Unreleased — 画布附件落地：record 的 media/mediaList 自动拷进 canvas/<sid>/
 
 **问题**：character-refs 的参考图集节点只有文字、没有图——因为 `asset.json` 的图在 `demo/<项目>/...`，而画布媒体路由只伺服 `canvas/<sid>/`，`<img>` 拿到 403。
