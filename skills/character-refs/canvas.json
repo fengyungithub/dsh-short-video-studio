@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 2,
+  "skill": "character-refs",
+  "dataset": "character-refs:<角色 slug>（每份 asset.json 一个数据集）",
+  "note": "角色参考图集 → 画布。**每个角色一个 record 节点，不合并进 cast 角色卡**：cast 卡（novel-characters）是文字设定，本节点是参考图集（mediaList 视图 + 版本目录）。两者按 meta.character 关联；生成/重出只写回本节点，不写 cast。asset.json 仍是脚本的真相源，画布不手改 views。",
+  "plan": {
+    "generator": "{baseDir}/scripts/plan.mjs",
+    "cli": "node {baseDir}/scripts/plan.mjs <asset.json> --out <输出目录>/<角色>-canvas-plan.json [--dataset <相对路径>]",
+    "out": "<角色>-canvas-plan.json",
+    "apply": "canvas_apply({ planPath, dryRun })",
+    "pullStep": "—",
+    "pull": "无（asset.json 由 character-refs 脚本维护；画布只读展示）"
+  },
+  "groupOrder": ["② 角色图"],
+  "nodes": [
+    {
+      "id": "character-refs-gallery",
+      "step": "Step 5",
+      "kind": "record",
+      "layout": "gallery",
+      "key": "charrefs:<slug(name)>",
+      "title": "<name> 参考图集",
+      "group": "② 角色图",
+      "source": null,
+      "fields": [
+        { "key": "views", "label": "参考图（当前版本）", "type": "mediaList", "editable": false },
+        { "key": "catalog", "label": "视图与版本", "type": "list", "editable": false, "item": { "title": "{{outfitLabel}} · {{view}}", "body": "当前 v{{current}}｜版本 {{versionsText}}｜{{confirmedText}}" } },
+        { "key": "viewCount", "label": "视图数", "type": "derived", "editable": false, "derive": "views.length" }
+      ],
+      "meta": { "character": "<name>", "assetJson": "<asset.json 相对路径>" },
+      "note": "views 是当前生效版本的文件（mediaList）；catalog 是只读版本清单。重出后重跑 plan：同一 key 原地更新，不产生新节点。"
+    }
+  ]
+}

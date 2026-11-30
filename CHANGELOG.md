@@ -5,6 +5,17 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — character-refs 参考图集节点（两个节点模型落地）
+
+**背景**：角色卡（cast 文字设定）和参考图集（asset.json + 多视图/版本）是两个 skill 的两份产物，不应合并。
+
+- 新增 `skills/character-refs/scripts/plan.mjs`：每份 `asset.json` → **一个 `record` 参考图集节点**（`layout:"gallery"`、无 JSON source、`mediaList` 当前版本 + `catalog` 版本目录）。
+- 新增 `canvas.json`：声明 `② 角色图` 分组、plan 块、与 cast 卡按 `meta.character` 关联（不合并）。
+- SKILL.md Step 5 后加画布步骤：`plan.mjs → canvas_apply`；重出/升档后重跑 plan，同一 key 原地更新。
+- 插件支持 `record` 的「无 source + mediaList/list/derived 字段」：附件字段不再要求 JSON path。
+- 删除画布上 4 个临时 image「定妆图」节点；渡口尚未跑 character-refs，故暂无参考图集节点。
+- 新增 `smoke-canvas-charrefs`（14）：1 节点 / mediaList 当前版本 / catalog 版本 / 幂等 / 加版原地更新。
+
 ### Unreleased — 节点类型收敛：`form` 退为编辑态，新增 `record`
 
 **设计修正**：`form` 是节点的编辑态，不是节点类型。`kind` 现在只回答「节点存的是什么」：

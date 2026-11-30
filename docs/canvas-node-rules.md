@@ -244,7 +244,7 @@ cast 卡的 `image.prompt` 只是给 character-refs 的输入；改它会让 B �
 | media 字段渲染 | ✅ 前端 `formMediaElement` 已支持 | — |
 | media 字段投影 | ⚠️ `buildNodeSpec` 要求非 derived 字段必须有 `path` | media 字段需要允许 `path:null`（不参与 JSON 同步） |
 | 生成工具目标 | ❌ `comfy_generate_image` 只创建/更新 `image` 节点 | 需要 `targetNodeId + field` 写回；`/canvas/node/<id>/generate` 也只支持 image/video 节点 |
-| 角色参考图集节点 | ❌ 当前 4 个 record 角色卡 + 4 个独立 image 临时图；character-refs 还没有 plan | 应为每个角色加一个独立「参考图集」节点（record + mediaList，或兼容 character），与 cast 卡按 `meta.character` 关联 |
+| 角色参考图集节点 | ✅ plan 已实现（`character-refs/scripts/plan.mjs`，每份 asset.json → 1 个 record + mediaList + 版本目录）；渡口还没有 asset.json，所以画布上暂无图集节点 | 跑 character-refs 出图后，对每份 asset.json 跑 plan + canvas_apply |
 | asset 引用 | ⚠️ 有 `assetId` 元数据，但生成图未自动入库 | 归属与资产库的边界待定 |
 
 **这就是现在画布上「角色卡 + 定妆图」并存的原因**，不是合并规则缺失，而是**归属/写回链路还没实现**。

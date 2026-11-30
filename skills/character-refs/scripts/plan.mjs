@@ -1,0 +1,165 @@
+#!/usr/bin/env node
+// plan.mjs — character-refs asset.json → canvas-plan.json（每角色一个「参考图集」record）
+//
+// 与 cast 角色卡的关系（见 docs/canvas-node-rules.md）：
+//   - cast.json（novel-characters）= 文字设定，agent 里的「角色卡」；
+//   - asset.json（character-refs）= 参考图集，本 plan 产出；
+//   - 两个节点按 meta.character 关联，**不合并**；生成图只写回本节点，不写 cast 卡。
+//
+// 节点形态：kind=record、layout=gallery、无 source（图集不是 JSON 字段的镜像），
+//           views = mediaList（当前生效版本的文件），catalog = 只读版本清单。
+//           asset.json 仍是脚本的真相源；画布只展示，不手改 views。
+
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+export const PLAN_SCHEMA_VERSION = 1
+export const SKILL_NAME = 'character-refs'
+export const GROUP = '② 角色图'
+export const GROUP_ORDER = [GROUP]
+
+const str = (v) => (v == null ? '' : String(v))
+const posix = (p) => String(p ?? '').split(sep).join('/').replace(/\\/g, '/')
+export function relToCwd(p, cwd = process.cwd()) {
+  const raw = str(p).trim()
+  if (!raw) return ''
+  const abs = isAbsolute(raw) ? resolve(raw) : resolve(cwd, raw)
+  const rel = relative(cwd, abs)
+  if (!rel || rel.startsWith('..')) return posix(raw)
+  return posix(rel)
+}
+export function slug(name) {
+  return str(name).normalize('NFKC').trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '') || 'character'
+}
+const zhLabel = (label) => (typeof label === 'string' ? label : (label?.zh || label?.en || ''))
+
+/** asset.json 的 views → 画布可用的视图条目（只含当前版本）。 */
+export function collectViews(asset, assetDir, cwd = process.cwd()) {
+  const out = []
+  for (const [outfitId, outfit] of Object.entries(asset?.outfits || {})) {
+    const outfitLabel = zhLabel(outfit?.label) || outfitId
+    for (const [viewId, view] of Object.entries(outfit?.views || {})) {
+      const versions = Array.isArray(view?.versions) ? view.versions : []
+      if (!versions.length) continue
+      const current = versions.find((v) => Number(v.v) === Number(view.current)) || versions[versions.length - 1]
+      if (!current?.file) continue
+      const abs = resolve(assetDir, current.file)
+      if (!existsSync(abs)) continue
+      out.push({
+        outfit: outfitId,
+        outfitLabel,
+        view: viewId,
+        file: relToCwd(abs, cwd),
+        current: Number(current.v) || versions.length,
+        versions: versions.map((v) => Number(v.v)).filter(Number.isFinite),
+        confirmed: current.confirmed === true,
+      })
+    }
+  }
+  return out
+}
+
+/** 纯函数：asset.json → canvas-plan。 */
+export function buildPlan(asset, opts = {}) {
+  const { datasetPath, assetDir, cwd = process.cwd() } = opts
+  if (!asset || typeof asset !== 'object' || Array.isArray(asset)) throw new Error('asset.json 必须是对象')
+  if (!str(asset.name).trim()) throw new Error('asset.json 缺 name')
+  if (!asset.outfits || typeof asset.outfits !== 'object') throw new Error('asset.json 缺 outfits')
+  const dsPath = relToCwd(datasetPath || opts.assetPath || '', cwd)
+  if (!dsPath) throw new Error('缺 asset.json 路径')
+  const views = collectViews(asset, assetDir || dirname(resolve(cwd, dsPath)), cwd)
+  if (!views.length) throw new Error('asset.json 里没有任何已出图的视图（先跑 character-refs gen）')
+
+  const catalog = views.map((v) => ({
+    ...v,
+    versionsText: v.versions.map((x) => `v${x}`).join(' / '),
+    confirmedText: v.confirmed ? '已确认' : '未确认',
+  }))
+  const name = str(asset.name).trim()
+  return {
+    schemaVersion: PLAN_SCHEMA_VERSION,
+    skill: SKILL_NAME,
+    dataset: { name: `character-refs:${slug(name)}`, path: dsPath },
+    groupOrder: [...GROUP_ORDER],
+    nodes: [{
+      key: `charrefs:${slug(name)}`,
+      kind: 'record',
+      layout: 'gallery',
+      title: `${name} 参考图集`,
+      group: GROUP,
+      fields: [
+        { key: 'views', label: '参考图（当前版本）', type: 'mediaList', editable: false },
+        {
+          key: 'catalog', label: '视图与版本', type: 'list', editable: false,
+          item: { title: '{{outfitLabel}} · {{view}}', body: '当前 v{{current}}｜版本 {{versionsText}}｜{{confirmedText}}' },
+        },
+        { key: 'viewCount', label: '视图数', type: 'derived', editable: false, derive: 'views.length' },
+      ],
+      values: { views, catalog },
+      derived: { viewCount: views.length, outfitCount: new Set(views.map((v) => v.outfit)).size },
+      meta: {
+        character: name,
+        assetJson: dsPath,
+        assetDir: relToCwd(assetDir || dirname(resolve(cwd, dsPath)), cwd),
+        outfits: [...new Set(views.map((v) => v.outfit))],
+      },
+    }],
+  }
+}
+
+/** 自检：结构 + 节点数 + 版本信息。 */
+export function validatePlan(plan) {
+  const errors = []
+  if (!plan || plan.schemaVersion !== PLAN_SCHEMA_VERSION) errors.push('schemaVersion 必须是 1')
+  if (!str(plan?.skill).trim()) errors.push('缺 skill')
+  if (!plan?.dataset?.name || !plan?.dataset?.path) errors.push('缺 dataset.name/path')
+  const nodes = Array.isArray(plan?.nodes) ? plan.nodes : []
+  if (nodes.length !== 1) errors.push(`每份 asset 应只产 1 个参考图集节点（实际 ${nodes.length}）`)
+  const n = nodes[0]
+  if (!n) return errors
+  if (n.kind !== 'record') errors.push(`kind 必须是 record（实际 ${n.kind}）`)
+  if (n.layout !== 'gallery') errors.push('layout 必须是 gallery')
+  if (!str(n.meta?.character).trim()) errors.push('缺 meta.character（与 cast 卡的关联键）')
+  if (!Array.isArray(n.values?.views) || !n.values.views.length) errors.push('values.views 不能为空')
+  if (!Array.isArray(n.values?.catalog) || !n.values.catalog.length) errors.push('values.catalog 不能为空')
+  for (const v of n.values?.views || []) {
+    if (!v.file) errors.push(`视图 ${v.view} 缺 file`)
+    if (!Array.isArray(v.versions) || !v.versions.length) errors.push(`视图 ${v.view} 缺版本`)
+  }
+  return errors
+}
+
+// ---------------- CLI ----------------
+function flag(args, key, fallback) {
+  const i = args.indexOf(key)
+  return i >= 0 && args[i + 1] ? args[i + 1] : fallback
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
+  const args = process.argv.slice(2)
+  const assetPath = args.find((a) => !a.startsWith('--'))
+  const out = flag(args, '--out', '')
+  if (!assetPath || !out) {
+    console.error('用法：node plan.mjs <asset.json> --out <canvas-plan.json> [--dataset <相对路径>]')
+    process.exit(1)
+  }
+  try {
+    const abs = resolve(assetPath)
+    const asset = JSON.parse(readFileSync(abs, 'utf8'))
+    const plan = buildPlan(asset, {
+      datasetPath: flag(args, '--dataset', relToCwd(abs)),
+      assetPath: abs,
+      assetDir: dirname(abs),
+    })
+    const errors = validatePlan(plan)
+    if (errors.length) throw new Error(errors.join('；'))
+    writeFileSync(resolve(out), JSON.stringify(plan, null, 2) + '\n')
+    const n = plan.nodes[0]
+    console.log(`✓ 1 个参考图集节点（${n.values.views.length} 个视图）→ ${out}`)
+    console.log(`  ${n.title}｜${n.meta.character}｜版本：${n.values.catalog.map((v) => `${v.view}@v${v.current}`).join(', ')}`)
+  } catch (e) {
+    console.error('✗ ' + (e?.message || String(e)))
+    process.exit(1)
+  }
+}

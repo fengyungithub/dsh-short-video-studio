@@ -85,7 +85,7 @@
 ### P2-4 character-refs 没画布契约（两个节点，不合并）
 - **影响**：角色设定（cast）和参考图集（character-refs）是两份独立产物，但画布只有 cast 卡，参考图集没有节点；手工出的定妆图只是临时 image。
 - **现状**：`novel-characters` 明确不出图；`character-refs` 有 `asset.json` + 多视图 + 版本 + 确认 + 过期判定，还未接画布 plan。
-- **下一步**：为 character-refs 出独立 plan，每角色一个「参考图集」节点（`record + layout:"gallery"` + `mediaList` 视图，或兼容 `character`）；与 cast 卡按 `meta.character` 关联，不合并。cast 卡只保留文字/提示词。
+- **下一步**：character-refs 的 plan 已实现（每份 asset.json → 一个「参考图集」节点），还差在渡口跑出 asset.json 后 apply（`record + layout:"gallery"` + `mediaList` 视图，或兼容 `character`）；与 cast 卡按 `meta.character` 关联，不合并。cast 卡只保留文字/提示词。
 - **验收**：同屏能看到 cast 卡（文字）和参考图集卡（多视图/版本），改 cast 提示词能让参考图集按 dependsOn 标过期，但不会把图塞回 cast 卡。
 
 ### P2-5 审计/可观测性不足
