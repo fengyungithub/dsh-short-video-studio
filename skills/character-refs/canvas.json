@@ -32,6 +32,21 @@
         { "key": "catalog", "label": "视图与版本", "type": "list", "editable": false, "item": { "title": "{{outfitLabel}} · {{view}}", "body": "当前 v{{current}}｜版本 {{versionsText}}｜{{confirmedText}}" } },
         { "key": "viewCount", "label": "视图数", "type": "derived", "editable": false, "derive": "views.length" }
       ],
+      "template": {
+        "version": 1,
+        "sections": [
+          { "type": "fields", "fields": ["layers.face", "layers.hair", "layers.build", "layers.skin", "layers.backCue"] },
+          { "type": "gallery", "field": "views", "columns": 4 },
+          { "type": "fields", "fields": ["catalog", "viewCount"] }
+        ]
+      },
+      "card": {
+        "type": "mediaCover",
+        "field": "views",
+        "coverWhen": { "view": "front-full" },
+        "subtitle": "{{count}} 视图 · {{coverLabel}} v{{coverCurrent}}",
+        "badges": [{ "text": "待确认", "when": { "coverConfirmed": false } }]
+      },
       "meta": { "assetType": "character-refs", "character": "<name>", "assetJson": "<asset.json 相对路径>" },
       "note": "layers 可编辑并回写 asset.json；views/catalog 只读。views 字段带 actions（reroll-anchor / reroll-view / confirm-anchor），由插件通用画廊按 when 渲染；动作 run.type=agent 时交给 AI。重出/编辑后重跑 plan：同一 key 原地更新，不产生新节点。"
     }

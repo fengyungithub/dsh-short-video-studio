@@ -5,6 +5,14 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 列表卡显示也由 skill 模板规定
+
+- plan 节点新增 `card`（`mediaCover`）：选封面图、副标题、角标条件。
+- 插件 `nodeThumb` 通用渲染 mediaCover；参考图集列表用正面全身锚点做封面，显示「4 视图 · 正面全身（锚点）v3」，待确认时出角标。
+- 详情 `template.sections` 支持 fields / gallery；参考图集 5 个 layers + 4 列画廊 + 版本目录。
+- 封面改为 object-fit: contain，避免竖图被裁成黑边。
+- UI 资源 v27；smoke-canvas-charrefs 21 项。
+
 ### Unreleased — 参考图集动作改为 plan 声明，插件通用渲染
 
 - skill 的 plan 在 `views` 字段声明 `actions`（reroll-anchor / reroll-view / confirm-anchor），含 `when`、`inputs`、`run.type=agent` 与 prompt 模板。

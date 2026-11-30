@@ -945,9 +945,11 @@ import { markdownToHtml } from './markdown.js'
   }
 
   /** 通用画廊：字段值是多条媒体，每条按 field.actions 渲染动作（插件不认具体 skill）。 */
-  function appendMediaGallery(node, field) {
+  function appendMediaGallery(node, field, opts) {
     const wrap = document.createElement('div')
     wrap.className = 'media-gallery'
+    const cols = Math.max(1, Math.min(6, Number(opts && opts.columns) || 0))
+    if (cols) { wrap.classList.add('grid'); wrap.style.gridTemplateColumns = 'repeat(' + cols + ', minmax(0, 1fr))' }
     const items = fieldRawValue(node, field.key)
     const actions = Array.isArray(field.actions) ? field.actions : []
     for (const item of Array.isArray(items) ? items : []) {
@@ -1139,6 +1141,36 @@ import { markdownToHtml } from './markdown.js'
     }
   }
 
+  /** 按 skill 的 template.sections 渲染；插件只认 fields / gallery 两种原语。 */
+  function appendFormTemplate(host, fields, template, layout, node, renderField) {
+    const sections = template && Array.isArray(template.sections) ? template.sections : []
+    if (!sections.length) { appendFormFields(host, fields, layout, node, renderField); return }
+    const byKey = new Map(fields.map((f) => [String(f.key), f]))
+    let rendered = 0
+    for (const section of sections) {
+      if (!section || typeof section !== 'object') continue
+      if (section.type === 'fields') {
+        const box = document.createElement('div')
+        box.className = 'form-fields'
+        for (const key of Array.isArray(section.fields) ? section.fields : []) {
+          const field = byKey.get(String(key))
+          if (!field) continue
+          renderField(box, field)
+          rendered += 1
+        }
+        if (box.childNodes.length) host.appendChild(box)
+      } else if (section.type === 'gallery') {
+        const field = byKey.get(String(section.field || ''))
+        if (!field) continue
+        host.appendChild(appendMediaGallery(node, field, { columns: section.columns }))
+        rendered += 1
+      } else {
+        console.warn('[canvas] 未知 template section：', section.type)
+      }
+    }
+    if (!rendered) appendFormFields(host, fields, layout, node, renderField)
+  }
+
   /**
    * 记录卡：默认预览态；点「编辑」才进入表单，点「保存」批量提交并回预览。
    * form 只是编辑态（params.editor），不是节点类型。
@@ -1197,7 +1229,7 @@ import { markdownToHtml } from './markdown.js'
       modeBar.innerHTML = ''
       host.innerHTML = ''
       if (!hasEditable) {
-        appendFormFields(host, fields, layout, node, (box, f) => appendFormPreviewField(box, f, node))
+        appendFormTemplate(host, fields, node.params?.template, layout, node, (box, f) => appendFormPreviewField(box, f, node))
         repaint()
         syncDetailActions(card)
         return
@@ -1216,7 +1248,7 @@ import { markdownToHtml } from './markdown.js'
           modeBar.appendChild(msg)
         }
         modeBar.appendChild(save); modeBar.appendChild(cancel)
-        appendFormFields(host, fields, layout, node, (box, f) => appendFormEditField(box, f, node, ctx))
+        appendFormTemplate(host, fields, node.params?.template, layout, node, (box, f) => appendFormEditField(box, f, node, ctx))
       } else {
         const edit = document.createElement('button')
         edit.className = 'btn btn-accent'; edit.type = 'button'; edit.textContent = '编辑'
@@ -1227,7 +1259,7 @@ import { markdownToHtml } from './markdown.js'
           render()
         }
         modeBar.appendChild(edit)
-        appendFormFields(host, fields, layout, node, (box, f) => appendFormPreviewField(box, f, node))
+        appendFormTemplate(host, fields, node.params?.template, layout, node, (box, f) => appendFormPreviewField(box, f, node))
       }
       repaint()
       syncDetailActions(card)
@@ -2494,7 +2526,40 @@ import { markdownToHtml } from './markdown.js'
 
     const thumb = document.createElement('div')
     thumb.className = 'thumb'
-    thumb.appendChild(thumbContent(node, prompt))
+    let cardSubtitle = ''
+    const cardCfg = node.params?.card
+    const coverItems = cardCfg && cardCfg.type === 'mediaCover'
+      ? (fieldRawValue(node, cardCfg.field) || [])
+      : []
+    const cover = Array.isArray(coverItems) && coverItems.length
+      ? (coverItems.find((item) => galleryWhenMatches(cardCfg.coverWhen, item)) || coverItems[0])
+      : null
+    if (cardCfg && cardCfg.type === 'mediaCover' && cover && cover.file) {
+      const img = document.createElement('img')
+      img.className = 'thumb-cover'
+      img.src = mediaUrl(cover.file)
+      img.alt = node.title || ''
+      img.loading = 'lazy'
+      thumb.appendChild(img)
+      const vars = {
+        ...cover,
+        count: Array.isArray(coverItems) ? coverItems.length : 0,
+        coverLabel: cover.label || cover.view || '',
+        coverView: cover.view || '',
+        coverCurrent: cover.current ?? '',
+        coverConfirmed: Boolean(cover.confirmed),
+      }
+      for (const badge of Array.isArray(cardCfg.badges) ? cardCfg.badges : []) {
+        if (!galleryWhenMatches(badge.when, vars)) continue
+        const b = document.createElement('span')
+        b.className = 'thumb-badge' + (badge.tone ? ' ' + badge.tone : '')
+        b.textContent = badge.text || ''
+        thumb.appendChild(b)
+      }
+      if (cardCfg.subtitle) cardSubtitle = interpolateTemplate(cardCfg.subtitle, vars)
+    } else {
+      thumb.appendChild(thumbContent(node, prompt))
+    }
 
     const kind = document.createElement('span')
     kind.className = 'kind-badge'
@@ -2518,6 +2583,12 @@ import { markdownToHtml } from './markdown.js'
     name.className = 'name'
     name.textContent = node.title || '(无标题)'
     info.appendChild(name)
+    if (cardSubtitle) {
+      const sub = document.createElement('div')
+      sub.className = 'card-subtitle'
+      sub.textContent = cardSubtitle
+      info.appendChild(sub)
+    }
 
     const tags = []
     if (node.params && node.params.configCard) tags.push(['⚙ 配置卡', 'ok'])

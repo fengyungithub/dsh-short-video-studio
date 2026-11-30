@@ -1038,6 +1038,9 @@ table.node-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .image-lightbox img { max-width: 92vw; max-height: 90vh; border-radius: 10px; background: #fff; box-shadow: var(--shadow-dialog); }
 .image-lightbox-close { position: absolute; top: -12px; right: -12px; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--border); background: var(--panel); color: var(--text); font-size: 16px; cursor: pointer; box-shadow: var(--shadow-float); }
 .image-lightbox-close:hover { border-color: var(--accent); }
+.thumb-cover { display: block; width: 100%; height: 100%; object-fit: contain; background: #fff; }
+.thumb-badge { position: absolute; left: 8px; bottom: 8px; z-index: 2; padding: 2px 7px; border-radius: 999px; font-size: 10.5px; color: var(--warn); background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--border)); }
+.card-subtitle { margin-top: 2px; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .media-gallery { display: flex; flex-wrap: wrap; gap: 10px; }
 .media-gallery-item { position: relative; width: 168px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--panel-2); }
 .media-gallery-item img { display: block; width: 100%; height: 210px; object-fit: contain; background: #fff; }

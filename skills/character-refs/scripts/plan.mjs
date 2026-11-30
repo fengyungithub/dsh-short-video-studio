@@ -94,6 +94,23 @@ export function buildPlan(asset, opts = {}) {
       key: `charrefs:${slug(name)}`,
       kind: 'record',
       layout: 'gallery',
+      template: {
+        version: 1,
+        sections: [
+          { type: 'fields', fields: ['layers.face', 'layers.hair', 'layers.build', 'layers.skin', 'layers.backCue'] },
+          { type: 'gallery', field: 'views', columns: 4 },
+          { type: 'fields', fields: ['catalog', 'viewCount'] },
+        ],
+      },
+      card: {
+        type: 'mediaCover',
+        field: 'views',
+        coverWhen: { view: 'front-full' },
+        subtitle: '{{count}} 视图 · {{coverLabel}} v{{coverCurrent}}',
+        badges: [
+          { text: '待确认', when: { coverConfirmed: false } },
+        ],
+      },
       title: `${name} 参考图集`,
       group: GROUP,
       source: { path: 'layers' },

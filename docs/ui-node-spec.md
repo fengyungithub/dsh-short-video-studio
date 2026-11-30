@@ -85,6 +85,29 @@
 - 未知 `run.type` 不渲染，避免死按钮。
 - skill 负责「数据是什么 + 每项动作的文案/prompt」；插件负责「怎么排、怎么点」。
 
+## 5.5 列表卡模板（card）
+
+技能不仅决定详情长什么样，也决定**列表里怎么显示**。plan 节点可带：
+
+```jsonc
+"card": {
+  "type": "mediaCover",
+  "field": "views",
+  "coverWhen": { "view": "front-full" },
+  "subtitle": "{{count}} 视图 · {{coverLabel}} v{{coverCurrent}}",
+  "badges": [{ "text": "待确认", "when": { "coverConfirmed": false } }]
+}
+```
+
+插件只实现 `mediaCover`：按 `coverWhen` 从 `mediaList` 选封面，渲染标题、副标题和角标；没有 `card` 时回退旧的文本缩略。
+
+角色参考图集在列表里建议：
+
+- **封面 = 正面全身锚点**（不是随便第一张）；
+- **副标题 = `4 视图 · 正面全身（锚点）v3`**；
+- **角标 = 待确认 / 过期**（按状态出现）；
+- 点卡进详情看全部视图；列表不堆四张缩略图。
+
 ## 6. 状态
 
 | 状态 | 展示 | 行为 |
