@@ -5,6 +5,12 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 锚点生成后立即上画布
+
+- 不等 confirm：锚点一出来就 plan/apply，画布显示待确认版本。
+- 确认只控制派生图生成，不阻止节点投影。
+- 陆行远 v1 已按此规则投到画布（1 视图、待确认）。
+
 ### Unreleased — 参考图集详情改为图在上、文字在下
 
 - template.sections 顺序改为：gallery（4 列）→ layers 字段 → 版本记录。

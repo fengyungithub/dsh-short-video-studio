@@ -8,6 +8,7 @@
     "cli": "node {baseDir}/scripts/plan.mjs <asset.json> --out <输出目录>/<角色>-canvas-plan.json [--dataset <相对路径>]",
     "out": "<角色>-canvas-plan.json",
     "apply": "canvas_apply({ planPath, dryRun })",
+    "applyNote": "锚点出图后立即 plan/apply，即使待确认；确认只控制派生图。",
     "pullStep": "Step 5（check/gen 之前）",
     "pull": "canvas_pull({ apply: true })"
   },
