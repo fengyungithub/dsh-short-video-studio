@@ -2541,11 +2541,14 @@ import { markdownToHtml } from './markdown.js'
       const seedText = seed.value.trim()
       const seedArg = seedText ? ' --seed ' + Number(seedText) : ''
       dlg.close()
+      const isAnchor = view === 'front-full'
+      const tail = isAnchor
+        ? '要求：只出这一张；出完立即重跑 plan + canvas_apply，让画布显示新版本（待确认），但不要自动 confirm；我确认后再 confirm，并重出 face-front / side-full / back-full。旧版本保留。'
+        : '要求：只出这一张；出完立即重跑 plan + canvas_apply，让画布显示新版本。派生视图不需要 confirm；不要改其他视图；旧版本保留。'
       askAi('请重出角色参考图集 ' + assetJson + ' 的 ' + label + '（view=' + view + '），角色 ' + (meta.character || node.title || '') + '。\n'
         + 'seed：' + (seedText || '随机') + '。\n'
         + '请运行：node ~/.dsh/skills/character-refs/scripts/character-refs.mjs gen ' + assetJson + ' ' + view + seedArg + '\n'
-        + '要求：先只出这一张，把新版本图和路径给我看，不要自动 confirm。\n'
-        + '我确认后再 confirm，并重出 face-front / side-full / back-full，最后 plan/apply 回画布；旧版本保留。')
+        + tail)
     }
     dlg.foot.appendChild(dialogBtn('取消', () => dlg.close()))
     dlg.foot.appendChild(dialogBtn('交给 AI', submit, 'btn-accent'))

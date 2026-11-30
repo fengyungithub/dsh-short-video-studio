@@ -5,6 +5,13 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 重出后立即回画布
+
+- 参考图「重出锚点」「重出这张」的 Agent 指令改为：出图后立即 plan + canvas_apply。
+- 锚点重出回画布时显示新版本待确认，但不自动 confirm；派生视图直接切到新版本。
+- 修复「asset.json 已出 v3、画布还显示 v2」的投影滞后。
+- UI 资源 v25。
+
 ### Unreleased — 参考图点击放大
 
 - 参考图集里的图片可点击开灯箱；点背景 / ✕ / Esc 关闭。
