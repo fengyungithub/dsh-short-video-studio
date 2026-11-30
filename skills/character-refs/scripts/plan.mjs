@@ -112,6 +112,7 @@ export function buildPlan(asset, opts = {}) {
       },
       derived: { viewCount: views.length, outfitCount: new Set(views.map((v) => v.outfit)).size },
       meta: {
+        assetType: 'character-refs',
         character: name,
         assetJson: dsPath,
         assetDir: relToCwd(assetDir || dirname(resolve(cwd, dsPath)), cwd),

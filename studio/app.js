@@ -2685,7 +2685,7 @@ import { markdownToHtml } from './markdown.js'
     }
 
     // ②b 参考图集重建（交给 AI 跑 character-refs 管线）
-    if (node.kind === 'record' && node.params?.meta?.assetJson) {
+    if (node.kind === 'record' && (node.params?.meta?.assetType === 'character-refs' || node.params?.meta?.assetJson)) {
       const rebuild = document.createElement('button')
       rebuild.className = 'btn'
       rebuild.type = 'button'

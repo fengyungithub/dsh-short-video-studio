@@ -32,7 +32,7 @@
         { "key": "catalog", "label": "视图与版本", "type": "list", "editable": false, "item": { "title": "{{outfitLabel}} · {{view}}", "body": "当前 v{{current}}｜版本 {{versionsText}}｜{{confirmedText}}" } },
         { "key": "viewCount", "label": "视图数", "type": "derived", "editable": false, "derive": "views.length" }
       ],
-      "meta": { "character": "<name>", "assetJson": "<asset.json 相对路径>" },
+      "meta": { "assetType": "character-refs", "character": "<name>", "assetJson": "<asset.json 相对路径>" },
       "note": "layers 可编辑并回写 asset.json；views/catalog 只读。重出/编辑后重跑 plan：同一 key 原地更新，不产生新节点。画布的「重建」交给 AI 跑 character-refs 管线。"
     }
   ]
