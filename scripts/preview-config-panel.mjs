@@ -144,12 +144,10 @@ try {
   })
   await page.waitForSelector('.detail-dialog .node', { timeout: 5000 })
   ok('配置卡详情里有「编辑配置」按钮', await page.evaluate(() => {
-    const n = document.querySelector('.detail-dialog .node')
-    return [...n.querySelectorAll('button')].some((b) => b.textContent.includes('编辑配置'))
+    return [...document.querySelectorAll('.detail-dialog button')].some((b) => b.textContent.includes('编辑配置'))
   }))
   ok('配置卡没有裸文本「编辑」按钮', await page.evaluate(() => {
-    const n = document.querySelector('.detail-dialog .node')
-    return ![...n.querySelectorAll('button')].some((b) => b.textContent.trim() === '编辑')
+    return ![...document.querySelectorAll('.detail-dialog button')].some((b) => b.textContent.trim() === '编辑')
   }))
   // 收起详情，后面的步骤要操作顶栏
   await page.evaluate(() => {

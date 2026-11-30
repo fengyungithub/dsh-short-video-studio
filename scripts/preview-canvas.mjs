@@ -691,7 +691,8 @@ try {
         const card = document.querySelector('.detail-dialog .node')
         return {
           kind: (card.querySelector('.node-kind') || {}).textContent?.trim() || '',
-          buttons: [...card.querySelectorAll('.node-actions button')].map((b) => b.textContent.trim()),
+          buttons: [...document.querySelectorAll('.detail-dialog .node-actions button')].map((b) => b.textContent.trim()),
+          footerActions: !!document.querySelector('.detail-dialog .detail-actions .node-actions'),
         }
       })
       await closeDetail(p)
@@ -779,12 +780,15 @@ try {
         listItems: card.querySelectorAll('.form-list-item').length,
         derived: (card.querySelector('.form-derived') || {}).textContent || '',
         sync: (card.querySelector('.sync-badge') || {}).textContent || '',
-        buttons: [...card.querySelectorAll('.form-mode-actions button')].map((b) => b.textContent.trim()),
+        buttons: [...document.querySelectorAll('.detail-dialog .form-mode-actions button')].map((b) => b.textContent.trim()),
+        modeInFooter: !!document.querySelector('.detail-dialog .detail-actions .form-mode-actions'),
+        modeInNode: !!document.querySelector('.detail-dialog .node .form-mode-actions'),
         preview: (card.querySelector('.form-preview-markdown') || {}).textContent || '',
       }
     })
     ok('记录卡默认是预览态（没有输入框）', !formInfo.missing && formInfo.textareas === 0, JSON.stringify(formInfo))
     ok('记录卡预览有「编辑」按钮', formInfo.buttons.includes('编辑'), JSON.stringify(formInfo.buttons))
+    ok('记录卡模式栏在弹窗底部悬浮区', formInfo.modeInFooter && !formInfo.modeInNode, JSON.stringify({ footer: formInfo.modeInFooter, node: formInfo.modeInNode }))
     ok('记录卡渲染字段行（不是退化成文本）', formInfo.fields === 4, JSON.stringify(formInfo))
     ok('记录卡把切清单渲染成只读列表', formInfo.listItems === 2, JSON.stringify(formInfo))
     ok('记录卡显示派生总时长', formInfo.derived.includes('15'), JSON.stringify(formInfo))
@@ -792,7 +796,7 @@ try {
 
     // 点编辑 → 输入控件出现
     await p.evaluate(() => {
-      const b = [...document.querySelectorAll('.detail-dialog .node .form-mode-actions button')].find((x) => x.textContent.trim() === '编辑')
+      const b = [...document.querySelectorAll('.detail-dialog .form-mode-actions button')].find((x) => x.textContent.trim() === '编辑')
       if (b) b.click()
     })
     const editInfo = await p.evaluate(() => {
@@ -800,7 +804,7 @@ try {
       return {
         textareas: card.querySelectorAll('.field-textarea').length,
         inputs: card.querySelectorAll('input.field-input, select.field-input').length,
-        buttons: [...card.querySelectorAll('.form-mode-actions button')].map((b) => b.textContent.trim()),
+        buttons: [...document.querySelectorAll('.detail-dialog .form-mode-actions button')].map((b) => b.textContent.trim()),
       }
     })
     ok('点编辑后出现字段输入框', editInfo.textareas >= 2, JSON.stringify(editInfo))
@@ -813,7 +817,7 @@ try {
       ta.dispatchEvent(new Event('input', { bubbles: true }))
     })
     await p.evaluate(() => {
-      const b = [...document.querySelectorAll('.detail-dialog .node .form-mode-actions button')].find((x) => x.textContent.trim() === '保存')
+      const b = [...document.querySelectorAll('.detail-dialog .form-mode-actions button')].find((x) => x.textContent.trim() === '保存')
       if (b) b.click()
     })
     await new Promise((r) => setTimeout(r, 700))
@@ -835,24 +839,24 @@ try {
     const textInfo = await p.evaluate(() => {
       const card = document.querySelector('.detail-dialog .node')
       return {
-        mode: [...card.querySelectorAll('.form-mode-actions button')].map((b) => b.textContent.trim()),
+        mode: [...document.querySelectorAll('.detail-dialog .form-mode-actions button')].map((b) => b.textContent.trim()),
         textareas: card.querySelectorAll('textarea.edit').length,
-        bottom: [...card.querySelectorAll('.node-actions button')].map((b) => b.textContent.trim()),
+        bottom: [...document.querySelectorAll('.detail-dialog .node-actions button')].map((b) => b.textContent.trim()),
       }
     })
     ok('文本卡默认预览 + 顶部「编辑」', textInfo.textareas === 0 && textInfo.mode.includes('编辑'), JSON.stringify(textInfo))
     ok('文本卡底部不再有第二个「编辑」', !textInfo.bottom.includes('编辑'), JSON.stringify(textInfo.bottom))
     await p.evaluate(() => {
-      const b = [...document.querySelectorAll('.detail-dialog .node .form-mode-actions button')].find((x) => x.textContent.trim() === '编辑')
+      const b = [...document.querySelectorAll('.detail-dialog .form-mode-actions button')].find((x) => x.textContent.trim() === '编辑')
       if (b) b.click()
     })
     const textEdit = await p.evaluate(() => ({
       textareas: document.querySelectorAll('.detail-dialog .node textarea.edit').length,
-      buttons: [...document.querySelectorAll('.detail-dialog .node .form-mode-actions button')].map((b) => b.textContent.trim()),
+      buttons: [...document.querySelectorAll('.detail-dialog .form-mode-actions button')].map((b) => b.textContent.trim()),
     }))
     ok('文本卡编辑态有保存/取消', textEdit.textareas === 1 && textEdit.buttons.includes('保存') && textEdit.buttons.includes('取消'), JSON.stringify(textEdit))
     await p.evaluate(() => {
-      const b = [...document.querySelectorAll('.detail-dialog .node .form-mode-actions button')].find((x) => x.textContent.trim() === '取消')
+      const b = [...document.querySelectorAll('.detail-dialog .form-mode-actions button')].find((x) => x.textContent.trim() === '取消')
       if (b) b.click()
     })
     await closeDetail(p)
@@ -860,6 +864,7 @@ try {
     // 规范：image 用「替换图片」，不是第二个「编辑」；stage/character 有通用动作栏
     const imageInfo = await detailOf('n-scene')
     ok('图片卡用「替换图片」而不是「编辑」', imageInfo.buttons.includes('替换图片') && !imageInfo.buttons.includes('编辑'), JSON.stringify(imageInfo.buttons))
+    ok('图片卡动作栏在弹窗底部悬浮区', imageInfo.footerActions === true, JSON.stringify(imageInfo))
     ok('动作栏只有「删除」，不再有「作废」', imageInfo.buttons.includes('删除') && !imageInfo.buttons.includes('作废'), JSON.stringify(imageInfo.buttons))
     const stageActions = await detailOf('n-stage')
     ok('stage 卡有通用动作栏（删除）', stageActions.buttons.includes('删除'), JSON.stringify(stageActions.buttons))
@@ -875,7 +880,7 @@ try {
     const openForm = async (nodeId) => {
       await openDetail(p, nodeId)
       await p.evaluate(() => {
-        const btn = [...document.querySelectorAll('.detail-dialog .node .node-actions button')].find((b) => b.textContent.trim() === '入库')
+        const btn = [...document.querySelectorAll('.detail-dialog .node-actions button')].find((b) => b.textContent.trim() === '入库')
         if (btn) btn.click()
       })
       await p.waitForSelector('.svs-modal select', { timeout: 3000 })

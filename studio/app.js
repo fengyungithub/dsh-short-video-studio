@@ -1078,6 +1078,7 @@ import { markdownToHtml } from './markdown.js'
         appendFormFields(host, fields, layout, node, (box, f) => appendFormPreviewField(box, f, node))
       }
       repaint()
+      syncDetailActions(card)
     }
 
     async function saveEdits(force) {
@@ -1178,6 +1179,7 @@ import { markdownToHtml } from './markdown.js'
         else content.textContent = '（空）'
         host.appendChild(content)
       }
+      syncDetailActions(card)
     }
     render()
     body.appendChild(card)
@@ -2375,6 +2377,19 @@ import { markdownToHtml } from './markdown.js'
    * 详情遮罩：**内容就是原来那张全宽卡片**（nodeCard），所以编辑 / 入库 / 重做 / 下载
    * 全部原样可用，不存在两套渲染路径。提示词作为附加块挂在下面。
    */
+  /** 详情弹窗：把卡片内的模式栏/动作栏移到弹窗底部悬浮区（与「关闭」同一区域）。 */
+  function syncDetailActions(card) {
+    const dlg = card?.closest?.('.detail-dialog')
+    if (!dlg) return
+    const host = dlg.querySelector('.detail-actions')
+    if (!host) return
+    const mode = card.querySelector('.form-mode-actions') || host.querySelector('.form-mode-actions')
+    const actions = card.querySelector('.node-actions') || host.querySelector('.node-actions')
+    host.replaceChildren()
+    if (mode) host.appendChild(mode)
+    if (actions) host.appendChild(actions)
+  }
+
   function openNodeDetail(node, promptIndex) {
     const prompt = promptForNode(node, promptIndex)
     const dlg = openDialog(node.title || '(无标题)')
@@ -2402,7 +2417,11 @@ import { markdownToHtml } from './markdown.js'
       scroll.appendChild(box)
     }
     dlg.body.appendChild(scroll)
+    const actionsHost = document.createElement('div')
+    actionsHost.className = 'detail-actions'
+    dlg.foot.appendChild(actionsHost)
     dlg.foot.appendChild(dialogBtn('关闭', () => dlg.close()))
+    syncDetailActions(card)
   }
 
   function nodeCard(node) {

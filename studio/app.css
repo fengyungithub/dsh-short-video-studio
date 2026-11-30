@@ -525,6 +525,12 @@ body { display: flex; flex-direction: column; }
 /* ---- 详情遮罩：点卡片后展开，内容就是原来的全宽卡片 ---- */
 .detail-dialog { width: min(1080px, 94vw); max-height: 92vh; display: flex; flex-direction: column; }
 .detail-dialog .detail-scroll { overflow: auto; }
+.detail-dialog .detail-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1; min-width: 0; }
+.detail-dialog .detail-actions .form-mode-actions { justify-content: flex-start; margin-right: 0; }
+.detail-dialog .detail-actions .node-actions { border-top: 0; padding: 0; background: transparent; flex-wrap: nowrap; width: auto; gap: 8px; flex: 1 1 auto; min-width: 0; justify-content: flex-end; }
+.detail-dialog .detail-actions .node-actions .spacer { flex: 1 1 20px; }
+.detail-dialog .detail-actions .node-actions .group-input { width: 120px; }
+.detail-dialog .dialog-actions { align-items: center; }
 .detail-dialog .node { margin: 0; border: 0; border-radius: 0; }
 .detail-dialog .detail-prompt {
   margin: 0 14px 14px;
@@ -679,6 +685,8 @@ table.node-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .node-actions .spacer { flex: 1; }
 /* 音频「下载」是 <a class="btn">：与按钮同款外观，去掉链接下划线 */
 .node-actions a.btn { display: inline-flex; align-items: center; text-decoration: none; }
+.node-actions .btn { white-space: nowrap; flex: 0 0 auto; }
+.action-group label { white-space: nowrap; }
 
 .params { color: var(--muted); font-size: 11px; margin-top: 8px; font-family: ui-monospace, monospace; word-break: break-all; }
 

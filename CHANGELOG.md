@@ -5,6 +5,12 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 详情按钮移入底部悬浮栏
+
+- 节点详情里，模式栏（编辑/保存/取消）与动作栏（生成/重做/入库/分组/↑↓/删除）整体移到弹窗底部，与「关闭」同一固定区域；内容区独立滚动，按钮始终可见。
+- 卡片墙不渲染动作；详情的按钮由 `syncDetailActions` 在每次模式切换后重新挂载。
+- UI 资源 v17；`preview-canvas --assert` 150 项（含“动作在 footer、不在节点内”断言）。
+
 ### Unreleased — 删除统一为软删除，回收站取代「作废」区
 
 - 动作栏只保留一个「删除」：普通节点点删除 → **软删除**（`params.deprecated`），移入**回收站**，可点「恢复」回主线。
