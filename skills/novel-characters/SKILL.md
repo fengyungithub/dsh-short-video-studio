@@ -194,7 +194,7 @@ canvas_get({})   // 断言：② 角色设定 分组里的 record 节点数 == �
 
 字段只声明**该角色数据里真实存在的路径**——手改过、半成品的 cast.json 缺某个路径时，那一栏就不出现（不会让整次 apply 在「字段路径取不到」上失败）；反之声明了取不到路径的字段，`canvas_apply` 会直接失败。`persona.appearance`（给人读的画像，跟随 `--lang`）、`image.prompt`（单张形象图）和 `image.sheet`（16:9 设定图版面）是三样东西，都在卡上——人审时一眼看出「设计意图」和「下发的提示词」对不对得上。
 
-**设定图可以内嵌**：同目录 `images/<slug>-sheet.png` 存在时，plan 会给角色设定卡挂一个只读 `media` 字段；用 `image.sheet` 通过插件的图片能力生成这张图（16:9），再重跑 plan。参考图集仍由 character-refs 单独产。本 plan **不产独立媒体节点**。
+**设定图可以内嵌**：同目录 `images/<slug>-sheet.png` 存在时，plan 会给角色设定卡挂一个只读 `media` 字段；角色设定卡上有「生成设定图 / 重生成设定图」按钮（`generate` 描述），用 `image.sheet` 走插件图片能力生成并写回该字段。参考图集仍由 character-refs 单独产。本 plan **不产独立媒体节点**。
 
 ### Step 7 — 校验 ⛔ 不能跳
 

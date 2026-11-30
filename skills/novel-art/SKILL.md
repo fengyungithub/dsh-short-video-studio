@@ -96,6 +96,8 @@ node {baseDir}/scripts/plan.mjs <剧名>-art.json --out canvas-plan.json
 ```
 
 ```js
+场景卡/道具卡带 `generate` 描述，画布上有「生成场景图 / 生成道具图」按钮；生成结果写回卡片的 `image` media 字段。
+
 canvas_apply({ planPath: '<输出目录>/canvas-plan.json', dryRun: true })  // 先看「将创建 N / 更新 M」
 canvas_apply({ planPath: '<输出目录>/canvas-plan.json' })                // 每场景/每道具一个卡
 canvas_get({})   // 断言：③ 场景卡 的 record 节点数 == 场景数，③ 道具卡 == 道具数，标题 S01 渡船船舱 / P01 旧皮箱 …

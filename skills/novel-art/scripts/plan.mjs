@@ -87,6 +87,7 @@ export function sceneFields() {
       editable: false,
       item: { title: '{{state}}', body: '{{prompt}}' },
     },
+    { key: 'image', label: '场景图', type: 'media', editable: false },
   ];
 }
 
@@ -113,6 +114,7 @@ export function propFields() {
       editable: false,
       item: { title: '{{state}}', body: '{{prompt}}' },
     },
+    { key: 'image', label: '道具图', type: 'media', editable: false },
   ];
 }
 
@@ -125,6 +127,7 @@ function fieldsFor(schema, src) {
   return schema.filter((f) => {
     const got = getPath(src, f.path);
     if (!got.ok) return false;
+    if (f.type === 'media' || f.type === 'mediaList') return true;
     if (f.type === 'list') return Array.isArray(got.value);
     return true;
   });
@@ -198,6 +201,7 @@ export function buildPlan(art, opts = {}) {
       source: { path: `scenes[${i}]` },
       fields,
       values,
+      generate: { label: '生成场景图', promptField: 'prompt', negativeField: 'negativePrompt', targetField: 'image', width: 1344, height: 768, tier: 'quality' },
       meta: { assetKind: 'scene', assetId: str(scene?.id), index: i },
     });
   }
@@ -213,6 +217,7 @@ export function buildPlan(art, opts = {}) {
       source: { path: `props[${i}]` },
       fields,
       values,
+      generate: { label: '生成道具图', promptField: 'prompt', negativeField: 'negativePrompt', targetField: 'image', width: 1024, height: 1024, tier: 'quality' },
       meta: { assetKind: 'prop', assetId: str(prop?.id), index: i },
     });
   }
@@ -286,7 +291,7 @@ export function validatePlan(plan) {
         else if (fkeys.has(fk)) errors.push(`${fat} key 重复：${fk}`);
         else fkeys.add(fk);
         if (!FIELD_TYPES.includes(String(f.type))) errors.push(`${fat}（${fk}）字段类型不支持：${f.type}`);
-        if (f.type !== 'derived' && !str(f.path).trim()) errors.push(`${fat}（${fk}）缺 path`);
+        if (!['derived', 'media', 'mediaList'].includes(String(f.type)) && !str(f.path).trim()) errors.push(`${fat}（${fk}）缺 path`);
         if (f.type === 'list') {
           const item = f.item && typeof f.item === 'object' ? f.item : null;
           if (!item || !str(item.title).trim()) errors.push(`${fat}（${fk}）list 字段需要 item.title（可带 {{字段}}）`);
@@ -362,7 +367,7 @@ export function validatePlanAgainst(art, plan) {
     const fields = Array.isArray(n.fields) ? n.fields : [];
     const schema = isScene ? sceneFields() : propFields();
     for (const f of fields) {
-      if (f.type === 'derived') continue;
+      if (f.type === 'derived' || f.type === 'media' || f.type === 'mediaList') continue;
       const got = getPath(item, f.path);
       if (!got.ok) {
         errors.push(`${n.key} 字段 ${f.key} 的 path「${f.path}」在数据里取不到（canvas_apply 会失败）`);

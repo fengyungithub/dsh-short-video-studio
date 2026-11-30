@@ -70,6 +70,27 @@
 - 分组是可输入 + 候选列表，不是按钮。
 - **删除默认软删除**：普通节点点删除 → 移入回收站（可恢复）；回收站里的节点再点删除 → 二次确认后彻底删除。回收站提供「恢复」按钮。
 
+### record 的生成描述（插件通用能力）
+
+record 可以带 `generate`，插件渲染「生成 / 重生成」，后端生成图片后写回 media 字段：
+
+```jsonc
+"generate": {
+  "label": "生成场景图",
+  "promptField": "prompt",
+  "negativeField": "negativePrompt",
+  "targetField": "image",
+  "width": 1344,
+  "height": 768,
+  "tier": "quality"
+}
+```
+
+- `promptField` / `negativeField` 指向 record 的 `values`；
+- `targetField` 必须是该节点的 `media` 字段；
+- 生成产物写回 record，不把 record 换成 image 节点；
+- plan 没给 media 值时，重投会保留已生成的 media。
+
 ### gallery 的每项 action（插件通用能力）
 
 `mediaList` 字段可带 `actions`，插件只按描述渲染，不认具体 skill：

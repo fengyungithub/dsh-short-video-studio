@@ -2827,6 +2827,33 @@ import { markdownToHtml } from './markdown.js'
     return card
   }
 
+  /** record 的通用图片生成：按 generate 描述把产物写回 media 字段。 */
+  function recordGenerateButton(node) {
+    const g = node.params?.generate
+    if (!g || !g.targetField) return null
+    const target = String(g.targetField)
+    const has = Boolean(node.params?.values?.[target])
+    const base = String(g.label || '生成图')
+    const btn = document.createElement('button')
+    btn.className = 'btn'
+    btn.type = 'button'
+    btn.textContent = (has ? '重生成' : '生成') + (base.startsWith('生成') ? base.slice(2) : ' ' + base)
+    btn.title = '用当前提示词走插件图片能力生成，并写回本节点'
+    btn.onclick = async () => {
+      btn.disabled = true
+      btn.textContent = '生成中…'
+      try {
+        await api('/canvas/node/' + encodeURIComponent(node.id) + '/generate', { method: 'POST', body: JSON.stringify({}) })
+        await load()
+      } catch (e) {
+        alertBox('生成失败：' + (e.message || String(e)))
+        btn.disabled = false
+        btn.textContent = (has ? '重生成' : '生成') + (base.startsWith('生成') ? base.slice(2) : ' ' + base)
+      }
+    }
+    return btn
+  }
+
   /** 固定顺序：生成/重生成 → 替换图片 → AI 修改 → 入库 → 分组 → ↑↓ → spacer → 删除（默认软删除到回收站）。 */
   function appendNodeActions(card, node) {
     const actions = document.createElement('div')
@@ -2845,6 +2872,12 @@ import { markdownToHtml } from './markdown.js'
 
     const isPage = Boolean((node.params?.page || node.params?.report)?.file)
     const isMedia = node.kind === 'image' || node.kind === 'video' || node.kind === 'audio'
+
+    // ① record 的生成 / 重生成（写回 media 字段）
+    if (node.kind === 'record' && node.params?.generate) {
+      const gen = recordGenerateButton(node)
+      if (gen) actions.appendChild(gen)
+    }
 
     // ① 生成 / 重生成 / 替换图片
     if (node.kind === 'image' || node.kind === 'video') {

@@ -33,6 +33,7 @@
           { "type": "fields", "fields": ["persona.personality", "importance"] }
         ]
       },
+      "generate": { "label": "生成设定图", "promptField": "image.sheet", "targetField": "sheet", "width": 1344, "height": 768, "tier": "quality" },
       "fields": [
         {
           "key": "oneLiner",

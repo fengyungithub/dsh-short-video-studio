@@ -17,6 +17,14 @@
 - 首屏先看图，设定描述和版本历史下移，突出图像。
 - 只改 skill 模板，不改插件渲染器。
 
+### Unreleased — record 卡支持生成/重生成媒体
+
+- plan 可声明 `generate`：promptField → targetField（media）。
+- 场景卡/道具卡加 `image` media 字段和生成按钮；角色设定卡加「生成/重生成设定图」。
+- 后端 `/canvas/node/<id>/generate` 支持 record：生成后写回 media 字段，删临时 image 节点，不替换 record。
+- `canvas_apply` 重投时保留 plan 未提供、但画布已生成的 record media。
+- UI 资源 v28。
+
 ### Unreleased — 角色产物命名与分组统一
 
 - 固定命名：设定图（image.sheet）/ 参考图集（character-refs）/ 形象图（image.prompt）。
