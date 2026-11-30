@@ -11,6 +11,7 @@
 //           只有锚点（front-full）有确认门；派生图没有确认状态。
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { staleReasons } from './core.mjs'
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -82,11 +83,15 @@ export function buildPlan(asset, opts = {}) {
   const catalog = views.map((v) => {
     const isAnchor = v.view === 'front-full'
     const anchorStatus = isAnchor ? (v.confirmed ? ' ｜ 锚点已确认' : ' ｜ 锚点待确认') : ''
+    let stale = []
+    try { stale = staleReasons(asset, v.outfit, v.view) } catch (e) { stale = [] }
     return {
       ...v,
       versionsText: v.versions.map((x) => `v${x}`).join(' / '),
       confirmedText: isAnchor ? (v.confirmed ? '已确认' : '待确认') : '已生成',
       anchorStatus,
+      stale: stale.length > 0,
+      staleText: stale.length ? ' ｜ 待重出' : '',
     }
   })
   const name = str(asset.name).trim()
@@ -174,7 +179,7 @@ export function buildPlan(asset, opts = {}) {
         },
         {
           key: 'catalog', label: '版本记录', type: 'list', editable: false,
-          item: { title: '{{outfitLabel}} · {{view}}', body: '版本 {{versionsText}}{{anchorStatus}}' },
+          item: { title: '{{outfitLabel}} · {{view}}', body: '版本 {{versionsText}}{{anchorStatus}}{{staleText}}' },
         },
         { key: 'viewCount', label: '视图数', type: 'derived', editable: false, derive: 'views.length' },
       ],

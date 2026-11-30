@@ -17,6 +17,13 @@
 - 首屏先看图，设定描述和版本历史下移，突出图像。
 - 只改 skill 模板，不改插件渲染器。
 
+### Unreleased — layers 改动后版本记录标「待重出」（第 2 步）
+
+- plan 的 catalog 用 `staleReasons` 计算真实过期，输出 `stale` / `staleText`。
+- 字段保存后若改变了 character-refs layers，先把 catalog 标「待重出」；无改动不标。
+- 下次 plan/apply 用真实 stale 刷新。
+- 只改 skill/plan 与字段路由，不改卡片布局。
+
 ### Unreleased — 参考图集单图抽卡直出（第 1 步）
 
 - plan 的 reroll action 改为 `run.type='skill'`（character-refs / reroll）。
