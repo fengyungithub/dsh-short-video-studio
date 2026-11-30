@@ -1457,6 +1457,11 @@ import { markdownToHtml } from './markdown.js'
     body.appendChild(wrap)
   }
 
+  function closeNodeDetail() {
+    const x = document.querySelector('.detail-dialog .dialog-x')
+    if (x) x.click()
+  }
+
   /** 抽卡中的统一 loading：禁用详情按钮 + 目标媒体区遮罩，返回清理函数。 */
   function beginNodeLoading(node, targetField) {
     const card = document.querySelector('.node[data-node-id="' + (window.CSS && CSS.escape ? CSS.escape(node.id) : node.id) + '"]')
@@ -1511,6 +1516,7 @@ import { markdownToHtml } from './markdown.js'
           body: JSON.stringify(body),
         })
         cleanup()
+        closeNodeDetail()
         await load()
       } catch (e) {
         cleanup()
@@ -2902,6 +2908,7 @@ import { markdownToHtml } from './markdown.js'
       try {
         await api('/canvas/node/' + encodeURIComponent(node.id) + '/generate', { method: 'POST', body: JSON.stringify({}) })
         cleanup()
+        closeNodeDetail()
         await load()
       } catch (e) {
         cleanup()
