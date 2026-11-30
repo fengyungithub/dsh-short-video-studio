@@ -830,6 +830,41 @@ try {
     ok('保存走一次批量 POST /fields', fieldPosts.length === 1, JSON.stringify(fieldPosts))
     ok('请求体只带改动字段', fieldPosts[0] && fieldPosts[0].includes('"h3Prompt"') && fieldPosts[0].includes('画布改后的提示词'), fieldPosts[0] || '')
 
+    // 规范：text/table 顶部模式栏（预览→编辑→保存）
+    await openDetail(p, 'n-brief')
+    const textInfo = await p.evaluate(() => {
+      const card = document.querySelector('.detail-dialog .node')
+      return {
+        mode: [...card.querySelectorAll('.form-mode-actions button')].map((b) => b.textContent.trim()),
+        textareas: card.querySelectorAll('textarea.edit').length,
+        bottom: [...card.querySelectorAll('.node-actions button')].map((b) => b.textContent.trim()),
+      }
+    })
+    ok('文本卡默认预览 + 顶部「编辑」', textInfo.textareas === 0 && textInfo.mode.includes('编辑'), JSON.stringify(textInfo))
+    ok('文本卡底部不再有第二个「编辑」', !textInfo.bottom.includes('编辑'), JSON.stringify(textInfo.bottom))
+    await p.evaluate(() => {
+      const b = [...document.querySelectorAll('.detail-dialog .node .form-mode-actions button')].find((x) => x.textContent.trim() === '编辑')
+      if (b) b.click()
+    })
+    const textEdit = await p.evaluate(() => ({
+      textareas: document.querySelectorAll('.detail-dialog .node textarea.edit').length,
+      buttons: [...document.querySelectorAll('.detail-dialog .node .form-mode-actions button')].map((b) => b.textContent.trim()),
+    }))
+    ok('文本卡编辑态有保存/取消', textEdit.textareas === 1 && textEdit.buttons.includes('保存') && textEdit.buttons.includes('取消'), JSON.stringify(textEdit))
+    await p.evaluate(() => {
+      const b = [...document.querySelectorAll('.detail-dialog .node .form-mode-actions button')].find((x) => x.textContent.trim() === '取消')
+      if (b) b.click()
+    })
+    await closeDetail(p)
+
+    // 规范：image 用「替换图片」，不是第二个「编辑」；stage/character 有通用动作栏
+    const imageInfo = await detailOf('n-scene')
+    ok('图片卡用「替换图片」而不是「编辑」', imageInfo.buttons.includes('替换图片') && !imageInfo.buttons.includes('编辑'), JSON.stringify(imageInfo.buttons))
+    const stageActions = await detailOf('n-stage')
+    ok('stage 卡有通用动作栏（删除）', stageActions.buttons.includes('删除'), JSON.stringify(stageActions.buttons))
+    const charActions = await detailOf('n-char')
+    ok('character 卡有通用动作栏（删除）', charActions.buttons.includes('删除'), JSON.stringify(charActions.buttons))
+
     const failedInfo = await detailOf('n-fail')
     ok('生成失败的图节点也仍有入库按钮（入库只看节点类型，不看生成状态）', failedInfo.buttons.includes('入库'), JSON.stringify(failedInfo))
 

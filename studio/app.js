@@ -1121,6 +1121,68 @@ import { markdownToHtml } from './markdown.js'
     body.appendChild(card)
   }
 
+  /** 文本/表格节点：预览 → 编辑 → 保存（与 record 的模式栏一致）。 */
+  function appendTextCard(body, node) {
+    const card = document.createElement('div')
+    card.className = 'text-card'
+    const modeBar = document.createElement('div')
+    modeBar.className = 'form-mode-actions'
+    const host = document.createElement('div')
+    card.appendChild(modeBar)
+    card.appendChild(host)
+    let editing = false
+    let error = ''
+
+    const render = () => {
+      modeBar.innerHTML = ''
+      host.innerHTML = ''
+      if (error) {
+        const e = document.createElement('span')
+        e.className = 'form-save-error'
+        e.textContent = error
+        modeBar.appendChild(e)
+      }
+      if (editing) {
+        const save = document.createElement('button')
+        save.className = 'btn btn-accent'; save.type = 'button'; save.textContent = '保存'
+        const cancel = document.createElement('button')
+        cancel.className = 'btn'; cancel.type = 'button'; cancel.textContent = '取消'
+        modeBar.appendChild(save); modeBar.appendChild(cancel)
+        const ta = document.createElement('textarea')
+        ta.className = 'edit'
+        ta.value = node.content || ''
+        host.appendChild(ta)
+        ta.focus()
+        cancel.onclick = () => { editing = false; error = ''; render() }
+        save.onclick = async () => {
+          save.disabled = true; save.textContent = '保存中…'
+          try {
+            await api('/canvas/node', { method: 'POST', body: JSON.stringify({ id: node.id, content: ta.value }) })
+            node.content = ta.value
+            editing = false; error = ''
+            render()
+          } catch (e) {
+            error = '保存失败：' + (e.message || String(e))
+            save.disabled = false; save.textContent = '保存'
+            render()
+          }
+        }
+      } else {
+        const edit = document.createElement('button')
+        edit.className = 'btn btn-accent'; edit.type = 'button'; edit.textContent = '编辑'
+        edit.onclick = () => { editing = true; error = ''; render() }
+        modeBar.appendChild(edit)
+        const content = document.createElement('div')
+        content.className = 'text-content'
+        if (node.content) content.innerHTML = renderTextContent(node.content)
+        else content.textContent = '（空）'
+        host.appendChild(content)
+      }
+    }
+    render()
+    body.appendChild(card)
+  }
+
   function appendPromptEditor(body, node, opts) {
     const o = opts || {}
     const p = node.params && typeof node.params === 'object' ? node.params : {}
@@ -2374,27 +2436,34 @@ import { markdownToHtml } from './markdown.js'
     const body = document.createElement('div')
     body.className = 'node-body'
 
-    // 复合节点（v1.23）：站位卡 / 角色卡。由前端按 params.data 渲染。
+    // 复合节点（stage / character，兼容 kind）：卡内交互渲染完，统一走动作栏。
     if (node.kind === 'stage' && node.params?.data) {
       appendStageCard(body, node)
       card.appendChild(body)
+      appendNodeActions(card, node)
       return card
     }
     if (node.kind === 'character' && node.params?.data) {
       appendCharacterCard(body, node)
       card.appendChild(body)
+      appendNodeActions(card, node)
       return card
     }
 
     // 结构化记录（kind=record；旧 form 兼容）：fields 决定表单编辑态，不是节点类型。
-    // 渲染完继续走通用动作栏（重做/作废/分组/上下移/删除），不再提前 return。
     const isForm = isRecordNode(node)
     if (isForm) appendFormCard(body, node)
+
+    // text / table：预览 → 编辑 → 保存，和 record 的模式栏一致（配置卡除外）。
+    const isConfig = Boolean(node.params?.configCard)
+    const isText = !isForm && !isConfig && (node.kind === 'text' || node.kind === 'table')
+    if (isText) appendTextCard(body, node)
 
     // 嵌入页面（kind=page，新；kind=report 为旧名）：HTML 直接 iframe 进画布。
     // 报告里的交互（staging 的拖拽）照常可用；导出通过 postMessage 回父窗，由画布侧接收并回写。
     const embed = node.params?.page || node.params?.report
-    if (!isForm && embed?.file) {
+    const isPage = !isForm && !isText && Boolean(embed?.file)
+    if (isPage) {
       const wrap = document.createElement('div')
       wrap.className = 'report-embed'
       const f = document.createElement('iframe')
@@ -2406,12 +2475,11 @@ import { markdownToHtml } from './markdown.js'
       f.setAttribute('loading', 'lazy')
       wrap.appendChild(f)
       body.appendChild(wrap)
-      card.appendChild(body)
-      return card
     }
 
+    const bodyCustom = isForm || isText || isPage
     const isMediaKind = node.kind === 'image' || node.kind === 'video' || node.kind === 'audio'
-    if (!isForm && node.media) {
+    if (!bodyCustom && node.media) {
       if (node.kind === 'video') {
         const v = document.createElement('video')
         v.className = 'media'
@@ -2448,7 +2516,7 @@ import { markdownToHtml } from './markdown.js'
 
     // 媒体卡的提示词区：已有产物 → 折叠在媒体下方 + 「重生成」；还没产物 → 直接给编辑器 + 「生成」；
     // 两者都没有 → 一行提示（没有提示词就无从生成，不给按钮）。音频不提供生成按钮。
-    if (!isForm && isMediaKind) {
+    if (!bodyCustom && isMediaKind) {
       const canEditPrompt = node.kind === 'image' || node.kind === 'video'
       if (node.params?.prompt || (canEditPrompt && !node.media)) {
         // 没媒体时也要给一个空提示词框：先写提示词，再点「生成」；有媒体时折叠起来 + 「重生成」
@@ -2461,7 +2529,7 @@ import { markdownToHtml } from './markdown.js'
       }
     }
 
-    if (node.content) {
+    if (!bodyCustom && node.content) {
       const contentWrap = document.createElement('div')
       contentWrap.innerHTML = renderTextContent(node.content)
       body.appendChild(contentWrap)
@@ -2484,7 +2552,12 @@ import { markdownToHtml } from './markdown.js'
 
     card.appendChild(body)
 
-    // actions
+    appendNodeActions(card, node)
+    return card
+  }
+
+  /** 固定顺序：生成/重生成 → 替换图片 → 重做 → 入库 → | 作废 → 分组 → ↑↓ → spacer → 删除。 */
+  function appendNodeActions(card, node) {
     const actions = document.createElement('div')
     actions.className = 'node-actions'
 
@@ -2495,48 +2568,46 @@ import { markdownToHtml } from './markdown.js'
       cfgBtn.title = '配置卡由系统维护：用配置面板修改（直接改文本会被拒绝）'
       cfgBtn.onclick = () => openConfigPanel()
       actions.appendChild(cfgBtn)
-    } else if (node.kind === 'text' || node.kind === 'table') {
-      const editBtn = document.createElement('button')
-      editBtn.className = 'btn'
-      editBtn.textContent = '编辑'
-      editBtn.onclick = () => startEdit(node, card, body)
-      actions.appendChild(editBtn)
-    } else if (node.kind === 'image') {
-      // image 节点「编辑」= 用本地上传图替换本卡（保留节点/标题/分组；原图留在磁盘）
-      const editBtn = document.createElement('button')
-      editBtn.className = 'btn'
-      editBtn.textContent = '编辑'
-      editBtn.title = '上传本地图片替换本卡图片（若已入库会解除绑定，替换后可重新「入库」）'
-      editBtn.onclick = () => replaceImageByUpload(node)
-      actions.appendChild(editBtn)
+      card.appendChild(actions)
+      return
     }
 
-    // 图片/视频的生成/重生成放到通用动作栏（提示词区里不再重复）
+    const isPage = Boolean((node.params?.page || node.params?.report)?.file)
+    const isMedia = node.kind === 'image' || node.kind === 'video' || node.kind === 'audio'
+
+    // ① 生成 / 重生成 / 替换图片
     if (node.kind === 'image' || node.kind === 'video') {
       actions.appendChild(nodeGenerateButton(node, null, node.media ? '重生成' : '生成'))
     }
-
-    // 音频保留下载入口（播放器之外再给一个明确的文件下载）
-    if (node.kind === 'audio' && node.media) {
-      const ext = (String(node.media).match(/\.[a-z0-9]{1,6}$/i) || [''])[0]
+    if (node.kind === 'image') {
+      const replace = document.createElement('button')
+      replace.className = 'btn'
+      replace.type = 'button'
+      replace.textContent = '替换图片'
+      replace.title = '上传本地图片替换本卡图片（若已入库会解除绑定，替换后可重新「入库」）'
+      replace.onclick = () => replaceImageByUpload(node)
+      actions.appendChild(replace)
+    }
+    if (isPage) {
+      const embed = node.params?.page || node.params?.report
       const dl = document.createElement('a')
       dl.className = 'btn'
-      dl.href = mediaUrl(node.media)
-      dl.setAttribute('download', (node.title || 'audio') + ext)
-      dl.title = '下载音频文件'
+      dl.href = mediaUrl(embed.file)
+      dl.setAttribute('download', (node.title || 'page') + '.html')
       dl.textContent = '下载'
       actions.appendChild(dl)
     }
 
-    const redoBtn = document.createElement('button')
-    redoBtn.className = 'btn'
-    redoBtn.textContent = '重做'
-    redoBtn.onclick = () => askAi('重做画布节点 ' + (node.id || '') + '（' + (node.title || node.kind) + '）：请按画布当前参数重新生成/重写该节点。')
-    actions.appendChild(redoBtn)
+    // ② 重做（报告页不提供）
+    if (!isPage) {
+      const redoBtn = document.createElement('button')
+      redoBtn.className = 'btn'
+      redoBtn.textContent = '重做'
+      redoBtn.onclick = () => askAi('重做画布节点 ' + (node.id || '') + '（' + (node.title || node.kind) + '）：请按画布当前参数重新生成/重写该节点。')
+      actions.appendChild(redoBtn)
+    }
 
-    // 入库：图片（角色/场景/风格锚点）、视频（片段）、音频（声线参考）、文本/表格（镜头表/分镜/提示词）都可登记。
-    // 载体由节点 kind 决定，可选类型随之收窄——避免出现「视频被登记成角色卡」这种语义错位的
-    // 记录（agent 拿到它当 ref 图会直接失败）。
+    // ③ 入库（只对可登记为资产的 kind）
     const nodeAssetKind = NODE_ASSET_KIND[node.kind]
     if (nodeAssetKind) {
       const regBtn = document.createElement('button')
@@ -2553,11 +2624,27 @@ import { markdownToHtml } from './markdown.js'
       actions.appendChild(regBtn)
     }
 
-    // 作废 / 还原：把用户否定的、被替换的旧版移出主线预览（可随时还原）；抽帧中间产物不用此按钮
+    if (node.kind === 'audio' && node.media) {
+      const ext = (String(node.media).match(/\.[a-z0-9]{1,6}$/i) || [''])[0]
+      const dl = document.createElement('a')
+      dl.className = 'btn'
+      dl.href = mediaUrl(node.media)
+      dl.setAttribute('download', (node.title || 'audio') + ext)
+      dl.title = '下载音频文件'
+      dl.textContent = '下载'
+      actions.appendChild(dl)
+    }
+
+    const divider = document.createElement('span')
+    divider.className = 'action-divider'
+    actions.appendChild(divider)
+
+    // ④ 作废 / 还原
     if (!isFrameNode(node)) {
       const depBtn = document.createElement('button')
-      depBtn.className = 'btn'
+      depBtn.type = 'button'
       const isDep = nodeLane(node) === 'discard'
+      depBtn.className = 'btn' + (isDep ? '' : ' btn-warn')
       depBtn.textContent = isDep ? '还原' : '作废'
       depBtn.title = isDep ? '恢复到主线分组（作废标记会清除）' : '移出主线预览（作废/否定，可随时还原）'
       depBtn.onclick = async () => {
@@ -2572,7 +2659,11 @@ import { markdownToHtml } from './markdown.js'
       actions.appendChild(depBtn)
     }
 
-    // 分组是自由字符串：用输入框 + datalist 候选（候选来自本项目已出现的分组），允许任意新分组名
+    // ⑤ 分组（可输入新分组名）
+    const group = document.createElement('span')
+    group.className = 'action-group'
+    const groupLabel = document.createElement('label')
+    groupLabel.textContent = '分组'
     const groupInput = document.createElement('input')
     groupInput.type = 'text'
     groupInput.className = 'group-input'
@@ -2584,23 +2675,35 @@ import { markdownToHtml } from './markdown.js'
       groupInput.value = v
       if (v !== (node.group || DEFAULT_GROUP)) updateNode(node.id, { group: v })
     }
-    actions.appendChild(groupInput)
+    group.appendChild(groupLabel)
+    group.appendChild(groupInput)
+    actions.appendChild(group)
 
+    // ⑥ 上移 / 下移（icon-only，必须有 aria-label）
     const up = document.createElement('button')
-    up.className = 'btn'
+    up.className = 'btn btn-icon'
+    up.type = 'button'
     up.textContent = '↑'
     up.title = '上移'
+    up.setAttribute('aria-label', '上移')
     up.onclick = () => moveNode(node.id, -1)
     actions.appendChild(up)
     const down = document.createElement('button')
-    down.className = 'btn'
+    down.className = 'btn btn-icon'
+    down.type = 'button'
     down.textContent = '↓'
     down.title = '下移'
+    down.setAttribute('aria-label', '下移')
     down.onclick = () => moveNode(node.id, 1)
     actions.appendChild(down)
 
+    // ⑦ 删除（danger，永远最右）
+    const spacer = document.createElement('span')
+    spacer.className = 'spacer'
+    actions.appendChild(spacer)
     const del = document.createElement('button')
-    del.className = 'btn'
+    del.className = 'btn btn-danger'
+    del.type = 'button'
     del.textContent = '删除'
     del.onclick = async () => {
       if (!(await confirmBox('删除节点 ' + (node.title || node.id) + '？'))) return
@@ -2615,9 +2718,7 @@ import { markdownToHtml } from './markdown.js'
       await load()
     }
     actions.appendChild(del)
-
     card.appendChild(actions)
-    return card
   }
 
   function startEdit(node, card, body) {

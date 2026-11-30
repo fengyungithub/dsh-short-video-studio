@@ -5,6 +5,15 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 节点动作栏按统一规范落地
+
+- 固定顺序：生成/重生成 → 替换图片 → 重做 → 入库 → 作废 → 分组 → ↑↓ → 删除。
+- image 的「编辑」改名「替换图片」，不再和顶部编辑态重名；生成/重生成保持唯一 primary。
+- text/table 改为顶部模式栏「预览 → 编辑 → 保存/取消」，底部不再有第二个「编辑」。
+- page / stage / character 补通用动作栏；page 提供下载。
+- 作废用 `btn-warn`、删除用 `btn-danger` 且永远最右；↑↓ 改 icon-only 并带 `aria-label`。
+- UI 资源 v15；`preview-canvas --assert` 146 项（含文本模式栏 / 替换图片 / stage/character 动作栏）。
+
 ### Unreleased — record 卡默认预览，编辑/保存显式化
 
 - 打开记录卡是**预览态**：文字/图片/列表/派生值只读展示，不再直接铺输入框。

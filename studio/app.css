@@ -322,6 +322,13 @@ body { display: flex; flex-direction: column; }
 .asset-card .actions .btn-danger { flex: 0 0 auto; }
 .btn-danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
 .btn-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.btn-warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+.btn-warn:hover:not(:disabled) { background: color-mix(in srgb, var(--warn) 12%, transparent); }
+.btn-icon { width: 30px; min-width: 30px; height: 30px; padding: 0; justify-content: center; color: var(--muted); }
+.btn-icon:hover:not(:disabled) { color: var(--text); }
+.action-divider { width: 1px; height: 20px; background: var(--border); margin: 0 2px; align-self: center; }
+.action-group { display: inline-flex; align-items: center; gap: 6px; }
+.action-group label { color: var(--muted); font-size: 11px; }
 .lib-empty-hint { color: var(--muted); text-align: center; line-height: 1.8; padding: 26px 10px; }
 /* 表单里的说明性小字（入库表单：载体对应的复用方式） */
 .svs-hint { color: var(--muted); font-size: 12px; line-height: 1.6; margin: 2px 0 0; }

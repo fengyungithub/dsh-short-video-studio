@@ -1,6 +1,6 @@
 # 画布节点规范 v1（待审核）
 
-> 日期：2026-11-30 ｜ 状态：**提案，未全量落地** ｜ 视觉样张：`docs/ui/node-spec.html`（可切深色）
+> 日期：2026-11-30 ｜ 状态：**v1 已落地（v15）** ｜ 视觉样张：`docs/ui/node-spec.html`（可切深色）
 > 按钮细则：`docs/ui-button-standard.md` ｜ 架构规则：`docs/canvas-node-rules.md`
 
 ## 1. 目标
@@ -77,9 +77,9 @@
 ## 8. 落地顺序
 
 1. record：预览/编辑/保存（已完成）。
-2. image：把「编辑」改为「替换图片」，生成按钮 primary（待改）。
-3. text/table：顶部补编辑态（保存/取消）。
-4. page/stage/character：补通用动作栏。
-5. 统一 `btn-warn` / `btn-danger` / `.btn-icon` 样式；`preview-canvas` 加断言。
+2. image：把「编辑」改为「替换图片」，生成按钮 primary（已完成）。
+3. text/table：顶部补编辑态（保存/取消）（已完成）。
+4. page/stage/character：补通用动作栏（已完成）。
+5. 统一 `btn-warn` / `btn-danger` / `.btn-icon` 样式；`preview-canvas` 加断言（已完成）。
 
 静态样张：`docs/ui/node-spec.html`（浅色/深色可切）。
