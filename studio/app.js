@@ -1419,6 +1419,36 @@ import { markdownToHtml } from './markdown.js'
     window.parent.postMessage({ channel: 'dsh-short-video-studio', type: 'ask-ai', text }, window.location.origin)
   }
 
+  /** 「AI 修改」：先收修改意见，再把它和节点上下文交给 AI；不直接改节点。 */
+  function openAiModifyDialog(node) {
+    const isMedia = node.kind === 'image' || node.kind === 'video'
+    const title = node.title || node.kind || node.id
+    const dlg = openDialog(isMedia ? '让 AI 修改提示词「' + title + '」' : '让 AI 修改「' + title + '」')
+    const ta = document.createElement('textarea')
+    ta.className = 'edit ai-modify-text'
+    ta.rows = 5
+    ta.placeholder = isMedia
+      ? '例如：人物再成熟一点；背景改成清晨渡口；不要改服装。'
+      : '例如：梗概再压 20 字；只改结尾悬念，别动开场钩子。'
+    dlg.body.appendChild(ta)
+    const submit = () => {
+      const text = ta.value.trim()
+      if (!text) { ta.focus(); return }
+      const target = isMedia ? '提示词（params.prompt）' : '内容/字段'
+      const prompt = '请修改画布节点 ' + node.id + '（' + title + '，kind=' + node.kind + '）的' + target + '。\n'
+        + '修改意见：' + text + '\n'
+        + '约束：只改这个节点；未提及的内容保持不变；' + (isMedia ? '只改提示词，不要调用生成工具重生成。' : '改完回读这个节点确认。')
+      dlg.close()
+      askAi(prompt)
+    }
+    ta.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); submit() }
+    })
+    dlg.foot.appendChild(dialogBtn('取消', () => dlg.close()))
+    dlg.foot.appendChild(dialogBtn('交给 AI', submit, 'btn-accent'))
+    ta.focus()
+  }
+
   // ---- 页面内对话框（iframe 内原生 alert/confirm/prompt 可能被禁用，改用 DOM 自绘）----
   let _modalHost
   function ensureModalHost() {
@@ -2575,7 +2605,7 @@ import { markdownToHtml } from './markdown.js'
     return card
   }
 
-  /** 固定顺序：生成/重生成 → 替换图片 → 重做 → 入库 → 分组 → ↑↓ → spacer → 删除（默认软删除到回收站）。 */
+  /** 固定顺序：生成/重生成 → 替换图片 → AI 修改 → 入库 → 分组 → ↑↓ → spacer → 删除（默认软删除到回收站）。 */
   function appendNodeActions(card, node) {
     const actions = document.createElement('div')
     actions.className = 'node-actions'
@@ -2617,13 +2647,17 @@ import { markdownToHtml } from './markdown.js'
       actions.appendChild(dl)
     }
 
-    // ② 重做（报告页不提供）
-    if (!isPage) {
-      const redoBtn = document.createElement('button')
-      redoBtn.className = 'btn'
-      redoBtn.textContent = '重做'
-      redoBtn.onclick = () => askAi('重做画布节点 ' + (node.id || '') + '（' + (node.title || node.kind) + '）：请按画布当前参数重新生成/重写该节点。')
-      actions.appendChild(redoBtn)
+    // ② AI 修改：先收修改意见；page 不提供，audio 暂不提供（只改提示词意义不大）
+    if (!isPage && node.kind !== 'audio') {
+      const aiBtn = document.createElement('button')
+      aiBtn.className = 'btn'
+      aiBtn.type = 'button'
+      aiBtn.textContent = 'AI 修改'
+      aiBtn.title = (node.kind === 'image' || node.kind === 'video')
+        ? '让 AI 按修改意见改提示词（不会自动重生成）'
+        : '让 AI 按修改意见编辑本节点'
+      aiBtn.onclick = () => openAiModifyDialog(node)
+      actions.appendChild(aiBtn)
     }
 
     // ③ 入库（只对可登记为资产的 kind）

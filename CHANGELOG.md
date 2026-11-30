@@ -5,6 +5,14 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 「重做」改为「AI 修改」
+
+- 按钮语义：先收修改意见，再交给 AI；不再用一句空泛的「重做」。
+- 弹窗：`让 AI 修改「节点」/「提示词」` + 意见 textarea + 取消 / 交给 AI；Cmd/Ctrl+Enter 提交。
+- 显示范围：text / record / table / stage / character / image / video；page 不显示；audio 暂不显示。
+- image/video 的 AI 修改只改提示词，不自动重生成；改完再点「重生成」。
+- `preview-canvas` 153 项（含 AI 修改对话框）；UI 资源 v18。
+
 ### Unreleased — 详情按钮移入底部悬浮栏
 
 - 节点详情里，模式栏（编辑/保存/取消）与动作栏（生成/重做/入库/分组/↑↓/删除）整体移到弹窗底部，与「关闭」同一固定区域；内容区独立滚动，按钮始终可见。

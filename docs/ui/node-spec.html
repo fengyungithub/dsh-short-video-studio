@@ -137,7 +137,7 @@ table.spec td code{font-size:11.5px}
           <div class="field"><div class="field-label">梗概</div><div class="field-text long">浓雾清晨，老周照常开船。沈知微抱着旧皮箱最后一个踏上跳板……</div></div>
         </div>
         <div class="action-bar">
-          <button class="btn">重做</button>
+          <button class="btn">AI 修改</button>
 
           <div class="group"><label>分组</label><input value="① 大纲"></div>
           <button class="btn icon" aria-label="上移">↑</button><button class="btn icon" aria-label="下移">↓</button>
@@ -152,7 +152,7 @@ table.spec td code{font-size:11.5px}
         <tr><td>Header</td><td>kind、标题、同步/状态、短 id</td><td>只读；标题是幂等键之外的展示名</td></tr>
         <tr><td>Mode row</td><td><code>编辑 / 保存 / 取消</code></td><td>只表达编辑态，不混入生成/删除</td></tr>
         <tr><td>Body</td><td>字段 / 媒体 / 页面 / 平面图</td><td>由 <code>fields</code> + <code>layout</code> 决定，不看 kind 猜</td></tr>
-        <tr><td>Action bar</td><td>生成/重生成、重做、入库、分组、↑↓、删除</td><td>顺序固定；最多一个 primary；删除永远最右</td></tr>
+        <tr><td>Action bar</td><td>生成/重生成、AI 修改、入库、分组、↑↓、删除</td><td>顺序固定；最多一个 primary；删除永远最右</td></tr>
       </table>
       <p class="small muted" style="margin-top:10px">依赖存 <code>params.dependsOn</code>（节点 id）；边和 stale 都是读时派生，不落盘。</p>
     </div>
@@ -182,7 +182,7 @@ table.spec td code{font-size:11.5px}
           <div class="field"><div class="field-label">出图提示词</div><div class="field-box">A slender nineteen-year-old Chinese girl ...</div></div>
         </div>
         <div class="action-bar">
-          <button class="btn">重做</button>
+          <button class="btn">AI 修改</button>
           <div class="group"><label>分组</label><input value="② 角色卡"></div>
           <button class="btn icon" aria-label="上移">↑</button><button class="btn icon" aria-label="下移">↓</button>
           <span class="spacer"></span><button class="btn danger">删除</button>
@@ -217,7 +217,7 @@ table.spec td code{font-size:11.5px}
           <div class="field" style="margin-top:12px"><div class="field-label">提示词</div><div class="field-box">A slender nineteen-year-old Chinese girl ...</div></div>
         </div>
         <div class="action-bar">
-          <button class="btn primary">重生成</button><button class="btn">替换图片</button><button class="btn">重做</button><button class="btn">入库</button>
+          <button class="btn primary">重生成</button><button class="btn">替换图片</button><button class="btn">AI 修改</button><button class="btn">入库</button>
           <span class="divider"></span>
           <div class="group"><label>分组</label><input value="② 角色卡"></div>
           <button class="btn icon" aria-label="上移">↑</button><button class="btn icon" aria-label="下移">↓</button>
@@ -255,7 +255,7 @@ table.spec td code{font-size:11.5px}
         <div class="stage-ctl"><span>沈知微</span><button class="btn small">坐着</button><button class="btn small primary">站着</button><span class="muted">朝向：</span><span class="pill">正北</span><span class="pill">东北</span><span class="pill">正东</span><span class="muted">…</span></div>
       </div>
       <div class="action-bar">
-        <button class="btn">重做</button><span class="divider"></span>
+        <button class="btn">AI 修改</button><span class="divider"></span>
         <div class="group"><label>分组</label><input value="⑤ 站位"></div>
         <button class="btn icon" aria-label="上移">↑</button><button class="btn icon" aria-label="下移">↓</button>
         <span class="spacer"></span><button class="btn danger">删除</button>
@@ -284,11 +284,12 @@ table.spec td code{font-size:11.5px}
         <h3>层级</h3>
         <p class="small muted">同一栏最多一个实心 primary。</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 14px">
-          <button class="btn primary">重生成</button><button class="btn">重做</button><button class="btn ghost">取消</button><button class="btn danger">删除</button>
+          <button class="btn primary">重生成</button><button class="btn">AI 修改</button><button class="btn ghost">取消</button><button class="btn danger">删除</button>
         </div>
         <h3>固定顺序</h3>
-        <p class="small muted"><code>生成/重生成</code> · <code>替换图片</code> · <code>重做</code> · <code>入库</code> | 分组输入 · <code>↑</code> <code>↓</code> … <code>删除</code></p>
+        <p class="small muted"><code>生成/重生成</code> · <code>替换图片</code> · <code>AI 修改</code> · <code>入库</code> | 分组输入 · <code>↑</code> <code>↓</code> … <code>删除</code></p>
         <p class="small muted">按钮高度：模式栏 28px / 操作栏 30px；图标按钮 30×30；间距 8px；删除永远最右。</p>
+        <div class="callout" style="margin-top:12px"><b>AI 修改：</b>先收修改意见，再交给 AI；text/record/table/stage/character 和 image/video 都显示（image/video 只改提示词，不自动重生成）；page 不显示。</div>
         <div class="callout" style="margin-top:12px"><b>删除 = 默认软删除：</b>普通节点点删除 → 移入「回收站」，可恢复；回收站里的节点再点删除 → 二次确认后彻底删除。回收站提供「恢复」按钮。</div>
       </div>
       <div>

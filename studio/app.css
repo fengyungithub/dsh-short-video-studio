@@ -650,6 +650,7 @@ audio.media { width: 100%; }
 }
 .text-content strong { font-weight: 600; }
 .text-content table { margin: 8px 0; }
+.ai-modify-text { min-height: 110px; font-family: inherit; font-size: 13px; }
 textarea.edit {
   width: 100%;
   min-height: 200px;

@@ -846,6 +846,7 @@ try {
     })
     ok('文本卡默认预览 + 顶部「编辑」', textInfo.textareas === 0 && textInfo.mode.includes('编辑'), JSON.stringify(textInfo))
     ok('文本卡底部不再有第二个「编辑」', !textInfo.bottom.includes('编辑'), JSON.stringify(textInfo.bottom))
+    ok('文本卡底部有「AI 修改」、没有「重做」', textInfo.bottom.includes('AI 修改') && !textInfo.bottom.includes('重做'), JSON.stringify(textInfo.bottom))
     await p.evaluate(() => {
       const b = [...document.querySelectorAll('.detail-dialog .form-mode-actions button')].find((x) => x.textContent.trim() === '编辑')
       if (b) b.click()
@@ -861,9 +862,30 @@ try {
     })
     await closeDetail(p)
 
+    // AI 修改：先开修改意见对话框，不直接改节点
+    await openDetail(p, 'n-brief')
+    await p.evaluate(() => {
+      const b = [...document.querySelectorAll('.detail-dialog .node-actions button')].find((x) => x.textContent.trim() === 'AI 修改')
+      if (b) b.click()
+    })
+    await p.waitForSelector('.ai-modify-text', { timeout: 3000 })
+    const aiDlg = await p.evaluate(() => {
+      const ta = document.querySelector('.ai-modify-text')
+      const host = ta.closest('.dialog-host')
+      return { placeholder: ta.getAttribute('placeholder') || '', buttons: [...host.querySelectorAll('.dialog-actions button')].map((b) => b.textContent.trim()) }
+    })
+    ok('AI 修改先开修改意见对话框', Boolean(aiDlg.placeholder) && aiDlg.buttons.includes('交给 AI'), JSON.stringify(aiDlg))
+    await p.evaluate(() => {
+      const b = [...document.querySelectorAll('.ai-modify-text')][0]?.closest('.dialog-host')?.querySelectorAll('.dialog-actions button')
+      const cancel = b && [...b].find((x) => x.textContent.trim() === '取消')
+      if (cancel) cancel.click()
+    })
+    await closeDetail(p)
+
     // 规范：image 用「替换图片」，不是第二个「编辑」；stage/character 有通用动作栏
     const imageInfo = await detailOf('n-scene')
     ok('图片卡用「替换图片」而不是「编辑」', imageInfo.buttons.includes('替换图片') && !imageInfo.buttons.includes('编辑'), JSON.stringify(imageInfo.buttons))
+    ok('图片卡有「AI 修改」、没有「重做」', imageInfo.buttons.includes('AI 修改') && !imageInfo.buttons.includes('重做'), JSON.stringify(imageInfo.buttons))
     ok('图片卡动作栏在弹窗底部悬浮区', imageInfo.footerActions === true, JSON.stringify(imageInfo))
     ok('动作栏只有「删除」，不再有「作废」', imageInfo.buttons.includes('删除') && !imageInfo.buttons.includes('作废'), JSON.stringify(imageInfo.buttons))
     const stageActions = await detailOf('n-stage')
@@ -997,10 +1019,10 @@ console.log('\n[卡片视图]')
     await p.evaluate(() => /QUALITY-PROMPT/.test(document.querySelector('.detail-dialog .detail-prompt').textContent)))
   ok('详情里提示词标注「不分档位」',
     await p.evaluate(() => /不分档位/.test(document.querySelector('.detail-dialog .detail-prompt-label').textContent)))
-  ok('详情里带了动作按钮（编辑/重做/入库）',
+  ok('详情里带了动作按钮（AI 修改/入库）',
     await p.evaluate(() => {
       const btns = [...document.querySelectorAll('.detail-dialog .node-actions button')].map((b) => b.textContent.trim())
-      return btns.includes('重做') && btns.includes('入库')
+      return btns.includes('AI 修改') && btns.includes('入库')
     }))
   // Esc 关闭
   await p.keyboard.press('Escape')
