@@ -162,7 +162,6 @@ import { markdownToHtml } from './markdown.js'
     const data = node.params.data || {}
     const items = Array.isArray(data.items) ? data.items : []
     let places = Array.isArray(data.places) ? data.places : []
-    const initialPlaces = JSON.parse(JSON.stringify(places))
     let selected = null       // 当前选中的人名
 
     const head = document.createElement('div')
@@ -325,17 +324,7 @@ import { markdownToHtml } from './markdown.js'
     saveStatus = document.createElement('span')
     saveStatus.className = 'stage-save-status'
     saveStatus.textContent = '改动自动保存'
-    const resetBtn = document.createElement('button')
-    resetBtn.className = 'btn'
-    resetBtn.type = 'button'
-    resetBtn.textContent = '还原'
-    resetBtn.title = '还原到打开这张卡时的站位'
-    resetBtn.onclick = async () => {
-      try { await commitPlaces(JSON.parse(JSON.stringify(initialPlaces)), '已还原') }
-      catch (err) { saveStatus.textContent = '还原失败：' + (err.message || err) }
-    }
     tools.appendChild(saveStatus)
-    tools.appendChild(resetBtn)
     body.appendChild(tools)
 
     // ── 拖动 + 点选（参考 staging-report：token 拖位置，chip 拖入场，token 拖到托盘移出）
