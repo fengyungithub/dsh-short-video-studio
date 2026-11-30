@@ -527,7 +527,7 @@ body { display: flex; flex-direction: column; }
 .detail-dialog .detail-scroll { overflow: auto; }
 .detail-dialog .detail-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1; min-width: 0; }
 .detail-dialog .detail-actions .form-mode-actions { justify-content: flex-start; margin-right: 0; }
-.detail-dialog .detail-actions .node-actions { border-top: 0; padding: 0; background: transparent; flex-wrap: nowrap; width: auto; gap: 8px; flex: 1 1 auto; min-width: 0; justify-content: flex-end; }
+.detail-dialog .detail-actions .node-actions { border-top: 0; padding: 0; background: transparent; flex-wrap: wrap; width: auto; gap: 8px; flex: 1 1 auto; min-width: 0; justify-content: flex-end; }
 .detail-dialog .detail-actions .node-actions .spacer { flex: 1 1 20px; }
 .detail-dialog .detail-actions .node-actions .group-input { width: 120px; }
 .detail-dialog .dialog-actions { align-items: center; }

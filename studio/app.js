@@ -2407,7 +2407,7 @@ import { markdownToHtml } from './markdown.js'
    * 详情遮罩：**内容就是原来那张全宽卡片**（nodeCard），所以编辑 / 入库 / 重做 / 下载
    * 全部原样可用，不存在两套渲染路径。提示词作为附加块挂在下面。
    */
-  /** 详情弹窗：把卡片内的模式栏/动作栏移到弹窗底部悬浮区（与「关闭」同一区域）。 */
+  /** 详情弹窗：把卡片内的模式栏/动作栏移到弹窗底部悬浮区；关闭靠右上角 X / Esc。 */
   function syncDetailActions(card) {
     const dlg = card?.closest?.('.detail-dialog')
     if (!dlg) return
@@ -2450,7 +2450,6 @@ import { markdownToHtml } from './markdown.js'
     const actionsHost = document.createElement('div')
     actionsHost.className = 'detail-actions'
     dlg.foot.appendChild(actionsHost)
-    dlg.foot.appendChild(dialogBtn('关闭', () => dlg.close()))
     syncDetailActions(card)
   }
 

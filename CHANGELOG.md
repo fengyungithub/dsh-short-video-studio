@@ -5,6 +5,13 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 详情移除底部「关闭」，动作栏继续悬浮
+
+- 详情底部只保留模式栏和动作栏；关闭统一用右上角 X / Esc，避免重复入口。
+- 动作栏允许换行，避免窄窗口下「入库」等按钮被挤出可视区。
+- 入库仍只对 image / video / audio / text / table 显示（EP01 梗概是 record，本来就不入库）；record / page 不提供。
+- UI 资源 v19；`preview-canvas --assert` 156 项。
+
 ### Unreleased — 「重做」改为「AI 修改」
 
 - 按钮语义：先收修改意见，再交给 AI；不再用一句空泛的「重做」。

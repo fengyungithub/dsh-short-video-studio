@@ -789,6 +789,11 @@ try {
     ok('记录卡默认是预览态（没有输入框）', !formInfo.missing && formInfo.textareas === 0, JSON.stringify(formInfo))
     ok('记录卡预览有「编辑」按钮', formInfo.buttons.includes('编辑'), JSON.stringify(formInfo.buttons))
     ok('记录卡模式栏在弹窗底部悬浮区', formInfo.modeInFooter && !formInfo.modeInNode, JSON.stringify({ footer: formInfo.modeInFooter, node: formInfo.modeInNode }))
+    ok('详情底部没有「关闭」按钮，靠右上角 X / Esc', await p.evaluate(() => {
+      const btns = [...document.querySelectorAll('.detail-dialog .dialog-actions button')].map((b) => b.textContent.trim())
+      const x = document.querySelector('.detail-dialog .dialog-x')
+      return !btns.includes('关闭') && Boolean(x)
+    }))
     ok('记录卡渲染字段行（不是退化成文本）', formInfo.fields === 4, JSON.stringify(formInfo))
     ok('记录卡把切清单渲染成只读列表', formInfo.listItems === 2, JSON.stringify(formInfo))
     ok('记录卡显示派生总时长', formInfo.derived.includes('15'), JSON.stringify(formInfo))
@@ -847,6 +852,7 @@ try {
     ok('文本卡默认预览 + 顶部「编辑」', textInfo.textareas === 0 && textInfo.mode.includes('编辑'), JSON.stringify(textInfo))
     ok('文本卡底部不再有第二个「编辑」', !textInfo.bottom.includes('编辑'), JSON.stringify(textInfo.bottom))
     ok('文本卡底部有「AI 修改」、没有「重做」', textInfo.bottom.includes('AI 修改') && !textInfo.bottom.includes('重做'), JSON.stringify(textInfo.bottom))
+    ok('文本卡仍保留「入库」', textInfo.bottom.includes('入库'), JSON.stringify(textInfo.bottom))
     await p.evaluate(() => {
       const b = [...document.querySelectorAll('.detail-dialog .form-mode-actions button')].find((x) => x.textContent.trim() === '编辑')
       if (b) b.click()
@@ -886,6 +892,7 @@ try {
     const imageInfo = await detailOf('n-scene')
     ok('图片卡用「替换图片」而不是「编辑」', imageInfo.buttons.includes('替换图片') && !imageInfo.buttons.includes('编辑'), JSON.stringify(imageInfo.buttons))
     ok('图片卡有「AI 修改」、没有「重做」', imageInfo.buttons.includes('AI 修改') && !imageInfo.buttons.includes('重做'), JSON.stringify(imageInfo.buttons))
+    ok('图片卡仍保留「入库」', imageInfo.buttons.includes('入库'), JSON.stringify(imageInfo.buttons))
     ok('图片卡动作栏在弹窗底部悬浮区', imageInfo.footerActions === true, JSON.stringify(imageInfo))
     ok('动作栏只有「删除」，不再有「作废」', imageInfo.buttons.includes('删除') && !imageInfo.buttons.includes('作废'), JSON.stringify(imageInfo.buttons))
     const stageActions = await detailOf('n-stage')
