@@ -375,7 +375,9 @@ async function main(argv) {
     if (rest.some((a) => a.startsWith('--') && a !== '--show')) saveConfig(cfg);
     console.log(JSON.stringify(maskConfig(cfg), null, 2));
     const miss = configMissing(cfg);
-    console.log(miss.length ? `\n还缺：${miss.join('、')}` : `\n✓ 配置完整（${CONFIG_PATH}）`);
+    console.log(miss.length
+      ? `\n还缺：${miss.join('、')}`
+      : `\n✓ 配置完整（${existsSync(CONFIG_PATH) ? CONFIG_PATH : '内置默认：plugin + 锚点确认，无需 config.local.json'}）`);
     return;
   }
 

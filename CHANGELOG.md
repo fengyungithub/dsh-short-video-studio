@@ -17,6 +17,15 @@
 - 首屏先看图，设定描述和版本历史下移，突出图像。
 - 只改 skill 模板，不改插件渲染器。
 
+### Unreleased — character-refs 默认走插件能力，不再依赖 config.local.json
+
+- `DEFAULT_CONFIG.anchorModel/deriveModel = "plugin"`、`confirmAnchor = true`；无配置文件也配置完整。
+- `gen` 在 plugin 模式下只写 `_requests/*.json`，由插件能力出图。
+- 新增 `comfy_generate_image_request`：消费请求 JSON，支持 `ref_files` 工作区参考图、精确 width/height、seed；负面词并入 prompt 并 warning。
+- 画布重出指令改为 `gen --model plugin` → request tool → `record` → plan/apply。
+- `config --show` 明确提示「内置默认，无需 config.local.json」。
+- `character-refs` 自测 234 项。
+
 ### Unreleased — 版本记录去重
 
 - 版本目录不再重复「当前 vN」（图上 caption 已有）和派生图「未确认」（没有这个门）。

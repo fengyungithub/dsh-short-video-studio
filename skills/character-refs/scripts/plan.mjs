@@ -136,7 +136,9 @@ export function buildPlan(asset, opts = {}) {
                 type: 'agent',
                 prompt: '请重出角色参考图集 ' + dsPath + ' 的 正面全身（锚点）（view=front-full），角色 ' + name + '。\n'
                   + 'seed：{{seedText}}。\n'
-                  + '请运行：node ~/.dsh/skills/character-refs/scripts/character-refs.mjs gen ' + dsPath + ' front-full{{seedArg}}\n'
+                  + '请运行：node ~/.dsh/skills/character-refs/scripts/character-refs.mjs gen ' + dsPath + ' front-full --model plugin{{seedArg}}\n'
+                  + '它会写出 _requests/*.json；用 comfy_generate_image_request 消费该请求（title=' + name + ' 参考图，group=' + GROUP + '），拿到 absPath。\n'
+                  + '再运行：node ~/.dsh/skills/character-refs/scripts/character-refs.mjs record ' + dsPath + ' --view front-full --image <absPath> --model plugin\n'
                   + '要求：只出这一张；出完立即重跑 plan + canvas_apply，让画布显示新版本（待确认），但不要自动 confirm；我确认后再 confirm，并重出 face-front / side-full / back-full。旧版本保留。',
               },
             },
@@ -148,7 +150,9 @@ export function buildPlan(asset, opts = {}) {
                 type: 'agent',
                 prompt: '请重出角色参考图集 ' + dsPath + ' 的 {{label}}（view={{view}}），角色 ' + name + '。\n'
                   + 'seed：{{seedText}}。\n'
-                  + '请运行：node ~/.dsh/skills/character-refs/scripts/character-refs.mjs gen ' + dsPath + ' {{view}}{{seedArg}}\n'
+                  + '请运行：node ~/.dsh/skills/character-refs/scripts/character-refs.mjs gen ' + dsPath + ' {{view}} --model plugin{{seedArg}}\n'
+                  + '它会写出 _requests/*.json；用 comfy_generate_image_request 消费该请求（title=' + name + ' 参考图，group=' + GROUP + '），拿到 absPath。\n'
+                  + '再运行：node ~/.dsh/skills/character-refs/scripts/character-refs.mjs record ' + dsPath + ' --view {{view}} --image <absPath> --model plugin\n'
                   + '要求：只出这一张；出完立即重跑 plan + canvas_apply，让画布显示新版本。派生视图不需要 confirm；不要改其他视图；旧版本保留。',
               },
             },
@@ -159,7 +163,7 @@ export function buildPlan(asset, opts = {}) {
                 type: 'agent',
                 prompt: '请确认角色参考图集 ' + dsPath + ' 的锚点（front-full）。\n'
                   + '先让我看当前锚点；确认后运行：node ~/.dsh/skills/character-refs/scripts/character-refs.mjs confirm ' + dsPath + '\n'
-                  + '然后重出 face-front / side-full / back-full，最后 plan/apply 回画布。',
+                  + '然后重出 face-front / side-full / back-full（同样 --model plugin + comfy_generate_image_request + record），最后 plan/apply 回画布。',
               },
             },
           ],

@@ -67,13 +67,10 @@ metadata:
 
 ---
 
-### Step 0 — 初次设置（每台机器一次）
+### Step 0 — 初次设置（可选）
 
-```bash
-node {baseDir}/scripts/character-refs.mjs config --show
-```
-
-输出末尾写「还缺：……」就要问用户这三件事，**一次问完**：
+**默认零配置：出图交给宿主插件（`plugin`），锚点出完停下等确认。** 不需要 `config.local.json`；
+只有想改用本机 Qwen、codex、OpenAI 或自定义命令时，才需要问下面三件事：
 
 1. **主图（锚点）使用哪个模型**：
    - `qwen` —— Qwen Image 2.1，走自己的 ComfyUI 服务器。快（每张 25–45 秒）、尺寸精确、不吃订阅额度。
@@ -90,8 +87,8 @@ node {baseDir}/scripts/character-refs.mjs config --model qwen --confirm-anchor y
 # 分开设置：--anchor-model codex --derive-model qwen
 ```
 
-配置写在 `{baseDir}/config.local.json`（不进版本控制，重新安装不会覆盖）。以后默认一直使用它，
-用户说「换成 xx」就重新跑 `config`。**不要把 .env 里的密码或 key 打印出来**，`config --show` 已经打码。
+只有覆盖默认值时才写 `{baseDir}/config.local.json`（不进版本控制，重新安装不会覆盖）。
+用户说「换成 xx」就重新跑 `config`；默认 `plugin` 不需要任何文件。**不要把 .env 里的密码或 key 打印出来**，`config --show` 已经打码。
 
 ### Step 1 — 一次性输入
 
@@ -186,6 +183,21 @@ node {baseDir}/scripts/character-refs.mjs gen <asset.json> detail-neck --model c
 
 门里「背景够白」对全身图查四边，对大头照只查上边和两侧上半段（身体本来就顶到下边），细节图跳过并明说。
 **门查不了长相、角度、取景**——出完一定要看图，这几项靠眼睛。
+
+**插件出图模式**（画布默认，能力归插件）：
+
+```bash
+character-refs.mjs gen <asset.json> <view> --model plugin [--seed n]
+```
+
+它不出图，只写出 `_requests/*.json`；然后：
+
+```js
+comfy_generate_image_request({ request_path: '_requests/....json', tier, title, group: '② 角色图' })
+character-refs.mjs record <asset.json> --view <view> --image <absPath> --model plugin
+```
+
+最后 `plan.mjs` + `canvas_apply`。模型/档位由插件配置决定；skill 不知道 qwen/flux/工作流。
 
 **画布**（每个角色一个「参考图集」节点，**不并进 cast 角色设定**）：
 

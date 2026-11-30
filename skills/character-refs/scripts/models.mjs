@@ -24,9 +24,9 @@ export const SKILL_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const CONFIG_PATH = process.env.CHARACTER_REFS_CONFIG || join(SKILL_DIR, 'config.local.json');   // 环境变量只给自测用
 
 export const DEFAULT_CONFIG = {
-  anchorModel: null,          // 主图（锚点）用哪个模型：qwen / codex / openai / custom:<名字>
-  deriveModel: null,          // 派生图用哪个模型；初次设置时与 anchorModel 相同，可以单独改
-  confirmAnchor: null,        // 出完锚点是否停下来等人确认；初次运行时由用户决定
+  anchorModel: 'plugin',      // 主图（锚点）默认交给宿主插件；可选 qwen / codex / openai / custom:<名字>
+  deriveModel: 'plugin',      // 派生图默认同样交给插件；可单独改
+  confirmAnchor: true,        // 出完锚点默认停下来等人确认
   models: {
     qwen: {
       envFile: null,          // 可选：从这个 .env 读 COMFY_URL / COMFY_USER / COMFY_PASS

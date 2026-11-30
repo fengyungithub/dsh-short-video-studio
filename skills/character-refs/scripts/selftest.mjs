@@ -347,7 +347,8 @@ eq(nounOf(16, 'female'), 'young woman', '十六岁女性叫 young woman');
   assert.throws(() => modelKind('midjourney'), /不认识/); passed++;
   eq(modelKind('custom:mine'), 'custom', '自定义模型');
   const c = loadConfig(join(TMP, 'none.json'));
-  eq(configMissing(c).length, 3, '初次运行：模型、派生模型、是否确认三件事都要问');
+  eq(configMissing(c).length, 0, '默认配置完整：plugin + 锚点确认，不需要 config.local.json');
+  eq(configMissing({ ...c, anchorModel: null, deriveModel: null, confirmAnchor: null }).length, 3, '显式清空模型/确认时仍然会提示三件事');
   eq(maskConfig({ models: { qwen: { pass: 'x' } } }).models.qwen.pass, '（已隐藏）', '展示配置时密码打码');
 }
 
