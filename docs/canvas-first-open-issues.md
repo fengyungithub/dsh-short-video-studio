@@ -54,6 +54,11 @@
 - **下一步**：结构编辑走「skill 重算 + plan diff」；旧 plan 检测（plan 与 JSON hash 不一致时拒绝 apply 或提示先 pull）。
 - **验收**：旧 plan 重投不会静默回滚；增删段有明确入口。
 
+### P1-6 角色视觉流程约束（设定图 / 参考图集）
+- **影响**：设定图没有审核状态；参考图集 intake 手工拆；改 cast 视觉字段不会让两者 stale；视频没有校验参考图集锚点确认；sheet 可能被误当 ref_nodes。
+- **现状**：设定图/参考图集各自能生成，但只是软关联。
+- **需求**：见 [requirements/character-visual-pipeline.md](requirements/character-visual-pipeline.md) 的 R1–R5。
+- **验收**：改 `image.sheet` → 两产物标脏；锚点未确认 → 视频拒绝；sheet 传 ref_nodes → 拒绝。
 ### P1-5 依赖/失效传播没接到字段
 - **影响**：改了角色卡/场景卡，下游段卡/镜头不会标 stale；`canvas_get` 的失效图基本没用起来。
 - **现状**：`depends_on` 能建边，但字段变更不触发失效；plan 只在投影时算。
