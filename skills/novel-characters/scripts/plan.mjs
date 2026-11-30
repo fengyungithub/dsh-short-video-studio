@@ -187,6 +187,7 @@ export function buildPlan(cast, opts = {}) {
           { type: 'fields', fields: ['persona.personality', 'importance'] },
         ],
       },
+      card: { type: 'mediaCover', field: 'sheet' },
       generate: {
         label: '生成设定图',
         promptField: 'image.sheet',

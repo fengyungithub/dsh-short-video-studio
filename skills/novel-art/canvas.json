@@ -96,6 +96,10 @@
         "width": 1344,
         "height": 768,
         "tier": "quality"
+      },
+      "card": {
+        "type": "mediaCover",
+        "field": "image"
       }
     },
     {
@@ -186,6 +190,10 @@
         "width": 1024,
         "height": 1024,
         "tier": "quality"
+      },
+      "card": {
+        "type": "mediaCover",
+        "field": "image"
       }
     },
     {

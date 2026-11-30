@@ -131,7 +131,9 @@ record 可以带 `generate`，插件渲染「生成 / 重生成」，后端生�
 }
 ```
 
-插件只实现 `mediaCover`：按 `coverWhen` 从 `mediaList` 选封面，渲染标题、副标题和角标；没有 `card` 时回退旧的文本缩略。
+插件只实现 `mediaCover`：按 `coverWhen` 从 `mediaList`/`media` 选封面，渲染标题、副标题和角标；字段没有媒体时回退文本缩略。
+
+场景卡/道具卡可写 `card: {type:'mediaCover', field:'image'}`：有场景图就显示图，没有就显示原文字卡。
 
 角色参考图集在列表里建议：
 

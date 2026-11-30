@@ -2556,10 +2556,13 @@ import { markdownToHtml } from './markdown.js'
     thumb.className = 'thumb'
     let cardSubtitle = ''
     const cardCfg = node.params?.card
-    const coverItems = cardCfg && cardCfg.type === 'mediaCover'
-      ? (fieldRawValue(node, cardCfg.field) || [])
-      : []
-    const cover = Array.isArray(coverItems) && coverItems.length
+    const rawCover = cardCfg && cardCfg.type === 'mediaCover' ? fieldRawValue(node, cardCfg.field) : undefined
+    const coverItems = Array.isArray(rawCover)
+      ? rawCover
+      : (rawCover === undefined || rawCover === null || rawCover === ''
+          ? []
+          : [typeof rawCover === 'string' ? { file: rawCover } : rawCover])
+    const cover = coverItems.length
       ? (coverItems.find((item) => galleryWhenMatches(cardCfg.coverWhen, item)) || coverItems[0])
       : null
     if (cardCfg && cardCfg.type === 'mediaCover' && cover && cover.file) {

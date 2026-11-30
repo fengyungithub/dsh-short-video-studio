@@ -11,7 +11,10 @@
     "pullStep": "Step 7",
     "pull": "canvas_pull({ apply: true })"
   },
-  "groupOrder": ["② 角色设定", "② 角色设定报告"],
+  "groupOrder": [
+    "② 角色设定",
+    "② 角色设定报告"
+  ],
   "nodes": [
     {
       "id": "character-card",
@@ -28,12 +31,40 @@
       "template": {
         "version": 1,
         "sections": [
-          { "type": "fields", "fields": ["sheet"] },
-          { "type": "fields", "fields": ["oneLiner", "persona.appearance", "persona.temperament", "voice.prompt", "image.prompt", "image.sheet"] },
-          { "type": "fields", "fields": ["persona.personality", "importance"] }
+          {
+            "type": "fields",
+            "fields": [
+              "sheet"
+            ]
+          },
+          {
+            "type": "fields",
+            "fields": [
+              "oneLiner",
+              "persona.appearance",
+              "persona.temperament",
+              "voice.prompt",
+              "image.prompt",
+              "image.sheet"
+            ]
+          },
+          {
+            "type": "fields",
+            "fields": [
+              "persona.personality",
+              "importance"
+            ]
+          }
         ]
       },
-      "generate": { "label": "生成设定图", "promptField": "image.sheet", "targetField": "sheet", "width": 1344, "height": 768, "tier": "quality" },
+      "generate": {
+        "label": "生成设定图",
+        "promptField": "image.sheet",
+        "targetField": "sheet",
+        "width": 1344,
+        "height": 768,
+        "tier": "quality"
+      },
       "fields": [
         {
           "key": "oneLiner",
@@ -108,15 +139,29 @@
           "derive": "importance"
         }
       ],
-      "values": ["oneLiner", "persona.appearance", "persona.temperament", "voice.prompt", "image.prompt", "image.sheet", "sheet"],
-      "derived": ["importance"],
+      "values": [
+        "oneLiner",
+        "persona.appearance",
+        "persona.temperament",
+        "voice.prompt",
+        "image.prompt",
+        "image.sheet",
+        "sheet"
+      ],
+      "derived": [
+        "importance"
+      ],
       "meta": {
         "character": "{{name}}",
         "slug": "{{slug}}",
         "aliases": "{{aliases}}",
         "importance": "{{importance}}"
       },
-      "note": "字段按**该角色数据里真实存在的路径**声明：手改/半成品 cast.json 缺某个路径时 plan 会跳过那一栏，而不是让 canvas_apply 在「字段路径取不到」上失败。`persona.appearance`（给人读的设计意图，跟随 --lang）与 `image.prompt`（单张形象图）与 `image.sheet`（16:9 设定图版面）是两样东西，都搬进卡里——人审时一眼看出意图和下发的提示词对不对得上。可编辑字段人改 → Step 7 前 `canvas_pull({apply:true})` 回写 cast.json；`persona.personality` 只读列表、`importance` 只读派生，重投影无条件刷新。`aliases` / `importance` 同时进 meta，方便按角色/分档检索。"
+      "note": "字段按**该角色数据里真实存在的路径**声明：手改/半成品 cast.json 缺某个路径时 plan 会跳过那一栏，而不是让 canvas_apply 在「字段路径取不到」上失败。`persona.appearance`（给人读的设计意图，跟随 --lang）与 `image.prompt`（单张形象图）与 `image.sheet`（16:9 设定图版面）是两样东西，都搬进卡里——人审时一眼看出意图和下发的提示词对不对得上。可编辑字段人改 → Step 7 前 `canvas_pull({apply:true})` 回写 cast.json；`persona.personality` 只读列表、`importance` 只读派生，重投影无条件刷新。`aliases` / `importance` 同时进 meta，方便按角色/分档检索。",
+      "card": {
+        "type": "mediaCover",
+        "field": "sheet"
+      }
     },
     {
       "id": "page",
@@ -126,10 +171,15 @@
       "title": "② 角色设定报告",
       "group": "② 角色设定报告",
       "page": {
-        "globs": ["*cast*-report.html", "reports/cast.html"],
+        "globs": [
+          "*cast*-report.html",
+          "reports/cast.html"
+        ],
         "height": 1100
       },
-      "meta": { "readonly": true },
+      "meta": {
+        "readonly": true
+      },
       "note": "整份报告嵌入（画像 / 形象提示词 / 音色提示词 / 关系 / 原文引用）。只读。节点永远在、不许省略：plan.mjs 给了 --html 就写 page.file（**不设 optional，文件缺失即硬错误**）；否则保留 globs + `optional:true`——Step 6 报告还没 render 时 canvas_apply 记一条 warning 跳过该节点，角色设定照常投影，Step 8 用 --html 重跑补上。"
     }
   ]

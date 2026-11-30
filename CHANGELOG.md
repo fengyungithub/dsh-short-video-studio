@@ -17,6 +17,13 @@
 - 首屏先看图，设定描述和版本历史下移，突出图像。
 - 只改 skill 模板，不改插件渲染器。
 
+### Unreleased — 列表卡由 skill 的 card 模板决定
+
+- 场景卡/道具卡/角色设定卡声明 `card: {type:'mediaCover', field:'image'|'sheet'}`。
+- 有媒体显示封面，没有媒体回退文字缩略；插件不再按 kind 猜。
+- `mediaCover` 支持单个 media 路径（不只是 mediaList）。
+- UI 资源 v30。
+
 ### Unreleased — 媒体默认置顶且可点击放大
 
 - record 没有模板时，`media`/`mediaList` 字段自动排到最前；场景卡/道具卡的图在详情顶部。

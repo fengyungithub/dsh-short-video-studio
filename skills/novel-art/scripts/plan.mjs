@@ -201,6 +201,7 @@ export function buildPlan(art, opts = {}) {
       source: { path: `scenes[${i}]` },
       fields,
       values,
+      card: { type: 'mediaCover', field: 'image' },
       generate: { label: '生成场景图', promptField: 'prompt', negativeField: 'negativePrompt', targetField: 'image', width: 1344, height: 768, tier: 'quality' },
       meta: { assetKind: 'scene', assetId: str(scene?.id), index: i },
     });
@@ -217,6 +218,7 @@ export function buildPlan(art, opts = {}) {
       source: { path: `props[${i}]` },
       fields,
       values,
+      card: { type: 'mediaCover', field: 'image' },
       generate: { label: '生成道具图', promptField: 'prompt', negativeField: 'negativePrompt', targetField: 'image', width: 1024, height: 1024, tier: 'quality' },
       meta: { assetKind: 'prop', assetId: str(prop?.id), index: i },
     });
