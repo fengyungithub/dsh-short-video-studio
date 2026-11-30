@@ -79,11 +79,16 @@ export function buildPlan(asset, opts = {}) {
   const views = collectViews(asset, assetDir || dirname(resolve(cwd, dsPath)), cwd)
   if (!views.length) throw new Error('asset.json 里没有任何已出图的视图（先跑 character-refs gen）')
 
-  const catalog = views.map((v) => ({
-    ...v,
-    versionsText: v.versions.map((x) => `v${x}`).join(' / '),
-    confirmedText: v.view === 'front-full' ? (v.confirmed ? '已确认' : '待确认') : '已生成',
-  }))
+  const catalog = views.map((v) => {
+    const isAnchor = v.view === 'front-full'
+    const anchorStatus = isAnchor ? (v.confirmed ? ' ｜ 锚点已确认' : ' ｜ 锚点待确认') : ''
+    return {
+      ...v,
+      versionsText: v.versions.map((x) => `v${x}`).join(' / '),
+      confirmedText: isAnchor ? (v.confirmed ? '已确认' : '待确认') : '已生成',
+      anchorStatus,
+    }
+  })
   const name = str(asset.name).trim()
   return {
     schemaVersion: PLAN_SCHEMA_VERSION,
@@ -160,8 +165,8 @@ export function buildPlan(asset, opts = {}) {
           ],
         },
         {
-          key: 'catalog', label: '视图与版本', type: 'list', editable: false,
-          item: { title: '{{outfitLabel}} · {{view}}', body: '当前 v{{current}}｜版本 {{versionsText}}｜{{confirmedText}}' },
+          key: 'catalog', label: '版本记录', type: 'list', editable: false,
+          item: { title: '{{outfitLabel}} · {{view}}', body: '版本 {{versionsText}}{{anchorStatus}}' },
         },
         { key: 'viewCount', label: '视图数', type: 'derived', editable: false, derive: 'views.length' },
       ],

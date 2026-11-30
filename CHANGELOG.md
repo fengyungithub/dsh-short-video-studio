@@ -5,6 +5,13 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 版本记录去重
+
+- 版本目录不再重复「当前 vN」（图上 caption 已有）和派生图「未确认」（没有这个门）。
+- 改为「版本记录」：每行只显示版本历史；锚点行追加「｜锚点已确认 / 待确认」。
+- 数据里仍保留 current / confirmedText，供其他调用，不展示。
+- smoke-canvas-charrefs 23 项。
+
 ### Unreleased — 派生图不再显示「未确认」
 
 - `confirm` 只对锚点 front-full 有意义；派生图没有确认门。
