@@ -8,7 +8,7 @@
  *
  * 用法：node scripts/smoke-canvas-charrefs.mjs
  */
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { buildPlan, validatePlan } from '../skills/character-refs/scripts/plan.mjs'
@@ -79,6 +79,7 @@ console.log('# 1 asset.json → 1 个参考图集 record')
   ok(n.params.fields.some((f) => f.key === 'views' && f.type === 'mediaList'), 'views 是 mediaList')
   ok(n.params.values.views.length === 2, '2 个当前视图')
   ok(n.params.values.views.find((v) => v.view === 'front-full').file.includes('front-full.v2.png'), '当前版本 = v2')
+  ok(n.params.values.views.every((v) => v.file.startsWith(`canvas/${SID}/`) && existsSync(join(ws, v.file))), '附件已拷进 canvas/<sid>/（媒体路由可伺服）', JSON.stringify(n.params.values.views.map((v) => v.file)))
   ok(n.params.values.catalog[0].versionsText === 'v1 / v2', '版本目录', JSON.stringify(n.params.values.catalog[0]))
 }
 

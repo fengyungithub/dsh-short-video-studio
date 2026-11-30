@@ -187,6 +187,17 @@ sources          → concat
 > 不是依赖规则，也不是「新建一个 kind」；
 > 它是「一产物一 owner」原则在图片上的具体实现。
 
+### 4.2b 媒体伺服规则（为什么外部路径会空白）
+
+画布的媒体路由**只伺服 `canvas/<sid>/`**（`lib/index.js:safeRelative(path, CANVAS_DIR)`）。
+因此 `canvas_apply` 投影 `media` / `mediaList` 字段时会：
+
+1. 把工作区里的源文件拷进 `canvas/<sid>/`（内容/路径哈希命名）；
+2. 把节点 `values` 里的路径改写成画布可伺服的 `canvas/<sid>/...`；
+3. `asset.json` 仍保留原路径，作为脚本的真相源。
+
+所以「参考图集节点只有文字、没有图」通常不是字段模型的问题，而是**节点值指向了工作区外部路径**（403）。投影时做附件落地即可。
+
 ### 4.3 目标形态：两个节点 + 一条身份关联
 
 ```jsonc
@@ -242,7 +253,7 @@ cast 卡的 `image.prompt` 只是给 character-refs 的输入；改它会让 B �
 | 项 | 现状 | 缺口 |
 |---|---|---|
 | media 字段渲染 | ✅ 前端 `formMediaElement` 已支持 | — |
-| media 字段投影 | ⚠️ `buildNodeSpec` 要求非 derived 字段必须有 `path` | media 字段需要允许 `path:null`（不参与 JSON 同步） |
+| media 字段投影 | ✅ 允许无 path；`canvas_apply` 会把源文件拷进 `canvas/<sid>/` 并改写值 | — |
 | 生成工具目标 | ❌ `comfy_generate_image` 只创建/更新 `image` 节点 | 需要 `targetNodeId + field` 写回；`/canvas/node/<id>/generate` 也只支持 image/video 节点 |
 | 角色参考图集节点 | ✅ plan 已实现（`character-refs/scripts/plan.mjs`，每份 asset.json → 1 个 record + mediaList + 版本目录）；渡口还没有 asset.json，所以画布上暂无图集节点 | 跑 character-refs 出图后，对每份 asset.json 跑 plan + canvas_apply |
 | asset 引用 | ⚠️ 有 `assetId` 元数据，但生成图未自动入库 | 归属与资产库的边界待定 |

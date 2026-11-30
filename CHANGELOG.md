@@ -5,6 +5,14 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 画布附件落地：record 的 media/mediaList 自动拷进 canvas/<sid>/
+
+**问题**：character-refs 的参考图集节点只有文字、没有图——因为 `asset.json` 的图在 `demo/<项目>/...`，而画布媒体路由只伺服 `canvas/<sid>/`，`<img>` 拿到 403。
+
+**修法**：`canvas_apply` 投影 `media` / `mediaList` 字段时，把源文件拷贝进 `canvas/<sid>/`（稳定命名），并把节点 `values` 改写成画布可伺服路径；`asset.json` 仍保留原路径作为真相源。character-refs plan 重投后，4 个视图从 403 变为可显示。
+
+**测试**：`smoke-canvas-charrefs` 增加「values.views 指向 canvas/<sid>/ 且文件存在」断言（15 项）。
+
 ### Unreleased — character-refs 参考图集节点（两个节点模型落地）
 
 **背景**：角色卡（cast 文字设定）和参考图集（asset.json + 多视图/版本）是两个 skill 的两份产物，不应合并。
