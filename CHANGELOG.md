@@ -32,6 +32,13 @@
 - 下次 plan/apply 用真实 stale 刷新。
 - 只改 skill/plan 与字段路由，不改卡片布局。
 
+### Unreleased — 站位卡拖动修复
+
+- pointerdown 重建 token 后重新取节点，避免 dragEl 指向已脱离 DOM 的旧 token。
+- 加 pointer capture；pointermove/up 改挂在 document 上。
+- 详情里限制平面图高度，底部 token 不再被动作栏挡住。
+- UI 资源 v36。
+
 ### Unreleased — 参考图集单图抽卡直出（第 1 步）
 
 - plan 的 reroll action 改为 `run.type='skill'`（character-refs / reroll）。

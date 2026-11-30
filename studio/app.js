@@ -333,8 +333,8 @@ import { markdownToHtml } from './markdown.js'
     }
     const onUp = async () => {
       if (!dragEl) return
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onUp)
+      document.removeEventListener('pointermove', onMove)
+      document.removeEventListener('pointerup', onUp)
       const el = dragEl
       dragEl = null
       if (el.dataset.moved !== '1') return   // 没移动 = 只是点选
@@ -362,13 +362,16 @@ import { markdownToHtml } from './markdown.js'
       const tok = ev.target.closest('.stage-token')
       if (!tok) { selected = null; paint(); paintCtl(); return }
       ev.preventDefault()
-      tok.dataset.moved = ''
       selected = tok.dataset.name
+      // paint() 会重建 token；必须拿重建后的节点，否则 dragEl 指向已脱离 DOM 的旧节点
       paint()
       paintCtl()
-      dragEl = tok
-      window.addEventListener('pointermove', onMove)
-      window.addEventListener('pointerup', onUp)
+      dragEl = plane.querySelector('.stage-token[data-name="' + (window.CSS && CSS.escape ? CSS.escape(selected) : selected) + '"]')
+      if (!dragEl) return
+      dragEl.dataset.moved = ''
+      dragEl.setPointerCapture?.(ev.pointerId)
+      document.addEventListener('pointermove', onMove)
+      document.addEventListener('pointerup', onUp)
     })
 
     // ── 站位文本（可改，与图形双向同步）────────────────────

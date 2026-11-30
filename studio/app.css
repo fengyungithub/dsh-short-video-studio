@@ -1245,3 +1245,8 @@ table.node-table { width: 100%; border-collapse: collapse; font-size: 12px; }
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+/* 详情里的站位平面图：限制高度，避免底部 token 被详情动作栏挡住 */
+.detail-dialog .stage-plane-wrap { max-height: 58vh; overflow: auto; border-radius: 8px; }
+.detail-dialog .stage-plane { height: 58vh; aspect-ratio: auto; }
+.stage-plane, .stage-token { touch-action: none; user-select: none; }
