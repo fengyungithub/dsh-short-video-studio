@@ -94,7 +94,7 @@ node {baseDir}/scripts/plan.mjs staging.json --out canvas-plan.json
 ```js
 canvas_apply({ planPath: '<输出目录>/canvas-plan.json', dryRun: true })  // 先看「将创建 N / 更新 M」
 canvas_apply({ planPath: '<输出目录>/canvas-plan.json' })                // 每场一张站位卡
-canvas_get({})   // 断言：⑤ 站位 分组里的 stage 节点数 == 场数，标题 EP01-S1 S02 站位 …
+canvas_get({})   // 断言：⑤ 站位 分组里的 stage 节点数 == 场数，标题 EP01-S1 站位 …
 ```
 
 **不要手写 `canvas_put`**：节点由 `plan.mjs` 确定性产出（一场一个 `stage` 复合节点，key `staging:scenes[i]`）。节点数对不上（≠ 场数）就修 staging.json 重跑 plan，别手工补节点。
@@ -190,7 +190,7 @@ seed 吃 script.json，`--art` 给地点名字，`--outline` 给人物名字。n
 四条规矩：
 
 - **不再手写 `canvas_put`**，统一走 plan + `canvas_apply`——AI 只调 apply、核对数量，不渲染 plan、不拼路径。
-- 粒度：**一场 = 一个 `stage` 复合节点**（key `staging:scenes[i]`，标题 `EP01-S1 S02 站位`，分组 `⑤ 站位`）。
+- 粒度：**一场 = 一个 `stage` 复合节点**（key `staging:scenes[i]`，标题 `EP01-S1 站位`，分组 `⑤ 站位`）。
   数据在 `node.params.data`：`scene`（`ep` / `scene` / `sceneId` / `lighting`）、`items`（从 `locations[]` 按 `sceneId` 匹配的 `{name, plan, on}`）、
   `places`、`extras`、`extrasWhere`、`why`。
 - **没有报告 page 节点**：站位卡上半平面图（可拖）、下半站位文本（可改），它本身就是画布上的报告；
@@ -205,7 +205,7 @@ seed 吃 script.json，`--art` 给地点名字，`--outline` 给人物名字。n
 **为什么不是最后一次性导出**：用户在这一步就要逐条审读、改词；等全部做完再看已经晚了。
 
 **验收**：`canvas_get({})` 里 **⑤ 站位** 分组的 `stage` 节点数 **== staging.json 的场数**（样例《渡口》= 9），
-标题形如 `EP01-S1 S02 站位`；**没有 page 节点**。对不上就修 staging.json 重跑 plan，不要手工补/删节点。
+标题形如 `EP01-S1 站位`；**没有 page 节点**。对不上就修 staging.json 重跑 plan，不要手工补/删节点。
 
 ## 边界
 

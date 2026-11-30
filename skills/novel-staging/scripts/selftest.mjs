@@ -355,7 +355,7 @@ const ROUND = { name: '红木圆桌', alt: 'round table', plan: [0.3, 0.3, 0.7, 
 
   const first = plan.nodes[0];
   eq(first.key, 'staging:scenes[0]', '站位卡 key 用全局数组下标');
-  eq(first.title, 'EP01-S1 S02 站位', '标题 = EP 补零 - S场号 + 地点 + 站位');
+  eq(first.title, 'EP01-S1 站位', '标题 = EP 补零 - S场号 + 站位');
   eq(first.group, '⑤ 站位', '站位卡分组');
   eq(first.source.path, 'scenes[0]', '站位卡 source 坐标指向该场（回写锚点）');
   eq(Object.keys(first.data).sort().join(','), 'extras,extrasWhere,items,places,scene,why', 'data 键就是画布要的那六个');
@@ -381,7 +381,7 @@ const ROUND = { name: '红木圆桌', alt: 'round table', plan: [0.3, 0.3, 0.7, 
   const sparse = buildPlan({ locations: [], scenes: [{ ep: 1 }, { ep: 1 }, { ep: 2 }] }, { datasetPath: 'x.json' });
   eq(sparse.nodes.map((n) => n.title).join(','), 'EP01-S1 站位,EP01-S2 站位,EP02-S1 站位', '没有 scene 字段时场号按集内下标 + 1');
   eq(sceneNumbers([{ ep: 5, scene: 2 }, { ep: 6 }]).map((n) => `${n.ep}-${n.scene}`).join(','), '5-2,6-1', 'sceneNumbers 按集分别计数');
-  eq(stagingTitle(3, 4, ''), 'EP03-S4 站位', '没有 sceneId 时标题省略那一段');
+  eq(stagingTitle(3, 4), 'EP03-S4 站位', 'sceneId 不进标题');
 
   // 校验器：干净 plan 无错，坏 plan 逐项拦得住
   eq(validatePlan(plan).length, 0, '样例 plan 校验通过');

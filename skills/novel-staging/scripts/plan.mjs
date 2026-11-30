@@ -192,7 +192,7 @@ export function buildPlan(staging, opts = {}) {
     return {
       key: `staging:scenes[${i}]`,
       kind: 'stage',
-      title: stagingTitle(ep, sceneNo, sceneId),
+      title: stagingTitle(ep, sceneNo),
       group: GROUP_SECTION,
       source: { path: `scenes[${i}]` },
       data: {
@@ -324,7 +324,7 @@ export function validatePlanAgainst(staging, plan) {
     const { ep, scene: sceneNo } = numbers[idx];
     const sceneId = str(scene.sceneId).trim();
     const wantKey = `staging:scenes[${idx}]`;
-    const wantTitle = stagingTitle(ep, sceneNo, sceneId);
+    const wantTitle = stagingTitle(ep, sceneNo);
     if (str(n.key).trim() !== wantKey) errors.push(`${n.key} 的 key 应为 ${wantKey}`);
     if (str(n.title).trim() !== wantTitle) errors.push(`${n.key} 的标题应为「${wantTitle}」，实际「${n.title}」`);
     if (str(n.group).trim() !== GROUP_SECTION) errors.push(`${n.key} 的 group 应为「${GROUP_SECTION}」，实际「${n.group}」`);
