@@ -136,7 +136,7 @@ sources          → concat
 | 一段 + 段内 2–4 个切 | 合并（cuts 是 list 字段） | 一次视频生成，切只服务这一段 |
 | 一场剧本 + 它的节拍流 | 合并（flow 是 json 字段） | 一个场次审阅单元 |
 | 一个角色 + 外貌/音色/提示词 | 合并（record 字段） | 同一角色设定 |
-| 一个角色 + 定妆图 | **应合并**（record 的 media 字段） | 图是角色的固有属性 |
+| 一个角色 + 定妆图 | **默认两个节点**：cast 角色卡 + character-refs 参考图集；只有「总览视图」可组合展示，存储不合并 | 两个 skill 产的是两份独立产物，生命周期/版本/确认都不同 |
 | 角色图作为独立资产/多版本 | 可独立 `image` 节点 + `assetId` | 需要单独入库/复用/重生成 |
 | 一份分镜报告 | 独立 `page` | 只读聚合，整体交付 |
 | 镜头表 | 独立 `table` | 聚合审阅，不能替代单段卡 |
@@ -147,16 +147,29 @@ sources          → concat
 
 ---
 
-## 4. 产物归属规则（生成图写回角色卡属于这一条）
+## 4. 产物归属规则（生成图写回哪个节点）
 
-### 4.1 规则
+### 4.1 先分清两个 skill 的产物
+
+| skill | 产物 | 本质 |
+|---|---|---|
+| `novel-characters` | `cast.json` + 角色表报告 | **文字角色设定**；SKILL.md 明确「本 skill 不出图」，`image.sheet` 只是给下游的版面指令，`images/` 目录不写 |
+| `character-refs` | `asset.json` + 一组 PNG + 报告 | **角色参考图集**；有 `front-full` 锚点、`face-front`/`side-full`/`back-full`/细节图，每张图有版本（重出只追加）、锚点确认、文字/画风指纹过期判定 |
+
+所以「角色卡」和「参考图集」**不是同一个数据对象**：
+
+- cast 记录的是「这个人是谁、怎么描述、出图提示词怎么写」；
+- character-refs 记录的是「这个人的参考图集，每张图第几版、确认过没有、是否过期」。
+
+**默认结论：两个节点**。除非只做「总览展示」，否则不要把两份数据压成一张卡。
+
+### 4.2 一产物一 owner
 
 > **每个产物有且只有一个 owner 节点；生成产物时写回 owner 的字段，不新建同类兄弟节点。**
 
-- owner = 承载「这个产物属于谁」的 record（角色卡、场景卡、道具卡、段卡）。
-- 产物 = 图片/视频/音频文件，可作为：
-  - **media 字段**（属于 owner 的固有属性，如角色定妆图）；
-  - **asset 引用**（需要跨会话复用/多版本时，挂 `assetId`，仍不新建重复卡）。
+- 角色文字设定的 owner = `cast` record；
+- 角色参考图集的 owner = `character-refs` 资产节点（record + `mediaList` 视图，或兼容的 `character` 复合节点）；
+- 单张临时图（比如这次手工出的「定妆图」）的 owner = 它自己的 image 节点；它是**临时产物**，不是 character-refs 资产，也不应该写进 cast record。
 - 生成工具应接受目标：`targetNodeId + fieldKey`；产物写回该节点的 `values[fieldKey]`（或 `params.assetId`），不产生兄弟节点。
 
 ### 4.2 它和依赖、合并的关系
@@ -174,35 +187,55 @@ sources          → concat
 > 不是依赖规则，也不是「新建一个 kind」；
 > 它是「一产物一 owner」原则在图片上的具体实现。
 
-### 4.3 目标形态
+### 4.3 目标形态：两个节点 + 一条身份关联
 
 ```jsonc
+// 节点 A：cast 文字角色卡（novel-characters）
 {
   "kind": "record",
   "title": "沈知微 角色卡",
   "params": {
     "editor": "form",
-    "layout": "gallery",
     "fields": [
       { "key": "oneLiner", "type": "text", "path": "oneLiner", "editable": true },
-      { "key": "portrait", "type": "media", "path": null, "editable": false }   // 无 JSON 源路径
+      { "key": "image.prompt", "type": "markdown", "path": "image.prompt", "editable": true }
+    ],
+    "meta": { "character": "沈知微", "source_dataset": "cast" }
+  }
+}
+
+// 节点 B：character-refs 参考图集（单独 plan / 单独脚本）
+{
+  "kind": "record",
+  "title": "沈知微 参考图集",
+  "params": {
+    "editor": "form",
+    "layout": "gallery",
+    "fields": [
+      { "key": "front-full", "type": "media", "path": null, "editable": false },
+      { "key": "face-front", "type": "media", "path": null, "editable": false },
+      { "key": "side-full", "type": "media", "path": null, "editable": false }
     ],
     "values": {
-      "oneLiner": "十九岁，抱着旧皮箱…",
-      "portrait": "canvas/<sid>/xxx.png"
-    }
+      "front-full": "…/front-full.v2.png",
+      "face-front": "…/face-front.v1.png"
+    },
+    "meta": { "character": "沈知微", "assetJson": "渡口/沈知微/asset.json", "assetId": "character:…" }
   }
 }
 ```
 
-生成链路：
+两个节点通过 `meta.character`（以及可选的 `assetId`）关联，**不是** `dependsOn`；只有 character-refs 真的消费 cast 的文字/提示词时，才加一条 `dependsOn`。
+
+生成链路应写回 **B**，不是 A：
 
 ```
-generate_image({ targetNodeId: "<角色卡 id>", field: "portrait", prompt })
-  → 产物落盘
-  → node.params.values.portrait = media 路径
-  → （可选）node.params.assetId = "character:…"
+character-refs gen <asset.json> → front-full.v2.png
+  → 更新 B 的 values["front-full"] = 路径
+  → 可选写回 asset.json 的 views["front-full"].current = 2
 ```
+
+cast 卡的 `image.prompt` 只是给 character-refs 的输入；改它会让 B 的图过期（如果 B 依赖它），但不会把图塞回 A。
 
 ### 4.4 当前实现缺口
 
@@ -211,7 +244,7 @@ generate_image({ targetNodeId: "<角色卡 id>", field: "portrait", prompt })
 | media 字段渲染 | ✅ 前端 `formMediaElement` 已支持 | — |
 | media 字段投影 | ⚠️ `buildNodeSpec` 要求非 derived 字段必须有 `path` | media 字段需要允许 `path:null`（不参与 JSON 同步） |
 | 生成工具目标 | ❌ `comfy_generate_image` 只创建/更新 `image` 节点 | 需要 `targetNodeId + field` 写回；`/canvas/node/<id>/generate` 也只支持 image/video 节点 |
-| 角色卡合并 | ❌ 当前 4 个 record 角色卡 + 4 个独立 image 定妆图 | 应合并为 4 个 record，图片进 `portrait/views` 字段 |
+| 角色参考图集节点 | ❌ 当前 4 个 record 角色卡 + 4 个独立 image 临时图；character-refs 还没有 plan | 应为每个角色加一个独立「参考图集」节点（record + mediaList，或兼容 character），与 cast 卡按 `meta.character` 关联 |
 | asset 引用 | ⚠️ 有 `assetId` 元数据，但生成图未自动入库 | 归属与资产库的边界待定 |
 
 **这就是现在画布上「角色卡 + 定妆图」并存的原因**，不是合并规则缺失，而是**归属/写回链路还没实现**。

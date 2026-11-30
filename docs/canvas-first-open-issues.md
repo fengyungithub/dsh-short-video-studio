@@ -82,11 +82,11 @@
 - **下一步**：二选一：报告只读导出（不再提供拖拽），或加对拍测试锁定两套行为。
 - **验收**：同一份 staging.json 在两边的 `places` 结果一致。
 
-### P2-4 character-refs 没画布契约
-- **影响**：角色卡只有文字字段，角色图仍由 character-refs / 生成工具产；图上不了 cast 卡，资产库与画布两处。
-- **现状**：plan 不产媒体节点；`record` 的 media 字段已支持展示，但没有写入链路。
-- **下一步**：角色图生成后把 media 路径写进 cast 卡字段（或资产引用）；决定是否合并 character-refs 的 asset.json。
-- **验收**：出图后 cast 卡内直接看到角色图，且可重生成。
+### P2-4 character-refs 没画布契约（两个节点，不合并）
+- **影响**：角色设定（cast）和参考图集（character-refs）是两份独立产物，但画布只有 cast 卡，参考图集没有节点；手工出的定妆图只是临时 image。
+- **现状**：`novel-characters` 明确不出图；`character-refs` 有 `asset.json` + 多视图 + 版本 + 确认 + 过期判定，还未接画布 plan。
+- **下一步**：为 character-refs 出独立 plan，每角色一个「参考图集」节点（`record + layout:"gallery"` + `mediaList` 视图，或兼容 `character`）；与 cast 卡按 `meta.character` 关联，不合并。cast 卡只保留文字/提示词。
+- **验收**：同屏能看到 cast 卡（文字）和参考图集卡（多视图/版本），改 cast 提示词能让参考图集按 dependsOn 标过期，但不会把图塞回 cast 卡。
 
 ### P2-5 审计/可观测性不足
 - **影响**：字段写入有 `project.audit`；`canvas_apply` 投影、冲突解决、批准失效没有完整审计；出问题只能看 project.json。
