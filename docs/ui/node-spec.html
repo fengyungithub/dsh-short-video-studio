@@ -162,7 +162,7 @@ table.spec td code{font-size:11.5px}
   <table class="spec">
     <tr><th>kind</th><th>存什么</th><th>默认布局 / 编辑态</th><th>典型节点</th></tr>
     <tr><td><code>text</code></td><td>单段正文</td><td>inline；点编辑进 textarea</td><td>简报、审核意见</td></tr>
-    <tr><td><code>record</code></td><td>fields + values 的结构化记录</td><td><code>default</code> / <code>segment</code> / <code>gallery</code>；form（预览→编辑→保存）</td><td>角色卡、场景卡、场次卡、段卡</td></tr>
+    <tr><td><code>record</code></td><td>fields + values 的结构化记录</td><td><code>default</code> / <code>segment</code> / <code>gallery</code>；form（预览→编辑→保存）</td><td>角色设定、场景卡、场次卡、段卡</td></tr>
     <tr><td><code>table</code></td><td>表格</td><td>inline；单元格编辑第二期</td><td>镜头表、汇总表</td></tr>
     <tr><td><code>image / video / audio</code></td><td>媒体产物</td><td>媒体 + 提示词；生成/重生成</td><td>定妆图、片段、BGM</td></tr>
     <tr><td><code>page</code></td><td>HTML 页面</td><td>iframe，只读</td><td>报告、评审页</td></tr>
@@ -174,7 +174,7 @@ table.spec td code{font-size:11.5px}
     <div class="card">
       <div class="kicker">Preview（默认）</div>
       <div class="node">
-        <div class="node-head"><span class="node-kind">record</span><span class="node-title">沈知微 角色卡</span><span class="pill accent">已同步 cast</span></div>
+        <div class="node-head"><span class="node-kind">record</span><span class="node-title">沈知微 角色设定</span><span class="pill accent">已同步 cast</span></div>
         <div class="node-body">
           <div class="mode-row"><button class="btn primary small">编辑</button></div>
           <div class="field"><div class="field-label">一句话</div><div class="field-text">十九岁，抱着一只旧皮箱独自过河北上。</div></div>
@@ -183,7 +183,7 @@ table.spec td code{font-size:11.5px}
         </div>
         <div class="action-bar">
           <button class="btn">AI 修改</button>
-          <div class="group"><label>分组</label><input value="② 角色卡"></div>
+          <div class="group"><label>分组</label><input value="② 角色设定"></div>
           <button class="btn icon" aria-label="上移">↑</button><button class="btn icon" aria-label="下移">↓</button>
           <span class="spacer"></span><button class="btn danger">删除</button>
         </div>
@@ -192,7 +192,7 @@ table.spec td code{font-size:11.5px}
     <div class="card">
       <div class="kicker">Edit（点编辑之后）</div>
       <div class="node">
-        <div class="node-head"><span class="node-kind">record</span><span class="node-title">沈知微 角色卡</span><span class="pill accent">编辑中</span></div>
+        <div class="node-head"><span class="node-kind">record</span><span class="node-title">沈知微 角色设定</span><span class="pill accent">编辑中</span></div>
         <div class="node-body">
           <div class="mode-row"><button class="btn primary small">保存</button><button class="btn small">取消</button></div>
           <div class="field"><div class="field-label">一句话</div><div class="field-box ta">十九岁，抱着一只旧皮箱独自过河北上。</div></div>
@@ -219,7 +219,7 @@ table.spec td code{font-size:11.5px}
         <div class="action-bar">
           <button class="btn primary">重生成</button><button class="btn">替换图片</button><button class="btn">AI 修改</button><button class="btn">入库</button>
           <span class="divider"></span>
-          <div class="group"><label>分组</label><input value="② 角色卡"></div>
+          <div class="group"><label>分组</label><input value="② 角色设定"></div>
           <button class="btn icon" aria-label="上移">↑</button><button class="btn icon" aria-label="下移">↓</button>
           <span class="spacer"></span><button class="btn danger">删除</button>
         </div>
@@ -289,7 +289,7 @@ table.spec td code{font-size:11.5px}
         <h3>固定顺序</h3>
         <p class="small muted"><code>生成/重生成</code> · <code>替换图片</code> · <code>AI 修改</code> · <code>入库</code> | 分组输入 · <code>↑</code> <code>↓</code> … <code>删除</code></p>
         <p class="small muted">按钮高度：模式栏 28px / 操作栏 30px；图标按钮 30×30；间距 8px；删除永远最右。</p>
-        <div class="callout" style="margin-top:12px"><b>AI 修改：</b>先收修改意见，再交给 AI；text/record/table/stage/character 和 image/video 都显示（image/video 只改提示词，不自动重生成）；page 不显示。</div>
+        <div class="callout" style="margin-top:12px"><b>AI 修改：</b>先收修改意见，再交给 AI；text/record/table/stage/character 和 image/video 都显示（image/video 只改提示词，不自动重生成）；page 不显示。参考图集另有 <b>重建</b>：交给 AI 跑 character-refs。</div>
         <div class="callout" style="margin-top:12px"><b>删除 = 默认软删除：</b>普通节点点删除 → 移入「回收站」，可恢复；回收站里的节点再点删除 → 二次确认后彻底删除。回收站提供「恢复」按钮。</div>
       </div>
       <div>

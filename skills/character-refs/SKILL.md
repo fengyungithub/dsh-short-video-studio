@@ -187,7 +187,7 @@ node {baseDir}/scripts/character-refs.mjs gen <asset.json> detail-neck --model c
 门里「背景够白」对全身图查四边，对大头照只查上边和两侧上半段（身体本来就顶到下边），细节图跳过并明说。
 **门查不了长相、角度、取景**——出完一定要看图，这几项靠眼睛。
 
-**画布**（每个角色一个「参考图集」节点，**不并进 cast 角色卡**）：
+**画布**（每个角色一个「参考图集」节点，**不并进 cast 角色设定**）：
 
 ```bash
 node {baseDir}/scripts/plan.mjs <角色>/asset.json --out <角色>/canvas-plan.json
@@ -199,7 +199,9 @@ canvas_apply({ planPath: '<角色>/canvas-plan.json' })
 canvas_get({})   // 断言：② 角色图 分组里 1 个 record，标题「<角色名> 参考图集」
 ```
 
-- cast 卡（novel-characters）是文字设定；本节点是参考图集（`mediaList` 当前版本 + `catalog` 版本目录），两者按 `meta.character` 关联，**存储不合并**。
+- cast 卡（novel-characters）是角色设定（文字 + 设定图）；本节点是参考图集（`mediaList` 当前版本 + `catalog` 版本目录 + 可编辑的 layers），两者按 `meta.character` 关联，**存储不合并**。
+- 画布里可以**编辑 layers**（写回 asset.json），也可以点 **`重建`** 把重出任务交给 AI 跑本 skill 的 `check/gen`；`views` 只读，不直接改生成的 prompt。
+- 从画布改过 layers 后，跑 `check/gen` 前先 `canvas_pull({ apply: true })` 回写 asset.json。
 - 重出/升档后重跑 plan：同一 key 原地更新，`values.views` 切到新版本，不产生新节点。
 - `views` 来自 `asset.json` 的 `outfits[].views[].current`；版本历史留在 `asset.json`，画布只展示当前版本。报告 `character-refs.html` 仍是独立文件，不作为画布节点。
 

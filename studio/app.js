@@ -2428,6 +2428,21 @@ import { markdownToHtml } from './markdown.js'
     if (actions) host.appendChild(actions)
   }
 
+  /** 参考图集「重建」：把重出任务交给 AI（character-refs 是独立出图管线，不在画布内直接跑）。 */
+  async function openRebuildDialog(node) {
+    const meta = node.params?.meta || {}
+    const assetJson = meta.assetJson || ''
+    if (!assetJson) { alertBox('这个节点没有 assetJson，无法重建'); return }
+    const yes = await confirmBox('重建「' + (node.title || node.id) + '」？\n会按当前设定重出过期/缺失视图；锚点未确认时会先停下等你确认。不会改 cast 角色设定卡。')
+    if (!yes) return
+    askAi('重建角色参考图集：' + assetJson + '（' + (meta.character || node.title || '') + '）。\n'
+      + '步骤：\n'
+      + '1) 先跑 character-refs check ' + assetJson + '，列出过期/缺失。\n'
+      + '2) 按当前 layers/outfit 重出过期或缺失的视图；锚点没确认时先出锚点并停下等确认。\n'
+      + '3) 重出完成后跑 plan.mjs ' + assetJson + ' --out <同目录>/canvas-plan.json，并 canvas_apply 回本节点。\n'
+      + '参考图集和 cast 角色设定是两个节点，不要合并。')
+  }
+
   function openNodeDetail(node, promptIndex) {
     const prompt = promptForNode(node, promptIndex)
     const dlg = openDialog(node.title || '(无标题)')
@@ -2667,6 +2682,17 @@ import { markdownToHtml } from './markdown.js'
         : '让 AI 按修改意见编辑本节点'
       aiBtn.onclick = () => openAiModifyDialog(node)
       actions.appendChild(aiBtn)
+    }
+
+    // ②b 参考图集重建（交给 AI 跑 character-refs 管线）
+    if (node.kind === 'record' && node.params?.meta?.assetJson) {
+      const rebuild = document.createElement('button')
+      rebuild.className = 'btn'
+      rebuild.type = 'button'
+      rebuild.textContent = '重建'
+      rebuild.title = '按当前设定重出参考图（交给 AI 执行 character-refs）'
+      rebuild.onclick = () => openRebuildDialog(node)
+      actions.appendChild(rebuild)
     }
 
     // ③ 入库（只对可登记为资产的 kind）

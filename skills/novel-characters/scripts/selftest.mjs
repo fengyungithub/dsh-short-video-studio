@@ -502,7 +502,7 @@ eq(round.source, '渡口', '导出带书名');
 eq(round.lang, 'zh', '导出带语言');
 eq(round.summary, DOC.summary, '导出带故事摘要');
 eq(round.characters.length, CAST.length, '导出带全部角色');
-eq(JSON.stringify(round.characters), JSON.stringify(CAST), '角色卡原样导出，没有丢字段');
+eq(JSON.stringify(round.characters), JSON.stringify(CAST), '角色设定原样导出，没有丢字段');
 eq(validateCast(round.characters, SOURCE, 'zh').length, 0, '导出的数据能直接喂回 validate 并通过');
 
 // ⚠️ 正文里一个 </script 就能把数据块提前截断
@@ -869,11 +869,11 @@ ok(/blob\.type !== 'image\/png'/.test(sheetHtml), '非 PNG 先转码——Safari
   ok(!/"_fromAsset"|"kind": "character"/.test(raw), 'canvas.json 不保留 character kind / _fromAsset');
 
   const cardSpec = CANVAS.nodes.find((n) => n.id === 'character-card');
-  eq(cardSpec.kind, 'record', 'canvas.json 的角色卡是 record');
-  eq(cardSpec.step, 'Step 6', '角色卡归属 Step 6（第二趟出卡）');
+  eq(cardSpec.kind, 'record', 'canvas.json 的角色设定是 record');
+  eq(cardSpec.step, 'Step 6', '角色设定归属 Step 6（第二趟出卡）');
   eq(cardSpec.key, 'cast:characters[{{i}}]', 'canvas.json 的 key 模板与 plan.mjs 同形');
-  eq(cardSpec.title, '{{name}} 角色卡', 'canvas.json 的标题模板');
-  eq(cardSpec.group, '② 角色卡', 'canvas.json 的角色卡分组');
+  eq(cardSpec.title, '{{name}} 角色设定', 'canvas.json 的标题模板');
+  eq(cardSpec.group, '② 角色设定', 'canvas.json 的角色设定分组');
   ok(cardSpec.fields.map((f) => f.key).join(',') === characterFields().map((f) => f.key).join(','), 'canvas.json 字段 schema 与 plan.mjs 逐项同序');
 
   const pageSpec = CANVAS.nodes.find((n) => n.id === 'page');
@@ -902,31 +902,31 @@ ok(/blob\.type !== 'image\/png'/.test(sheetHtml), '非 PNG 先转码——Safari
   eq(plan.skill, 'novel-characters', 'plan 声明 skill 名');
   eq(plan.dataset.name, 'cast', 'plan 数据集名是 cast');
   eq(plan.dataset.path, 'out/渡口-cast.json', 'plan 数据集路径原样透传（正斜杠）');
-  eq(plan.groupOrder.join('|'), '② 角色卡|② 角色表报告', '分组展示顺序');
+  eq(plan.groupOrder.join('|'), '② 角色设定|② 角色设定报告', '分组展示顺序');
   eq(plan.nodes.length, CAST.length + 1, '节点数 = 角色数 + 1 个报告页');
   eq(forms.length, CAST.length, '每个角色一个 record 节点');
   eq(pages.length, 1, 'page 节点恰好一个——找不到 HTML 也不许丢');
   eq(new Set(plan.nodes.map((n) => n.key)).size, plan.nodes.length, 'plan 的 key 全唯一');
 
   const first = forms[0];
-  eq(first.key, 'cast:characters[0]', '角色卡 key 用数组下标');
-  eq(first.title, '沈知微 角色卡', '角色卡标题 = 角色名 + 角色卡');
-  eq(first.group, '② 角色卡', '角色卡分组');
-  eq(first.layout, 'default', '角色卡布局是 default（单列，不像分镜段卡要左右分栏）');
-  eq(first.source.path, 'characters[0]', '角色卡 source 坐标指向该角色');
+  eq(first.key, 'cast:characters[0]', '角色设定 key 用数组下标');
+  eq(first.title, '沈知微 角色设定', '角色设定标题 = 角色名 + 角色设定');
+  eq(first.group, '② 角色设定', '角色设定分组');
+  eq(first.layout, 'default', '角色设定布局是 default（单列，不像分镜段卡要左右分栏）');
+  eq(first.source.path, 'characters[0]', '角色设定 source 坐标指向该角色');
   eq(first.meta.character, '沈知微', 'meta 带角色名');
   eq(first.meta.slug, slug('沈知微'), 'meta 带文件名词干');
   eq(first.meta.importance, 'protagonist', 'meta 带分档');
   eq(first.meta.aliases.join(','), '姑娘', 'meta 带别名');
   eq(
     first.fields.map((f) => f.key).join(','),
-    'oneLiner,persona.appearance,persona.temperament,voice.prompt,image.prompt,persona.personality,importance',
-    '角色卡字段齐全且有序',
+    'oneLiner,persona.appearance,persona.temperament,voice.prompt,image.prompt,image.sheet,sheet,persona.personality,importance',
+    '角色设定字段齐全且有序',
   );
 
   // 五个可编辑字段：人审时改的就是这些，values 必须逐值取自数据
-  const EDITABLE = ['oneLiner', 'persona.appearance', 'persona.temperament', 'voice.prompt', 'image.prompt'];
-  eq(first.fields.filter((f) => f.editable).map((f) => f.key).join(','), EDITABLE.join(','), '只有五个字段可编辑');
+  const EDITABLE = ['oneLiner', 'persona.appearance', 'persona.temperament', 'voice.prompt', 'image.prompt', 'image.sheet'];
+  eq(first.fields.filter((f) => f.editable).map((f) => f.key).join(','), EDITABLE.join(','), '只有六个字段可编辑');
   for (const k of EDITABLE) {
     const segs = k.split('.');
     const want = segs.reduce((o, x) => o[x], CAST[0]);
@@ -936,6 +936,8 @@ ok(/blob\.type !== 'image\/png'/.test(sheetHtml), '非 PNG 先转码——Safari
   eq(first.fields.find((f) => f.key === 'persona.appearance').type, 'markdown', '画像用 markdown（多段）');
   eq(first.fields.find((f) => f.key === 'persona.appearance').rows, 6, '画像 6 行');
   eq(first.fields.find((f) => f.key === 'image.prompt').rows, 8, '形象提示词 8 行');
+  eq(first.fields.find((f) => f.key === 'image.sheet').rows, 8, '设定图提示词 8 行');
+  eq(first.fields.find((f) => f.key === 'sheet').type, 'media', '设定图是 media 字段');
   eq(first.fields.find((f) => f.key === 'oneLiner').type, 'text', '一句话是 text');
 
   // 性格关键词：只读列表，行模板固定（不展开成节点）
@@ -949,17 +951,17 @@ ok(/blob\.type !== 'image\/png'/.test(sheetHtml), '非 PNG 先转码——Safari
   const imp = first.fields.find((f) => f.key === 'importance');
   eq(imp.type, 'derived', '分档是 derived');
   ok(!('path' in imp), 'derived 字段没有 path');
-  eq(first.derived.importance, CAST[0].importance, 'derived.importance 取自角色卡');
+  eq(first.derived.importance, CAST[0].importance, 'derived.importance 取自角色设定');
   eq(forms[3].derived.importance, 'supporting', '配角分档照样带出来');
 
   // page：默认留 globs，--html 时写 page.file
   const page = plan.nodes[plan.nodes.length - 1];
   eq(page.key, 'cast:page', '报告节点 key 固定');
-  eq(page.title, '② 角色表报告', '报告节点标题');
-  eq(page.group, '② 角色表报告', '报告独立分组（与角色卡分开）');
+  eq(page.title, '② 角色设定报告', '报告节点标题');
+  eq(page.group, '② 角色设定报告', '报告独立分组（与角色设定分开）');
   eq(page.page.height, 1100, '报告嵌入高度 1100');
   ok(Array.isArray(page.page.globs) && page.page.globs.length === 2, '不给 --html 时保留 globs');
-  eq(page.page.optional, true, 'Step 6 的 page 是 optional（报告还没生成也能投影角色卡）');
+  eq(page.page.optional, true, 'Step 6 的 page 是 optional（报告还没生成也能投影角色设定）');
   const withHtml = buildPlan(CAST_DOC, { ...opts, htmlPath: 'out/report.html' });
   eq(withHtml.nodes[withHtml.nodes.length - 1].page.file, 'out/report.html', '给了 --html 时写 page.file');
   eq(withHtml.nodes[withHtml.nodes.length - 1].page.optional, undefined, '给了 --html 后 page 不再是 optional（缺文件即硬错误）');
@@ -977,7 +979,7 @@ ok(/blob\.type !== 'image\/png'/.test(sheetHtml), '非 PNG 先转码——Safari
   eq(validatePlanAgainst(thin, thinPlan).length, 0, '跳过缺失字段的 plan 仍与数据对账通过');
   const empty = cloneDoc();
   empty.characters[1].name = '  ';
-  eq(buildPlan(empty, opts).nodes[1].title, '角色 2 角色卡', '无名角色标题兜底（不是「 角色卡」）');
+  eq(buildPlan(empty, opts).nodes[1].title, '角色 2 角色设定', '无名角色标题兜底（不是「 角色设定」）');
 
   // 校验器：干净 plan 无错，坏 plan 逐项拦得住
   eq(validatePlan(plan).length, 0, '样例 plan 校验通过');
@@ -999,13 +1001,13 @@ ok(/blob\.type !== 'image\/png'/.test(sheetHtml), '非 PNG 先转码——Safari
   ok(validatePlanAgainst(CAST_DOC, badVal).some((e) => e.includes('values.oneLiner')), 'values 与数据不一致 → 数据对账拦');
   const badTitle = buildPlan(cloneDoc(), opts);
   badTitle.nodes[0].title = '沈知微';
-  ok(validatePlanAgainst(CAST_DOC, badTitle).some((e) => e.includes('标题')), '标题没带「角色卡」→ 数据对账拦');
+  ok(validatePlanAgainst(CAST_DOC, badTitle).some((e) => e.includes('标题')), '标题没带「角色设定」→ 数据对账拦');
   const badImp = buildPlan(cloneDoc(), opts);
   badImp.nodes[0].derived.importance = 'minor';
   ok(validatePlanAgainst(CAST_DOC, badImp).some((e) => e.includes('derived.importance')), '派生分档与数据不一致 → 数据对账拦');
   const shortPlan = buildPlan(cloneDoc(), opts);
   shortPlan.nodes = shortPlan.nodes.filter((n) => n.key !== 'cast:characters[1]');
-  ok(validatePlanAgainst(CAST_DOC, shortPlan).some((e) => e.includes('角色卡数')), '少一张卡 → 数据对账拦');
+  ok(validatePlanAgainst(CAST_DOC, shortPlan).some((e) => e.includes('角色设定数')), '少一张卡 → 数据对账拦');
   throws(() => buildPlan(null, opts), /必须是 JSON 对象/, '非对象 cast 抛错');
   throws(() => buildPlan({}, opts), /characters/, '缺 characters 数组抛错');
   throws(() => buildPlan(CAST_DOC, {}), /dataset\.path/, '缺 datasetPath 抛错');

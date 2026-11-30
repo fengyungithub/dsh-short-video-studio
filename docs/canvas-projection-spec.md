@@ -15,9 +15,9 @@
 ## ② novel-characters + character-refs（**两个节点**，早期稿的「合并成一卡」作废）
 | 节点 | 数量 | 内容 | 可改 |
 |---|---|---|---|
-| 角色卡（cast） | 每角色 1 | 一句话 + 外貌散文 + 气质 + 音色提示词 + 出图提示词 | ✅ 文字字段 |
-| 参考图集（character-refs） | 每角色 1（plan 已实现，待跑 asset） | `front-full` 锚点 + face/side/back/细节视图；每张图带版本、确认、过期状态 | 只读 + 单独的 gen/confirm |
-| 角色表报告 | 1 | 嵌入 `cast-report.html` | 只读 |
+| 角色设定（cast） | 每角色 1 | 一句话 + 外貌散文 + 气质 + 音色提示词 + 单张形象提示词 + 设定图提示词 + 设定图 media | ✅ 文字字段；设定图只读 |
+| 参考图集（character-refs） | 每角色 1（plan 已实现，待跑 asset） | `front-full` 锚点 + face/side/back/细节视图；每张图带版本、确认、过期状态 | layers 可编辑回写 asset.json；重建交给 character-refs |
+| 角色设定报告 | 1 | 嵌入 `cast-report.html` | 只读 |
 
 - **skill 定义是两份产物**：`novel-characters` 明确「本 skill 不出图」，`image.sheet` 只是下游版面指令；`character-refs` 有自己的 `asset.json` + PNG + 视图/版本/确认。
 - 两张节点按 `meta.character` 关联；只有 character-refs 真的消费 cast 文字/提示词时才加 `dependsOn`。
@@ -60,7 +60,7 @@
 | 层 | 节点 |
 |---|---|
 | ① outline | 1 + 6 = **7** |
-| ② 角色卡（cast） | 4 + 1 = **5**（参考图集另 4 个，待落地） |
+| ② 角色设定（cast） | 4 + 1 = **5**（参考图集另 4 个，待落地） |
 | ③ art | 3 + 2 + 1 = **6** |
 | ④ script | 9 + 1 = **10** |
 | ⑤ staging | 9 = **9** |

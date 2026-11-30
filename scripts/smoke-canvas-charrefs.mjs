@@ -39,6 +39,13 @@ const writeAsset = (current = 2) => {
   if (current >= 3) versions.push({ v: 3, file: 'default/front-full.v3.png', confirmed: true })
   writeFileSync(assetPath, JSON.stringify({
     name: '阿禾', lang: 'zh',
+    layers: {
+      face: { en: 'Round face, dark eyes' },
+      hair: { en: 'Black hair in a braid' },
+      build: { en: 'Slight build' },
+      skin: { en: 'Young skin' },
+      backCue: { en: 'Braid down the back' },
+    },
     outfits: { default: { label: { zh: '常态 · 采茶装' }, views: {
       'front-full': { current, versions },
       'face-front': { current: 1, versions: [{ v: 1, file: 'default/face-front.v1.png', confirmed: true }] },
@@ -75,7 +82,8 @@ console.log('# 1 asset.json → 1 个参考图集 record')
   ok(p.nodes.length === 1, '只有参考图集节点，没有额外 media 节点')
   ok(n.kind === 'record' && n.params.layout === 'gallery', 'record + gallery')
   ok(n.params.meta.character === '阿禾', 'meta.character 关联 cast')
-  ok(n.params.source === undefined, '无 JSON source（asset.json 只读展示）')
+  ok(n.params.source?.path === 'layers', 'source 指向 asset.json 的 layers（可编辑设定层）')
+  ok(n.params.fields.some((f) => f.key === 'layers.face' && f.editable === true), '设定层字段可编辑')
   ok(n.params.fields.some((f) => f.key === 'views' && f.type === 'mediaList'), 'views 是 mediaList')
   ok(n.params.values.views.length === 2, '2 个当前视图')
   ok(n.params.values.views.find((v) => v.view === 'front-full').file.includes('front-full.v2.png'), '当前版本 = v2')

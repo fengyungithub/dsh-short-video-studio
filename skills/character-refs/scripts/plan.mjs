@@ -88,7 +88,13 @@ export function buildPlan(asset, opts = {}) {
       layout: 'gallery',
       title: `${name} 参考图集`,
       group: GROUP,
+      source: { path: 'layers' },
       fields: [
+        { key: 'layers.face', label: '脸型五官', type: 'markdown', path: 'face.en', editable: true, rows: 4 },
+        { key: 'layers.hair', label: '发型', type: 'markdown', path: 'hair.en', editable: true, rows: 3 },
+        { key: 'layers.build', label: '身形体态', type: 'markdown', path: 'build.en', editable: true, rows: 3 },
+        { key: 'layers.skin', label: '皮肤', type: 'markdown', path: 'skin.en', editable: true, rows: 3 },
+        { key: 'layers.backCue', label: '背面线索', type: 'markdown', path: 'backCue.en', editable: true, rows: 3 },
         { key: 'views', label: '参考图（当前版本）', type: 'mediaList', editable: false },
         {
           key: 'catalog', label: '视图与版本', type: 'list', editable: false,
@@ -96,7 +102,14 @@ export function buildPlan(asset, opts = {}) {
         },
         { key: 'viewCount', label: '视图数', type: 'derived', editable: false, derive: 'views.length' },
       ],
-      values: { views, catalog },
+      values: {
+        'layers.face': asset.layers?.face?.en || '',
+        'layers.hair': asset.layers?.hair?.en || '',
+        'layers.build': asset.layers?.build?.en || '',
+        'layers.skin': asset.layers?.skin?.en || '',
+        'layers.backCue': asset.layers?.backCue?.en || '',
+        views, catalog,
+      },
       derived: { viewCount: views.length, outfitCount: new Set(views.map((v) => v.outfit)).size },
       meta: {
         character: name,

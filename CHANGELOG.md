@@ -5,6 +5,15 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 角色设定内嵌设定图；参考图集可编辑/重建
+
+- cast 卡改名 **角色设定**（标题/分组/报告），不再叫「角色卡」。
+- 角色设定卡增加 `image.sheet` 提示词 + `sheet` media 槽位：同目录 `images/<slug>-sheet.png` 存在时自动内嵌；prompt 与 media 同卡。
+- 参考图集 plan 增加 `source: layers`：face/hair/build/skin/backCue 可在画布编辑并写回 `asset.json`；views/catalog 仍只读。
+- 参考图集新增「重建」动作：交给 AI 跑 character-refs（check → gen → 重跑 plan），不把参考图集并进角色设定。
+- `canvas_apply` 不再写入 undefined values，修复带空 media 槽位的 plan 重投被误判为 updated。
+- UI 资源 v21。
+
 ### Unreleased — 只读 record 不挂编辑/AI 修改
 
 - 参考图集这类 record 全是 mediaList/list/derived，没有可编辑字段：不再显示「编辑」，也不显示「AI 修改」。

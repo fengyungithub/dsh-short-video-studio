@@ -26,8 +26,8 @@ import { slug } from './novel-characters.mjs';
 export const PLAN_SCHEMA_VERSION = 1;
 export const SKILL_NAME = 'novel-characters';
 
-export const GROUP_CARD = '② 角色卡';
-export const GROUP_PAGE = '② 角色表报告';
+export const GROUP_CARD = '② 角色设定';
+export const GROUP_PAGE = '② 角色设定报告';
 export const GROUP_ORDER = [GROUP_CARD, GROUP_PAGE];
 
 /** 报告节点的查找 globs（相对输出目录 / 其 reports/ 子目录）。 */
@@ -38,7 +38,7 @@ export const PAGE_HEIGHT = 1100;
 export const FIELD_TYPES = ['text', 'markdown', 'number', 'select', 'toggle', 'lines', 'list', 'media', 'mediaList', 'derived', 'json'];
 
 /**
- * 角色卡字段 schema。顺序即渲染顺序：
+ * 角色设定字段 schema。顺序即渲染顺序：
  *   五个可编辑字段（人审时改的就是这些：一句话 / 画像 / 气质 / 音色提示词 / 形象提示词）
  *   → 只读的性格关键词 → 只读的分档。
  *
@@ -59,7 +59,9 @@ export function characterFields() {
     { key: 'persona.appearance', label: '人物画像（外形）', type: 'markdown', path: 'persona.appearance', editable: true, rows: 6 },
     { key: 'persona.temperament', label: '性情气质', type: 'markdown', path: 'persona.temperament', editable: true, rows: 4 },
     { key: 'voice.prompt', label: '音色提示词（英文）', type: 'markdown', path: 'voice.prompt', editable: true, rows: 4 },
-    { key: 'image.prompt', label: '形象提示词（英文）', type: 'markdown', path: 'image.prompt', editable: true, rows: 8 },
+    { key: 'image.prompt', label: '单张形象提示词（英文）', type: 'markdown', path: 'image.prompt', editable: true, rows: 8 },
+    { key: 'image.sheet', label: '设定图提示词（英文，16:9）', type: 'markdown', path: 'image.sheet', editable: true, rows: 8 },
+    { key: 'sheet', label: '设定图', type: 'media', editable: false, path: null },
     {
       key: 'persona.personality',
       label: '性格关键词（只读）',
@@ -72,7 +74,7 @@ export function characterFields() {
   ];
 }
 
-export const EDITABLE_FIELDS = ['oneLiner', 'persona.appearance', 'persona.temperament', 'voice.prompt', 'image.prompt'];
+export const EDITABLE_FIELDS = ['oneLiner', 'persona.appearance', 'persona.temperament', 'voice.prompt', 'image.prompt', 'image.sheet'];
 /** 每张卡都必须有的只读字段（分档）；列表按数据有无出现。 */
 export const REQUIRED_FIELD_KEYS = ['importance'];
 
@@ -124,13 +126,14 @@ function fieldsFor(character) {
   const c = character && typeof character === 'object' ? character : {};
   return characterFields().filter((f) => {
     if (f.type === 'derived') return hasPath(c, 'importance');
+    if (f.type === 'media' || f.type === 'mediaList') return true;
     if (!hasPath(c, f.path)) return false;
     if (f.type === 'list') return Array.isArray(readPath(c, f.path));
     return true;
   });
 }
 
-/** 角色显示名：空名兜底 `角色 <序号>`，至少卡片标题不会变成「 角色卡」。 */
+/** 角色显示名：空名兜底 `角色 <序号>`，至少卡片标题不会变成「 角色设定」。 */
 function displayNameOf(c, index) {
   const name = str(c?.name).trim();
   return name || `角色 ${index + 1}`;
@@ -161,19 +164,22 @@ export function buildPlan(cast, opts = {}) {
   const nodes = [];
   for (const [i, c] of cast.characters.entries()) {
     if (!c || typeof c !== 'object' || Array.isArray(c)) {
-      throw new Error(`characters[${i}] 不是对象（角色卡缺失，先修 cast.json 再投影）`);
+      throw new Error(`characters[${i}] 不是对象（角色设定缺失，先修 cast.json 再投影）`);
     }
     const name = displayNameOf(c, i);
-    const fields = fieldsFor(c);
+    let fields = fieldsFor(c);
     const values = {};
     for (const f of fields) if (f.editable) values[f.key] = str(readPath(c, f.path));
+    // 设定图内嵌：同目录 images/<slug>-sheet.png 存在就把路径写进 media 字段（提示词与图同卡）
+    const sheetAbs = resolve(dirname(resolve(dsPath)), 'images', slug(name) + '-sheet.png');
+    if (existsSync(sheetAbs)) values.sheet = relToCwd(sheetAbs);
     const derived = {};
     if (fields.some((f) => f.key === 'importance')) derived.importance = str(c.importance);
     nodes.push({
       key: `cast:characters[${i}]`,
       kind: 'record',
       layout: 'default',
-      title: `${name} 角色卡`,
+      title: `${name} 角色设定`,
       group: GROUP_CARD,
       source: { path: `characters[${i}]` },
       fields,
@@ -192,7 +198,7 @@ export function buildPlan(cast, opts = {}) {
   //
   // `optional` 的语义是「**这一版 plan 允许报告还没生成**」，不是「可以没有报告节点」：
   //   · Step 6（还没 render）：只给 globs + optional —— 报告不存在时 canvas_apply 记一条
-  //     warning 并跳过该节点，**角色卡照常投影**（否则整次 apply 会被一份还没生成的报告搞失败）；
+  //     warning 并跳过该节点，**角色设定照常投影**（否则整次 apply 会被一份还没生成的报告搞失败）；
   //   · Step 8（render 完）：给 --html 写 page.file，**不设 optional** —— 文件缺失就是硬错误。
   const page = htmlPath
     ? { file: relToCwd(htmlPath), height: PAGE_HEIGHT }
@@ -261,7 +267,7 @@ export function validatePlan(plan) {
         else if (fkeys.has(fk)) errors.push(`${fat} key 重复：${fk}`);
         else fkeys.add(fk);
         if (!FIELD_TYPES.includes(str(f.type))) errors.push(`${fat}（${fk}）字段类型不支持：${f.type}`);
-        if (f.type !== 'derived' && !str(f.path).trim()) errors.push(`${fat}（${fk}）缺 path`);
+        if (!['derived', 'media', 'mediaList'].includes(String(f.type)) && !str(f.path).trim()) errors.push(`${fat}（${fk}）缺 path`);
         if (f.type === 'derived') {
           if (!str(f.derive).trim()) errors.push(`${fat}（${fk}）缺 derive`);
           derivedKeys.add(fk);
@@ -299,7 +305,7 @@ export function validatePlan(plan) {
       errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 record / page）`);
     }
   }
-  if (!forms) errors.push('没有任何 record 节点（角色卡）');
+  if (!forms) errors.push('没有任何 record 节点（角色设定）');
   if (pages !== 1) errors.push(`page 节点必须恰好 1 个（当前 ${pages}）`);
   return errors;
 }
@@ -309,7 +315,7 @@ export function validatePlan(plan) {
  *   · 每个字段的 path 必须能在该角色里取到（否则 canvas_apply 直接失败）；
  *   · 数据里真实存在的可编辑字段必须都声明（否则人改了没处回写）；
  *   · values / derived.importance / 标题 / meta 与数据逐值一致；
- *   · 角色卡数 === 角色数（一个角色一张卡，不多不少）。
+ *   · 角色设定数 === 角色数（一个角色一张卡，不多不少）。
  */
 export function validatePlanAgainst(cast, plan) {
   const errors = [];
@@ -324,6 +330,7 @@ export function validatePlanAgainst(cast, plan) {
     const fields = Array.isArray(n.fields) ? n.fields : [];
     for (const f of fields) {
       if (f.type === 'derived') continue;
+      if (f.type === 'media' || f.type === 'mediaList') continue;
       if (!hasPath(c, f.path)) {
         errors.push(`${n.key} 字段 ${f.key} 的 path「${f.path}」在数据里取不到（canvas_apply 会失败）`);
       }
@@ -332,11 +339,12 @@ export function validatePlanAgainst(cast, plan) {
       if (!hasPath(c, k)) continue;
       if (!fields.some((f) => f.key === k)) errors.push(`${n.key} 漏声明字段 ${k}（数据里有，fields 里没有）`);
     }
-    const wantTitle = `${displayNameOf(c, Number(m[1]))} 角色卡`;
+    const wantTitle = `${displayNameOf(c, Number(m[1]))} 角色设定`;
     if (str(n.title) !== wantTitle) errors.push(`${n.key} 标题「${n.title}」与角色名对不上（应为「${wantTitle}」）`);
     if (str(n.meta?.character) !== displayNameOf(c, Number(m[1]))) errors.push(`${n.key} meta.character 与角色名不一致`);
     for (const f of fields) {
       if (f.editable !== true) continue;
+      if (f.type === 'media' || f.type === 'mediaList') continue;
       if (n.values?.[f.key] !== str(readPath(c, f.path))) errors.push(`${n.key} values.${f.key} 与数据不一致`);
     }
     const impField = fields.find((f) => f.key === 'importance');
@@ -345,7 +353,7 @@ export function validatePlanAgainst(cast, plan) {
     }
   }
   const forms = (plan?.nodes || []).filter((n) => n.kind === 'record').length;
-  if (forms !== characters.length) errors.push(`角色卡数 ${forms} 与 cast 角色数 ${characters.length} 不一致`);
+  if (forms !== characters.length) errors.push(`角色设定数 ${forms} 与 cast 角色数 ${characters.length} 不一致`);
   return errors;
 }
 
@@ -415,9 +423,9 @@ function main(argv) {
   const forms = plan.nodes.filter((n) => n.kind === 'record');
   const page = plan.nodes.find((n) => n.kind === 'page');
   const lines = [
-    `✓ ${plan.nodes.length} 个节点（${forms.length} 张角色卡 + 1 个角色表报告页）→ ${args.out}`,
+    `✓ ${plan.nodes.length} 个节点（${forms.length} 张角色设定 + 1 个角色设定报告页）→ ${args.out}`,
     `  dataset：${plan.dataset.name} → ${plan.dataset.path}`,
-    `  角色卡标题：${forms[0]?.title || '—'}${forms.length > 1 ? ` … ${forms[forms.length - 1].title}` : ''}`,
+    `  角色设定标题：${forms[0]?.title || '—'}${forms.length > 1 ? ` … ${forms[forms.length - 1].title}` : ''}`,
     page.page.file
       ? `  报告页：${page.page.file}`
       : `  报告页：globs ${page.page.globs.join(' / ')}（optional——Step 8 render 后用 --html 重跑补上）`,

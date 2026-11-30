@@ -25,7 +25,7 @@
 |---|---|---|---|
 | `text` | 单段正文 | `inline` | 简报、说明、审核意见；正文就是唯一字段 |
 | `table` | 表格 | `inline` | 镜头表、汇总表；单元格编辑第二期 |
-| `record` | 结构化记录（fields + values） | `form` | 角色卡、场景卡、道具卡、分集梗概、场次卡、段卡 |
+| `record` | 结构化记录（fields + values） | `form` | 角色设定、场景卡、道具卡、分集梗概、场次卡、段卡 |
 | `image` | 图片产物 | 只读 + 提示词 | 角色图、分镜图、参考图 |
 | `video` | 视频产物 | 只读 + 提示词 | 片段、转场、成片 |
 | `audio` | 音频产物 | 只读 + 提示词 | BGM、声线参考 |
@@ -138,7 +138,7 @@ sources          → concat
 | 一段 + 段内 2–4 个切 | 合并（cuts 是 list 字段） | 一次视频生成，切只服务这一段 |
 | 一场剧本 + 它的节拍流 | 合并（flow 是 json 字段） | 一个场次审阅单元 |
 | 一个角色 + 外貌/音色/提示词 | 合并（record 字段） | 同一角色设定 |
-| 一个角色 + 定妆图 | **默认两个节点**：cast 角色卡 + character-refs 参考图集；只有「总览视图」可组合展示，存储不合并 | 两个 skill 产的是两份独立产物，生命周期/版本/确认都不同 |
+| 一个角色 + 设定图 + 参考图集 | **两个节点**：cast 角色设定（内嵌设定图 media）+ character-refs 参考图集；设定图属于角色设定，参考图集独立 | 设定图的 prompt/media 同卡；参考图集有独立版本/锚点/确认 |
 | 角色图作为独立资产/多版本 | 可独立 `image` 节点 + `assetId` | 需要单独入库/复用/重生成 |
 | 一份分镜报告 | 独立 `page` | 只读聚合，整体交付 |
 | 镜头表 | 独立 `table` | 聚合审阅，不能替代单段卡 |
@@ -155,10 +155,10 @@ sources          → concat
 
 | skill | 产物 | 本质 |
 |---|---|---|
-| `novel-characters` | `cast.json` + 角色表报告 | **文字角色设定**；SKILL.md 明确「本 skill 不出图」，`image.sheet` 只是给下游的版面指令，`images/` 目录不写 |
-| `character-refs` | `asset.json` + 一组 PNG + 报告 | **角色参考图集**；有 `front-full` 锚点、`face-front`/`side-full`/`back-full`/细节图，每张图有版本（重出只追加）、锚点确认、文字/画风指纹过期判定 |
+| `novel-characters` | `cast.json` + 角色设定报告 | **角色身份设定 + 设定图槽位**；`image.prompt`/`image.sheet` 是设定图产物指令，`images/<slug>-sheet.png` 存在时内嵌为 media 字段 |
+| `character-refs` | `asset.json` + 一组 PNG + 报告 | **角色参考图集**；有 `front-full` 锚点、`face-front`/`side-full`/`back-full`/细节图，每张图有版本（重出只追加）、锚点确认、文字/画风指纹过期判定；layers 可在画布编辑并回写 asset.json |
 
-所以「角色卡」和「参考图集」**不是同一个数据对象**：
+所以「角色设定」和「参考图集」**不是同一个数据对象**：
 
 - cast 记录的是「这个人是谁、怎么描述、出图提示词怎么写」；
 - character-refs 记录的是「这个人的参考图集，每张图第几版、确认过没有、是否过期」。
@@ -203,10 +203,10 @@ sources          → concat
 ### 4.3 目标形态：两个节点 + 一条身份关联
 
 ```jsonc
-// 节点 A：cast 文字角色卡（novel-characters）
+// 节点 A：cast 角色设定（novel-characters）
 {
   "kind": "record",
-  "title": "沈知微 角色卡",
+  "title": "沈知微 角色设定",
   "params": {
     "editor": "form",
     "fields": [
@@ -260,7 +260,7 @@ cast 卡的 `image.prompt` 只是给 character-refs 的输入；改它会让 B �
 | 角色参考图集节点 | ✅ plan 已实现（`character-refs/scripts/plan.mjs`，每份 asset.json → 1 个 record + mediaList + 版本目录）；渡口还没有 asset.json，所以画布上暂无图集节点 | 跑 character-refs 出图后，对每份 asset.json 跑 plan + canvas_apply |
 | asset 引用 | ⚠️ 有 `assetId` 元数据，但生成图未自动入库 | 归属与资产库的边界待定 |
 
-**这就是现在画布上「角色卡 + 定妆图」并存的原因**，不是合并规则缺失，而是**归属/写回链路还没实现**。
+**现在画布是「角色设定（含设定图槽位）+ 参考图集」两个节点**：设定图 prompt/media 同卡，参考图集版本/锚点独立；不再有「定妆图」第三张卡。
 
 ---
 
