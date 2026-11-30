@@ -2615,12 +2615,6 @@ import { markdownToHtml } from './markdown.js'
     const body = document.createElement('div')
     body.className = 'node-body'
 
-    if (node.kind === 'character' && node.params?.data) {
-      appendCharacterCard(body, node)
-      card.appendChild(body)
-      appendNodeActions(card, node)
-      return card
-    }
 
     // 结构化实体：有 view.theme 时交给 skill 主题；否则走默认 entity 模板。
     const isForm = isEntityNode(node)

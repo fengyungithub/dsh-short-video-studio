@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "skill": "novel-staging",
   "dataset": "staging",
-  "note": "站位 → 画布**「站位」entity 节点**（kind=entity + layout=stage + template section stage）。**运行时执行者只有一个：scripts/plan.mjs 产 canvas-plan.json，插件 canvas_apply 投影**；本文件是人读契约 + lint 输入，插件不执行这里的模板，AI 也不手写节点。粒度：**每场一个 entity 站位卡**，上半是平面图（items 画矩形 + places 画小人，可拖），下半是站位文本（可改）。数据全部来自 staging.json —— items 从 locations[] 按 sceneId 匹配取矩形坐标，places 给人落在哪件东西上。**不出报告 page 节点**：站位卡本身就是画布上的报告；HTML 报告仍可按需生成，但不上画布（spec ⑤ 的节点数就是场数，样例《渡口》9 场 = 9 个节点）。",
+  "note": "站位 → 画布**「站位」entity 节点**（kind=entity + view.theme=novel-staging/stage）。**运行时执行者只有一个：scripts/plan.mjs 产 canvas-plan.json，插件 canvas_apply 投影**；本文件是人读契约 + lint 输入，插件不执行这里的模板，AI 也不手写节点。粒度：**每场一个 entity 站位卡**，上半是平面图（items 画矩形 + places 画小人，可拖），下半是站位文本（可改）。数据全部来自 staging.json —— items 从 locations[] 按 sceneId 匹配取矩形坐标，places 给人落在哪件东西上。**不出报告 page 节点**：站位卡本身就是画布上的报告；HTML 报告仍可按需生成，但不上画布（spec ⑤ 的节点数就是场数，样例《渡口》9 场 = 9 个节点）。",
   "plan": {
     "generator": "{baseDir}/scripts/plan.mjs",
     "cli": "node {baseDir}/scripts/plan.mjs <staging.json> --out <输出目录>/canvas-plan.json [--dataset <相对路径>]",

@@ -5,6 +5,15 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — P5/P6：删除 stage/character kind，收敛 7 种基础类型
+
+- `PUT_KINDS` 只剩 text/table/image/video/audio/page/entity。
+- canvas-plan / validatePutNode 删除 stage/character 复合分支。
+- 前端移除 character 专用分支；当前无 character 节点。
+- 文档去掉 stage/character kind 表项。
+- P7 回归：npm run smoke 182 项、preview 150 项通过。
+- UI 资源 v45。
+
 ### Unreleased — P4 staging 迁移到 skill theme
 
 - `novel-staging/theme.json` + `view/stage.js` + `view/stage.css`：拖动/点选/托盘/文本全部归 skill。

@@ -88,24 +88,6 @@ const PROJECT = {
       },
     },
     {
-      id: 'n-char', kind: 'character', title: '沈知微 角色卡', group: '角色', status: 'ready', order: 7,
-      params: {
-        data: {
-          name: '沈知微',
-          oneLiner: '十九岁，抱着一只旧皮箱独自过河北上。',
-          appearanceText: '身形单薄，习惯性地往内缩。梳两条长辫，辫梢系着褪色的红绳。',
-          layers: {
-            face: { text: '麦色的脸，圆脸，眉眼弯弯', source: 'stated' },
-            hair: { text: '一条粗辫盘在脑后', source: 'stated' },
-            build: { text: '身形单薄，站得结实挺直', source: 'inferred' },
-          },
-          voice: { timbre: '轻而带气声的年轻女声' },
-          views: [{ id: 'front-full', media: 'demo/scene.png', v: 1 }],
-          prompt: 'A slender nineteen-year-old Chinese girl of the 1930s…',
-        },
-      },
-    },
-    {
       id: 'n-form', kind: 'entity', title: 'E01-01 分镜段', group: '分镜', status: 'ready', order: 9,
       params: {
         key: 'storyboard:episodes[0].segments[0]', layout: 'segment',
@@ -751,26 +733,6 @@ try {
     ok('点选后出现 8 向朝向按钮', ctlDetail.facingBtns === 8, `实际 ${ctlDetail.facingBtns}`)
     ok('点选后可「移出：开场不在」', ctlDetail.hasOut, JSON.stringify(ctlDetail))
 
-    await openDetail(p, 'n-char')
-    const charInfo = await p.evaluate(() => {
-      const card = document.querySelector('.detail-dialog .node')
-      if (!card) return { missing: true }
-      return {
-        views: card.querySelectorAll('.char-view').length,
-        layers: card.querySelectorAll('.char-layer').length,
-        hasSrcTag: !!card.querySelector('.char-layer-src'),
-        hasAppearanceRo: !!card.querySelector('.char-appearance-ro'),
-        hasPrompt: !!card.querySelector('.char-prompt'),
-        emptyText: /（空）/.test(card.querySelector('.node-body')?.textContent || ''),
-      }
-    })
-    await closeDetail(p)
-    ok('角色卡渲染图组（不是退化成文本节点）', charInfo.views >= 1 && !charInfo.emptyText, JSON.stringify(charInfo))
-    ok('角色卡渲染分层字段', charInfo.layers >= 3, `实际 ${charInfo.layers}`)
-    ok('角色卡标出字段来源（你说的/推断/默认）', charInfo.hasSrcTag, JSON.stringify(charInfo))
-    ok('角色卡有只读的外形散文', charInfo.hasAppearanceRo, JSON.stringify(charInfo))
-    ok('角色卡有可编辑的出图提示词', charInfo.hasPrompt, JSON.stringify(charInfo))
-
     // 记录卡（kind=record，form 是编辑态）：默认预览；点编辑才出控件；保存批量提交
     const fieldPosts = []
     p.on('request', (r) => {
@@ -903,8 +865,6 @@ try {
     ok('动作栏只有「删除」，不再有「作废」', imageInfo.buttons.includes('删除') && !imageInfo.buttons.includes('作废'), JSON.stringify(imageInfo.buttons))
     const stageActions = await detailOf('n-stage')
     ok('stage 卡有通用动作栏（删除）', stageActions.buttons.includes('删除'), JSON.stringify(stageActions.buttons))
-    const charActions = await detailOf('n-char')
-    ok('character 卡有通用动作栏（删除）', charActions.buttons.includes('删除'), JSON.stringify(charActions.buttons))
 
     const oldInfo = await detailOf('n-old')
     ok('回收站里的节点有「恢复 + 删除」，没有「作废」', oldInfo.buttons.includes('恢复') && oldInfo.buttons.includes('删除') && !oldInfo.buttons.includes('作废'), JSON.stringify(oldInfo.buttons))

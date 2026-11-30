@@ -4,7 +4,7 @@
 >
 > **v1.24**：下表的「报告节点」统一改用 `kind: page`（`report` 保留为旧别名，旧节点照常渲染）；
 > 结构化产物（分集梗概 / 场次卡 / 段卡）用 `kind: entity`（`form` 是编辑态）（字段级可编辑 + `source` 坐标）。
-> 六个 skill 已全部按新机制落地（各自 `scripts/plan.mjs` + `canvas_apply`；当前合计 48 节点，不含 character-refs 参考图集）；`novel-staging` 用 `stage` 复合节点，其余用 `entity` + `page`。
+> 六个 skill 已全部按新机制落地（各自 `scripts/plan.mjs` + `canvas_apply`；当前合计 48 节点，不含 character-refs 参考图集）；`novel-staging` 用 `entity + view.theme=novel-staging/stage`，其余用 `entity` + `page`。
 
 ## ① novel-outline（改编大纲）
 | 节点 | 数量 | 内容 | 可改 |
