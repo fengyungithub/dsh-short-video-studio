@@ -102,8 +102,8 @@ export function buildPlan(asset, opts = {}) {
       template: {
         version: 1,
         sections: [
-          { type: 'fields', fields: ['layers.face', 'layers.hair', 'layers.build', 'layers.skin', 'layers.backCue'] },
           { type: 'gallery', field: 'views', columns: 4 },
+          { type: 'fields', fields: ['layers.face', 'layers.hair', 'layers.build', 'layers.skin', 'layers.backCue'] },
           { type: 'fields', fields: ['catalog', 'viewCount'] },
         ],
       },

@@ -5,6 +5,12 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 参考图集详情改为图在上、文字在下
+
+- template.sections 顺序改为：gallery（4 列）→ layers 字段 → 版本记录。
+- 首屏先看图，设定描述和版本历史下移，突出图像。
+- 只改 skill 模板，不改插件渲染器。
+
 ### Unreleased — 版本记录去重
 
 - 版本目录不再重复「当前 vN」（图上 caption 已有）和派生图「未确认」（没有这个门）。
