@@ -5,6 +5,8 @@
 
 ## 架构与契约
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — 分层、数据流、画布/设置页/路由
+- [`entity-template-theme.md`](entity-template-theme.md) — **record → entity + 节点默认 template / skill theme 覆盖的架构定稿**
+- [`plans/entity-template-theme-plan.md`](plans/entity-template-theme-plan.md) — 上述重构的分阶段开发计划
 - [`workflow-contract.md`](workflow-contract.md) — 清单（manifest）契约、注入原语、资产槽
 - [`tier-strategy-design.md`](tier-strategy-design.md) — 档位 / 策略 / 解析语义
 - [`unified-tier-tool-design.md`](unified-tier-tool-design.md) — 统一档位与工具面的设计定稿

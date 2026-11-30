@@ -1,7 +1,7 @@
 # dsh-short-video-studio 架构文档
 
 > 本文档梳理 `dsh-short-video-studio`（v0.1.1）的整体架构：定位、模块划分、分层设计、关键数据流、目录职责与已知架构债。
-> 配套文档：`docs/workflow-contract.md`（工作流契约设计）、`docs/architecture-review.md`（架构审查与优化意见）、`docs/consistency-optimization-plan.md`（一致性与镜头规划方案）、`docs/three-view-experiment.md`（参考图实验）。
+> 配套文档：`docs/entity-template-theme.md`（record → entity + template/theme 架构）、`docs/plans/entity-template-theme-plan.md`（分阶段计划）、`docs/workflow-contract.md`（工作流契约设计）、`docs/architecture-review.md`（架构审查与优化意见）、`docs/consistency-optimization-plan.md`（一致性与镜头规划方案）、`docs/three-view-experiment.md`（参考图实验）。
 
 ---
 
