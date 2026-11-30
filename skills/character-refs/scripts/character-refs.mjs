@@ -332,6 +332,7 @@ const USAGE = `character-refs.mjs —— 角色参考图
                                            已有的视图再出一次就是新版本（重出）
       [--outfit id] [--model m] [--seed n] [--reason 文字] [--no-confirm]
   confirm <asset.json> [--outfit id]       确认锚点
+  select <asset.json> <view> <version>     把某个旧版本设为 current
   check <asset.json> [--outfit id]         检查门与过期；有问题 exit 1
   render <asset.json>... [--out report.html] [--lang 代码] [--ui ui.json]
                                            出报告（默认不显示细节图，页面上可切换）；语言默认取资产的 lang
@@ -482,6 +483,23 @@ async function main(argv) {
     const failed = await genViews(p, list, { outfit: oid, model: flag(rest, '--model'), seed: seed === null ? null : Number(seed), noConfirm: rest.includes('--no-confirm') });
     if (failed) process.exit(1);
     if (!tier && !views.length && list.length === 1 && list[0] === ANCHOR) console.log(`  确认后再运行 gen ${p}，接着出大头照、侧面、背面`);
+    return;
+  }
+
+  if (cmd === 'select') {
+    const [assetPathArg, view, ver] = posArgs(rest);
+    if (!assetPathArg || !view || !ver) throw new Error('用法：select <asset.json> <view> <version> [--outfit id]');
+    const asset = readJson(assetPathArg);
+    const outfit = asset.outfits[oid];
+    if (!outfit) throw new Error(`没有造型 ${oid}`);
+    const spec = outfit.views?.[view];
+    if (!spec) throw new Error(`没有视图 ${view}`);
+    const n = Number(ver);
+    const found = (spec.versions || []).find((x) => Number(x.v) === n);
+    if (!found) throw new Error(`视图 ${view} 没有 v${ver}`);
+    spec.current = n;
+    writeJson(assetPathArg, asset);
+    console.log(`✓ ${view} current = v${n}${found.confirmed ? '（已确认）' : view === ANCHOR ? '（待确认）' : ''}`);
     return;
   }
 

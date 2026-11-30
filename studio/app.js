@@ -931,7 +931,7 @@ import { markdownToHtml } from './markdown.js'
       try {
         await api('/canvas/node/' + encodeURIComponent(node.id) + '/action', {
           method: 'POST',
-          body: JSON.stringify({ actionId: action.id, skill: action.run.skill, view: item.view, seed: values?.seed ?? null }),
+          body: JSON.stringify({ actionId: action.id, skill: action.run.skill, command: action.run.command || 'reroll', view: item.view, ...(values || {}) }),
         })
         cleanup()
         closeNodeDetail()
@@ -948,9 +948,14 @@ import { markdownToHtml } from './markdown.js'
       const lab = document.createElement('label')
       lab.className = 'field-label'
       lab.textContent = input.label || input.key
-      const el = document.createElement('input')
-      el.type = input.type === 'number' ? 'number' : 'text'
-      el.className = 'field-input'
+      const el = document.createElement(input.type === 'textarea' ? 'textarea' : 'input')
+      if (input.type === 'textarea') {
+        el.className = 'field-textarea'
+        el.rows = Number(input.rows) > 0 ? Number(input.rows) : 4
+      } else {
+        el.type = input.type === 'number' ? 'number' : 'text'
+        el.className = 'field-input'
+      }
       el.placeholder = input.placeholder || ''
       dlg.body.appendChild(lab); dlg.body.appendChild(el)
       getters[input.key] = () => el.value.trim()
@@ -1033,7 +1038,8 @@ import { markdownToHtml } from './markdown.js'
       img.addEventListener('click', openBig)
       img.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openBig() } })
       box.appendChild(img)
-      const usable = actions.filter((action) => galleryWhenMatches(action.when, item) && action.run?.type === 'agent' && action.run.prompt)
+      const usable = actions.filter((action) => galleryWhenMatches(action.when, item)
+        && ((action.run?.type === 'agent' && action.run.prompt) || (action.run?.type === 'skill' && action.run.skill)))
       if (usable.length) {
         const bar = document.createElement('div')
         bar.className = 'media-gallery-actions'

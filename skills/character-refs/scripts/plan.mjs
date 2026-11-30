@@ -166,6 +166,16 @@ export function buildPlan(asset, opts = {}) {
               },
             },
             {
+              id: 'select-version', label: '选版本',
+              inputs: [{ key: 'version', label: '版本号', type: 'number', placeholder: '例如 2' }],
+              run: { type: 'skill', skill: 'character-refs', command: 'select' },
+            },
+            {
+              id: 'edit-image', label: '编辑此图',
+              inputs: [{ key: 'prompt', label: '修改意见', type: 'textarea', rows: 4, placeholder: '例如：去掉袖口的污渍，保持同一张脸' }],
+              run: { type: 'skill', skill: 'character-refs', command: 'edit' },
+            },
+            {
               id: 'confirm-anchor', label: '确认锚点',
               when: { view: 'front-full', confirmed: false },
               run: {

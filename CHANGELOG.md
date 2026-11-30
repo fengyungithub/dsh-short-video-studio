@@ -17,6 +17,14 @@
 - 首屏先看图，设定描述和版本历史下移，突出图像。
 - 只改 skill 模板，不改插件渲染器。
 
+### Unreleased — 版本选择 + 编辑此图（第 3/4 步）
+
+- `character-refs select <asset> <view> <version>`：把旧版本设为 current。
+- plan 每张图增加「选版本」「编辑此图」；都走 `run.type='skill'` 直出。
+- 后端 action 支持：`select`（重投影）、`edit`（i2i：当前图为参考 + 修改意见 → 新版本）。
+- UI 画廊渲染器支持 skill 动作；输入支持 textarea（修改意见）。
+- UI 资源 v35。
+
 ### Unreleased — layers 改动后版本记录标「待重出」（第 2 步）
 
 - plan 的 catalog 用 `staleReasons` 计算真实过期，输出 `stale` / `staleText`。
