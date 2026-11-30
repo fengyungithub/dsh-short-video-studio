@@ -3476,13 +3476,22 @@ import { markdownToHtml } from './markdown.js'
 
   async function load() {
     el.refresh.disabled = true
+    let lastErr = null
     try {
-      const project = await api('/canvas')
-      currentProject = project
-      render(project)
-      initAutoFollow()
-    } catch (err) {
-      el.canvas.innerHTML = '<div class="empty"><h2>加载失败</h2><p class="error-line">' + escapeHtml(err.message || String(err)) + '</p></div>'
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const project = await api('/canvas')
+          currentProject = project
+          render(project)
+          initAutoFollow()
+          return true
+        } catch (err) {
+          lastErr = err
+          if (attempt < 2) await new Promise((r) => setTimeout(r, 350))
+        }
+      }
+      el.canvas.innerHTML = '<div class="empty"><h2>加载失败</h2><p class="error-line">' + escapeHtml(lastErr?.message || String(lastErr)) + '</p></div>'
+      return false
     } finally {
       el.refresh.disabled = false
     }
