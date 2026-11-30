@@ -1035,7 +1035,9 @@ table.node-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .form-mode-actions .btn { padding: 4px 12px; font-size: 12.5px; }
 .form-field.preview .field-label { margin-bottom: 2px; }.image-lightbox-host { position: fixed; inset: 0; z-index: 10050; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--overlay); }
 .image-lightbox { position: relative; max-width: 94vw; max-height: 94vh; display: flex; align-items: center; justify-content: center; }
-.image-lightbox img { max-width: 92vw; max-height: 90vh; border-radius: 10px; background: #fff; box-shadow: var(--shadow-dialog); }
+.image-lightbox img, .image-lightbox video { max-width: 92vw; max-height: 90vh; border-radius: 10px; background: #fff; box-shadow: var(--shadow-dialog); }
+.media-video { position: relative; }
+.media-zoom { position: absolute; top: 8px; right: 8px; z-index: 2; width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--border); background: color-mix(in srgb, var(--panel) 88%, transparent); color: var(--text); cursor: pointer; }
 .image-lightbox-close { position: absolute; top: -12px; right: -12px; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--border); background: var(--panel); color: var(--text); font-size: 16px; cursor: pointer; box-shadow: var(--shadow-float); }
 .image-lightbox-close:hover { border-color: var(--accent); }
 .thumb-cover { display: block; width: 100%; height: 100%; object-fit: contain; background: #fff; }

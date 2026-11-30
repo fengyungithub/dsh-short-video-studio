@@ -17,6 +17,12 @@
 - 首屏先看图，设定描述和版本历史下移，突出图像。
 - 只改 skill 模板，不改插件渲染器。
 
+### Unreleased — 媒体默认置顶且可点击放大
+
+- record 没有模板时，`media`/`mediaList` 字段自动排到最前；场景卡/道具卡的图在详情顶部。
+- `formMediaElement` 图片点击开灯箱；视频加放大按钮；背景/✕/Esc 关闭。
+- UI 资源 v29。
+
 ### Unreleased — record 卡支持生成/重生成媒体
 
 - plan 可声明 `generate`：promptField → targetField（media）。

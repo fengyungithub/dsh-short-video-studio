@@ -647,17 +647,35 @@ import { markdownToHtml } from './markdown.js'
       return wrap
     }
     for (const p of paths) {
-      if (/\.(mp4|webm|mov|m4v)$/i.test(p)) {
+      const isVideo = /\.(mp4|webm|mov|m4v)$/i.test(p)
+      if (isVideo) {
+        const holder = document.createElement('div')
+        holder.className = 'media-video'
         const v = document.createElement('video')
         v.controls = true
         v.preload = 'metadata'
         v.src = mediaUrl(p)
-        wrap.appendChild(v)
+        holder.appendChild(v)
+        const zoom = document.createElement('button')
+        zoom.className = 'media-zoom'
+        zoom.type = 'button'
+        zoom.textContent = '⤢'
+        zoom.title = '放大'
+        zoom.setAttribute('aria-label', '放大视频')
+        zoom.onclick = () => openImageLightbox(v.src, '')
+        holder.appendChild(zoom)
+        wrap.appendChild(holder)
       } else {
         const img = document.createElement('img')
         img.loading = 'lazy'
         img.alt = ''
         img.src = mediaUrl(p)
+        img.title = '点击放大'
+        img.tabIndex = 0
+        img.style.cursor = 'zoom-in'
+        const openBig = () => openImageLightbox(img.src, img.alt)
+        img.addEventListener('click', openBig)
+        img.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openBig() } })
         wrap.appendChild(img)
       }
     }
@@ -855,9 +873,11 @@ import { markdownToHtml } from './markdown.js'
     host.className = 'image-lightbox-host'
     const box = document.createElement('div')
     box.className = 'image-lightbox'
-    const img = document.createElement('img')
+    const isVideo = /\.(mp4|webm|mov|m4v)$/i.test(String(src || ''))
+    const img = document.createElement(isVideo ? 'video' : 'img')
     img.src = src
-    img.alt = alt || ''
+    if (isVideo) { img.controls = true; img.preload = 'metadata' }
+    else img.alt = alt || ''
     const close = document.createElement('button')
     close.className = 'image-lightbox-close'
     close.type = 'button'
@@ -1144,7 +1164,15 @@ import { markdownToHtml } from './markdown.js'
   /** 按 skill 的 template.sections 渲染；插件只认 fields / gallery 两种原语。 */
   function appendFormTemplate(host, fields, template, layout, node, renderField) {
     const sections = template && Array.isArray(template.sections) ? template.sections : []
-    if (!sections.length) { appendFormFields(host, fields, layout, node, renderField); return }
+    if (!sections.length) {
+      // 没有 skill 模板时：media/mediaList 默认置顶，其余保持字段顺序
+      const ordered = [
+        ...fields.filter((f) => ['media', 'mediaList'].includes(String(f.type))),
+        ...fields.filter((f) => !['media', 'mediaList'].includes(String(f.type))),
+      ]
+      appendFormFields(host, ordered, layout, node, renderField)
+      return
+    }
     const byKey = new Map(fields.map((f) => [String(f.key), f]))
     let rendered = 0
     for (const section of sections) {
@@ -2832,12 +2860,10 @@ import { markdownToHtml } from './markdown.js'
     const g = node.params?.generate
     if (!g || !g.targetField) return null
     const target = String(g.targetField)
-    const has = Boolean(node.params?.values?.[target])
-    const base = String(g.label || '生成图')
     const btn = document.createElement('button')
     btn.className = 'btn'
     btn.type = 'button'
-    btn.textContent = (has ? '重生成' : '生成') + (base.startsWith('生成') ? base.slice(2) : ' ' + base)
+    btn.textContent = '抽卡'
     btn.title = '用当前提示词走插件图片能力生成，并写回本节点'
     btn.onclick = async () => {
       btn.disabled = true
@@ -2848,7 +2874,7 @@ import { markdownToHtml } from './markdown.js'
       } catch (e) {
         alertBox('生成失败：' + (e.message || String(e)))
         btn.disabled = false
-        btn.textContent = (has ? '重生成' : '生成') + (base.startsWith('生成') ? base.slice(2) : ' ' + base)
+        btn.textContent = '抽卡'
       }
     }
     return btn
@@ -2881,7 +2907,7 @@ import { markdownToHtml } from './markdown.js'
 
     // ① 生成 / 重生成 / 替换图片
     if (node.kind === 'image' || node.kind === 'video') {
-      actions.appendChild(nodeGenerateButton(node, null, node.media ? '重生成' : '生成'))
+      actions.appendChild(nodeGenerateButton(node, null, '抽卡'))
     }
     if (node.kind === 'image') {
       const replace = document.createElement('button')
@@ -2949,9 +2975,24 @@ import { markdownToHtml } from './markdown.js'
     divider.className = 'action-divider'
     actions.appendChild(divider)
 
-    // ④ 删除：普通节点 → 软删除（params.deprecated，移入回收站，可恢复）
-    //          回收站节点 → 二次确认后彻底删除
+    // ④ 回收站 / 恢复（普通节点的删除在 删除 按钮里做软删除）
     const isDep = Boolean(node.params?.deprecated)
+    if (isDep) {
+      const restore = document.createElement('button')
+      restore.className = 'btn'
+      restore.type = 'button'
+      restore.textContent = '恢复'
+      restore.title = '移回主线（清除软删除标记）'
+      restore.onclick = async () => {
+        restore.disabled = true
+        try { await toggleDeprecated(node.id, false); await load() } catch (e) { alertBox('恢复失败：' + (e.message || String(e))) }
+      }
+      actions.appendChild(restore)
+    }
+    const groupDivider = document.createElement('span')
+    groupDivider.className = 'action-divider'
+    actions.appendChild(groupDivider)
+
     // ⑤ 分组（可输入新分组名）
     const group = document.createElement('span')
     group.className = 'action-group'
@@ -2971,24 +3012,6 @@ import { markdownToHtml } from './markdown.js'
     group.appendChild(groupLabel)
     group.appendChild(groupInput)
     actions.appendChild(group)
-
-    // ⑥ 上移 / 下移（icon-only，必须有 aria-label）
-    const up = document.createElement('button')
-    up.className = 'btn btn-icon'
-    up.type = 'button'
-    up.textContent = '↑'
-    up.title = '上移'
-    up.setAttribute('aria-label', '上移')
-    up.onclick = () => moveNode(node.id, -1)
-    actions.appendChild(up)
-    const down = document.createElement('button')
-    down.className = 'btn btn-icon'
-    down.type = 'button'
-    down.textContent = '↓'
-    down.title = '下移'
-    down.setAttribute('aria-label', '下移')
-    down.onclick = () => moveNode(node.id, 1)
-    actions.appendChild(down)
 
     // ⑦ 删除（danger，永远最右）
     const spacer = document.createElement('span')
