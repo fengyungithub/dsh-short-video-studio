@@ -204,7 +204,7 @@ export function buildPlan(staging, opts = {}) {
         ],
       },
       fields: [
-        { key: 'why', label: '开场走位', type: 'markdown', path: 'why', editable: false, rows: 4 },
+        { key: 'why', label: '开场走位', type: 'markdown', path: 'why', editable: true, rows: 4 },
       ],
       values: { why: str(scene?.why) },
       data: {

@@ -32,6 +32,13 @@
 - 下次 plan/apply 用真实 stale 刷新。
 - 只改 skill/plan 与字段路由，不改卡片布局。
 
+### Unreleased — 站位卡回归 record 编辑/保存
+
+- `why` 改为可编辑字段，record 自带「编辑 / 保存」出现。
+- 去掉重复的自定义「保存」；保留自动保存与「还原」。
+- 拖动/坐站/朝向仍自动回写 staging.json。
+- UI 资源 v39。
+
 ### Unreleased — 站位卡保存/还原 + staging.json 回写
 
 - record+layout=stage 的拖动/坐站/朝向也回写 staging.json（之前只认 kind=stage）。

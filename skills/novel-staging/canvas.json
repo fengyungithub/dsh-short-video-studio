@@ -24,7 +24,7 @@
       "kind": "record",
       "layout": "stage",
       "key": "staging:scenes[{{i}}]",
-      "title": "EP{{ep|pad2}}-S{{scene}} {{sceneId}} 站位",
+      "title": "EP{{ep|pad2}}-S{{scene}} 站位",
       "group": "⑤ 站位",
       "source": {
         "path": "scenes[{{i}}]"
@@ -48,7 +48,7 @@
         "why": "原样"
       },
       "writeback": ["places", "extras", "extrasWhere", "why"],
-      "note": "标题里 ep 补零、场号用 scene 字段（缺了用集内下标 + 1）、sceneId 缺省就省略那一段（`EP01-S1 站位`）；key 用全局数组下标。画布上拖动 / 点选改坐站朝向 / 改站位文本，都只改 data.places，由插件 POST /canvas/node 的 stage 回写把 places / extras / extrasWhere / why 同步回 staging.json（`source.dataset + source.path` 就是回写锚点，所以 source 必须有）。items 是脚本从场景图认出来的，人不该手改——改了拖动就失准，所以 item 变更只在认图（Step 2）里做，不在画布上做。"
+      "note": "标题里 ep 补零、场号用 scene 字段（缺了用集内下标 + 1）、sceneId 缺省就省略那一段（`EP01-S1 站位`）；key 用全局数组下标。画布上拖动 / 点选改坐站朝向 / 改站位文本，都只改 data.places，由插件 POST /canvas/node 的 record 回写把 places / extras / extrasWhere / why 同步回 staging.json（`source.dataset + source.path` 就是回写锚点，所以 source 必须有）。items 是脚本从场景图认出来的，人不该手改——改了拖动就失准，所以 item 变更只在认图（Step 2）里做，不在画布上做。"
     }
   ]
 }

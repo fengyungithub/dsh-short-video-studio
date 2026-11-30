@@ -319,17 +319,6 @@ import { markdownToHtml } from './markdown.js'
     saveStatus = document.createElement('span')
     saveStatus.className = 'stage-save-status'
     saveStatus.textContent = '改动自动保存'
-    const saveBtn = document.createElement('button')
-    saveBtn.className = 'btn'
-    saveBtn.type = 'button'
-    saveBtn.textContent = '保存'
-    saveBtn.title = '把当前站位文本/平面图同步到 staging.json'
-    saveBtn.onclick = async () => {
-      try {
-        const next = parseStageLines(ta.value, places)
-        await commitPlaces(next, '已保存')
-      } catch (err) { saveStatus.textContent = '保存失败：' + (err.message || err) }
-    }
     const resetBtn = document.createElement('button')
     resetBtn.className = 'btn'
     resetBtn.type = 'button'
@@ -340,7 +329,6 @@ import { markdownToHtml } from './markdown.js'
       catch (err) { saveStatus.textContent = '还原失败：' + (err.message || err) }
     }
     tools.appendChild(saveStatus)
-    tools.appendChild(saveBtn)
     tools.appendChild(resetBtn)
     body.appendChild(tools)
 
