@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url'
 
 export const PLAN_SCHEMA_VERSION = 1
 export const SKILL_NAME = 'character-refs'
-export const GROUP = '② 角色图'
+export const GROUP = '② 角色参考图集'
 export const GROUP_ORDER = [GROUP]
 export const VIEW_LABELS = {
   'front-full': '正面全身（锚点）',

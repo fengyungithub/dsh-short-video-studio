@@ -193,7 +193,7 @@ character-refs.mjs gen <asset.json> <view> --model plugin [--seed n]
 它不出图，只写出 `_requests/*.json`；然后：
 
 ```js
-comfy_generate_image_request({ request_path: '_requests/....json', tier, title, group: '② 角色图' })
+comfy_generate_image_request({ request_path: '_requests/....json', tier, title, group: '② 角色参考图集' })
 character-refs.mjs record <asset.json> --view <view> --image <absPath> --model plugin
 ```
 
@@ -208,7 +208,7 @@ node {baseDir}/scripts/plan.mjs <角色>/asset.json --out <角色>/canvas-plan.j
 ```js
 canvas_apply({ planPath: '<角色>/canvas-plan.json', dryRun: true })
 canvas_apply({ planPath: '<角色>/canvas-plan.json' })
-canvas_get({})   // 断言：② 角色图 分组里 1 个 record，标题「<角色名> 参考图集」
+canvas_get({})   // 断言：② 角色参考图集 分组里 1 个 record，标题「<角色名> 参考图集」
 ```
 
 - cast 卡（novel-characters）是角色设定（文字 + 设定图）；本节点是参考图集（`mediaList` 当前版本 + `catalog` 版本目录 + 可编辑的 layers），两者按 `meta.character` 关联，**存储不合并**。

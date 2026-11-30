@@ -179,6 +179,14 @@ export function buildPlan(cast, opts = {}) {
       key: `cast:characters[${i}]`,
       kind: 'record',
       layout: 'default',
+      template: {
+        version: 1,
+        sections: [
+          { type: 'fields', fields: ['sheet'] },
+          { type: 'fields', fields: ['oneLiner', 'persona.appearance', 'persona.temperament', 'voice.prompt', 'image.prompt', 'image.sheet'] },
+          { type: 'fields', fields: ['persona.personality', 'importance'] },
+        ],
+      },
       title: `${name} 角色设定`,
       group: GROUP_CARD,
       source: { path: `characters[${i}]` },
@@ -288,11 +296,17 @@ export function validatePlan(plan) {
       if (!n.values || typeof n.values !== 'object' || Array.isArray(n.values)) {
         errors.push(`${at}（${key}）缺 values 对象`);
       } else {
-        const vkeys = Object.keys(n.values).sort().join(',');
-        const ekeys = [...editableKeys].sort().join(',');
-        if (vkeys !== ekeys) errors.push(`${at}（${key}）values 键与可编辑字段不一致：values=${vkeys || '(空)'}，fields=${ekeys || '(空)'}`);
+        const mediaKeys = new Set((n.fields || []).filter((f) => f.type === 'media' || f.type === 'mediaList').map((f) => f.key));
+        const allowed = new Set([...editableKeys, ...mediaKeys]);
+        const unexpected = Object.keys(n.values).filter((k) => !allowed.has(k));
+        const missing = [...editableKeys].filter((k) => !(k in n.values));
+        if (unexpected.length) errors.push(`${at}（${key}）values 有未声明字段：${unexpected.join('、')}`);
+        if (missing.length) errors.push(`${at}（${key}）values 缺可编辑字段：${missing.join('、')}`);
         for (const [vk, vv] of Object.entries(n.values)) {
-          if (typeof vv !== 'string') errors.push(`${at}（${key}）values.${vk} 必须是字符串`);
+          const f = (n.fields || []).find((x) => x.key === vk);
+          if (f && (f.type === 'mediaList' || f.type === 'list')) {
+            if (!Array.isArray(vv)) errors.push(`${at}（${key}）values.${vk} 必须是数组`);
+          } else if (typeof vv !== 'string') errors.push(`${at}（${key}）values.${vk} 必须是字符串`);
         }
       }
       if (!str(n.meta?.character).trim()) errors.push(`${at}（${key}）meta.character 缺失`);

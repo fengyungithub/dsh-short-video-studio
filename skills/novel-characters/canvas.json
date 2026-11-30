@@ -25,6 +25,14 @@
       "source": {
         "path": "characters[{{i}}]"
       },
+      "template": {
+        "version": 1,
+        "sections": [
+          { "type": "fields", "fields": ["sheet"] },
+          { "type": "fields", "fields": ["oneLiner", "persona.appearance", "persona.temperament", "voice.prompt", "image.prompt", "image.sheet"] },
+          { "type": "fields", "fields": ["persona.personality", "importance"] }
+        ]
+      },
       "fields": [
         {
           "key": "oneLiner",

@@ -17,6 +17,21 @@
 - 首屏先看图，设定描述和版本历史下移，突出图像。
 - 只改 skill 模板，不改插件渲染器。
 
+### Unreleased — 角色产物命名与分组统一
+
+- 固定命名：设定图（image.sheet）/ 参考图集（character-refs）/ 形象图（image.prompt）。
+- 画布分组 `② 角色图` 改为 `② 角色参考图集`；沈知微、陆行远节点已重投。
+- 文档补命名规则，避免再把版面图当参考图。
+
+### Unreleased — 角色设定图真正内嵌
+
+- 原因：`image.sheet` 只是提示词；plan 只有在 `images/<slug>-sheet.png` 存在时才填 `sheet` media，之前一张都没生成。
+- 用 `comfy_generate_image_request` 生成沈知微设定图，落 `demo/渡口/images/沈知微-sheet.png`；cast plan 自动内嵌。
+- 角色设定卡模板改为：设定图 → 文字字段 → 只读字段；图在上。
+- 修复 plan 校验把 media values（`sheet`）误判为「values 与可编辑字段不一致」。
+- 其余三人还没有 `images/<slug>-sheet.png`，所以仍无设定图。
+- `novel-characters` 自测 / `npm run smoke` 全绿。
+
 ### Unreleased — character-refs 默认走插件能力，不再依赖 config.local.json
 
 - `DEFAULT_CONFIG.anchorModel/deriveModel = "plugin"`、`confirmAnchor = true`；无配置文件也配置完整。

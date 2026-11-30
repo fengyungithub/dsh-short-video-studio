@@ -12,7 +12,7 @@
     "pullStep": "Step 5（check/gen 之前）",
     "pull": "canvas_pull({ apply: true })"
   },
-  "groupOrder": ["② 角色图"],
+  "groupOrder": ["② 角色参考图集"],
   "nodes": [
     {
       "id": "character-refs-gallery",
@@ -21,7 +21,7 @@
       "layout": "gallery",
       "key": "charrefs:<slug(name)>",
       "title": "<name> 参考图集",
-      "group": "② 角色图",
+      "group": "② 角色参考图集",
       "source": { "path": "layers" },
       "fields": [
         { "key": "layers.face", "label": "脸型五官", "type": "markdown", "path": "face.en", "editable": true, "rows": 4 },
