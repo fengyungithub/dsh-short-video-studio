@@ -1457,6 +1457,33 @@ import { markdownToHtml } from './markdown.js'
     body.appendChild(wrap)
   }
 
+  /** 抽卡中的统一 loading：禁用详情按钮 + 目标媒体区遮罩，返回清理函数。 */
+  function beginNodeLoading(node, targetField) {
+    const card = document.querySelector('.node[data-node-id="' + (window.CSS && CSS.escape ? CSS.escape(node.id) : node.id) + '"]')
+    const scope = card?.closest('.detail-dialog') || document
+    const buttons = [...new Set([...scope.querySelectorAll('.node-actions button, .form-mode-actions button, .form-actions button, .detail-actions button')])]
+    const states = buttons.map((b) => b.disabled)
+    for (const b of buttons) b.disabled = true
+    const target = (targetField ? card?.querySelector('[data-field-key="' + (window.CSS && CSS.escape ? CSS.escape(targetField) : targetField) + '"]') : null) || card?.querySelector('.node-body')
+    let mask = null
+    if (target) {
+      target.classList.add('is-loading')
+      mask = document.createElement('div')
+      mask.className = 'loading-mask'
+      const spin = document.createElement('span')
+      spin.className = 'loading-spinner'
+      const text = document.createElement('span')
+      text.textContent = '抽卡中…'
+      mask.appendChild(spin); mask.appendChild(text)
+      target.appendChild(mask)
+    }
+    return () => {
+      buttons.forEach((b, i) => { b.disabled = states[i] })
+      if (target) target.classList.remove('is-loading')
+      if (mask) mask.remove()
+    }
+  }
+
   /** 生成 / 重生成按钮：POST /canvas/node/<id>/generate，成功后整页刷新（拿到新节点）。 */
   function nodeGenerateButton(node, ta, label) {
     const btn = document.createElement('button')
@@ -1476,16 +1503,17 @@ import { markdownToHtml } from './markdown.js'
       const tier = node.params?.tier
       if (tier === 'fast' || tier === 'balanced' || tier === 'quality') body.tier = tier
       const oldText = btn.textContent
-      btn.disabled = true
-      btn.textContent = '生成中…'
+      const cleanup = beginNodeLoading(node, null)
+      btn.textContent = '抽卡中…'
       try {
         await api('/canvas/node/' + encodeURIComponent(node.id) + '/generate', {
           method: 'POST',
           body: JSON.stringify(body),
         })
+        cleanup()
         await load()
       } catch (e) {
-        btn.disabled = false
+        cleanup()
         btn.textContent = oldText
         alertBox('生成失败：' + (e.message || String(e)))
       }
@@ -2869,15 +2897,16 @@ import { markdownToHtml } from './markdown.js'
     btn.textContent = '抽卡'
     btn.title = '用当前提示词走插件图片能力生成，并写回本节点'
     btn.onclick = async () => {
-      btn.disabled = true
-      btn.textContent = '生成中…'
+      const cleanup = beginNodeLoading(node, target)
+      btn.textContent = '抽卡中…'
       try {
         await api('/canvas/node/' + encodeURIComponent(node.id) + '/generate', { method: 'POST', body: JSON.stringify({}) })
+        cleanup()
         await load()
       } catch (e) {
-        alertBox('生成失败：' + (e.message || String(e)))
-        btn.disabled = false
+        cleanup()
         btn.textContent = '抽卡'
+        alertBox('生成失败：' + (e.message || String(e)))
       }
     }
     return btn

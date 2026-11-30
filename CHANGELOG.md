@@ -17,6 +17,13 @@
 - 首屏先看图，设定描述和版本历史下移，突出图像。
 - 只改 skill 模板，不改插件渲染器。
 
+### Unreleased — 抽卡 loading 与回写反馈
+
+- 点「抽卡」后：目标 media 区域显示遮罩 + 转圈「抽卡中…」。
+- 详情内其它按钮/操作暂时禁用，完成后 reload；失败恢复并提示。
+- 成功后后端写回 `generate.targetField`（record）或节点 media。
+- UI 资源 v31。
+
 ### Unreleased — 列表卡由 skill 的 card 模板决定
 
 - 场景卡/道具卡/角色设定卡声明 `card: {type:'mediaCover', field:'image'|'sheet'}`。
