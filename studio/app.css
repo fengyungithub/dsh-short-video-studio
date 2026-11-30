@@ -1252,3 +1252,5 @@ table.node-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .stage-plane, .stage-token { touch-action: none; user-select: none; }
 .stage-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .stage-save-status { font-size: 11px; color: var(--muted); margin-right: auto; }
+.stage-token-float { position: fixed; z-index: 10000; pointer-events: none; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+.stage-tray.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }

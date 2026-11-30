@@ -32,6 +32,13 @@
 - 下次 plan/apply 用真实 stale 刷新。
 - 只改 skill/plan 与字段路由，不改卡片布局。
 
+### Unreleased — 站位托盘拖入/拖出，去掉缩放
+
+- 删除 − / + / 缩放复位；平面图固定填满宽度。
+- 场外 chip 可拖进平面移入（也保留点击移入）；场内 token 拖到托盘即移出。
+- 参考 staging-report 的 drag/lifted/tray 逻辑。
+- UI 资源 v40。
+
 ### Unreleased — 站位卡回归 record 编辑/保存
 
 - `why` 改为可编辑字段，record 自带「编辑 / 保存」出现。

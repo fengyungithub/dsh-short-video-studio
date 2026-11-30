@@ -724,7 +724,7 @@ try {
     ok('站位卡画出在场的人（含朝向箭头）', stageInfo.tokens >= 2, `实际 ${stageInfo.tokens}`)
     ok('站位卡有坐站/朝向控制条', stageInfo.ctl, JSON.stringify(stageInfo))
     ok('站位卡有场外托盘（不在场的人）', stageInfo.tray, JSON.stringify(stageInfo))
-    ok('站位卡有缩放控件', stageInfo.zoom, JSON.stringify(stageInfo))
+    ok('站位卡不再有缩放控件', !stageInfo.zoom, JSON.stringify(stageInfo))
     ok('站位卡有可编辑站位文本', stageInfo.text, JSON.stringify(stageInfo))
 
     // 点一个人 → 控制条要出现坐站两档与 8 个朝向

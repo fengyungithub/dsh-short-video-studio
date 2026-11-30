@@ -164,7 +164,6 @@ import { markdownToHtml } from './markdown.js'
     let places = Array.isArray(data.places) ? data.places : []
     const initialPlaces = JSON.parse(JSON.stringify(places))
     let selected = null       // 当前选中的人名
-    let zoom = 1              // 平面图缩放（与报告的 −/+ 对应）
 
     const head = document.createElement('div')
     head.className = 'stage-head'
@@ -184,7 +183,6 @@ import { markdownToHtml } from './markdown.js'
     body.appendChild(planeWrap)
 
     const paint = () => {
-      plane.style.transform = `scale(${zoom})`
       plane.innerHTML = ''
       for (const it of items) {
         const r = document.createElement('div')
@@ -229,6 +227,7 @@ import { markdownToHtml } from './markdown.js'
       places = nextPlaces
       paint()
       paintCtl()
+      paintTray()
       if (ta) ta.value = places.map(stageLine).join('\n')
       if (saveStatus) saveStatus.textContent = note || '已保存'
       load()
@@ -291,27 +290,34 @@ import { markdownToHtml } from './markdown.js'
     }
     paintCtl()
 
-    // ── 场外托盘（不在场的人）──────────────────────────────
+    // ── 场外托盘（不在场的人）：chip 拖进平面 = 移入；场内 token 拖到托盘 = 移出
     const tray = document.createElement('div')
     tray.className = 'stage-tray'
-    const trayLabel = document.createElement('span')
-    trayLabel.className = 'stage-tray-label'
-    trayLabel.textContent = '开场不在场——点一下就是移回场里'
-    tray.appendChild(trayLabel)
-    for (const p of places.filter((x) => x.present === false)) {
-      const chip = document.createElement('button')
-      chip.className = 'stage-chip'
-      chip.textContent = p.name
-      chip.addEventListener('click', () => patch((x) => (x.name === p.name ? { ...x, present: true } : x)))
-      tray.appendChild(chip)
-    }
-    if (!places.some((x) => x.present === false)) {
-      const none = document.createElement('span')
-      none.className = 'stage-tray-empty'
-      none.textContent = '都在场'
-      tray.appendChild(none)
-    }
     body.appendChild(tray)
+    const paintTray = () => {
+      tray.innerHTML = ''
+      const lab = document.createElement('span')
+      lab.className = 'stage-tray-label'
+      lab.textContent = '开场不在场——拖进平面移入；把场内的人拖到这里移出'
+      tray.appendChild(lab)
+      const absent = places.filter((x) => x.present === false)
+      for (const p of absent) {
+        const chip = document.createElement('button')
+        chip.className = 'stage-chip'
+        chip.type = 'button'
+        chip.textContent = p.name
+        chip.dataset.name = p.name
+        chip.title = '拖进平面，或点一下移回场里'
+        chip.addEventListener('pointerdown', (ev) => startDrag(ev, chip, true))
+        tray.appendChild(chip)
+      }
+      if (!absent.length) {
+        const none = document.createElement('span')
+        none.className = 'stage-tray-empty'
+        none.textContent = '都在场'
+        tray.appendChild(none)
+      }
+    }
 
     // ── 保存 / 还原 / 缩放（与报告的 update/drawScene 对应）───
     const tools = document.createElement('div')
@@ -332,75 +338,118 @@ import { markdownToHtml } from './markdown.js'
     tools.appendChild(resetBtn)
     body.appendChild(tools)
 
-    const zoomBar = document.createElement('div')
-    zoomBar.className = 'stage-zoom'
-    for (const [label, delta, title] of [['−', -0.15, '缩小'], ['+', 0.15, '放大'], ['缩放复位', 0, '回到 100%']]) {
-      const b = document.createElement('button')
-      b.textContent = label
-      b.title = title
-      b.addEventListener('click', () => {
-        zoom = delta === 0 ? 1 : Math.min(2.5, Math.max(0.5, zoom + delta))
-        paint()
-      })
-      zoomBar.appendChild(b)
+    // ── 拖动 + 点选（参考 staging-report：token 拖位置，chip 拖入场，token 拖到托盘移出）
+    let drag = null
+    const inTray = (x, y) => {
+      const r = tray.getBoundingClientRect()
+      return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom
     }
-    body.appendChild(zoomBar)
-
-    // ── 拖动 + 点选 ────────────────────────────────────────
-    let dragEl = null
-    const onMove = (ev) => {
-      if (!dragEl) return
+    const inPlane = (x, y) => {
       const r = plane.getBoundingClientRect()
-      const x = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width))
-      const y = Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height))
-      dragEl.style.left = `${x * 100}%`
-      dragEl.style.top = `${y * 100}%`
-      dragEl.dataset.px = String(x)
-      dragEl.dataset.py = String(y)
-      dragEl.dataset.moved = '1'
+      return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom
     }
-    const onUp = async () => {
-      if (!dragEl) return
-      document.removeEventListener('pointermove', onMove)
-      document.removeEventListener('pointerup', onUp)
-      const el = dragEl
-      dragEl = null
-      if (el.dataset.moved !== '1') return   // 没移动 = 只是点选
-      const px = Number(el.dataset.px)
-      const py = Number(el.dataset.py)
-      if (!Number.isFinite(px) || !Number.isFinite(py)) return
-      const hit = items.filter((it) => it.on !== false && it.plan).find((it) => {
+    const hitItem = (x, y) => {
+      const r = plane.getBoundingClientRect()
+      const px = Math.min(1, Math.max(0, (x - r.left) / r.width))
+      const py = Math.min(1, Math.max(0, (y - r.top) / r.height))
+      return items.filter((it) => it.on !== false && it.plan).find((it) => {
         const [x1, y1, x2, y2] = it.plan
         return px >= x1 && px <= x2 && py >= y1 && py <= y2
       }) || items.filter((it) => it.plan).sort((a, b) => {
         const area = (p2) => (p2.plan[2] - p2.plan[0]) * (p2.plan[3] - p2.plan[1])
         return area(a) - area(b)
-      })[0]
-      if (!hit) return
+      })[0] || null
+    }
+    const placeOnItem = (p, hit, x, y) => {
+      if (!hit) return { ...p, present: true, item: null, side: null, along: null }
+      const r = plane.getBoundingClientRect()
+      const px = Math.min(1, Math.max(0, (x - r.left) / r.width))
+      const py = Math.min(1, Math.max(0, (y - r.top) / r.height))
       const [x1, y1, x2, y2] = hit.plan
-      const w = x2 - x1
-      const h = y2 - y1
+      const w = x2 - x1, h = y2 - y1
       const along = w >= h ? (px - x1) / w : (py - y1) / h
+      return { ...p, present: true, item: hit.name, side: 'on', along: Math.min(1, Math.max(0, along)) }
+    }
+    const startDrag = (ev, el, fromTray) => {
+      ev.preventDefault()
       const name = el.dataset.name
-      await patch((p) => (p.name === name
-        ? { ...p, present: true, item: hit.name, side: 'on', along: Math.min(1, Math.max(0, along)) }
-        : p))
+      selected = name
+      let node = el
+      if (fromTray) {
+        node = document.createElement('div')
+        node.className = 'stage-token stage-token-float'
+        node.textContent = name
+        node.dataset.name = name
+        document.body.appendChild(node)
+        node.style.position = 'fixed'
+        node.style.left = ev.clientX + 'px'
+        node.style.top = ev.clientY + 'px'
+      } else {
+        // paint() 会重建 token；必须拿重建后的节点，否则 dragEl 指向已脱离 DOM 的旧节点
+        paint()
+        paintCtl()
+        node = plane.querySelector('.stage-token[data-name="' + (window.CSS && CSS.escape ? CSS.escape(name) : name) + '"]')
+        if (!node) return
+        node.dataset.moved = ''
+        node.setPointerCapture?.(ev.pointerId)
+      }
+      drag = { el: node, name, fromTray, moved: false, startX: ev.clientX, startY: ev.clientY, lastX: ev.clientX, lastY: ev.clientY }
+      document.addEventListener('pointermove', onMove)
+      document.addEventListener('pointerup', onUp)
+    }
+    const onMove = (ev) => {
+      if (!drag) return
+      drag.lastX = ev.clientX; drag.lastY = ev.clientY
+      if (!drag.moved && Math.hypot(ev.clientX - drag.startX, ev.clientY - drag.startY) < 4) return
+      drag.moved = true
+      if (drag.fromTray) {
+        drag.el.style.left = ev.clientX + 'px'
+        drag.el.style.top = ev.clientY + 'px'
+      } else {
+        const r = plane.getBoundingClientRect()
+        const x = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width))
+        const y = Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height))
+        drag.el.style.left = `${x * 100}%`
+        drag.el.style.top = `${y * 100}%`
+        drag.el.dataset.moved = '1'
+      }
+      tray.classList.toggle('over', inTray(ev.clientX, ev.clientY))
+    }
+    const onUp = async (ev) => {
+      if (!drag) return
+      document.removeEventListener('pointermove', onMove)
+      document.removeEventListener('pointerup', onUp)
+      tray.classList.remove('over')
+      const d = drag
+      drag = null
+      if (d.fromTray) {
+        d.el.remove()
+        if (!d.moved) { await patch((p) => (p.name === d.name ? { ...p, present: true } : p)); return }
+        if (inPlane(ev.clientX, ev.clientY)) {
+          const hit = hitItem(ev.clientX, ev.clientY)
+          await patch((p) => (p.name === d.name ? placeOnItem(p, hit, ev.clientX, ev.clientY) : p))
+        } else { paint() }
+        return
+      }
+      if (!d.moved) { paint(); paintCtl(); return }
+      if (inTray(ev.clientX, ev.clientY)) {
+        await patch((p) => (p.name === d.name ? { ...p, present: false, item: null, side: null, along: null } : p))
+        selected = null
+        return
+      }
+      if (inPlane(ev.clientX, ev.clientY)) {
+        const hit = hitItem(ev.clientX, ev.clientY)
+        await patch((p) => (p.name === d.name ? placeOnItem(p, hit, ev.clientX, ev.clientY) : p))
+        return
+      }
+      paint(); paintCtl()
     }
     plane.addEventListener('pointerdown', (ev) => {
       const tok = ev.target.closest('.stage-token')
-      if (!tok) { selected = null; paint(); paintCtl(); return }
-      ev.preventDefault()
-      selected = tok.dataset.name
-      // paint() 会重建 token；必须拿重建后的节点，否则 dragEl 指向已脱离 DOM 的旧节点
-      paint()
-      paintCtl()
-      dragEl = plane.querySelector('.stage-token[data-name="' + (window.CSS && CSS.escape ? CSS.escape(selected) : selected) + '"]')
-      if (!dragEl) return
-      dragEl.dataset.moved = ''
-      dragEl.setPointerCapture?.(ev.pointerId)
-      document.addEventListener('pointermove', onMove)
-      document.addEventListener('pointerup', onUp)
+      if (tok) { startDrag(ev, tok, false); return }
+      selected = null; paint(); paintCtl()
     })
+    paintTray()
 
     // ── 站位文本（可改，与图形双向同步）────────────────────
     const ta = document.createElement('textarea')
