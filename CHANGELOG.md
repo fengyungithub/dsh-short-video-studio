@@ -32,6 +32,13 @@
 - 下次 plan/apply 用真实 stale 刷新。
 - 只改 skill/plan 与字段路由，不改卡片布局。
 
+### Unreleased — 站位卡保存/还原 + staging.json 回写
+
+- record+layout=stage 的拖动/坐站/朝向也回写 staging.json（之前只认 kind=stage）。
+- 站位卡增加「保存」「还原」和保存状态；缩放复位改名「缩放复位」。
+- 手工编辑下方站位文本：change 自动保存，也可点「保存」强制同步。
+- UI 资源 v38。
+
 ### Unreleased — 站位拖动后下方文字联动
 
 - 拖动/移出后本地更新 places、重画平面图、刷新 textarea（参考 staging-report 的 drawScene）。

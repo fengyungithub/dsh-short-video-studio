@@ -162,6 +162,7 @@ import { markdownToHtml } from './markdown.js'
     const data = node.params.data || {}
     const items = Array.isArray(data.items) ? data.items : []
     let places = Array.isArray(data.places) ? data.places : []
+    const initialPlaces = JSON.parse(JSON.stringify(places))
     let selected = null       // 当前选中的人名
     let zoom = 1              // 平面图缩放（与报告的 −/+ 对应）
 
@@ -221,17 +222,21 @@ import { markdownToHtml } from './markdown.js'
     ctl.className = 'stage-ctl'
     body.appendChild(ctl)
 
+    let saveStatus = null
+    const commitPlaces = async (nextPlaces, note) => {
+      await api('/canvas/node', { method: 'POST', body: JSON.stringify({ id: node.id, params: { ...node.params, data: { ...data, places: nextPlaces } } }) })
+      // 本地先联动：平面图、控制条、下方站位文本一起更新（参考 staging-report 的 drawScene）
+      places = nextPlaces
+      paint()
+      paintCtl()
+      if (ta) ta.value = places.map(stageLine).join('\n')
+      if (saveStatus) saveStatus.textContent = note || '已保存'
+      load()
+    }
     const patch = async (updater) => {
       const nextPlaces = places.map((p) => (updater(p) || p))
-      try {
-        await api('/canvas/node', { method: 'POST', body: JSON.stringify({ id: node.id, params: { ...node.params, data: { ...data, places: nextPlaces } } }) })
-        // 本地先联动：平面图、控制条、下方站位文本一起更新（参考 staging-report 的 drawScene）
-        places = nextPlaces
-        paint()
-        paintCtl()
-        if (ta) ta.value = places.map(stageLine).join('\n')
-        load()
-      } catch (err) { console.error('[canvas] 保存站位失败', err) }
+      try { await commitPlaces(nextPlaces) }
+      catch (err) { console.error('[canvas] 保存站位失败', err); if (saveStatus) saveStatus.textContent = '保存失败' }
     }
 
     const paintCtl = () => {
@@ -308,10 +313,40 @@ import { markdownToHtml } from './markdown.js'
     }
     body.appendChild(tray)
 
-    // ── 缩放（与报告的 −/+ 对应）────────────────────────────
+    // ── 保存 / 还原 / 缩放（与报告的 update/drawScene 对应）───
+    const tools = document.createElement('div')
+    tools.className = 'stage-tools'
+    saveStatus = document.createElement('span')
+    saveStatus.className = 'stage-save-status'
+    saveStatus.textContent = '改动自动保存'
+    const saveBtn = document.createElement('button')
+    saveBtn.className = 'btn'
+    saveBtn.type = 'button'
+    saveBtn.textContent = '保存'
+    saveBtn.title = '把当前站位文本/平面图同步到 staging.json'
+    saveBtn.onclick = async () => {
+      try {
+        const next = parseStageLines(ta.value, places)
+        await commitPlaces(next, '已保存')
+      } catch (err) { saveStatus.textContent = '保存失败：' + (err.message || err) }
+    }
+    const resetBtn = document.createElement('button')
+    resetBtn.className = 'btn'
+    resetBtn.type = 'button'
+    resetBtn.textContent = '还原'
+    resetBtn.title = '还原到打开这张卡时的站位'
+    resetBtn.onclick = async () => {
+      try { await commitPlaces(JSON.parse(JSON.stringify(initialPlaces)), '已还原') }
+      catch (err) { saveStatus.textContent = '还原失败：' + (err.message || err) }
+    }
+    tools.appendChild(saveStatus)
+    tools.appendChild(saveBtn)
+    tools.appendChild(resetBtn)
+    body.appendChild(tools)
+
     const zoomBar = document.createElement('div')
     zoomBar.className = 'stage-zoom'
-    for (const [label, delta, title] of [['−', -0.15, '缩小'], ['+', 0.15, '放大'], ['复位', 0, '回到 100%']]) {
+    for (const [label, delta, title] of [['−', -0.15, '缩小'], ['+', 0.15, '放大'], ['缩放复位', 0, '回到 100%']]) {
       const b = document.createElement('button')
       b.textContent = label
       b.title = title

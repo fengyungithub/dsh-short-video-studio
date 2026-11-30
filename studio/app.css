@@ -1250,3 +1250,5 @@ table.node-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .detail-dialog .stage-plane-wrap { max-height: 58vh; overflow: auto; border-radius: 8px; }
 .detail-dialog .stage-plane { height: 58vh; aspect-ratio: auto; }
 .stage-plane, .stage-token { touch-action: none; user-select: none; }
+.stage-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.stage-save-status { font-size: 11px; color: var(--muted); margin-right: auto; }
