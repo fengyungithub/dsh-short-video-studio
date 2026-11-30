@@ -5,6 +5,14 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 删除统一为软删除，回收站取代「作废」区
+
+- 动作栏只保留一个「删除」：普通节点点删除 → **软删除**（`params.deprecated`），移入**回收站**，可点「恢复」回主线。
+- 回收站里的节点再点「删除」才二次确认彻底删除；硬删除仍不可恢复。
+- 原「作废 / 否定（可还原）」lane 改名「回收站（可恢复）」；状态角标、顶栏计数、提示文案同步。
+- 删除按钮仍是最右 danger；作废按钮和 `btn-warn` 动作退出动作栏。
+- UI 资源 v16；`preview-canvas` 增加「只有一个删除、没有作废」断言。
+
 ### Unreleased — 节点动作栏按统一规范落地
 
 - 固定顺序：生成/重生成 → 替换图片 → 重做 → 入库 → 作废 → 分组 → ↑↓ → 删除。

@@ -1345,9 +1345,9 @@ import { markdownToHtml } from './markdown.js'
   }
 
   // ---- 节点分区（主线优先预览）----
-  // 主线：确认通过 / 等待确认的现行资产（默认，即非作废、非抽帧）。
+  // 主线：确认通过 / 等待确认的现行资产（默认，即不在回收站、非抽帧）。
   // 抽帧：extract_frame 抽出的末帧/首帧/检查帧（params.capability=image.from_video 或标题含 检查帧/抽帧/帧检查）。
-  // 作废：用户在卡片上点的「作废」（params.deprecated），或流程里被替换/否定的旧版（标题含 废弃/作废/已弃用 等）。
+  // 回收站：用户点「删除」软删除的节点（params.deprecated），或流程里被替换/否定的旧版（标题含 废弃/作废/已弃用 等）。
   const FRAME_TITLE_RE = /(检查帧|抽帧|帧检查)/
   const DEPRECATED_TITLE_RE = /(废弃|作废|已弃用|superseded|obsolete)/i
   const TRUTHY = new Set([true, 1, 'true', '1', 'yes'])
@@ -2337,7 +2337,7 @@ import { markdownToHtml } from './markdown.js'
 
     const tags = []
     if (node.params && node.params.configCard) tags.push(['⚙ 配置卡', 'ok'])
-    if (lane === 'discard') tags.push(['作废', 'warn'])
+    if (lane === 'discard') tags.push(['回收站', 'warn'])
     if (node.params && node.params.assetId) tags.push(['已入库', 'ok'])
     if (node.status && node.status !== 'ready') tags.push([node.status, 'warn'])
     if (node.params && node.params.width && node.params.height) {
@@ -2423,7 +2423,7 @@ import { markdownToHtml } from './markdown.js'
     title.textContent = node.title || '(无标题)'
     const status = document.createElement('span')
     status.className = 'status ' + (lane === 'discard' ? 'deprecated' : (node.status || 'ready'))
-    status.textContent = lane === 'discard' ? '作废' : (node.status || 'ready')
+    status.textContent = lane === 'discard' ? '回收站' : (node.status || 'ready')
     const id = document.createElement('span')
     id.className = 'node-id'
     id.textContent = (node.id || '').slice(0, 8)
@@ -2556,7 +2556,7 @@ import { markdownToHtml } from './markdown.js'
     return card
   }
 
-  /** 固定顺序：生成/重生成 → 替换图片 → 重做 → 入库 → | 作废 → 分组 → ↑↓ → spacer → 删除。 */
+  /** 固定顺序：生成/重生成 → 替换图片 → 重做 → 入库 → 分组 → ↑↓ → spacer → 删除（默认软删除到回收站）。 */
   function appendNodeActions(card, node) {
     const actions = document.createElement('div')
     actions.className = 'node-actions'
@@ -2639,26 +2639,9 @@ import { markdownToHtml } from './markdown.js'
     divider.className = 'action-divider'
     actions.appendChild(divider)
 
-    // ④ 作废 / 还原
-    if (!isFrameNode(node)) {
-      const depBtn = document.createElement('button')
-      depBtn.type = 'button'
-      const isDep = nodeLane(node) === 'discard'
-      depBtn.className = 'btn' + (isDep ? '' : ' btn-warn')
-      depBtn.textContent = isDep ? '还原' : '作废'
-      depBtn.title = isDep ? '恢复到主线分组（作废标记会清除）' : '移出主线预览（作废/否定，可随时还原）'
-      depBtn.onclick = async () => {
-        depBtn.disabled = true
-        try {
-          await toggleDeprecated(node.id, !isDep)
-        } catch (e) {
-          alertBox('操作失败：' + (e.message || String(e)))
-        }
-        await load()
-      }
-      actions.appendChild(depBtn)
-    }
-
+    // ④ 删除：普通节点 → 软删除（params.deprecated，移入回收站，可恢复）
+    //          回收站节点 → 二次确认后彻底删除
+    const isDep = Boolean(node.params?.deprecated)
     // ⑤ 分组（可输入新分组名）
     const group = document.createElement('span')
     group.className = 'action-group'
@@ -2701,12 +2684,39 @@ import { markdownToHtml } from './markdown.js'
     const spacer = document.createElement('span')
     spacer.className = 'spacer'
     actions.appendChild(spacer)
+    // 回收站里的节点给一个恢复入口；它不叫删除
+    if (isDep) {
+      const restore = document.createElement('button')
+      restore.className = 'btn'
+      restore.type = 'button'
+      restore.textContent = '恢复'
+      restore.title = '移回主线（清除软删除标记）'
+      restore.onclick = async () => {
+        restore.disabled = true
+        try { await toggleDeprecated(node.id, false); await load() } catch (e) { alertBox('恢复失败：' + (e.message || String(e))) }
+      }
+      actions.appendChild(restore)
+    }
+
     const del = document.createElement('button')
     del.className = 'btn btn-danger'
     del.type = 'button'
     del.textContent = '删除'
+    del.title = isDep ? '彻底删除（不可恢复）' : '移入回收站（可恢复）'
     del.onclick = async () => {
-      if (!(await confirmBox('删除节点 ' + (node.title || node.id) + '？'))) return
+      if (!isDep) {
+        // 默认软删除：不弹确认，节点移到回收站，随时可恢复
+        del.disabled = true
+        try {
+          await toggleDeprecated(node.id, true)
+          await load()
+        } catch (e) {
+          del.disabled = false
+          alertBox('删除失败：' + (e.message || String(e)))
+        }
+        return
+      }
+      if (!(await confirmBox('彻底删除节点 ' + (node.title || node.id) + '？此操作不可恢复。'))) return
       del.disabled = true
       try {
         await api('/canvas/node?id=' + encodeURIComponent(node.id), { method: 'DELETE' })
@@ -2783,7 +2793,7 @@ import { markdownToHtml } from './markdown.js'
     const nodes = showAux ? allNodes : allNodes.filter((n) => !isAuxNode(n))
     const auxCount = auxNodes.length
 
-    // 分区：主线（确认/待确认的现行资产）优先；抽帧与作废各自收纳到页尾折叠区
+    // 分区：主线（确认/待确认的现行资产）优先；抽帧与回收站各自收纳到页尾折叠区
     const main = []
     const frames = []
     const discards = []
@@ -2809,7 +2819,7 @@ import { markdownToHtml } from './markdown.js'
       + (gateOn('videoReview') ? ' · 视频审 开' : '')
       + (project.settings?.storyboardMode === 'blockout3d' ? ' · 3D 白模' : '')
       + ' · 节点 ' + nodes.length
-      + (nodes.length ? '（主线 ' + main.length + (frames.length ? ' · 抽帧 ' + frames.length : '') + (discards.length ? ' · 作废 ' + discards.length : '') + '）' : '')
+      + (nodes.length ? '（主线 ' + main.length + (frames.length ? ' · 抽帧 ' + frames.length : '') + (discards.length ? ' · 回收站 ' + discards.length : '') + '）' : '')
       + (auxCount ? ' · 自检帧 ' + auxCount + '（' + (showAux ? '已显示' : '不上画布') + '）' : '')
 
     if (nodes.length === 0) {
@@ -2886,7 +2896,7 @@ import { markdownToHtml } from './markdown.js'
       el.canvas.appendChild(section)
     }
 
-    // 页尾收纳区：作废/否定（可还原）与抽帧/检查帧（中间产物），默认折叠，不打断主线预览
+    // 页尾收纳区：回收站（可恢复）与抽帧/检查帧（中间产物），默认折叠，不打断主线预览
     if (discards.length) el.canvas.appendChild(laneSection('discard', discards))
     if (frames.length) el.canvas.appendChild(laneSection('frames', frames))
 
@@ -2901,16 +2911,16 @@ import { markdownToHtml } from './markdown.js'
     syncJump()
   }
 
-  /** 页尾折叠收纳区（作废 / 抽帧各一个）。 */
+  /** 页尾折叠收纳区（回收站 / 抽帧各一个）。 */
   function laneSection(lane, list) {
     const det = document.createElement('details')
     det.className = 'lane lane-' + lane
     const sum = document.createElement('summary')
     const isDiscard = lane === 'discard'
     const icon = isDiscard ? '♻️' : '🎞'
-    const label = isDiscard ? '作废 / 否定（可还原）' : '抽帧 / 检查帧（中间产物）'
+    const label = isDiscard ? '回收站（可恢复）' : '抽帧 / 检查帧（中间产物）'
     sum.title = isDiscard
-      ? '被替换的旧版 / 用户否定的资产，折叠保存历史，点卡片「还原」可回到主线'
+      ? '被删除/替换/否定的节点，折叠保存历史；点卡片「恢复」可回到主线'
       : '末帧串联、转场首末帧、AI 自检检查帧等抽帧产物，默认折叠不影响主线预览，确认无用后可删除'
     sum.innerHTML = '<span class="lane-icon">' + icon + '</span><span class="lane-label">' + label + '</span><span class="lane-count">' + list.length + '</span>'
     det.appendChild(sum)

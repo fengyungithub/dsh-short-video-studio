@@ -122,7 +122,7 @@ const PROJECT = {
       id: 'n-prompt', kind: 'text', title: 'S01 片段 提示词（分档）', group: '角色', status: 'ready', order: 8,
       content: '# S01 片段 提示词（分档）\n\n<!-- dsh-svs-prompt-bank v1 -->\n\n## fast\n\nFAST-ONLY 不该被展示\n\n## balanced\n\nBALANCED-ONLY 不该被展示\n\n## quality\n\nQUALITY-PROMPT subject_definitions: <Subject 1> 小狐狸。\n',
     },
-    { id: 'n-old', kind: 'text', title: '旧版大纲（已废弃）', group: 'ungrouped', status: 'ready', order: 7, content: '这一版已被后面的大纲取代。' },
+    { id: 'n-old', kind: 'text', title: '旧版大纲（已废弃）', group: 'ungrouped', status: 'ready', order: 7, content: '这一版已被后面的大纲取代。', params: { deprecated: true } },
   ],
 }
 
@@ -341,7 +341,7 @@ try {
       const box = document.createElement('div')
       box.className = 'svs-modal lg'
       const p1 = document.createElement('p')
-      p1.textContent = '确定把「旧版大纲（已废弃）」作废吗？作废后它会移出主线预览，随时可以还原。'
+      p1.textContent = '删除节点「旧版大纲」？默认移入回收站，可随时恢复；回收站内再次删除才会彻底删除。'
       box.appendChild(p1)
       const lb = document.createElement('div')
       lb.className = 'svs-field-label'
@@ -860,10 +860,14 @@ try {
     // 规范：image 用「替换图片」，不是第二个「编辑」；stage/character 有通用动作栏
     const imageInfo = await detailOf('n-scene')
     ok('图片卡用「替换图片」而不是「编辑」', imageInfo.buttons.includes('替换图片') && !imageInfo.buttons.includes('编辑'), JSON.stringify(imageInfo.buttons))
+    ok('动作栏只有「删除」，不再有「作废」', imageInfo.buttons.includes('删除') && !imageInfo.buttons.includes('作废'), JSON.stringify(imageInfo.buttons))
     const stageActions = await detailOf('n-stage')
     ok('stage 卡有通用动作栏（删除）', stageActions.buttons.includes('删除'), JSON.stringify(stageActions.buttons))
     const charActions = await detailOf('n-char')
     ok('character 卡有通用动作栏（删除）', charActions.buttons.includes('删除'), JSON.stringify(charActions.buttons))
+
+    const oldInfo = await detailOf('n-old')
+    ok('回收站里的节点有「恢复 + 删除」，没有「作废」', oldInfo.buttons.includes('恢复') && oldInfo.buttons.includes('删除') && !oldInfo.buttons.includes('作废'), JSON.stringify(oldInfo.buttons))
 
     const failedInfo = await detailOf('n-fail')
     ok('生成失败的图节点也仍有入库按钮（入库只看节点类型，不看生成状态）', failedInfo.buttons.includes('入库'), JSON.stringify(failedInfo))
