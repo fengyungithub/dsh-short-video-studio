@@ -78,7 +78,7 @@ export function buildPlan(doc, datasetPath = 'style.json', groupOrder = null) {
   const p = doc.profile;
   const fields = [
     { key: 'label', label: '画风名', type: 'text', path: 'label.zh', editable: false },
-    { key: 'medium', label: '介质', type: 'text', path: 'medium', editable: false },
+    { key: 'medium', label: '介质', type: 'derived', editable: false },
     { key: 'render', label: '渲染质感（角色 + 场景）', type: 'markdown', path: 'render', editable: true, rows: 4 },
     { key: 'world', label: '世界与年代（场景用）', type: 'markdown', path: 'world', editable: true, rows: 4 },
     { key: 'palette', label: '色板', type: 'markdown', path: 'palette', editable: true, rows: 3 },
@@ -115,7 +115,7 @@ export function buildPlan(doc, datasetPath = 'style.json', groupOrder = null) {
       source: { path: 'profile' },
       fields,
       values,
-      derived: {},
+      derived: { medium: MEDIA[p.medium] ?? p.medium },
       meta: { profileId: p.id, styleJson: datasetPath, medium: p.medium },
     }],
   };

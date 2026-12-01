@@ -10,7 +10,13 @@
     "apply": "canvas_apply({ planPath, dryRun })",
     "pull": "canvas_pull({ apply: true })"
   },
-  "groupOrder": ["⓪ 项目画风", "① 大纲", "② 角色设定", "② 角色设定报告", "② 角色参考图集"],
+  "groupOrder": [
+    "⓪ 项目画风",
+    "① 大纲",
+    "② 角色设定",
+    "② 角色设定报告",
+    "② 角色参考图集"
+  ],
   "nodes": [
     {
       "id": "style-project",
@@ -19,21 +25,107 @@
       "key": "style:project",
       "title": "项目画风",
       "group": "⓪ 项目画风",
-      "source": { "path": "profile" },
+      "source": {
+        "path": "profile"
+      },
       "fields": [
-        { "key": "label", "label": "画风名", "type": "text", "path": "label.zh", "editable": false },
-        { "key": "medium", "label": "介质", "type": "text", "path": "medium", "editable": false, "note": "只读：它决定 character-refs 写不写皮肤层，改了要整组重派生 look" },
-        { "key": "render", "label": "渲染质感（角色 + 场景）", "type": "markdown", "path": "render", "editable": true, "rows": 4 },
-        { "key": "world", "label": "世界与年代（场景用）", "type": "markdown", "path": "world", "editable": true, "rows": 4 },
-        { "key": "palette", "label": "色板", "type": "markdown", "path": "palette", "editable": true, "rows": 3 },
-        { "key": "light", "label": "光照", "type": "markdown", "path": "light", "editable": true, "rows": 3 },
-        { "key": "negDefect", "label": "负面词 · 画面缺陷（角色 + 场景都用）", "type": "markdown", "path": "neg.defect", "editable": true, "rows": 3 },
-        { "key": "negMedium", "label": "负面词 · 介质（锁介质时给场景用）", "type": "markdown", "path": "neg.medium", "editable": true, "rows": 4 },
-        { "key": "sceneUsesMediumNeg", "label": "场景是否沿用介质负面词", "type": "toggle", "path": "rules.sceneUsesMediumNeg", "editable": true },
-        { "key": "version", "label": "版本", "type": "number", "path": "version", "editable": false },
-        { "key": "notes", "label": "使用说明", "type": "markdown", "path": "notes", "editable": false, "rows": 3 }
+        {
+          "key": "label",
+          "label": "画风名",
+          "type": "text",
+          "path": "label.zh",
+          "editable": false
+        },
+        {
+          "key": "medium",
+          "label": "介质",
+          "type": "derived",
+          "editable": false,
+          "note": "只读：它决定 character-refs 写不写皮肤层，改了要整组重派生 look"
+        },
+        {
+          "key": "render",
+          "label": "渲染质感（角色 + 场景）",
+          "type": "markdown",
+          "path": "render",
+          "editable": true,
+          "rows": 4
+        },
+        {
+          "key": "world",
+          "label": "世界与年代（场景用）",
+          "type": "markdown",
+          "path": "world",
+          "editable": true,
+          "rows": 4
+        },
+        {
+          "key": "palette",
+          "label": "色板",
+          "type": "markdown",
+          "path": "palette",
+          "editable": true,
+          "rows": 3
+        },
+        {
+          "key": "light",
+          "label": "光照",
+          "type": "markdown",
+          "path": "light",
+          "editable": true,
+          "rows": 3
+        },
+        {
+          "key": "negDefect",
+          "label": "负面词 · 画面缺陷（角色 + 场景都用）",
+          "type": "markdown",
+          "path": "neg.defect",
+          "editable": true,
+          "rows": 3
+        },
+        {
+          "key": "negMedium",
+          "label": "负面词 · 介质（锁介质时给场景用）",
+          "type": "markdown",
+          "path": "neg.medium",
+          "editable": true,
+          "rows": 4
+        },
+        {
+          "key": "sceneUsesMediumNeg",
+          "label": "场景是否沿用介质负面词",
+          "type": "toggle",
+          "path": "rules.sceneUsesMediumNeg",
+          "editable": true
+        },
+        {
+          "key": "version",
+          "label": "版本",
+          "type": "number",
+          "path": "version",
+          "editable": false
+        },
+        {
+          "key": "notes",
+          "label": "使用说明",
+          "type": "markdown",
+          "path": "notes",
+          "editable": false,
+          "rows": 3
+        }
       ],
-      "values": ["label", "medium", "render", "world", "palette", "light", "negDefect", "negMedium", "sceneUsesMediumNeg", "version", "notes"],
+      "values": [
+        "label",
+        "render",
+        "world",
+        "palette",
+        "light",
+        "negDefect",
+        "negMedium",
+        "sceneUsesMediumNeg",
+        "version",
+        "notes"
+      ],
       "note": "render 只讲质感（角色+场景共用），world 只讲这世界长什么样（只给场景）。render 里写墙/地面，角色头像会糊上环境——校验器会给警告。"
     }
   ]
