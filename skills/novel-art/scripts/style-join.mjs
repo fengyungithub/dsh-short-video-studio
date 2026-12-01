@@ -30,6 +30,7 @@ export function scenePrefixOf(styleDoc) {
 
 const flag = (a, n, d = null) => { const i = a.indexOf(n); return i >= 0 && a[i + 1] && !a[i + 1].startsWith('--') ? a[i + 1] : d; };
 const uniq = (xs) => [...new Set(xs.map((x) => String(x ?? '').trim()).filter(Boolean))];
+const cap = (x) => { const t = String(x ?? '').trim().replace(/[.。]+$/, ''); return t ? t[0].toUpperCase() + t.slice(1) : ''; };
 const joinNeg = (base, extra) => uniq([String(base ?? '').replace(/[,\s]+$/, ''), ...extra].filter(Boolean).join(', ').split(/\s*,\s*/)).join(', ');
 
 /**
@@ -41,11 +42,11 @@ const joinNeg = (base, extra) => uniq([String(base ?? '').replace(/[,\s]+$/, '')
 export function joinStyle(art, styleDoc, opts = {}) {
   const { prefix, negDefect, negMedium } = scenePrefixOf(styleDoc);
   const p = styleDoc?.profile ?? styleDoc ?? {};
-  const renderPart = [p.render, p.palette].map((x) => String(x ?? '').trim()).filter(Boolean).join(' ');
+  const renderPart = [p.render, p.palette].map(cap).filter(Boolean).join('. ');
   const extraNeg = [negDefect, negMedium].filter(Boolean);
 
   const out = JSON.parse(JSON.stringify(art));
-  const sceneHeading = String(p.world ?? '').trim() + ' ' + renderPart;
+  const sceneHeading = [cap(p.world), renderPart].filter(Boolean).join('. ');
   out.__style = {
     id: p.id ?? null,
     version: p.version ?? null,

@@ -129,7 +129,7 @@ export function lookFromStyle(doc) {
     id: `style:${p.id}`,
     label: { zh: `项目画风 · ${p?.label?.zh ?? p.id}`, en: `Project style · ${p?.label?.en ?? p.id}` },
     medium: p.medium,
-    style: [p.render, p.palette].filter((x) => String(x ?? '').trim()).join(' '),
+    style: [p.render, p.palette].map((x) => { const t = String(x ?? '').trim(); return t ? t[0].toUpperCase() + t.slice(1) : ''; }).filter(Boolean).join('. '),
     clean: 'Plain pure white background (#FFFFFF) throughout, lit to pure white with even margins. ' +
       `${String(p.light ?? '').trim()} ` +
       (p.medium === 'drawn'

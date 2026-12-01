@@ -44,9 +44,9 @@ for (const [id, p] of Object.entries(PRESETS)) {
   const doc = base();
   const look = lookFromStyle(doc);
   ok(look.id.startsWith('style:'), 'look id 带 style: 前缀');
-  ok(look.style.includes(doc.profile.render.slice(0, 20)), 'look.style 含 render');
-  ok(!look.style.includes(doc.profile.world.slice(0, 20)), 'look.style 不含 world（否则人像长墙）');
-  ok(look.style.includes(doc.profile.palette.slice(0, 10)), 'look.style 含 palette');
+  ok(look.style.toLowerCase().includes(doc.profile.render.slice(0, 20).toLowerCase()), 'look.style 含 render');
+  ok(!look.style.toLowerCase().includes(doc.profile.world.slice(0, 20).toLowerCase()), 'look.style 不含 world（否则人像长墙）');
+  ok(look.style.toLowerCase().includes(doc.profile.palette.slice(0, 10).toLowerCase()), 'look.style 含 palette');
   ok(look.neg.includes('watermark') && look.neg.includes('illustration'), 'look.neg = defect + medium');
   ok(look.clean.includes('#FFFFFF') && look.clean.includes('one person'), 'photo：白底 + one person');
   ok(look.medium === 'photo', 'look.medium 跟随 profile.medium');
