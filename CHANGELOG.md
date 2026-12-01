@@ -5,6 +5,15 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 分镜段 A 方案首版
+
+- `novel-storyboard/segment` 主题：时间轴 + cut 横卡 + 分镜图占位 + cut 抽卡。
+- segment 是 entity；cuts 留在 data，不拆节点。
+- cut 抽卡走 `/canvas/node/<id>/cut-image`，写回 `cuts[i].picture` + storyboard.json。
+- 编辑态支持改 frame/shot/imagePrompt 和 H3/走位/环境声/音乐。
+- 列表/详情切到主题视图。
+- v49。
+
 ### Unreleased — 修复主题清单路由 404
 
 - `GET /api/canvas/theme` 之前误写成 `action === '/theme'`，客户端请求 `/canvas/theme` 一直 404。

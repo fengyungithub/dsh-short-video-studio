@@ -141,10 +141,16 @@ export function buildPlan(board, opts = {}) {
       const fields = fieldsFor(seg);
       const values = {};
       for (const f of fields) if (f.editable) values[f.key] = str(seg?.[f.path]);
+      const cuts = Array.isArray(seg?.cuts) ? seg.cuts.map((c, i) => ({ ...c, index: i })) : []
+      let start = 0
+      for (const c of cuts) { c.start = start; start += Number(c.seconds) || 0 }
       nodes.push({
         key: `storyboard:episodes[${e}].segments[${s}]`,
         kind: 'entity',
         layout: 'segment',
+        role: 'storyboard-segment',
+        view: { theme: 'novel-storyboard/segment', version: '1.0.0', writeback: ['h3Prompt', 'blocking', 'soundscape', 'music', 'cuts'] },
+        data: { id: segId, sceneIndex: seg?.sceneIndex, duration: segSeconds(seg), cuts, h3Prompt: str(seg?.h3Prompt), blocking: str(seg?.blocking), soundscape: str(seg?.soundscape), music: str(seg?.music) },
         title: `${segId} 分镜段`,
         group: GROUP_SECTION,
         source: { path: `episodes[${e}].segments[${s}]` },
