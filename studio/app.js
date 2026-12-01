@@ -1599,10 +1599,11 @@ import { markdownToHtml } from './markdown.js'
     { key: 'characterCardVariant', label: '角色卡版本', type: 'select', options: [['single', '单视图'], ['three', '三视图（fast 档不可用）']] },
     { key: 'subtitles', label: '画面内字幕', type: 'select', options: [['none', '无'], ['burned-in', '画面内烧字']] },
     { key: 'storyboardMode', label: '分镜模式', type: 'select', options: [['text', '文本（默认）'], ['pencil', '文本 + 铅笔图'], ['blockout3d', '文本 + 3D 白模视频']], note: 'blockout3d：生成前要求本镜白模视频 + 白模批准' },
+    { key: 'maxSegmentSeconds', label: '分镜段上限（秒）', type: 'number', note: 'novel-storyboard 规划段时长上限；默认 10，已有分镜不会自动重切' },
   ]
   const CONFIG_LABELS = Object.fromEntries(CONFIG_FIELD_DEFS.map((d) => [d.key, d.label]))
   // 破坏性变更（与后端 BREAKING_FIELDS 对齐）
-  const CONFIG_BREAKING = new Set(['aspectRatio', 'delivery', 'characterCardVariant', 'subtitles', 'imageCanvas'])
+  const CONFIG_BREAKING = new Set(['aspectRatio', 'delivery', 'characterCardVariant', 'subtitles', 'imageCanvas', 'maxSegmentSeconds'])
 
   function openConfigPanel() {
     ;(async () => {

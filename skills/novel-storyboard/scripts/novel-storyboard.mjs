@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 /*
  * AI 短剧的前提刻在骨子里，三层结构也由此而来：
  *
- *   段（segment）＝ 一次视频生成调用，上限就是模型单段时长（默认 15 秒）
+ *   段（segment）＝ 一次视频生成调用，上限就是模型单段时长（默认 10 秒）
  *   分镜（cut）  ＝ 段内的一次剪切，2–5 秒——短剧观众的注意力节奏
  *   分镜图       ＝ 每个分镜一张关键帧：第 1 个分镜的是主分镜图（钉在
  *                  0.00 秒），其余是子分镜图（各钉在自己的切点时刻）
@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
  */
 
 export const DEFAULT_PARAMS = {
-  maxSegmentSeconds: 15, // 视频模型单段生成上限（秒）
+  maxSegmentSeconds: 10, // 视频模型单段生成上限（秒）
   minCutSeconds: 2,      // 单个分镜下限
   maxCutSeconds: 5,      // 单个分镜上限——3 秒左右是短剧的呼吸
   maxOnScreen: 3,        // 单个分镜同框人数上限，超了必须带拆解说明
@@ -1092,7 +1092,7 @@ const I18N = {
     fmtMin: (sec) => `${Math.floor(sec / 60)} 分 ${Math.round(sec % 60)} 秒`,
     unitSeg: '段',
     unitCut: '切',
-    colophon: '分镜由模型依据剧本切分：段 = 一次生成（≤15 秒），分镜 = 段内 2–5 秒的剪切，每个分镜一张关键帧图。对齐指令、切点时刻、台词、提示词纪律全部由脚本确定性对账。分镜图出图走 codex，环境与角色设定图当参考图。',
+    colophon: '分镜由模型依据剧本切分：段 = 一次生成（≤10 秒），分镜 = 段内 2–5 秒的剪切，每个分镜一张关键帧图。对齐指令、切点时刻、台词、提示词纪律全部由脚本确定性对账。分镜图出图走 codex，环境与角色设定图当参考图。',
   },
   en: {
     langCode: 'en',

@@ -21,6 +21,14 @@
 - 列表/详情切到主题视图。
 - v49。
 
+### Unreleased — 分镜段上限默认 10s + 画布设置
+
+- novel-storyboard DEFAULT_PARAMS.maxSegmentSeconds 15 → 10。
+- 画布项目配置新增 `maxSegmentSeconds`（数字，1–60，默认 10），参与配置卡/设置面板/breaking 失效。
+- 示例《渡口》显式保留 `params.maxSegmentSeconds=15` 作为旧 fixture。
+- 更新 schema/SKILL/selftest；preview 配置面板字段 8→9。
+- UI 资源 v51。
+
 ### Unreleased — novel-video V0/V1
 
 - 新增 `skills/novel-video`：storyboard → video-plan.json。

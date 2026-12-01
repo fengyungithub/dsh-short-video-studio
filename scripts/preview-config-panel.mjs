@@ -163,7 +163,7 @@ try {
   const rows = await page.$$eval('.config-row', (els) => els.length)
   // v1.21：删掉「片型 flow」一行 → 17 → 16（另有一行是「BGM」等，按实现实数校）
   // v1.22：项目配置只剩「怎么交付」8 项；门开关移到独立区块（见下方 .config-gate-row 断言）
-  ok('面板字段数 = 8（只管交付）', rows === 8, `实际 ${rows}`)
+  ok('面板字段数 = 9（含分镜段上限）', rows === 9, `实际 ${rows}`)
   ok('不再有「总时长」（信息在 skill JSON）', await page.evaluate(() => ![...document.querySelectorAll('.config-row')].some((r) => r.querySelector('.config-label')?.textContent === '总时长')))
   ok('不再有「视觉风格」（信息在 art/cast 的 image.tags）', await page.evaluate(() => ![...document.querySelectorAll('.config-row')].some((r) => r.querySelector('.config-label')?.textContent === '视觉风格')))
   ok('有「图片画布」（后端有效配置，之前 UI 缺失）', await page.evaluate(() => [...document.querySelectorAll('.config-row')].some((r) => r.querySelector('.config-label')?.textContent === '图片画布')))
