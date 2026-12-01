@@ -161,14 +161,18 @@ export const lookHash = (look) => sha256(JSON.stringify([look.style, look.clean,
 export function lookFromProjectStyle(doc) {
   const p = doc?.profile ?? doc;
   if (!p || typeof p !== 'object') throw new Error('style.json 缺 profile');
-  if (!String(p.render ?? '').trim()) throw new Error('style.json 的 profile.render 为空——角色端靠它拿质感');
+  if (!p.person || !p.place) {
+    throw new Error('style.json 是旧版（v2/v3）——先跑 novel-style 的 scripts/style-migrate.mjs 迁到 v4');
+  }
+  if (!String(p.render ?? '').trim()) throw new Error('style.json 的 profile.render 为空——角色端靠它拿材质与介质');
+  if (!String(p?.person?.skin ?? '').trim()) throw new Error('style.json 的 profile.person.skin 为空——角色端靠它拿皮肤质感');
   if (!String(p.palette ?? '').trim()) throw new Error('style.json 的 profile.palette 为空');
   // look 只认 photo / drawn；3d 归到 photo（要写皮肤层、要禁平面插画）
   const medium = p.medium === 'drawn' ? 'drawn' : 'photo';
   const neg = [p?.neg?.defect, p?.neg?.medium].map((x) => String(x ?? '').trim()).filter(Boolean).join(', ');
   if (!neg) throw new Error('style.json 的 neg.defect / neg.medium 都是空的——参考图会失去全部负面约束');
   const clean = 'Plain pure white background (#FFFFFF) throughout, lit to pure white with even margins. ' +
-    `${String(p.light ?? '').trim()} ` +
+    'Soft even studio key from the front-left with a gentle fill, natural falloff, subtle ambient occlusion under the chin and where the collar meets the neck. ' +
     (medium === 'drawn'
       ? 'Exactly one character, empty hands, no props, no text, no watermark.'
       : 'Exactly one person, empty hands, no props, no text, no watermark.');
@@ -179,7 +183,7 @@ export function lookFromProjectStyle(doc) {
       en: `Project style · ${p?.label?.en ?? p.id ?? 'project style'}`,
     },
     medium,
-    style: [String(p.render ?? '').trim(), String(p.palette ?? '').trim()].join(' '),
+    style: [String(p.render).trim(), String(p.person.skin).trim(), String(p.palette).trim()].filter(Boolean).join('. '),
     clean,
     neg,
   };

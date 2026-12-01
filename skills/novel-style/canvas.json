@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "skill": "novel-style",
   "dataset": "style",
   "note": "项目画风 → 画布「项目画风」节点。运行时执行者只有 scripts/style-plan.mjs（产 canvas-plan-style.json），插件 canvas_apply 投影；AI 不手写节点。粒度：整部剧一个 entity 节点，key 固定 style:project。数据坐标是工作区的 style.json：改卡 → canvas_pull({apply:true}) 回写；改文件 → 重跑 style-plan + canvas_apply。",
@@ -40,44 +40,43 @@
           "key": "medium",
           "label": "介质",
           "type": "derived",
-          "editable": false,
-          "note": "只读：它决定 character-refs 写不写皮肤层，改了要整组重派生 look"
+          "editable": false
         },
         {
           "key": "render",
-          "label": "渲染质感（角色 + 场景）",
+          "label": "渲染与材质（三端共用）",
           "type": "markdown",
           "path": "render",
           "editable": true,
           "rows": 4
         },
         {
-          "key": "world",
+          "key": "personSkin",
+          "label": "人物质感（皮肤/脸/发，场景不用）",
+          "type": "markdown",
+          "path": "person.skin",
+          "editable": true,
+          "rows": 3
+        },
+        {
+          "key": "placeWorld",
           "label": "世界与年代（场景用）",
           "type": "markdown",
-          "path": "world",
+          "path": "place.world",
           "editable": true,
           "rows": 4
         },
         {
           "key": "palette",
-          "label": "色板",
+          "label": "色板（三端共用）",
           "type": "markdown",
           "path": "palette",
           "editable": true,
           "rows": 3
         },
         {
-          "key": "light",
-          "label": "光照",
-          "type": "markdown",
-          "path": "light",
-          "editable": true,
-          "rows": 3
-        },
-        {
           "key": "negDefect",
-          "label": "负面词 · 画面缺陷（角色 + 场景都用）",
+          "label": "负面词 · 画面缺陷（三端都用）",
           "type": "markdown",
           "path": "neg.defect",
           "editable": true,
@@ -85,11 +84,19 @@
         },
         {
           "key": "negMedium",
-          "label": "负面词 · 介质（锁介质时给场景用）",
+          "label": "负面词 · 介质（角色恒用；场景看开关）",
           "type": "markdown",
           "path": "neg.medium",
           "editable": true,
-          "rows": 4
+          "rows": 3
+        },
+        {
+          "key": "negScene",
+          "label": "负面词 · 场景/道具专用（禁人/禁手）",
+          "type": "markdown",
+          "path": "neg.scene",
+          "editable": true,
+          "rows": 2
         },
         {
           "key": "sceneUsesMediumNeg",
@@ -117,11 +124,12 @@
       "values": [
         "label",
         "render",
-        "world",
+        "personSkin",
+        "placeWorld",
         "palette",
-        "light",
         "negDefect",
         "negMedium",
+        "negScene",
         "sceneUsesMediumNeg",
         "version",
         "notes"

@@ -1,70 +1,62 @@
-# style.json 结构（schemaVersion 3）
+# style.json 结构（schemaVersion 4）
 
-项目画风是**一部剧一份**的共享层。它由 `scripts/style-new.mjs` 生成或手写，`scripts/style-plan.mjs` 校验并投影到画布。
+项目画风是**一部剧一份**的共享层。由 `scripts/style-new.mjs` 生成、`scripts/style-plan.mjs` 校验并投影、
+`scripts/style-sample.mjs` 出样片提示词、`scripts/style-migrate.mjs` 从 v2/v3 迁移。
 
 ```json
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "profile": {
-    "id": "qing-garden-photo",
-    "label": { "zh": "清代园景 · 写实剧照", "en": "Qing garden, photographic" },
-    "medium": "photo",
-    "render": "Photographic rendering: true-to-life colour and white balance, …",
-    "world": "18th-century Qing-era Chinese aristocratic garden household: grey brick walls, …",
-    "palette": "muted ink-blue, celadon, apricot and grey-green; …",
-    "light": "soft directional daylight from the upper left with a cool fill, …",
+    "id": "guofeng-cg3d",
+    "label": { "zh": "国风 CG · 3D 电影", "en": "Chinese-style CG 3D cinematic" },
+    "medium": "3d",
+    "render": "Cinematic 3D CG rendering … physically-based materials … film-grade colour grading …",
+    "person": { "skin": "Real skin texture: visible pores … faces clean and beautiful …" },
+    "place": { "world": "An imperial-era Chinese palace-and-garden world built as a 3D environment …" },
+    "palette": "jade green, imperial red, gold leaf and deep lacquer black; …",
     "neg": {
-      "defect": "text, watermark, logo, extra fingers, malformed hands, …",
-      "medium": "illustration, anime, cel-shading, 3D render, CGI, …"
+      "defect": "text, watermark, logo, extra fingers, …",
+      "medium": "photograph, photorealistic still, flat 2D illustration, anime, …",
+      "scene": "people, human figures, characters, crowds, silhouettes of people, hands"
     },
     "rules": { "sceneUsesMediumNeg": true },
-    "notes": "角色侧只用 render + palette + light，不拼 world；场景侧拼 world + render + palette。",
-    "version": 3
+    "notes": "角色端 = render + person.skin + palette；场景端 = place.world + render + palette。",
+    "version": 1
   }
 }
 ```
 
-## 顶层
+## 为什么按「主体」分组
 
-| 字段 | 必填 | 说明 |
+| 字段 | 给谁 | 写错会怎样（实测） |
 | --- | --- | --- |
-| `schemaVersion` | 是 | 固定 `3` |
-| `profile` | 是 | 画风本体；画布节点的 `source.path` 指向它 |
+| `render` | **三端共用** | 写进人物词 → 场景提示词描述皮肤，场景图里长出人；写进建筑词 → 角色头像糊上墙 |
+| `person.skin` | 只给角色 | 漏写 → 人物皮肤像塑料 |
+| `place.world` | 只给场景 | 漏写 → 场景没有地点信息，模型自己挑朝代 |
+| `palette` | 三端共用 | — |
 
-## profile
+**光不进 style**：场景的光由 `art.json` 的 `lighting` 状态决定（换时段＝换提示词），
+角色的光是固定的白底棚拍光（`character-refs` 自带）。v3 的全局 `light` 只有角色在借，
+借来的却是「god rays through lattice」这种空间光，v4 已删除。
 
-| 字段 | 必填 | 说明 |
-| --- | --- | --- |
-| `id` | 是 | 稳定英文 id；`--from` 派生时自动加 `-copy<N>` |
-| `label` | 是 | `{zh, en}`，画布和报告上显示的名字 |
-| `medium` | 是 | `photo` / `drawn` / `3d`。**只读字段**：它决定 character-refs 写不写皮肤层、负面词要不要禁插画 |
-| `render` | 是 | **介质与质感**，英文。角色和场景都用这一段。禁止写建筑/地面/房间（那会让人像糊上环境） |
-| `world` | 是 | **世界与年代**，英文。只给场景用：地点、建筑、植被、材质 |
-| `palette` | 是 | 色板，英文。角色和场景都用 |
-| `light` | 是 | 光照，英文。角色和场景都用；单场景允许覆盖（夜戏/雨戏） |
-| `neg.defect` | 是 | **画面缺陷**（水印、手、过曝）。角色与场景都合并 |
-| `neg.medium` | 视规则 | **介质相关**（插画、动画、3D、塑料皮肤）。只在 `rules.sceneUsesMediumNeg=true` 时给场景用 |
-| `rules.sceneUsesMediumNeg` | 否 | 默认 `true`。novel-art 的规则是「画风未定时不要禁画风词」，所以只有项目锁死介质时才给场景合并 medium 负面词 |
-| `notes` | 否 | 使用说明，画布上只读显示 |
-| `version` | 是 | 整数；`--from` 派生自动 +1 |
-
-## 为什么负面词要拆两段
-
-`novel-art` 的 `scene-pass.md` 第 6 条写死：**反向词里绝不能禁画风词**（`photorealistic` / `3d render` / `anime`），因为出图时选的画风可能就是它。而角色侧必须禁——否则 `photo` 档会出成插画。
-
-拆成 `defect` + `medium` 之后：
-- 角色端（character-refs）：两段都合并进 `look.neg`；
-- 场景端（novel-art）：只合并 `defect`；`medium` 段仅在项目明确锁定介质时合并（`sceneUsesMediumNeg=true`），并在提示词里同时锁死介质描述。
-
-## 三端投影
+## 三端的取用口径
 
 | 消费方 | 取哪几段 | 落到哪 |
 | --- | --- | --- |
-| character-refs | `render + palette + light`，`neg.defect + neg.medium` | `asset.outfits.<id>.look`（`restyle --from-style`） |
-| novel-art | `world + render + palette`，`neg.defect (+ neg.medium)` | `art.json` 每条的 `image.prompt` 前缀与 `image.negativePrompt`（`style-join.mjs`） |
+| character-refs | `render + person.skin + palette`；`neg.defect + neg.medium` | `asset.outfits.<id>.look` |
+| novel-art（场景） | `place.world + render + palette`；`neg.defect + neg.scene (+ neg.medium)`；末尾追加空景守卫 | 每条场景 `image.prompt` 前缀 |
+| novel-art（道具） | `render + palette`；`neg.defect + neg.scene (+ neg.medium)` | 每条道具 `image.prompt` 前缀 |
 | storyboard / video | `render + palette` | 视频提示词的风格段 |
 
-**角色端永远不拼 `world`**——那是场景的空间描述，拼进人像会让画面长出屋子和墙。
+**角色端永不拼 `place.world`；场景端永不拼 `person.skin`。**
+
+## 负面词的三段
+
+| 段 | 用途 | 为什么不合并 |
+| --- | --- | --- |
+| `neg.defect` | 画面缺陷（水印、手、过曝） | 与画风无关，三端都要 |
+| `neg.medium` | 介质禁项（插画/照片/3D/塑料皮肤） | novel-art 规定「风格未定时不要禁画风词」，所以场景只在 `sceneUsesMediumNeg=true` 时合并 |
+| `neg.scene` | 场景/道具专用（禁人、禁剪影、禁手） | 角色图里必须有人，不能合并进角色 |
 
 ## 校验
 
@@ -72,10 +64,26 @@
 node scripts/style-plan.mjs --style style.json --check
 ```
 
-硬错：字段缺失、`medium` 非法、`render` 里要的风格被 `neg.medium` 禁掉。
-软警告：措辞与介质不一致、`render` 混进建筑/地面词、`label.zh` 为空。
+硬错：schema 版本、必填字段、`medium` 非法、`render` 要的风格被 `neg.medium` 禁掉。
+软警告：`render` 里出现人物词（该挪去 `person.skin`）或建筑词（该挪去 `place.world`）、`neg.scene` 为空、`label` 为空。
+
+## 样片
+
+```bash
+node scripts/style-sample.mjs style.json --json
+```
+
+输出 `scene` 与 `character` 两段提示词。出两张图人审后再定稿——文字描述风格不可靠，看图才准。
+
+## 迁移（v2/v3 → v4）
+
+```bash
+node scripts/style-migrate.mjs style.json --in-place
+```
+
+`renderChar → person.skin`、`world → place.world`、`light` 删除、`neg.scene` 补默认。
 
 ## 复用
 
-- 跨项目：`node scripts/style-new.mjs --from 老项目/style.json --out style.json`（version+1，内容原样继承）。
-- 视觉复用：把定稿样片入库成资产库的 `style` 类型（图片），出图时当 `ref_nodes` 用。
+- 跨项目：`node scripts/style-new.mjs --from 老项目/style.json --out style.json`（version+1）。
+- 视觉复用：定稿样片入库成资产库的 `style` 类型（图片），出图时当 `ref_nodes` 用。

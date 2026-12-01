@@ -16,15 +16,19 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-/** 场景前缀与负面词：与 novel-style/scripts/style-plan.mjs 的 scenePrefixOf 同一口径。
- *  这里内联而不是 import——skill 之间不建立运行时依赖，novel-style 没装也能跑。 */
+/** 场景前缀与负面词：与 novel-style/scripts/style-plan.mjs 的 scenePrefixOf 同一口径（schema v4）。
+ *  这里内联而不是 import——skill 之间不建立运行时依赖，novel-style 没装也能跑。
+ *  v4 口径：场景 = place.world + render + palette；person.skin 绝不拼（拼了场景图会长出人）。 */
+export const SCENE_GUARD = 'Empty scene, no people, no figures, no animals.';
 export function scenePrefixOf(styleDoc) {
   const p = styleDoc?.profile ?? styleDoc ?? {};
-  const parts = [p.world, p.render, p.palette].map((x) => String(x ?? '').trim()).filter(Boolean);
+  const parts = [p?.place?.world, p.render, p.palette].map((x) => String(x ?? '').trim()).filter(Boolean);
   return {
-    prefix: parts.join(' '),
+    prefix: parts.join('. '),
     negDefect: String(p?.neg?.defect ?? '').trim(),
     negMedium: p?.rules?.sceneUsesMediumNeg === false ? '' : String(p?.neg?.medium ?? '').trim(),
+    negScene: String(p?.neg?.scene ?? '').trim(),
+    guard: SCENE_GUARD,
   };
 }
 
@@ -40,13 +44,13 @@ const joinNeg = (base, extra) => uniq([String(base ?? '').replace(/[,\s]+$/, '')
  * @returns 新的 art 对象（不改原对象）
  */
 export function joinStyle(art, styleDoc, opts = {}) {
-  const { prefix, negDefect, negMedium } = scenePrefixOf(styleDoc);
+  const { prefix, negDefect, negMedium, negScene, guard } = scenePrefixOf(styleDoc);
   const p = styleDoc?.profile ?? styleDoc ?? {};
   const renderPart = [p.render, p.palette].map(cap).filter(Boolean).join('. ');
-  const extraNeg = [negDefect, negMedium].filter(Boolean);
+  const extraNeg = [negDefect, negMedium, negScene].filter(Boolean);
 
   const out = JSON.parse(JSON.stringify(art));
-  const sceneHeading = [cap(p.world), renderPart].filter(Boolean).join('. ');
+  const sceneHeading = [cap(p?.place?.world), renderPart].filter(Boolean).join('. ');
   out.__style = {
     id: p.id ?? null,
     version: p.version ?? null,
@@ -59,7 +63,9 @@ export function joinStyle(art, styleDoc, opts = {}) {
 
   for (const s of out.scenes ?? []) {
     if (!s?.image) continue;
-    s.image.prompt = `${sceneHeading.trim()} ${String(s.image.prompt ?? '').trim()}`.trim();
+    const body = String(s.image.prompt ?? '').trim();
+    const alreadyEmpty = /empty scene|no people/i.test(body);
+    s.image.prompt = `${sceneHeading.trim()} ${body} ${alreadyEmpty ? '' : guard}`.trim();
     s.image.negativePrompt = joinNeg(s.image.negativePrompt, extraNeg);
     s.image.styleId = out.__style.id;
     s.image.styleVersion = out.__style.version;
@@ -72,7 +78,7 @@ export function joinStyle(art, styleDoc, opts = {}) {
     } else {
       pr.image.prompt = `${renderPart} ${String(pr.image.prompt ?? '').trim()}`.trim();
     }
-    pr.image.negativePrompt = joinNeg(pr.image.negativePrompt, [negDefect, negMedium].filter(Boolean));
+    pr.image.negativePrompt = joinNeg(pr.image.negativePrompt, [negDefect, negMedium, negScene].filter(Boolean));
     pr.image.styleId = out.__style.id;
     pr.image.styleVersion = out.__style.version;
   }
