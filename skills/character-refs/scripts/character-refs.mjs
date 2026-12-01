@@ -7,7 +7,7 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   ANCHOR, DEFAULT_LOOK, DEFAULT_TIER, DETAIL_SLOTS, SOURCES, VIEWS, allViews, anchorUsable, assetFromIntake, buildPrompt, confirmTable, current,
-  human, intakeProblems, padDisplay, recordVersion, resolveLayers, resolveRefs, skinBand, staleCodes, staleReasons, staleText, viewsOfTier,
+  human, intakeProblems, lookFromProjectStyle, padDisplay, recordVersion, resolveLayers, resolveRefs, skinBand, staleCodes, staleReasons, staleText, viewsOfTier,
 } from './core.mjs';
 import { BUILTIN, fmt, uiFor, uiTemplate } from './i18n.mjs';
 import { DEFAULT_LOOK_ID, LOOKS, findLook, lookName, lookProblems, lookSnapshot } from './looks.mjs';
@@ -326,7 +326,9 @@ const USAGE = `character-refs.mjs —— 角色参考图
                                            画风：预设名（写实 / realistic / 动漫 / anime），或自定义的 look.json；默认写实
   looks                                    列出画风预设
   look-template [预设]                     打印一个预设的画风层，改完存成文件用 --look 传入
-  restyle <asset.json> --look 画风 [--outfit id]   给已有角色换画风；已有的图全部标过期
+  restyle <asset.json> --look 画风 | --from-style <style.json> [--outfit id]
+                                           给已有角色换画风；已有的图全部标过期。
+                                           --from-style 从项目画风 style.json 派生 look（只用 render+palette+light，不拼 world）
   prompt <asset.json> <视图> [--outfit id]  打印这张图的提示词、反向词、比例、参考图
   gen <asset.json> [<视图>... | --tier N]  出图；不给视图和档位 = 补齐默认的第二档（锚点、大头照、侧面、背面）；
                                            已有的视图再出一次就是新版本（重出）
@@ -404,13 +406,23 @@ async function main(argv) {
   if (cmd === 'restyle') {
     const [p] = posArgs(rest);
     const lookArg = flag(rest, '--look');
-    if (!p || !lookArg) throw new Error('用法：restyle <asset.json> --look <预设名或 look.json> [--outfit id]');
+    const styleArg = flag(rest, '--from-style');
+    if (!p || (!lookArg && !styleArg)) throw new Error('用法：restyle <asset.json> --look <预设名或 look.json> | --from-style <style.json> [--outfit id]');
     const asset = readJson(p);
     const oid = flag(rest, '--outfit', 'default');
     const outfit = asset.outfits[oid];
     if (!outfit) throw new Error(`没有造型 ${oid}`);
     const before = lookName(outfit.look);
-    outfit.look = resolveLookArg(lookArg);
+    if (styleArg) {
+      const doc = readJson(styleArg);
+      const look = lookFromProjectStyle(doc);
+      const probs = lookProblems(look);
+      if (probs.length) throw new Error(`从 ${styleArg} 派生的画风有问题：\n${probs.join('\n')}`);
+      outfit.look = look;
+      if (doc?.profile?.medium === '3d') console.log('注意：style.json 的 medium=3d，角色端按 photo 处理（会写皮肤层、禁插画）');
+    } else {
+      outfit.look = resolveLookArg(lookArg);
+    }
     writeJson(p, asset);
     const n = Object.keys(outfit.views ?? {}).length;
     console.log(`✓ ${asset.name} · ${oid}：画风 ${before} → ${lookName(outfit.look)}` +

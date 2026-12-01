@@ -138,6 +138,8 @@ node {baseDir}/scripts/character-refs.mjs new <intake.json> --out <输出目录>
 
 ```bash
 node {baseDir}/scripts/character-refs.mjs restyle <asset.json> --look 动漫
+# 或者跟着项目画风走（novel-style 的产物；只用 render + palette + light，不拼 world）
+node {baseDir}/scripts/character-refs.mjs restyle <asset.json> --from-style ../style.json
 ```
 
 换完所有已有的图（连锚点）都标过期，旧图保留，从锚点开始重出。
@@ -193,30 +195,46 @@ character-refs.mjs gen <asset.json> <view> --model plugin [--seed n]
 它不出图，只写出 `_requests/*.json`；然后：
 
 ```js
-comfy_generate_image_request({ request_path: '_requests/....json', tier, title, group: '② 角色参考图集' })
+// owner 自动解析：按请求 id 的「<角色>」找到 charrefs:<角色> / 「<角色> 参考图集」节点，写进它的 views
+comfy_generate_image_request({
+  request_path: '_requests/....json', tier, title: '<角色名> 参考图集', group: '② 角色参考图集',
+  item: { label: '正面全身（锚点）', current: 8, versions: [1, 2, 3, 4, 5, 6, 7, 8], confirmed: false },
+})
 character-refs.mjs record <asset.json> --view <view> --image <absPath> --model plugin
 ```
 
-最后 `plan.mjs` + `canvas_apply`。模型/档位由插件配置决定；skill 不知道 qwen/flux/工作流。
+写完再重跑一次 `plan.mjs` + `canvas_apply`，把 `record` 后的 `confirmed` / `versions` / 过期状态同步回图集卡。
+模型/档位由插件配置决定；skill 不知道 qwen/flux/工作流。
+
+**产物归属（一产物一 owner）**：这个工具**默认不在画布上留可见卡**，参考图集的图只属于图集节点——
+owner 按请求 id 的 `<角色>` 自动解析（也可显式传 `target_node_id` / `field`），图写进 `values.views`，本次渲染节点标辅助产物（不上画布）。
+**图集节点还没建时也不会留散图**：只返回文件并给 warning，先 `plan.mjs --allow-empty` + `canvas_apply` 建出图集、再重跑一次即可（或先建 owner 再出图）。
+只有 `standalone: true`（临时单张图、确定不进图集）才建独立 image 卡。
 
 **画布**（每个角色一个「参考图集」节点，**不并进 cast 角色设定**）：
 
+建资产后**先建空图集**（owner 先存在，出图才有地方写回）：
+
 ```bash
-node {baseDir}/scripts/plan.mjs <角色>/asset.json --out <角色>/canvas-plan.json
+node {baseDir}/scripts/plan.mjs <角色>/asset.json --out <角色>/canvas-plan.json --allow-empty
 ```
 
 ```js
 canvas_apply({ planPath: '<角色>/canvas-plan.json', dryRun: true })
 canvas_apply({ planPath: '<角色>/canvas-plan.json' })
-canvas_get({})   // 断言：② 角色参考图集 分组里 1 个 record，标题「<角色名> 参考图集」
+canvas_list_nodes({})   // 断言：② 角色参考图集 分组里的节点数 == 角色数（4 个角色 = 4 个图集节点）
 ```
+
+- `--allow-empty` 只在「这个角色还没有任何已出图视图」时用（建 owner）。出过图就**不要**传，让 plan 报错兜住「忘了 gen」。
+- **每个角色都要投影一次**。只给出图的那个角色投影，画布上其余角色就只有散图、没有图集节点（= 没按节点格式写）。
+- 在子目录里跑 plan 时，`dataset.path` 是按**运行时 cwd** 写的，而 `canvas_apply` 按**工作区根**解析；用 `--dataset <工作区相对路径>` 对齐（或在工区根跑 plan）。
 
 - cast 卡（novel-characters）是角色设定（文字 + 设定图）；本节点是参考图集（`mediaList` 当前版本 + `catalog` 版本目录 + 可编辑的 layers），两者按 `meta.character` 关联，**存储不合并**。
 - 画布里可以**编辑 layers**（写回 asset.json）；`views` 只读，不直接改生成的 prompt。
 - UI 动作在**每张参考图上**：正面图 **`重出锚点`**（选 seed 抽卡，先出图不自动确认），其余图 **`重出这张`**；锚点未确认时正面图额外有 **`确认锚点`**。底部不再放这些动作。
 - **只有锚点有确认门**：派生图（face-front / side-full / back-full / 细节）显示「已生成」，不显示「未确认」，也没有确认按钮；它们靠 check 和看图的检查，不需要 confirm。
 - 从画布改过 layers 后，跑 `check/gen` 前先 `canvas_pull({ apply: true })` 回写 asset.json。
-- **锚点一出来就 plan/apply 上画布，即使还是「待确认」**；确认只控制派生图，不阻止投影。不要等 confirm 才建节点。
+- **建资产就先 plan/apply 建出空图集（`--allow-empty`），锚点一出来再重跑一次 plan**；确认只控制派生图，不阻止投影。不要等 confirm 才建节点，也不要等全部出完才投影。
 - 重出/升档后重跑 plan：同一 key 原地更新，`values.views` 切到新版本，不产生新节点。
 - `views` 来自 `asset.json` 的 `outfits[].views[].current`；版本历史留在 `asset.json`，画布只展示当前版本。报告 `character-refs.html` 仍是独立文件，不作为画布节点。
 

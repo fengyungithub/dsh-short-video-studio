@@ -149,6 +149,42 @@ export function viewLayersHash(L, spec) {
 // medium 只在 drawn 时计入，老资产（写实、没有 medium 字段）的指纹不变
 export const lookHash = (look) => sha256(JSON.stringify([look.style, look.clean, look.neg, ...(look.medium === 'drawn' ? ['drawn'] : [])])).slice(0, 16);
 
+/*
+ * 从项目画风 style.json（novel-style 的产物）派生 look。
+ *
+ * 两条硬规则，都是踩过的：
+ *  1. **角色端只用 render + palette + light，绝不拼 world。** world 是空间描述（灰砖墙、石板路、
+ *     亭子），拼进人像提示词，画面里就会长出屋子和墙——参考图是白底单人照，不是场景照。
+ *  2. **负面词两段都合并。** 角色侧必须把介质词（illustration/anime/3D）禁掉，否则 photo 档
+ *     会出成插画；scene 侧才按 rules.sceneUsesMediumNeg 决定。
+ */
+export function lookFromProjectStyle(doc) {
+  const p = doc?.profile ?? doc;
+  if (!p || typeof p !== 'object') throw new Error('style.json 缺 profile');
+  if (!String(p.render ?? '').trim()) throw new Error('style.json 的 profile.render 为空——角色端靠它拿质感');
+  if (!String(p.palette ?? '').trim()) throw new Error('style.json 的 profile.palette 为空');
+  // look 只认 photo / drawn；3d 归到 photo（要写皮肤层、要禁平面插画）
+  const medium = p.medium === 'drawn' ? 'drawn' : 'photo';
+  const neg = [p?.neg?.defect, p?.neg?.medium].map((x) => String(x ?? '').trim()).filter(Boolean).join(', ');
+  if (!neg) throw new Error('style.json 的 neg.defect / neg.medium 都是空的——参考图会失去全部负面约束');
+  const clean = 'Plain pure white background (#FFFFFF) throughout, lit to pure white with even margins. ' +
+    `${String(p.light ?? '').trim()} ` +
+    (medium === 'drawn'
+      ? 'Exactly one character, empty hands, no props, no text, no watermark.'
+      : 'Exactly one person, empty hands, no props, no text, no watermark.');
+  return {
+    id: `style:${p.id ?? 'project'}`,
+    label: {
+      zh: `项目画风 · ${p?.label?.zh ?? p.id ?? '项目画风'}`,
+      en: `Project style · ${p?.label?.en ?? p.id ?? 'project style'}`,
+    },
+    medium,
+    style: [String(p.render ?? '').trim(), String(p.palette ?? '').trim()].join(' '),
+    clean,
+    neg,
+  };
+}
+
 /* ------------------------------------------------------------------ */
 /* 提示词                                                                */
 /* ------------------------------------------------------------------ */

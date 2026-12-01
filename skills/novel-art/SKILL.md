@@ -103,11 +103,32 @@ canvas_apply({ planPath: '<输出目录>/canvas-plan.json' })                // 
 canvas_get({})   // 断言：③ 场景卡 的 entity 节点数 == 场景数，③ 道具卡 == 道具数，标题 S01 渡船船舱 / P01 旧皮箱 …
 ```
 
+**生成场景图 / 道具图（agent 侧）**：调 `comfy_generate_image({ prompt: 卡里的空景提示词, attach_to: { nodeId: 卡节点 id, field: 'image' } })`——结果直接写回卡片媒体字段，不产生散图（本次渲染节点标为辅助产物）。画布上的「生成场景图」按钮走同一条写回语义（`generate.targetField`）。
+
 **不要手写 `canvas_put`**：节点由 `plan.mjs` 确定性产出（一个场景一个 `entity` 节点 key `art:scenes[i]`，一个道具一个 `entity` 节点 key `art:props[i]`；锚点 / 光照 / 状态是卡里的只读列表字段，不拆节点）。数量对不上就修 JSON 重跑 plan，别手工补节点。
 
 这一步报告还没 render，plan 里的 `page` 节点是 `optional`——`canvas_apply` 会给一条「找不到 HTML，按 optional 跳过」的 warning，卡片照常投影，**这是正常的**；Step 4 用 `--html` 重跑就补上。不要因为它跳过就删 page 节点。
 
 字段按**该条数据里真实存在的路径**声明：没有 `lighting` 的场景就不出光照那一栏，缺 `image.negativePrompt` 的就不出反向词；声明了取不到路径的字段，`canvas_apply` 会直接以「字段路径取不到」失败。
+
+### Step 2.5 — 拼项目画风（项目里有 style.json 才做）
+
+`novel-art` 的规则是「画风不写进提示词」——指的是**别把某一档画风写死进数据**。项目一旦用 `novel-style` 锁定了介质与美术方向，就由这一步在生成前统一拼一遍，`art.json` 本身保持画风中立：换画风只重跑这一步，不改数据。
+
+```bash
+node {baseDir}/scripts/style-join.mjs <剧名>-art.json ../../style.json --out <剧名>-art.styled.json
+```
+
+拼接口径（`style-join.mjs`）：
+
+| 载体 | 前缀 | 负面词 |
+| --- | --- | --- |
+| 场景 | `world + render + palette` | 原负面词 + `neg.defect`（+ `neg.medium`，若 `rules.sceneUsesMediumNeg`） |
+| 道具 | `render + palette`（**不拼 world**，否则白底特写背后长出屋子） | 原负面词 + `neg.defect`（+ `neg.medium`） |
+
+之后的校验 / plan / render 都用 `<剧名>-art.styled.json`；`art.styled.json` 里带 `__style` 与每条 `image.styleId / styleVersion`，换过画风一看就知道是哪一版。
+
+**不要手改 art.json 里的 prompt 去贴画风**——那会让换画风变成逐条改数据，还会被「画风词不写进提示词」的规则拦。
 
 ### Step 3 — 校验 ⛔ 不能跳
 
