@@ -5,6 +5,13 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 主题节点恢复 record 编辑/保存工具栏
+
+- 主题节点统一底部「编辑 / 保存 / 取消」，与普通 entity 一致。
+- theme 接收 `ctx.editing`；站位默认只读，编辑后才显示拖动/托盘/文本框。
+- 修复编辑态组件不出现的问题。
+- v47。
+
 ### Unreleased — P7 回归与清理
 
 - 删除未引用的 `appendCharacterCard` 死代码。

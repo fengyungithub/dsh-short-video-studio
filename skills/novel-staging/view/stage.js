@@ -2,6 +2,7 @@ export default function mount(host, ctx) {
   const body = host
   const node = ctx.node
   const data = ctx.data || node?.params?.data || {}
+  const editing = Boolean(ctx.editing)
   const items = Array.isArray(data.items) ? data.items : []
   let places = Array.isArray(data.places) ? data.places : []
   let selected = null       // 当前选中的人名
@@ -59,7 +60,7 @@ export default function mount(host, ctx) {
   // ── 选中后的控制条（坐站 / 朝向 / 移出）────────────────
   const ctl = document.createElement('div')
   ctl.className = 'stage-ctl'
-  body.appendChild(ctl)
+  if (editing) body.appendChild(ctl)
 
   let saveStatus = null
   const commitPlaces = async (nextPlaces, note) => {
@@ -132,7 +133,7 @@ export default function mount(host, ctx) {
   // ── 场外托盘（不在场的人）：chip 拖进平面 = 移入；场内 token 拖到托盘 = 移出
   const tray = document.createElement('div')
   tray.className = 'stage-tray'
-  body.appendChild(tray)
+  if (editing) body.appendChild(tray)
   const paintTray = () => {
     tray.innerHTML = ''
     const lab = document.createElement('span')
@@ -165,7 +166,7 @@ export default function mount(host, ctx) {
   saveStatus.className = 'stage-save-status'
   saveStatus.textContent = '改动自动保存'
   tools.appendChild(saveStatus)
-  body.appendChild(tools)
+  if (editing) body.appendChild(tools)
 
   // ── 拖动 + 点选（参考 staging-report：token 拖位置，chip 拖入场，token 拖到托盘移出）
   let drag = null
@@ -295,7 +296,13 @@ export default function mount(host, ctx) {
       await ctx.patchData({ ...data, places: next })
     } catch (err) { console.error('[canvas] 保存站位失败', err) }
   })
-  body.appendChild(ta)
+  if (editing) body.appendChild(ta)
+  else {
+    const ro = document.createElement('div')
+    ro.className = 'stage-readonly'
+    ro.textContent = places.map(stageLine).join('\n')
+    body.appendChild(ro)
+  }
   if (data.why) {
     const why = document.createElement('p')
     why.className = 'stage-why'

@@ -141,3 +141,4 @@
 /* 角色卡：图组 + 分层字段 */
 .stage-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .stage-save-status { font-size: 11px; color: var(--muted); margin-right: auto; }
+.stage-readonly { white-space: pre-line; font-size: 12px; line-height: 1.7; color: var(--text); margin-top: 8px; }

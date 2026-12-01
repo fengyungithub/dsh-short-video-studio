@@ -927,9 +927,10 @@ import { markdownToHtml } from './markdown.js'
     document.head.appendChild(link)
   }
 
-  async function mountThemeView(host, node) {
+  async function mountThemeView(host, node, editing) {
     const themeId = String(node.params?.view?.theme || '')
     if (!themeId) return false
+    host.innerHTML = ''
     const theme = await loadThemeManifest(themeId)
     ensureThemeCss(themeId, theme)
     const mod = await import(themeAssetUrl(themeId, theme.client || theme.entry))
@@ -937,12 +938,12 @@ import { markdownToHtml } from './markdown.js'
     if (typeof mount !== 'function') throw new Error('theme module 没有 mount: ' + themeId)
     const ctx = {
       node,
+      editing: Boolean(editing),
       role: node.role || node.params?.role || '',
       data: node.params?.data || {},
       fields: node.params?.fields || [],
       patchData: async (data) => {
         await api('/canvas/node', { method: 'POST', body: JSON.stringify({ id: node.id, params: { ...node.params, data } }) })
-        await load()
       },
       reload: load,
     }
@@ -951,14 +952,47 @@ import { markdownToHtml } from './markdown.js'
   }
 
   function appendThemeCard(body, node) {
+    let editing = false
+    const modeBar = document.createElement('div')
+    modeBar.className = 'form-mode-actions'
     const host = document.createElement('div')
     host.className = 'theme-view'
+    body.appendChild(modeBar)
     body.appendChild(host)
-    mountThemeView(host, node).catch((err) => {
-      console.warn('[canvas] theme 加载失败，回退默认 entity 模板：', err)
-      host.remove()
-      appendFormCard(body, node)
-    })
+    const paintMode = () => {
+      modeBar.innerHTML = ''
+      if (!editing) {
+        const edit = document.createElement('button')
+        edit.className = 'btn btn-accent'
+        edit.type = 'button'
+        edit.textContent = '编辑'
+        edit.onclick = async () => { editing = true; paintMode(); await remount() }
+        modeBar.appendChild(edit)
+      } else {
+        const save = document.createElement('button')
+        save.className = 'btn btn-accent'
+        save.type = 'button'
+        save.textContent = '保存'
+        save.onclick = async () => { editing = false; paintMode(); await remount() }
+        const cancel = document.createElement('button')
+        cancel.className = 'btn'
+        cancel.type = 'button'
+        cancel.textContent = '取消'
+        cancel.onclick = async () => { editing = false; paintMode(); await remount() }
+        modeBar.appendChild(save); modeBar.appendChild(cancel)
+      }
+      const card = body.closest('.node')
+      if (card) syncDetailActions(card)
+    }
+    const remount = async () => {
+      try { await mountThemeView(host, node, editing) }
+      catch (err) {
+        console.warn('[canvas] theme 加载失败，回退默认 entity 模板：', err)
+        host.remove(); modeBar.remove(); appendFormCard(body, node)
+      }
+    }
+    paintMode()
+    remount()
   }
 
   function appendFormCard(body, node) {

@@ -703,20 +703,35 @@ try {
         tray: !!card.querySelector('.stage-tray'),
         zoom: !!card.querySelector('.stage-zoom'),
         text: !!card.querySelector('.stage-text'),
+        edit: [...document.querySelectorAll('.detail-dialog .form-mode-actions button')].some((b) => b.textContent.trim() === '编辑'),
         emptyText: /（空）/.test(card.querySelector('.node-body')?.textContent || ''),
+      }
+    })
+    ok('站位卡默认是预览态（有编辑按钮）', stageInfo.edit, JSON.stringify(stageInfo))
+    await p.evaluate(() => [...document.querySelectorAll('.detail-dialog .form-mode-actions button')].find((b) => b.textContent.trim() === '编辑')?.click())
+    await new Promise((r) => setTimeout(r, 400))
+    const stageEdit = await p.evaluate(() => {
+      const card = document.querySelector('.detail-dialog .node')
+      return {
+        ctl: !!card.querySelector('.stage-ctl'),
+        tray: !!card.querySelector('.stage-tray'),
+        text: !!card.querySelector('.stage-text'),
+        save: [...document.querySelectorAll('.detail-dialog .form-mode-actions button')].some((b) => b.textContent.trim() === '保存'),
       }
     })
     await closeDetail(p)
     ok('站位卡渲染平面图（不是退化成文本节点）', stageInfo.plane && !stageInfo.emptyText, JSON.stringify(stageInfo))
     ok('站位卡画出物件矩形', stageInfo.itemRects >= 3, `实际 ${stageInfo.itemRects}`)
     ok('站位卡画出在场的人（含朝向箭头）', stageInfo.tokens >= 2, `实际 ${stageInfo.tokens}`)
-    ok('站位卡有坐站/朝向控制条', stageInfo.ctl, JSON.stringify(stageInfo))
-    ok('站位卡有场外托盘（不在场的人）', stageInfo.tray, JSON.stringify(stageInfo))
+    ok('站位卡进入编辑后有坐站/朝向控制条', stageEdit.ctl, JSON.stringify(stageEdit))
+    ok('站位卡进入编辑后有场外托盘', stageEdit.tray, JSON.stringify(stageEdit))
     ok('站位卡不再有缩放控件', !stageInfo.zoom, JSON.stringify(stageInfo))
-    ok('站位卡有可编辑站位文本', stageInfo.text, JSON.stringify(stageInfo))
+    ok('站位卡进入编辑后有可编辑站位文本', stageEdit.text, JSON.stringify(stageEdit))
 
     // 点一个人 → 控制条要出现坐站两档与 8 个朝向
     await openDetail(p, 'n-stage')
+    await p.evaluate(() => [...document.querySelectorAll('.detail-dialog .form-mode-actions button')].find((b) => b.textContent.trim() === '编辑')?.click())
+    await new Promise((r) => setTimeout(r, 400))
     const ctlDetail = await p.evaluate(() => {
       const card = document.querySelector('.detail-dialog .node')
       const tok = card.querySelector('.stage-token')
