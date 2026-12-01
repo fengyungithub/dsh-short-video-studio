@@ -5,6 +5,12 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 修复主题清单路由 404
+
+- `GET /api/canvas/theme` 之前误写成 `action === '/theme'`，客户端请求 `/canvas/theme` 一直 404。
+- 修正为 `/canvas/theme`；主题 loader 才能拿到 manifest。
+- v48。
+
 ### Unreleased — 主题节点恢复 record 编辑/保存工具栏
 
 - 主题节点统一底部「编辑 / 保存 / 取消」，与普通 entity 一致。
