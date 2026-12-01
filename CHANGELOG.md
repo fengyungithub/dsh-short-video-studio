@@ -5,6 +5,13 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — cut 抽卡引用/加载/放大
+
+- cut-image 自动解析：cut.characters→outline 姓名→参考图集 anchor、sceneIndex→场景图、props→道具图，并附开场走位。
+- cut 抽卡加遮罩 loading、禁用按钮；完成后恢复。
+- 新生成/已有的 cut 图都支持点击放大。
+- v50。
+
 ### Unreleased — 分镜段 A 方案首版
 
 - `novel-storyboard/segment` 主题：时间轴 + cut 横卡 + 分镜图占位 + cut 抽卡。

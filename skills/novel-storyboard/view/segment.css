@@ -12,3 +12,7 @@
 .sb-cut textarea, .sb-cut input, .sb-prompt textarea { width:100%; box-sizing:border-box; font:inherit; font-size:12px; border:1px solid var(--border); border-radius:4px; padding:4px 6px; background:var(--panel); color:var(--text); }
 .sb-actions { display:flex; gap:6px; align-items:center; }
 .sb-prompt { margin-top:12px; }
+.sb-pic.is-loading { position: relative; }
+.sb-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px; background: color-mix(in srgb, var(--panel) 82%, transparent); color: var(--muted); font-size: 12px; backdrop-filter: blur(2px); }
+.sb-spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--accent); animation: sb-spin .8s linear infinite; }
+@keyframes sb-spin { to { transform: rotate(360deg); } }

@@ -23,12 +23,12 @@ export default function mount(host, ctx) {
   for (const c of cuts) {
     const card = document.createElement('div'); card.className = 'sb-cut'
     const pic = document.createElement('div'); pic.className = 'sb-pic'
-    if (c.picture) { const img = document.createElement('img'); img.src = ctx.mediaUrl(c.picture); img.alt = `cut ${c.index}`; img.addEventListener('click', () => ctx.openImage && ctx.openImage(img.src, img.alt)); pic.appendChild(img) } else pic.textContent = '暂无分镜图'
+    if (c.picture) { const img = document.createElement('img'); img.src = ctx.mediaUrl(c.picture); img.alt = `cut ${c.index}`; img.style.cursor = 'zoom-in'; img.addEventListener('click', () => ctx.openImage && ctx.openImage(img.src, img.alt)); pic.appendChild(img) } else pic.textContent = '暂无分镜图'
     card.appendChild(pic)
     const body = document.createElement('div'); body.className = 'sb-body'
     const k = document.createElement('div'); k.className = 'sb-k'; k.textContent = `cut ${c.index} · ${c.size || ''} · ${c.camera || ''} · ${c.seconds || 0}s`; body.appendChild(k)
     if (editing) {
-      for (const [key, ph] of [['frame','画面描述'],['shot','镜头描述'],['imagePrompt','分镜图提示词']]) {
+      for (const [key, ph] of [['frame','分镜图提示词（frame）'],['shot','镜头描述']]) {
         const ta = document.createElement('textarea'); ta.rows = key === 'frame' ? 3 : 2; ta.placeholder = ph; ta.value = String(c[key] || '')
         ta.addEventListener('change', () => { c[key] = ta.value; save() }); body.appendChild(ta)
       }
@@ -36,15 +36,32 @@ export default function mount(host, ctx) {
     const actions = document.createElement('div'); actions.className = 'sb-actions'
     const gen = document.createElement('button'); gen.className = 'btn'; gen.type = 'button'; gen.textContent = '抽卡'
     gen.onclick = async () => {
-      gen.disabled = true; gen.textContent = '抽卡中…'
+      const prompt = String(c.frame || c.shot || '').trim()
+      if (!prompt) { if (status) status.textContent = '先填 frame'; return }
+      const buttons = [...host.querySelectorAll('button')]
+      const states = buttons.map((b) => b.disabled)
+      buttons.forEach((b) => { b.disabled = true })
+      gen.textContent = '抽卡中…'
+      pic.classList.add('is-loading')
+      const mask = document.createElement('div')
+      mask.className = 'sb-loading'
+      const spin = document.createElement('span'); spin.className = 'sb-spinner'
+      const txt = document.createElement('span'); txt.textContent = '抽卡中…'
+      mask.appendChild(spin); mask.appendChild(txt); pic.appendChild(mask)
       try {
-        const prompt = String(c.imagePrompt || c.frame || c.shot || '').trim()
-        if (!prompt) throw new Error('先填 imagePrompt / frame')
-        const r = await ctx.generateCut(prompt, `cuts.${c.index}.picture`)
+        const r = await ctx.generateCut(prompt, `cuts.${c.index}.picture`, c.refs || [])
         c.picture = r.media; await save('已保存')
-        const img = document.createElement('img'); img.src = ctx.mediaUrl(r.media); img.alt = `cut ${c.index}`; pic.innerHTML = ''; pic.appendChild(img)
+        const img = document.createElement('img'); img.src = ctx.mediaUrl(r.media); img.alt = `cut ${c.index}`
+        img.style.cursor = 'zoom-in'
+        img.addEventListener('click', () => ctx.openImage && ctx.openImage(img.src, img.alt))
+        pic.innerHTML = ''; pic.appendChild(img)
       } catch (e) { if (status) status.textContent = '抽卡失败：' + (e.message || e) }
-      finally { gen.disabled = false; gen.textContent = '抽卡' }
+      finally {
+        pic.classList.remove('is-loading')
+        mask.remove()
+        buttons.forEach((b, i) => { b.disabled = states[i] })
+        gen.textContent = '抽卡'
+      }
     }
     actions.appendChild(gen); body.appendChild(actions); card.appendChild(body); wrap.appendChild(card)
   }

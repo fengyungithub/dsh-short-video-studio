@@ -944,7 +944,7 @@ import { markdownToHtml } from './markdown.js'
       fields: node.params?.fields || [],
       mediaUrl,
       openImage: openImageLightbox,
-      generateCut: async (prompt, targetPath) => api('/canvas/node/' + encodeURIComponent(node.id) + '/cut-image', { method: 'POST', body: JSON.stringify({ prompt, targetPath }) }),
+      generateCut: async (prompt, targetPath, refs) => api('/canvas/node/' + encodeURIComponent(node.id) + '/cut-image', { method: 'POST', body: JSON.stringify({ prompt, targetPath, refs: refs || [] }) }),
       patchData: async (data) => {
         await api('/canvas/node', { method: 'POST', body: JSON.stringify({ id: node.id, params: { ...node.params, data } }) })
       },
