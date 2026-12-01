@@ -21,6 +21,15 @@
 - 列表/详情切到主题视图。
 - v49。
 
+### Unreleased — novel-video V0/V1
+
+- 新增 `skills/novel-video`：storyboard → video-plan.json。
+- 按 cut 边界拆 H3 chunk；fast 303 / balanced-quality 277 帧上限。
+- 重写每个 chunk 的 H3 prompt：Shot 重编号、Picture 重映射、时间戳归零。
+- 产出 segmentKey / planId / pictureRefs / length，供 V2 生成使用。
+- selftest 覆盖 E01-01 243+124 拆段。
+- V2–V6（生成/自检/拼接/主题/迁移）待接。
+
 ### Unreleased — 修复主题清单路由 404
 
 - `GET /api/canvas/theme` 之前误写成 `action === '/theme'`，客户端请求 `/canvas/theme` 一直 404。

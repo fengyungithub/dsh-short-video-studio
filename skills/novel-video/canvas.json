@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 2,
+  "skill": "novel-video",
+  "dataset": "storyboard",
+  "note": "视频编排层：读 storyboard.json，按 cut 边界拆 H3 chunk，重写每个 chunk 的 H3 prompt / Picture 对齐，生成 video-plan.json。视频产物仍用 canvas 的 video kind；节点 meta.segmentKey 关联分镜段；分组 ⑦ 视频。本 skill 不出画布节点（视频节点由生成工具创建）。",
+  "groupOrder": ["⑦ 视频"],
+  "plan": {
+    "generator": "{baseDir}/scripts/plan.mjs",
+    "cli": "node {baseDir}/scripts/plan.mjs <storyboard.json> --out <video-plan.json> [--tier fast|balanced|quality]",
+    "out": "video-plan.json"
+  },
+  "videoNodeMeta": {
+    "role": "video-clip",
+    "segmentKey": "storyboard:episodes[e].segments[s]",
+    "segmentId": "E01-01",
+    "planId": "E01-01-1",
+    "chunkIndex": 0,
+    "chunkStart": 0,
+    "chunkLength": 243
+  }
+}
