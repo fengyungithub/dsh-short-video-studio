@@ -13,6 +13,7 @@ import { BUILTIN, fmt, uiFor, uiTemplate } from './i18n.mjs';
 import { DEFAULT_LOOK_ID, LOOKS, findLook, lookName, lookProblems, lookSnapshot } from './looks.mjs';
 import { flattenAlpha } from './png.mjs';
 import { CONFIG_PATH, configMissing, generate, loadConfig, maskConfig, modelKind, saveConfig, requestDirFor, writePluginRequest } from './models.mjs';
+import { buildProjection, describeReconcile, reconcile } from './projection.mjs';
 
 const readJson = (p) => JSON.parse(readFileSync(resolve(p), 'utf8'));
 
@@ -322,7 +323,9 @@ const USAGE = `character-refs.mjs —— 角色参考图
          [--custom 名字=命令模板]
   intake-template                          打印一次性输入的模板（给模型填）
   intake-check <intake.json>               校验并打印确认表；有问题 exit 1
-  new <intake.json> --out <目录> [--look 画风]   建角色资产 <目录>/<角色名>/asset.json
+  new <intake.json> --out <目录> [--look 画风]   建角色资产 <目录>/<角色名>/asset.json（同时生成 cardProjection）
+  card-sync <asset.json> [--outfit id] [--prefer canvas|real]
+                                           双向对账：画布改的投影 → 真实字段；真实字段改过的 → 镜像回投影
                                            画风：预设名（写实 / realistic / 动漫 / anime），或自定义的 look.json；默认写实
   looks                                    列出画风预设
   look-template [预设]                     打印一个预设的画风层，改完存成文件用 --look 传入
@@ -403,6 +406,17 @@ async function main(argv) {
     console.log(JSON.stringify({ ...lookSnapshot(preset), id: 'custom', label: { zh: '我的画风', en: 'My style' } }, null, 2));
     return;
   }
+  if (cmd === 'card-sync') {
+    const [p] = posArgs(rest);
+    if (!p) throw new Error('用法：card-sync <asset.json> [--outfit id] [--prefer canvas|real]');
+    const asset = readJson(p);
+    const r = reconcile(asset, oid, { prefer: flag(rest, '--prefer') });
+    if (r.direction === 'conflict') { console.error(describeReconcile(r)); process.exit(1); }
+    writeJson(p, asset);
+    console.log(describeReconcile(r));
+    return;
+  }
+
   if (cmd === 'restyle') {
     const [p] = posArgs(rest);
     const lookArg = flag(rest, '--look');
@@ -456,7 +470,9 @@ async function main(argv) {
     const path = join(dir, 'asset.json');
     if (existsSync(path)) throw new Error(`${path} 已存在——改描述请直接编辑它（照旧描述出的图会自动标过期），或换个目录`);
     mkdirSync(dir, { recursive: true });
-    writeJson(path, assetFromIntake(x, look));
+    const asset0 = assetFromIntake(x, look);
+    asset0.cardProjection = buildProjection(asset0, x.outfit.id ?? 'default');
+    writeJson(path, asset0);
     console.log(`✓ ${path}（画风：${lookName(look)}）\n  下一步：gen ${path}（先出锚点，再出大头照、侧面、背面）`);
     return;
   }
@@ -476,6 +492,12 @@ async function main(argv) {
     const asset = readJson(p);
     const outfit = asset.outfits[oid];
     if (!outfit) throw new Error(`没有造型 ${oid}`);
+    {
+      const r = reconcile(asset, oid);
+      if (r.direction === 'conflict') throw new Error('投影与真实字段冲突：先跑 card-sync --prefer canvas|real');
+      writeJson(p, asset);
+      if (r.direction === 'promoted') console.log(`· 画布改动已落地：${r.changed.join('、')}`);
+    }
     const all = allViews(outfit);
     let list = tier ? viewsOfTier(outfit, Number(tier)) : views;
     if (!tier && !views.length) {

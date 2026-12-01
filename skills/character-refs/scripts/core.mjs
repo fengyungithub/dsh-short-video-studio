@@ -219,8 +219,10 @@ export function buildPrompt(asset, outfitId, viewId, lookArg = null) {
   const tight = `Framing: the top of ${p} head is just below the top edge of the image, ${p} chin sits at the vertical middle of the image, ` +
     `and the bottom edge of the image cuts across ${p} collarbones.`;
   const reframe = `Framing reminder: the bottom edge of the image cuts across ${p} collarbones, so ${p} arms, sleeves and cuffs are out of frame.`;
-  const neg = BASE_NEG + ', ' + look.neg;
-  const faceNeg = FACE_NEG + ', ' + look.neg;
+  // 去重：画风层的缺陷词（text/watermark…）和 BASE_NEG 会撞车，重复词对模型没增益
+  const uniqNeg = (...parts) => [...new Set(parts.join(',').split(',').map((x) => x.trim()).filter(Boolean))].join(', ');
+  const neg = uniqNeg(BASE_NEG, look.neg);
+  const faceNeg = uniqNeg(FACE_NEG, look.neg);
 
   let text, negative;
   switch (viewId) {

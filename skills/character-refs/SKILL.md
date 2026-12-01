@@ -230,7 +230,22 @@ canvas_list_nodes({})   // 断言：② 角色参考图集 分组里的节点数
 - 在子目录里跑 plan 时，`dataset.path` 是按**运行时 cwd** 写的，而 `canvas_apply` 按**工作区根**解析；用 `--dataset <工作区相对路径>` 对齐（或在工区根跑 plan）。
 
 - cast 卡（novel-characters）是角色设定（文字 + 设定图）；本节点是参考图集（`mediaList` 当前版本 + `catalog` 版本目录 + 可编辑的 layers），两者按 `meta.character` 关联，**存储不合并**。
-- 画布里可以**编辑 layers**（写回 asset.json）；`views` 只读，不直接改生成的 prompt。
+- 画布里可以**编辑 8 个输入槽**（identity 只读，其余可改）；`views` 只读，不直接改生成的 prompt。
+  **P2 单卡投影**：节点挂的是 `asset.json›cardProjection`（由 `new` / `card-sync` 维护的一份平面镜像），
+  所以 `top / bottom / detailHair / detailNeck / detailSleeve / detailFeet` 这些原先住在 `outfits.<id>.*`、
+  跨不过去源的字段也能上卡。编辑后的回写流程：
+
+  ```bash
+  # 1) 画布改动落到 dataset（canvas_pull 写入 cardProjection）
+  canvas_pull({ apply: true })
+  # 2) 投影 → 真实字段，并重新镜像
+  node {baseDir}/scripts/character-refs.mjs card-sync <asset.json>
+  # 3) 重新投影
+  node {baseDir}/scripts/plan.mjs <asset.json> --out canvas-plan.json
+  ```
+
+  `gen` / `record` 会自动先跑一次对账；投影与真实字段**都被改过**时它会报冲突，
+  用 `card-sync --prefer canvas`（保留画布）或 `--prefer real`（以文件为准）显式选边。
 - UI 动作在**每张参考图上**：正面图 **`重出锚点`**（选 seed 抽卡，先出图不自动确认），其余图 **`重出这张`**；锚点未确认时正面图额外有 **`确认锚点`**。底部不再放这些动作。
 - **只有锚点有确认门**：派生图（face-front / side-full / back-full / 细节）显示「已生成」，不显示「未确认」，也没有确认按钮；它们靠 check 和看图的检查，不需要 confirm。
 - 从画布改过 layers 后，跑 `check/gen` 前先 `canvas_pull({ apply: true })` 回写 asset.json。

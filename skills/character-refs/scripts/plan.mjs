@@ -6,12 +6,13 @@
 //   - asset.json（character-refs）= 参考图集，本 plan 产出；
 //   - 两个节点按 meta.character 关联，**不合并**；生成图只写回本节点，不写 cast 卡。
 //
-// 节点形态：kind=record、layout=gallery、source=asset.json›layers（可编辑），
+// 节点形态：kind=record、layout=gallery、source=asset.json›cardProjection（8 槽投影，可编辑），
 //           views = mediaList（当前生效版本的文件），catalog = 只读版本清单。
 //           只有锚点（front-full）有确认门；派生图没有确认状态。
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { staleReasons } from './core.mjs'
+import { buildProjection } from './projection.mjs'
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -78,7 +79,11 @@ export function buildPlan(asset, opts = {}) {
   const dsPath = relToCwd(datasetPath || opts.assetPath || '', cwd)
   if (!dsPath) throw new Error('缺 asset.json 路径')
   const views = collectViews(asset, assetDir || dirname(resolve(cwd, dsPath)), cwd)
-  if (!views.length) throw new Error('asset.json 里没有任何已出图的视图（先跑 character-refs gen）')
+  // 空图集：owner 节点要先存在，出图才能「写回 owner」（docs/canvas-node-rules.md §4.2）。
+  // 默认仍拦——没出过图就投影多半是忘了 gen；显式 --allow-empty 才放行。
+  if (!views.length && opts.allowEmpty !== true) {
+    throw new Error('asset.json 里没有任何已出图的视图（先跑 character-refs gen；只建空图集节点用 --allow-empty）')
+  }
 
   const catalog = views.map((v) => {
     const isAnchor = v.view === 'front-full'
@@ -95,6 +100,10 @@ export function buildPlan(asset, opts = {}) {
     }
   })
   const name = str(asset.name).trim()
+  const oid0 = asset._oid ?? 'default'
+  // 有投影就用投影（画布编辑落在那里）；没有就在内存里现算，保证 plan 只读不落盘。
+  // 真实投影落盘由 new / card-sync 负责——没有它时 canvas_apply 会报「字段路径取不到」。
+  const proj = asset.cardProjection ?? buildProjection(asset, oid0)
   return {
     schemaVersion: PLAN_SCHEMA_VERSION,
     skill: SKILL_NAME,
@@ -108,8 +117,9 @@ export function buildPlan(asset, opts = {}) {
         version: 1,
         sections: [
           { type: 'gallery', field: 'views', columns: 4 },
-          { type: 'fields', fields: ['layers.face', 'layers.hair', 'layers.build', 'layers.skin', 'layers.backCue'] },
-          { type: 'fields', fields: ['catalog', 'viewCount'] },
+          { type: 'fields', fields: ['identity', 'face', 'hair', 'build', 'skin', 'backCue'] },
+          { type: 'fields', fields: ['top', 'bottom', 'detailHair', 'detailNeck', 'detailSleeve', 'detailFeet'] },
+          { type: 'fields', fields: ['look', 'catalog', 'viewCount'] },
         ],
       },
       card: {
@@ -123,13 +133,21 @@ export function buildPlan(asset, opts = {}) {
       },
       title: `${name} 参考图集`,
       group: GROUP,
-      source: { path: 'layers' },
+      source: { path: 'cardProjection' },
       fields: [
-        { key: 'layers.face', label: '脸型五官', type: 'markdown', path: 'face.en', editable: true, rows: 4 },
-        { key: 'layers.hair', label: '发型', type: 'markdown', path: 'hair.en', editable: true, rows: 3 },
-        { key: 'layers.build', label: '身形体态', type: 'markdown', path: 'build.en', editable: true, rows: 3 },
-        { key: 'layers.skin', label: '皮肤', type: 'markdown', path: 'skin.en', editable: true, rows: 3 },
-        { key: 'layers.backCue', label: '背面线索', type: 'markdown', path: 'backCue.en', editable: true, rows: 3 },
+        { key: 'identity', label: '身份', type: 'markdown', path: 'identity', editable: false, rows: 3 },
+        { key: 'face', label: '脸型五官', type: 'markdown', path: 'face', editable: true, rows: 4 },
+        { key: 'hair', label: '发型', type: 'markdown', path: 'hair', editable: true, rows: 3 },
+        { key: 'build', label: '身形体态', type: 'markdown', path: 'build', editable: true, rows: 3 },
+        { key: 'skin', label: '皮肤', type: 'markdown', path: 'skin', editable: true, rows: 3 },
+        { key: 'backCue', label: '背面线索', type: 'markdown', path: 'backCue', editable: true, rows: 3 },
+        { key: 'top', label: '上装', type: 'markdown', path: 'top', editable: true, rows: 4 },
+        { key: 'bottom', label: '下装与鞋', type: 'markdown', path: 'bottom', editable: true, rows: 3 },
+        { key: 'detailHair', label: '细节 · 头发', type: 'markdown', path: 'detailHair', editable: true, rows: 2 },
+        { key: 'detailNeck', label: '细节 · 领口', type: 'markdown', path: 'detailNeck', editable: true, rows: 2 },
+        { key: 'detailSleeve', label: '细节 · 袖口', type: 'markdown', path: 'detailSleeve', editable: true, rows: 2 },
+        { key: 'detailFeet', label: '细节 · 鞋', type: 'markdown', path: 'detailFeet', editable: true, rows: 2 },
+        { key: 'look', label: '画风', type: 'derived', editable: false },
         {
           key: 'views', label: '参考图（当前版本）', type: 'mediaList', editable: false,
           actions: [
@@ -144,7 +162,7 @@ export function buildPlan(asset, opts = {}) {
                 prompt: '请重出角色参考图集 ' + dsPath + ' 的 正面全身（锚点）（view=front-full），角色 ' + name + '。\n'
                   + 'seed：{{seedText}}。\n'
                   + '请运行：node ~/.dsh/skills/character-refs/scripts/character-refs.mjs gen ' + dsPath + ' front-full --model plugin{{seedArg}}\n'
-                  + '它会写出 _requests/*.json；用 comfy_generate_image_request 消费该请求（title=' + name + ' 参考图，group=' + GROUP + '），拿到 absPath。\n'
+                  + '它会写出 _requests/*.json；用 comfy_generate_image_request 消费该请求（title=' + name + ' 参考图，group=' + GROUP + '）——它会自动写回本图集、不建散图，拿到 absPath。\n'
                   + '再运行：node ~/.dsh/skills/character-refs/scripts/character-refs.mjs record ' + dsPath + ' --view front-full --image <absPath> --model plugin\n'
                   + '要求：只出这一张；出完立即重跑 plan + canvas_apply，让画布显示新版本（待确认），但不要自动 confirm；我确认后再 confirm，并重出 face-front / side-full / back-full。旧版本保留。',
               },
@@ -160,7 +178,7 @@ export function buildPlan(asset, opts = {}) {
                 prompt: '请重出角色参考图集 ' + dsPath + ' 的 {{label}}（view={{view}}），角色 ' + name + '。\n'
                   + 'seed：{{seedText}}。\n'
                   + '请运行：node ~/.dsh/skills/character-refs/scripts/character-refs.mjs gen ' + dsPath + ' {{view}} --model plugin{{seedArg}}\n'
-                  + '它会写出 _requests/*.json；用 comfy_generate_image_request 消费该请求（title=' + name + ' 参考图，group=' + GROUP + '），拿到 absPath。\n'
+                  + '它会写出 _requests/*.json；用 comfy_generate_image_request 消费该请求（title=' + name + ' 参考图，group=' + GROUP + '）——它会自动写回本图集、不建散图，拿到 absPath。\n'
                   + '再运行：node ~/.dsh/skills/character-refs/scripts/character-refs.mjs record ' + dsPath + ' --view {{view}} --image <absPath> --model plugin\n'
                   + '要求：只出这一张；出完立即重跑 plan + canvas_apply，让画布显示新版本。派生视图不需要 confirm；不要改其他视图；旧版本保留。',
               },
@@ -194,14 +212,17 @@ export function buildPlan(asset, opts = {}) {
         { key: 'viewCount', label: '视图数', type: 'derived', editable: false, derive: 'views.length' },
       ],
       values: {
-        'layers.face': asset.layers?.face?.en || '',
-        'layers.hair': asset.layers?.hair?.en || '',
-        'layers.build': asset.layers?.build?.en || '',
-        'layers.skin': asset.layers?.skin?.en || '',
-        'layers.backCue': asset.layers?.backCue?.en || '',
+        identity: proj.identity, face: proj.face, hair: proj.hair, build: proj.build, skin: proj.skin, backCue: proj.backCue,
+        top: proj.top, bottom: proj.bottom,
+        detailHair: proj.detailHair, detailNeck: proj.detailNeck, detailSleeve: proj.detailSleeve, detailFeet: proj.detailFeet,
+
         views, catalog,
       },
-      derived: { viewCount: views.length, outfitCount: new Set(views.map((v) => v.outfit)).size },
+      derived: {
+        viewCount: views.length,
+        outfitCount: new Set(views.map((v) => v.outfit)).size,
+        look: (() => { const l = asset.outfits?.[oid0]?.look ?? {}; return `${l?.label?.zh ?? l?.id ?? '（未设画风）'} · ${l?.id ?? '—'} · medium=${l?.medium ?? '—'}` })(),
+      },
       meta: {
         assetType: 'character-refs',
         character: name,
@@ -214,7 +235,7 @@ export function buildPlan(asset, opts = {}) {
 }
 
 /** 自检：结构 + 节点数 + 版本信息。 */
-export function validatePlan(plan) {
+export function validatePlan(plan, { allowEmpty = false } = {}) {
   const errors = []
   if (!plan || plan.schemaVersion !== PLAN_SCHEMA_VERSION) errors.push('schemaVersion 必须是 1')
   if (!str(plan?.skill).trim()) errors.push('缺 skill')
@@ -226,8 +247,10 @@ export function validatePlan(plan) {
   if (n.kind !== 'entity') errors.push(`kind 必须是 entity（实际 ${n.kind}）`)
   if (n.layout !== 'gallery') errors.push('layout 必须是 gallery')
   if (!str(n.meta?.character).trim()) errors.push('缺 meta.character（与 cast 卡的关联键）')
-  if (!Array.isArray(n.values?.views) || !n.values.views.length) errors.push('values.views 不能为空')
-  if (!Array.isArray(n.values?.catalog) || !n.values.catalog.length) errors.push('values.catalog 不能为空')
+  if (!Array.isArray(n.values?.views)) errors.push('values.views 必须是数组')
+  else if (!n.values.views.length && !allowEmpty) errors.push('values.views 不能为空')
+  if (!Array.isArray(n.values?.catalog)) errors.push('values.catalog 必须是数组')
+  else if (!n.values.catalog.length && !allowEmpty) errors.push('values.catalog 不能为空')
   for (const v of n.values?.views || []) {
     if (!v.file) errors.push(`视图 ${v.view} 缺 file`)
     if (!Array.isArray(v.versions) || !v.versions.length) errors.push(`视图 ${v.view} 缺版本`)
@@ -245,8 +268,9 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
   const args = process.argv.slice(2)
   const assetPath = args.find((a) => !a.startsWith('--'))
   const out = flag(args, '--out', '')
+  const allowEmpty = args.includes('--allow-empty')
   if (!assetPath || !out) {
-    console.error('用法：node plan.mjs <asset.json> --out <canvas-plan.json> [--dataset <相对路径>]')
+    console.error('用法：node plan.mjs <asset.json> --out <canvas-plan.json> [--dataset <相对路径>] [--allow-empty]')
     process.exit(1)
   }
   try {
@@ -256,13 +280,16 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
       datasetPath: flag(args, '--dataset', relToCwd(abs)),
       assetPath: abs,
       assetDir: dirname(abs),
+      allowEmpty,
     })
-    const errors = validatePlan(plan)
+    const errors = validatePlan(plan, { allowEmpty })
     if (errors.length) throw new Error(errors.join('；'))
     writeFileSync(resolve(out), JSON.stringify(plan, null, 2) + '\n')
     const n = plan.nodes[0]
-    console.log(`✓ 1 个参考图集节点（${n.values.views.length} 个视图）→ ${out}`)
-    console.log(`  ${n.title}｜${n.meta.character}｜版本：${n.values.catalog.map((v) => `${v.view}@v${v.current}`).join(', ')}`)
+    const emptyNote = allowEmpty && !n.values.views.length ? '，空图集：等出图写回' : ''
+    console.log(`✓ 1 个参考图集节点（${n.values.views.length} 个视图${emptyNote}）→ ${out}`)
+    const versions = n.values.catalog.map((v) => `${v.view}@v${v.current}`).join(', ')
+    console.log(`  ${n.title}｜${n.meta.character}${versions ? `｜版本：${versions}` : ''}`)
   } catch (e) {
     console.error('✗ ' + (e?.message || String(e)))
     process.exit(1)
