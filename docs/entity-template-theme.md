@@ -1,6 +1,6 @@
 # 架构变更：record → entity，节点 template + skill theme
 
-> 状态：**P1–P4 + P6 已实施；P5 character 主题视图待补；P7 回归中** ｜ 日期：2026-11-30
+> 状态：**P1–P7 已实施（P5 character 自定义主题未单独实现，character kind 已删）；真实 DSH e2e 待补跑** ｜ 日期：2026-11-30
 > 关联：`docs/plans/entity-template-theme-plan.md`、`docs/canvas-node-rules.md`、`docs/canvas-card-view-design.md`
 > 目标：把「节点类型」收敛为数据契约；把「节点长什么样、怎么交互」交给 skill 主题包；插件只做默认模板、主题解析、数据持久化和 fallback。
 

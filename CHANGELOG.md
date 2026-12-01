@@ -5,6 +5,13 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — P7 回归与清理
+
+- 删除未引用的 `appendCharacterCard` 死代码。
+- 全量回归：smoke 182、preview 150 全绿。
+- 真实 DSH 会话 e2e 待重启后补跑。
+- UI 资源 v46。
+
 ### Unreleased — P5/P6：删除 stage/character kind，收敛 7 种基础类型
 
 - `PUT_KINDS` 只剩 text/table/image/video/audio/page/entity。
