@@ -6,6 +6,19 @@
 
 ---
 
+## 0. 已拍板（2026-12-01）
+
+| # | 决策 |
+|---|---|
+| 1 | 新增编排 skill：**`novel-video`** |
+| 2 | 视频节点独立分组：**`⑦ 视频`** |
+| 3 | 拆 chunk **只按 cut 边界**，不切单个 cut 内部 |
+| 4 | 视频档位受**项目配置**控制：项目 `mode` 优先；未配置时默认 **balanced**；单次显式覆盖仍可支持 |
+| 5 | 同一 chunk **覆盖当前 clip**；失败/重试的旧版本保留为历史（回收站/历史版本），不并行多个当前节点 |
+| 6 | 现有 E01-01 A/B/final **作废重出**，不认领 |
+
+> 以上为定稿；下面保留方案研究过程，开发按本表执行。
+
 ## 1. 结论先行
 
 推荐：
@@ -397,6 +410,7 @@ E01-01：
 ```js
 comfy_generate_video({
   type: 'r2v',
+  // tier：项目配置 mode > 默认 balanced；本次显式覆盖优先
   tier,
   prompt: chunk.prompt,
   ref_nodes: chunk.pictureRefs,
@@ -480,21 +494,12 @@ comfy_generate_video({
 
 ## 11. 现有 E01-01 的处理
 
-当前 A/B/final 是临时节点：
+当前 A/B/final 是临时节点，已决定**作废重出**：
 
-- 没有 segmentKey；
-- 没有 video-plan；
-- final 是手工 concat。
-
-迁移方式：
-
-1. 新 skill 生成 `video-plan.json`；
-2. 按 plan 重新生成或认领现有 A/B 节点；
-3. 给现有节点补 meta；
-4. 新建正式 final 节点；
-5. 旧临时节点作废/回收。
-
-不建议直接把现有 3 个节点当正式产物，因为缺少拆分记录和关联。
+- 现有 `E01-01A 0-10s 片段`、`E01-01B 10-15s 片段`、`E01-01 分镜段 成片` 移入回收站/标记作废；
+- 新 `novel-video` 生成 `video-plan.json`；
+- 按新 plan 重新生成 chunk、自检、拼接；
+- 新节点按 `⑦ 视频` 命名，不在旧节点上补 meta。
 
 ---
 
@@ -518,15 +523,15 @@ comfy_generate_video({
 
 ---
 
-## 13. 需要拍板
+## 13. 已拍板
 
-1. 新 skill 名字：`novel-video` / `novel-render`？
-2. 视频分组：`⑦ 视频` 是否单独，还是放 `⑥ 分镜` 下？
-3. 拆段策略：只按 cut 边界，还是允许单 cut 内切？
-4. fast/quality 默认档位：fast 预览、quality 成片两阶段？
-5. 视频节点是否要单独 `take` 版本，还是重渲覆盖当前节点？
-6. final 节点是否必须人工批准后才生成？
-7. 现有 E01-01 临时节点：认领还是作废重出？
+1. 新 skill：`novel-video`。
+2. 分组：独立 `⑦ 视频`。
+3. 拆段：只按 cut 边界。
+4. 档位：项目配置优先；未配置默认 `balanced`。
+5. 重渲：覆盖当前 clip；失败/重试旧版本进历史，不并行多个当前节点。
+6. final 节点仍按现有视频批准门：clip 自检 + 人工批准后才能 `video_concat`。
+7. 现有 E01-01 A/B/final：作废重出。
 
 ---
 
