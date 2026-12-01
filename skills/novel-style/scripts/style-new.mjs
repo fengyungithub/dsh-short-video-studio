@@ -60,6 +60,20 @@ export const PRESETS = {
     rules: { sceneUsesMediumNeg: true },
     notes: '画出来的风格；比工笔更接近现代插画，适合节奏快的短剧。',
   },
+  'guofeng-cg3d': {
+    label: { zh: '国风 CG · 3D 电影', en: 'Chinese-style CG 3D cinematic' },
+    medium: '3d',
+    render: 'Cinematic 3D CG rendering in the Chinese-style blockbuster look: physically-based materials, subsurface skin, cloth and hair built from real fibres, volumetric light, lens bloom and true depth of field, film-grade colour grading. High detail, crisp material definition, high resolution.',
+    world: 'An imperial-era Chinese palace-and-garden world built as a 3D environment: glazed tile roofs, carved timber lattice, lake pavilions on stone bridges, hanging lanterns, willow, plum and rockery.',
+    palette: 'jade green, imperial red, gold leaf and deep lacquer black; cinematic teal-and-amber balance with controlled saturation',
+    light: 'volumetric key light from the upper left with a cool rim light and atmospheric haze, soft god-rays through lattice and leaves, shallow depth of field with practical lantern glow',
+    neg: {
+      defect: 'text, watermark, logo, extra fingers, malformed hands, deformed faces, duplicated limbs, oversaturated colour, HDR halos, heavy vignette',
+      medium: 'photograph, photorealistic still, flat 2D illustration, anime, cel-shading, watercolour, rough sketch, low-poly, blurry texture, jpeg artefacts',
+    },
+    rules: { sceneUsesMediumNeg: true },
+    notes: '3D 介质：角色端按 photo 处理（写皮肤层、禁平面插画），场景端拼 world + render + palette。负面词禁的是「不像 CG」的东西，不要禁 3D 本身。',
+  },
 };
 
 export const SCHEMA_VERSION = 3;

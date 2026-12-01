@@ -44,7 +44,7 @@ node {baseDir}/scripts/style-new.mjs --from 老项目/style.json --out <输出�
 node {baseDir}/scripts/style-new.mjs --list
 ```
 
-预置：`qing-garden-photo`（照片）· `classical-gongbi`（工笔）· `guofeng-illustration`（国风插画）。
+预置：`qing-garden-photo`（照片）· `classical-gongbi`（工笔）· `guofeng-illustration`（国风插画）· `guofeng-cg3d`（国风 CG 3D 电影）。
 生成后**直接编辑 style.json 也可以**——它本身就是交付物，不是中间产物。
 
 `render` 和 `world` 必须分开写：
