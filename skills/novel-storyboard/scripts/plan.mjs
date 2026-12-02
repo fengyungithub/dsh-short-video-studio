@@ -59,6 +59,9 @@ export function segmentFields() {
       item: { title: '#{{index}} · {{size}} / {{camera}} / {{seconds}}s', body: '{{frame}}' },
     },
     { key: 'duration', label: '总时长', type: 'derived', editable: false, derive: 'sum(cuts[].seconds)' },
+    // 空间坐标（docs/plans/space-consistency-plan.md）：由站位 + 场景卡 space 推导，只读
+    { key: 'spaceRef', label: '空间坐标（只读：主视角 / 人站位）', type: 'json', path: 'spaceRef', editable: false, rows: 8 },
+    { key: 'spaceLine', label: '空间锁句（只读：英文，需逐字进 H3 提示词）', type: 'text', path: 'spaceLine', editable: false },
   ];
 }
 
@@ -144,19 +147,25 @@ export function buildPlan(board, opts = {}) {
       const cuts = Array.isArray(seg?.cuts) ? seg.cuts.map((c, i) => ({ ...c, index: i })) : []
       let start = 0
       for (const c of cuts) { c.start = start; start += Number(c.seconds) || 0 }
+      const segKey = str(seg?.id).trim();
       nodes.push({
         key: `storyboard:episodes[${e}].segments[${s}]`,
+        // 稳定业务 ID：段重排时按段号认领，不把段卡/分镜图挪给别的段。
+        entityId: `storyboard:segment:${segId}`,
         kind: 'entity',
         layout: 'segment',
         role: 'storyboard-segment',
         view: { theme: 'novel-storyboard/segment', version: '1.0.0', writeback: ['h3Prompt', 'blocking', 'soundscape', 'music', 'cuts'] },
-        data: { id: segId, sceneIndex: seg?.sceneIndex, duration: segSeconds(seg), cuts, h3Prompt: str(seg?.h3Prompt), blocking: str(seg?.blocking), soundscape: str(seg?.soundscape), music: str(seg?.music) },
+        data: { id: segId, sceneIndex: seg?.sceneIndex, duration: segSeconds(seg), cuts, h3Prompt: str(seg?.h3Prompt), blocking: str(seg?.blocking), soundscape: str(seg?.soundscape), music: str(seg?.music), ...(seg?.spaceRef ? { spaceRef: seg.spaceRef } : {}), ...(seg?.spaceLine ? { spaceLine: String(seg.spaceLine) } : {}) },
         title: `${segId} 分镜段`,
         group: GROUP_SECTION,
-        source: { path: `episodes[${e}].segments[${s}]` },
+        source: { path: `episodes[${e}].segments[${s}]`, ...(segKey ? { expectedId: segKey, expectedIdField: 'id' } : {}) },
         fields,
         values,
         derived: { duration: segSeconds(seg) },
+        // 依赖边：段卡 → 本场站位卡（标题形如「EP01-S1 站位」，是两边唯一共享的坐标）。
+        // 站位改了（谁在哪、第几拍进）→ 段卡标 stale。
+        ...(Number.isInteger(seg?.sceneIndex) ? { dependsOn: [`EP${String(epNumber).padStart(2, '0')}-S${seg.sceneIndex} 站位`] } : {}),
         meta: { episode: epNumber, segment: segId, sceneIndex: seg?.sceneIndex },
       });
     }

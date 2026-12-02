@@ -78,6 +78,12 @@ node {baseDir}/scripts/novel-staging.mjs seed <script.json> --art <art.json> --o
 
 **还没有图**：按 art.json 的锚点和主视角提示词推算，`readFrom` 写 `prompt`、不写 `box`。报告会标出来；图出来以后重新认一遍、核对站位。
 
+### Step 2.5 — 与空间对账（给了 --art 就自动查）
+
+- **编项门 `space-items`**：站位里用到的东西名，必须能在该场景卡的 `space.items ∪ anchors` 里找到——否则人站到了场景图不会画出来的东西上。按图认的（`readFrom: picture`）**硬拦**；按提示词推算的（`readFrom: prompt`）只提示（草稿）。
+- **进场门 `enter-at`**：每个 `present: true` 的人可以写 `enterAt`（第几拍进画面，正整数；不写=第 1 拍）。给了 `--script` 时，`enterAt` 必须等于剧本里这个人第一次出现的拍；`present: false` 的人不许写 `enterAt`。
+- 场景图换了之后要**重新认一遍图**（`readFrom` 回到 `picture`）再排站位。
+
 ### Step 3 — 排站位（每场一次）
 
 每场一份任务，能并发就并发（同一个地点连着几场的，按顺序排，保持位置连贯）。读 `{baseDir}/references/staging-pass.md`，拿这一场的剧本、出场人物和这个地点认出来的东西，给 `places` 里每个人填：开场在不在（`present`）、在哪件东西（`item`）的哪一侧（`side`）、沿这一侧多远（`along`）、坐还是站（`posture`）、面朝哪（`facing`）；再填群演（`extras` / `extrasWhere`）和一句 `why`。

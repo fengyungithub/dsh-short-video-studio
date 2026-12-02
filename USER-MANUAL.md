@@ -139,9 +139,10 @@ dsh web        # 重启后：会话出现「画布」tab，设置页多出 Comfy
    - 内容**被你改过** → **只提示、绝不覆盖**；
    - 源 bundle 里已删除的、且带本插件安装戳的 skill → **孤儿回收**（自动删除）。**没有安装戳的目录永不删**；
    - 环境变量：`DSH_SVS_SKILL_REFRESH=off` 关掉刷新（只做首次安装），`=force` 连你改过的也强制覆盖 / 回收。
-   - **是否同步**（`DSH_SVS_SKILL_SYNC=auto|on|off`，缺省 `auto`；配置文件等价键 `skillSync`）：
-     - `auto`：**从 git 工作树加载（开发本插件）时不同步**；从安装目录加载时同步
-     - `on`：总是同步　`off`：永不同步（等同旧的 `DSH_SVS_SKILL_INSTALL=off`，后者仍最优先）
+   - **是否同步**（`DSH_SVS_SKILL_SYNC=on|off|auto`，缺省 `on`；配置文件等价键 `skillSync`）：
+     - 缺省 `on`：**每次启动都同步**（开发本插件时也一样；手改过的副本仍然只提示不覆盖）
+     - `auto`：按加载方式区分——从 git 工作树加载（开发态）不同步，从安装目录加载时同步
+     - `off`：永不同步（等同旧的 `DSH_SVS_SKILL_INSTALL=off`，后者仍最优先）
      - 跳过时会在启动日志里说明原因；不想看这行提示设 `DSH_SVS_SKILL_QUIET=on`
 2. **设置页新增** 「ComfyUI」配置卡片（DSH 设置 → ComfyUI）。
 3. **会话多出**「画布」视图 tab（默认；可改为挂在右侧栏，见 3.1）。
@@ -1394,7 +1395,6 @@ node scripts/skill-dryrun.mjs --skill my-niche-skill --scenario my-scenario.json
 | `video_refine` | `video_node`（必填）、`target`、`fit`、`strategy`、`tier`、`prompt`、`handoff`、`chunk_frames` | 精修（超分/重画统一入口） |
 | `video_upscale`（旧） | `video_node`、`tier`、`target_width`、`chunk_frames` | 超分（旧别名） |
 | `canvas_list_nodes` / `canvas_get_node` | `nodeId` | 读画布 |
-| `canvas_add_media` | `path`（工作区内）、`title?`、`group?`、`kind?`、`params?`、`copy?` | 本地图片 / 视频 / 音频 → 画布媒体节点（3D 白模代表帧、白模视频等脚本产物） |
 | `canvas_write_node` | `kind`（text\|table）、`title`、`content` | 写文本 / 表格（同时导出 .html 供飞书送达） |
 | `canvas_write_prompt_bank` / `canvas_get_prompt` | `prompts{fast,balanced,quality}` / `nodeId`+`tier` | 提示词库：每镜三段落画布；当前策略三段同文 |
 | `canvas_group_nodes` / `canvas_reorder` | `nodeIds[]`、`group` | 归组 / 排序 |

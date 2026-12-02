@@ -733,7 +733,7 @@ Q-F 选择了直接实现，那就在实施第一周补一条**极低成本的�
 ```
 ① 读 skill 的 JSON（工作区内路径）
 ② 直接 import 它的脚本模块（ESM，全是 `export function renderHtml/renderMarkdown`）
-③ stdout 等价内容 → 写成工作区文件 → canvas_add_media / 节点带 params.reportFor
+③ stdout 等价内容 → 写成工作区文件 → canvas_put（媒体节点）/ 节点带 params.reportFor
 ```
 
 **建议新增一个能力（画布侧，不是生成能力）**：
@@ -757,7 +757,7 @@ Q-F 选择了直接实现，那就在实施第一周补一条**极低成本的�
 | 它有自测 | `report-selftest.mjs`（12 KB）跟着 skill 走，插件搬过来就丢了测试 |
 | 画布已有自己的展示 | `studio/app.js` 已有 markdown 渲染、媒体播放、双主题；再造一套报告 UI 维护两份 |
 
-**正确做法**：报告**原样**以 HTML 文件形式进画布（`canvas_add_media` + `kind: "text"` 的 `exportFile`）。用户在画布点开就是同一个报告，不存在"两份 UI"。
+**正确做法**：报告**原样**以 HTML 文件形式进画布（`canvas_put` + `kind: "page"`）。用户在画布点开就是同一个报告，不存在"两份 UI"。
 
 ### 7.3 关于"`.gates.jsonl` 作为数据底层"
 

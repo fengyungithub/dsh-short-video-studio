@@ -787,6 +787,22 @@ export function gateReport(board, ctx = {}) {
   add('composition', '构图量化字段齐全（每段 blocking；每镜焦距／机位／构图／视线落点／焦点／稳定性）', eps.length > 0 && bad.comp.length === 0, bad.comp.join('；'));
   add('seedance-shot', 'Seedance 镜头正文中文非空，不写时间、镜头编号、图片引用和协议符号', eps.length > 0 && bad.sd.length === 0, bad.sd.join('；'));
   add('refs', '场次／人物／道具对账剧本', bad.refs.length === 0, script ? bad.refs.join('；') : SKIP_SCRIPT);
+  // 空间锁句（软门）：段上写了 `spaceLine`，就要逐字出现在 H3 提示词里（P2.2）
+  {
+    const bad = []
+    for (const ep of eps) for (const seg of ep.segments ?? []) {
+      const line = String(seg?.spaceLine ?? '').trim()
+      if (!line) continue
+      if (!String(seg?.h3Prompt ?? '').includes(line)) bad.push(`${seg.id} 的 H3 提示词里没有 spaceLine 那句空间锁`)
+    }
+    add('space-lock', 'spaceLine（空间锁句）逐字进 H3 提示词（软门）', true, bad.join('；'))
+  }
+  // 空间一致性（软门）：站位 vs 分镜的人物集合 / 进出场；没给 staging 时明说没查
+  {
+    const space = spaceConsistencyWarnings(board, ctx);
+    add('space-consistency', '站位与分镜的空间一致（软门：人物集合／进出场／spaceRef 自洽）', true,
+      ctx.staging ? space.slice(0, 3).join('；') : '未提供 staging.json：没跟站位核对');
+  }
   // 可选挂载的门放最后：没给 --shots 就跳过；给了但全篇没引用配方也算通过，但要明说，不静默
   add(
     'shot-recipe',
@@ -801,6 +817,127 @@ export function gateReport(board, ctx = {}) {
 /* ------------------------------------------------------------------ */
 /* validate                                                            */
 /* ------------------------------------------------------------------ */
+
+
+/* ------------------------------------------------------------------ */
+/* 空间一致性：站位 ↔ 分镜（docs/plans/space-consistency-plan.md）      */
+/* ------------------------------------------------------------------ */
+/*
+ * 站位给的是「世界方位」（north/east/south/west），分镜写的是「画面左右」。
+ * 换算的唯一依据是场景卡 `space.camera.yaw`（0=朝北、90=朝东）。
+ * 这一版先做**软门**（只提示不拦）：对账人物集合与进出场，左右投影只做纯函数备查。
+ */
+
+/** 世界方位 → 画面的哪一侧（yaw=0 朝北时，东=右、西=左、北=前、南=后）。 */
+export function worldSideToScreen(worldSide, yaw = 0) {
+  const y = SPACE_YAWS.includes(Number(yaw)) ? Number(yaw) : 0;
+  const screen = { N: 'ahead', E: 'right', S: 'behind', W: 'left' };
+  const rotate = { 0: { N: 'N', E: 'E', S: 'S', W: 'W' }, 90: { N: 'W', E: 'N', S: 'E', W: 'S' },
+    180: { N: 'S', E: 'W', S: 'N', W: 'E' }, 270: { N: 'E', E: 'S', S: 'W', W: 'N' } }[y];
+  const key = { north: 'N', east: 'E', south: 'S', west: 'W' }[String(worldSide ?? '').toLowerCase()];
+  if (!key || !rotate) return '';
+  return screen[rotate[key]];
+}
+
+const SPACE_YAWS = [0, 90, 180, 270];
+
+
+/** 场景主视角下，一个人（站在 item 的 side 一侧）落在画面的哪一侧。 */
+export function expectedActorSide(space, itemName, worldSide, yaw) {
+  const item = (space?.items ?? []).find((i) => i.name === itemName)
+  const plan = item?.plan
+  if (!Array.isArray(plan) || plan.length !== 4) return ''
+  const cx = (plan[0] + plan[2]) / 2
+  const cy = (plan[1] + plan[3]) / 2
+  const DIRS = { north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0] }
+  const d = DIRS[String(worldSide ?? '').toLowerCase()]
+  const px = d ? cx + d[0] * 0.12 : cx
+  const py = d ? cy + d[1] * 0.12 : cy
+  const rad = ((Number(yaw) || 0) * Math.PI) / 180
+  const lateral = (px - 0.5) * Math.cos(rad) + (py - 0.95) * Math.sin(rad)
+  return lateral > 0.12 ? 'right' : lateral < -0.12 ? 'left' : 'ahead'
+}
+/** 一场的分镜与站位对不上的地方（软门，只提示）。 */
+export function spaceConsistencyWarnings(board, ctx = {}) {
+  const staging = ctx.staging;
+  if (!staging) return [];
+  const out = [];
+  const places = new Map();
+  for (const sc of staging.scenes ?? []) {
+    places.set(`${sc.ep}:${sc.sceneId ?? sc.scene}`, sc);
+  }
+  for (const ep of board?.episodes ?? []) {
+    const segs = Array.isArray(ep?.segments) ? ep.segments : [];
+    const byScene = new Map();
+    for (const seg of segs) {
+      const key = Number(seg?.sceneIndex);
+      if (!byScene.has(key)) byScene.set(key, []);
+      byScene.get(key).push(seg);
+    }
+    for (const [sceneIndex, list] of byScene) {
+      const sceneId = `S${String(sceneIndex).padStart(2, '0')}`;
+      const st = places.get(`${ep.ep}:${sceneId}`) ?? places.get(`${ep.ep}:${sceneIndex}`);
+      if (!st) continue;
+      // 这一场的第一段 → 它的首拍
+      const ordered = [...list].sort((a, b) => {
+        const am = Math.min(...(a?.cuts ?? []).map((c) => Number(c?.beats?.[0] ?? 999)));
+        const bm = Math.min(...(b?.cuts ?? []).map((c) => Number(c?.beats?.[0] ?? 999)));
+        return am - bm;
+      });
+      const firstSeg = ordered[0];
+      const firstBeat = Math.min(...(firstSeg?.cuts ?? []).map((c) => Number(c?.beats?.[0] ?? 1)));
+      // 同框人物取「覆盖首拍的那个切」——段内后续切换人很正常（坠儿第 3 拍才进）
+      const actors = new Set();
+      for (const c of firstSeg?.cuts ?? []) {
+        const b0 = Number(c?.beats?.[0]);
+        const b1 = Number(c?.beats?.[1]);
+        if (Number.isFinite(b0) && Number.isFinite(b1) && b0 <= firstBeat && firstBeat <= b1) {
+          for (const id of c?.characters ?? []) actors.add(String(id));
+        }
+      }
+      const expected = new Set(
+        (st.places ?? [])
+          .filter((p) => p?.present === true && (Number.isInteger(p.enterAt) ? p.enterAt : 1) <= firstBeat)
+          .map((p) => String(p.id)),
+      );
+      const missing = [...expected].filter((id) => !actors.has(id));
+      const extra = [...actors].filter((id) => !expected.has(id));
+      if (missing.length || extra.length) {
+        out.push(
+          `${firstSeg?.id ?? '?'}（${sceneId} 第 ${Number.isFinite(firstBeat) ? firstBeat : '?'} 拍）：`
+          + `站位说开场在场 ${[...expected].join('、') || '（无）'}，分镜同框 ${[...actors].join('、') || '（无）'}`
+          + `${missing.length ? `；缺 ${missing.join('、')}` : ''}${extra.length ? `；多 ${extra.join('、')}` : ''}`,
+        );
+      }
+      // spaceRef 自洽：写了就核 sceneId 与同框人物
+      for (const seg of ordered) {
+        const ref = seg?.spaceRef;
+        if (!ref) continue;
+        if (ref.sceneId && ref.sceneId !== sceneId) out.push(`${seg.id} 的 spaceRef.sceneId=${ref.sceneId} 与本场 ${sceneId} 不一致`);
+        const listed = new Set((ref.actors ?? []).map((a) => String(a?.id)));
+        const inCuts = new Set();
+        for (const c of seg?.cuts ?? []) for (const id of c?.characters ?? []) inCuts.add(String(id));
+        if (listed.size && (listed.size !== inCuts.size || [...listed].some((id) => !inCuts.has(id)))) {
+          out.push(`${seg.id} 的 spaceRef.actors 与 cuts 的 characters 不一致`);
+        }
+        // 侧别投影：spaceRef 写的 screenSide 要能由「站位 + 场景卡 space + yaw」算出来
+        const space = ctx.art ? ((ctx.art.scenes ?? []).find((x) => x.id === st.sceneId)?.space ?? null) : null
+        if (space) {
+          const yaw = Number(ref.camera?.yaw ?? space.camera?.yaw ?? 0)
+          for (const a of ref.actors ?? []) {
+            const place = (st.places ?? []).find((p) => String(p.id) === String(a?.id))
+            if (!place?.item) continue
+            const want = expectedActorSide(space, place.item, place.side, yaw)
+            if (want && a?.screenSide && a.screenSide !== want) {
+              out.push(`${seg.id}：${a.id} 的 screenSide 写 ${a.screenSide}，按站位/主视角应为 ${want}（yaw ${yaw}）`)
+            }
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
 
 export function validateStoryboard(board, ctx = {}) {
   const problems = [];
@@ -842,6 +979,26 @@ export function validateStoryboard(board, ctx = {}) {
         if (!Array.isArray(cut?.characters)) p(`${cid} 缺 characters（空镜给空数组）`);
         if (typeof cut?.frame !== 'string') p(`${cid} 缺 frame（分镜图提示词，中文）`);
       });
+      // spaceRef（可选）：给了就查结构——它是给门读的空间坐标，写错了比不写更糟
+      if (seg?.spaceRef !== undefined) {
+        const sr = seg.spaceRef;
+        if (!sr || typeof sr !== 'object' || Array.isArray(sr)) p(`${sid} 的 spaceRef 要是对象`);
+        else {
+          if (sr.sceneId !== undefined && !/^S\d{2,}$/.test(String(sr.sceneId))) p(`${sid} 的 spaceRef.sceneId 要是 S01 这种格式`);
+          if (sr.camera !== undefined && (!sr.camera || typeof sr.camera !== 'object')) p(`${sid} 的 spaceRef.camera 要是对象`);
+          if (sr.actors !== undefined && !Array.isArray(sr.actors)) p(`${sid} 的 spaceRef.actors 要是数组`);
+          for (const [ai, a] of (Array.isArray(sr.actors) ? sr.actors : []).entries()) {
+            if (!a || typeof a !== 'object') { p(`${sid} 的 spaceRef.actors[${ai}] 要是对象`); continue }
+            if (!String(a.id ?? '').trim()) p(`${sid} 的 spaceRef.actors[${ai}] 缺 id`);
+            if (a.screenSide !== undefined && !['left', 'ahead', 'right', 'behind'].includes(String(a.screenSide))) {
+              p(`${sid} 的 spaceRef.actors[${ai}].screenSide 要是 left / ahead / right / behind`);
+            }
+            if (a.depth !== undefined && !['near', 'mid', 'far'].includes(String(a.depth))) {
+              p(`${sid} 的 spaceRef.actors[${ai}].depth 要是 near / mid / far`);
+            }
+          }
+        }
+      }
     }
   }
 
@@ -1909,7 +2066,7 @@ function loadCtx(rest) {
     ? readFileSync(resolve(cons), 'utf8').split('\n').map((l) => l.trim().replace(/^\d+\s*[.、)）]\s*/, '')).filter(Boolean)
     : [];
   return {
-    script: get('--script'), outline: get('--outline'), cast: get('--cast'), art: get('--art'),
+    script: get('--script'), outline: get('--outline'), cast: get('--cast'), art: get('--art'), staging: get('--staging'),
     recipes: shots ? loadShots(shots) : null,
     constraints,
   };

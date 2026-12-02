@@ -183,6 +183,9 @@ export function buildPlan(script, opts = {}) {
   const nodes = [];
   for (const [e, ep] of script.episodes.entries()) {
     const scenes = Array.isArray(ep?.scenes) ? ep.scenes : [];
+    // 同一集里同一取景地可能出现多次（sceneId 是地点，不是场次实例），
+    // 用「集号 + 地点 + 该集内第几次」拼出稳定业务 ID，避免两场撞同一个 id。
+    const seenInEp = new Map();
     for (const [s, scene] of scenes.entries()) {
       const epNumber = epNumberOf(ep, e);
       const fields = fieldsFor(scene);
@@ -190,13 +193,18 @@ export function buildPlan(script, opts = {}) {
       // values 覆盖全部非派生字段：flow 原样是数组（json 字段），人物/道具也是数组
       for (const f of fields) if (f.type !== 'derived') values[f.key] = scene?.[f.path];
       const flow = Array.isArray(scene?.flow) ? scene.flow : [];
+      const sceneKey = str(scene?.sceneId).trim() || 'scene';
+      const occurrence = (seenInEp.get(sceneKey) || 0) + 1;
+      seenInEp.set(sceneKey, occurrence);
       nodes.push({
         key: `script:episodes[${e}].scenes[${s}]`,
+        // 稳定业务 ID：集号 + 地点 + 该集内第几次（不随其它地点插入而整体漂移）。
+        entityId: `script:ep${epNumber}:${sceneKey}#${occurrence}`,
         kind: 'entity',
         layout: CARD_LAYOUT,
         title: titleOf(epNumber, s),
         group: GROUP_SECTION,
-        source: { path: `episodes[${e}].scenes[${s}]` },
+        source: { path: `episodes[${e}].scenes[${s}]`, ...(sceneKey ? { expectedId: sceneKey, expectedIdField: 'sceneId' } : {}) },
         fields,
         values,
         derived: { beats: flow.length },

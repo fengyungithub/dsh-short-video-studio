@@ -63,6 +63,26 @@
 
 8. **不要把角色 skill 的表面处理带进来。**毛孔、皮下散射是皮肤的事；环境的可信度来自**用旧的材质**——掉漆、水渍、包浆、磨白的木纹。「要整段带上的是表面处理」那两档已经写好了，按这个空间的保养水平选一档照抄。
 
+## 空间规格 `space`（建议写，站位与分镜靠它对齐）
+
+空间关系不能只活在提示词的散文里——那样站位和分镜只能各自再猜一遍。**每个场景建议写一份 `space`**：
+
+```jsonc
+"space": {
+  "camera": { "yaw": 0, "pos": [0.5, 0.95], "heightM": 1.6 },   // yaw: 0 朝北 / 90 朝东 / 180 朝南 / 270 朝西
+  "scaleRef": { "item": "冰裂纹卵石路", "widthM": 2.4 },
+  "items": [{ "name": "冰裂纹卵石路", "alt": "cracked-ice pebble path",
+              "plan": [0.34, 0.30, 0.62, 0.96], "on": true, "round": false }]
+}
+```
+
+- `items` 的 `name` **必须在 `anchors` 里有同名锚点**（场景图会画出它；否则站位会站到不存在的东西上）；
+- `plan` 是俯视归一化框 `[x0,y0,x1,y1]`（x 右=东、y 下=南），和站位卡同一套；
+- `image.prompt` **必须包含由 yaw 派生的那句视角句**：`Seen from the south end at eye height, looking north.`（yaw 变了这句要跟着改，门会逐字查）；
+- 没写 `space` 只提示不红（老项目兼容），但写了就要写对。
+
+> 校验：`node scripts/novel-art.mjs checkup art.json --outline outline.json` 会跑「空间规格」与「大纲空间物漏项（软）」两道门。
+
 ## 输入格式
 
 ```

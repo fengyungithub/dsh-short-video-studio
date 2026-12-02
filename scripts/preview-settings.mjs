@@ -1,3 +1,4 @@
+process.env.DSH_SVS_SKILL_INSTALL = 'off' // 测试隔离：不碰真实 ~/.dsh/skills（apply 时读取）
 /**
  * scripts/preview-settings.mjs — 把插件设置页离屏渲染成 HTML 并截图（UI 走查用）。
  *

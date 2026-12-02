@@ -7,7 +7,7 @@
 
 ## 1. 这是什么
 
-本目录下的 7 个 skill 是 `shuohao-skills` 的**副本**，随 `dsh-short-video-studio` 插件分发（`syncBundledSkills()` 拷到 `~/.dsh/skills/`）：
+本目录下的 10 个 skill 都随 `dsh-short-video-studio` 插件分发（`syncBundledSkills()` 拷到 `~/.dsh/skills/`）。其中 **7 个是 `shuohao-skills` 的 fork 副本**，另外 **3 个是本插件自有**（没有上游可比，跟着插件自身迭代）：
 
 | skill | 上游版本 |
 | --- | --- |
@@ -18,8 +18,11 @@
 | `novel-staging` | 1.0.1 |
 | `novel-storyboard` | 2.0.0 |
 | `character-refs` | 2.1.0 |
+| `novel-style` | —（本插件自有） |
+| `novel-video` | —（本插件自有） |
+| `skill-dryrun-debugger` | —（本插件自有） |
 
-**当前状态：与上游逐字节一致（已用 `cmp` 逐个校验）**。下文 §3 列出的 11 处改动**尚未实施**，计划在 "期 1" 落地。
+**当前状态：7 个副本自 `8af10e0` 起已经分叉**——插件在其之上加了画布投影层（每个 skill 新增 `canvas.json` + `scripts/plan.mjs`，并改写了 `SKILL.md` / `README`），另有 `entityId` / `expectedId` 稳定业务 ID 等改造。下文 §3 列出的 11 处**流程门**改动仍未实施（`approvals` / `askId` / `strict` 在 7 个脚本里都还是 0 处），计划在 "期 1" 落地。
 
 ---
 

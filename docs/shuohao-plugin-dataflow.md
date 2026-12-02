@@ -133,7 +133,7 @@
   通过/失败清单              单页 HTML（可拖动/可导出）
        │                          │
        └────────┬─────────────────┘
-                │  模型调 canvas_apply / canvas_add_media
+                │  模型调 canvas_apply / canvas_put
                 ▼
         画布 project.json（nodes[]）
                 │
@@ -158,7 +158,7 @@
 | 路 | 工具 | 实跑里用了几次 |
 | --- | --- | --- |
 | 批量声明式 | `canvas_apply`（按标题幂等） | 未用（GUIDANCE 推荐，但实跑没走） |
-| 单节点 | `canvas_write_node` / `canvas_add_media` | 主要路径 |
+| 单节点 | `canvas_put` | 主要路径 |
 | 生成即落画 | `comfy_generate_*` 自带 | 14 段视频 + 50 张图 |
 
 **实跑暴露的问题**：同一份 `storyboard.json` 在画布上被投影了**两次**——

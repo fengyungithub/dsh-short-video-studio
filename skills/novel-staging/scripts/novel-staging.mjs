@@ -291,6 +291,15 @@ export function stagingCore() {
       }
       if (!POSTURES.includes(p.posture)) add('place-valid', zh ? `${p.name} 的 posture 要是 sit 或 stand` : `${p.name}'s posture must be sit or stand`);
       if (!FACINGS.includes(p.facing)) add('place-valid', zh ? `${p.name} 的 facing 要是八个方位之一` : `${p.name}'s facing must be one of the eight directions`);
+      // enterAt：第几拍进画面。开场就在的人可以不写（缺省=第 1 拍），写了就必须是正整数
+      if (p.enterAt != null && !(Number.isInteger(p.enterAt) && p.enterAt >= 1)) {
+        add('enter-at', zh ? `${p.name} 的 enterAt 要是不小于 1 的整数（第几拍进画面）` : `${p.name}'s enterAt must be a whole number ≥ 1 (which beat they walk in on)`);
+      }
+    }
+    for (const p of places) {
+      if (p.present === false && p.enterAt != null) {
+        add('enter-at', zh ? `${p.name} 开场不在，enterAt 要空着` : `${p.name} is not there at the opening: leave enterAt empty`);
+      }
     }
 
     const sideGroups = new Map();
@@ -372,7 +381,7 @@ export function seedFromScript(script, { art = null, outline = null, eps = null 
         ...(sc.lighting ? { lighting: sc.lighting } : {}),
         cast,
         // 模型要定的：开场在不在、在哪件东西的哪一侧、坐还是站、面朝哪
-        places: cast.map((c) => ({ id: c.id, name: c.name, present: null, item: null, side: null, along: null, posture: null, facing: null })),
+        places: cast.map((c) => ({ id: c.id, name: c.name, present: null, enterAt: null, item: null, side: null, along: null, posture: null, facing: null })),
         extras: null,
         extrasWhere: null,
       });
@@ -426,6 +435,8 @@ const GATES = [
   { id: 'cast-complete', label: '每一场的出场人物正好各一条' },
   { id: 'present-set', label: '每个人都定了开场在不在，至少一个人在场' },
   { id: 'place-valid', label: '在场的人落在认出来的东西上，方位、坐站、朝向合法' },
+  { id: 'enter-at', label: 'enterAt（第几拍进画面）是正整数，与剧本一致' },
+  { id: 'space-items', label: '站位用的东西在场景卡的空间物/锚点里（按图认的才拦）' },
   { id: 'no-overlap', label: '同一侧的人不叠在一处' },
   { id: 'extras', label: '群演人数是整数，有群演写明在哪' },
 ];
@@ -437,11 +448,30 @@ const GATE_LABELS_EN = {
   'cast-complete': 'Every scene lists each of its cast exactly once',
   'present-set': 'Everyone marked there or not at the opening; someone is there',
   'place-valid': 'People stand at things read off the place; side, posture and facing valid',
+  'enter-at': 'enterAt (which beat they walk in on) is a whole number and matches the script',
+  'space-items': 'Things used by the staging exist in the scene card’s space items / anchors',
   'no-overlap': 'Nobody stands on one spot with another on the same side',
   'extras': 'Extras are a whole number, and where they are is said',
 };
 
 /** 全部违规，每条带场次或地点。`script` 给了就核对出场人物跟剧本一致，`art` 给了就核对地点编号。 */
+/** 剧本里这个人第一次出现在第几拍（对白按 speaker id，动作按正文出现名字）。 */
+export function firstBeatOfScene(scene, place) {
+  const flow = Array.isArray(scene?.flow) ? scene.flow : [];
+  const id = String(place?.id ?? '');
+  const name = String(place?.name ?? '');
+  // 剧本正文常写名不带姓（「宝钗」而不是「薛宝钗」）——名字全称与后两字都试
+  const aliases = [name, name.length >= 3 ? name.slice(-2) : ''].filter(Boolean);
+  for (let i = 0; i < flow.length; i++) {
+    const b = flow[i];
+    if (!b || typeof b !== 'object') continue;
+    if (id && String(b.speaker ?? '') === id) return i + 1;
+    const text = JSON.stringify(b);
+    if (aliases.some((a) => text.includes(a))) return i + 1;
+  }
+  return null;
+}
+
 export function stagingProblems(doc, { script = null, art = null } = {}) {
   const out = [];
   const locations = Array.isArray(doc?.locations) ? doc.locations : [];
@@ -449,8 +479,30 @@ export function stagingProblems(doc, { script = null, art = null } = {}) {
   const byId = new Map(locations.map((l) => [l.sceneId, l]));
   for (const loc of locations) out.push(...locationProblems(loc));
   if (art) {
-    const known = new Set((art.scenes ?? []).map((s) => s.id));
-    for (const loc of locations) if (!known.has(loc.sceneId)) out.push({ gate: 'location-ref', text: `地点 ${loc.sceneId} 不在 art.json 里` });
+    const artScenes = new Map((art.scenes ?? []).map((s) => [s.id, s]));
+    for (const loc of locations) if (!artScenes.has(loc.sceneId)) out.push({ gate: 'location-ref', text: `地点 ${loc.sceneId} 不在 art.json 里` });
+    // 编项门：站位用的东西必须能在场景卡的空间物/锚点里找到。
+    // 没有场景图（readFrom=prompt）时只是草稿，降级为软提示；按图认的就必须对得上。
+    for (const loc of locations) {
+      const sc = artScenes.get(loc.sceneId);
+      if (!sc) continue;
+      const known = new Set(
+        [...(sc.space?.items ?? []).map((i) => String(i?.name ?? '').trim()),
+          ...(sc.anchors ?? []).map((a) => String(a?.name ?? '').trim())].filter(Boolean),
+      );
+      if (!known.size) continue;
+      const soft = loc.readFrom !== 'picture';
+      for (const it of loc.items ?? []) {
+        const n = String(it?.name ?? '').trim();
+        if (!n || known.has(n)) continue;
+        out.push({
+          gate: 'space-items',
+          soft,
+          text: `「${loc.name}·${n}」不在场景卡的空间物/锚点里——场景图不会画出它`
+            + (soft ? '（当前按提示词推算，属草稿；出图后必须重新认一遍）' : ''),
+        });
+      }
+    }
   }
   for (const s of scenes) {
     const label = sceneLabel(s);
@@ -464,6 +516,28 @@ export function stagingProblems(doc, { script = null, art = null } = {}) {
       else if (want.length !== have.length || want.some((id) => !have.includes(id))) {
         out.push({ gate: 'cast-complete', text: `${label} 的出场人物跟剧本不一致：剧本 ${want.join('、')}，这里 ${have.join('、')}` });
       }
+      // enterAt 对账：站位说「第几拍进画面」，剧本里这个人第一次出现在第几拍
+      if (sc) {
+        for (const p of s.places ?? []) {
+          if (p.present !== true) continue;
+          const first = firstBeatOfScene(sc, p);
+          if (first == null) continue;
+          if (first > 1 && p.enterAt == null) {
+            out.push({
+              gate: 'enter-at',
+              soft: true,
+              text: `${label}：${p.name} 剧本第 ${first} 拍才出现，但没写 enterAt（默认按「开场就在」算，分镜首拍会多算一个人）`,
+            });
+            continue;
+          }
+          if (Number.isInteger(p.enterAt) && p.enterAt !== first) {
+            out.push({
+              gate: 'enter-at',
+              text: `${label}：${p.name} 写 enterAt=${p.enterAt}，但剧本第 ${first} 拍才出现（要嘛改 enterAt，要嘛改站位）`,
+            });
+          }
+        }
+      }
     }
     for (const p of sceneProblems(s, loc)) out.push({ gate: p.gate, text: `${label}：${p.text}` });
   }
@@ -471,7 +545,7 @@ export function stagingProblems(doc, { script = null, art = null } = {}) {
 }
 
 export function validateStaging(doc, opts = {}) {
-  return stagingProblems(doc, opts).map((p) => p.text);
+  return stagingProblems(doc, opts).filter((p) => !p.soft).map((p) => p.text);
 }
 
 /** 每道门 ✓/✗；没给 script.json 时「出场人物跟剧本一致」那一半明说没查。 */
@@ -479,12 +553,18 @@ export function gateReport(doc, opts = {}) {
   const problems = stagingProblems(doc, opts);
   return GATES.map((g) => {
     const mine = problems.filter((p) => p.gate === g.id);
+    const hard = mine.filter((p) => !p.soft);
+    const soft = mine.filter((p) => p.soft);
     const skipped = g.id === 'cast-complete' && !opts.script;
+    const detail = [
+      ...hard.slice(0, 3).map((p) => p.text),
+      ...soft.slice(0, 2).map((p) => `（草稿提示）${p.text}`),
+    ].join('；') + (hard.length > 3 ? ` 等 ${hard.length} 处` : '');
     return {
       id: g.id,
       label: g.label,
-      ok: !mine.length,
-      detail: mine.length ? mine.slice(0, 3).map((p) => p.text).join('；') + (mine.length > 3 ? ` 等 ${mine.length} 处` : '') : skipped ? '未提供 script.json：只查站位表自己，没跟剧本核对' : '',
+      ok: !hard.length,
+      detail: detail || (skipped ? '未提供 script.json：只查站位表自己，没跟剧本核对' : ''),
     };
   });
 }
@@ -1270,7 +1350,10 @@ function main(argv) {
 
     if (cmd === 'checkup') {
       const gates = gateReport(doc, opts);
-      for (const g of gates) console.log(`${g.ok ? '✓' : '✗'} ${g.label}${!g.ok && g.detail ? ` — ${g.detail}` : ''}`);
+      for (const g of gates) {
+        const mark = g.ok ? (g.detail ? '⚠' : '✓') : '✗';
+        console.log(`${mark} ${g.label}${g.detail ? ` — ${g.detail}` : ''}`);
+      }
       const failedN = gates.filter((g) => !g.ok).length;
       console.log(failedN ? `\n✗ ${failedN} 项未过` : '\n✓ 全部通过');
       if (failedN) process.exit(1);

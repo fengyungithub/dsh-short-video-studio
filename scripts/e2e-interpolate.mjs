@@ -1,3 +1,4 @@
+process.env.DSH_SVS_SKILL_INSTALL = 'off' // 测试隔离：不碰真实 ~/.dsh/skills（apply 时读取）
 /**
  * 真机验证：video_interpolate（补帧）
  *   A. 24→48（纯 ComfyUI：RIFE ×2 + D2 尾部补齐）

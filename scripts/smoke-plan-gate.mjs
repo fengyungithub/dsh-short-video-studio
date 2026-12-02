@@ -1,3 +1,4 @@
+process.env.DSH_SVS_SKILL_INSTALL = 'off' // 测试隔离：不碰真实 ~/.dsh/skills（apply 时读取）
 /**
  * 冒烟：镜头表一致性门（plan gate）
  * 覆盖：镜头表解析（时长 / 台词 / 字幕 / 声线参考 / 剧本依据）

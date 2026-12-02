@@ -36,7 +36,9 @@ import {
   seedFromScript,
   segSeconds,
   slug,
+  spaceConsistencyWarnings,
   validateStoryboard,
+  worldSideToScreen,
 } from './novel-storyboard.mjs';
 import { buildPlan, validatePlan, validatePlanAgainst } from './plan.mjs';
 
@@ -122,7 +124,7 @@ eq(paramsOf({ params: { maxCutSeconds: 4 } }).maxCutSeconds, 4, '分镜上限可
 /* ---------------- 质量门：全绿基线 ---------------- */
 
 ok(gateReport(FIXTURE, CTX).every((g) => g.ok), '样例带全部上游全部门通过');
-eq(gateReport(FIXTURE, CTX).length, 18, '十八道门');
+eq(gateReport(FIXTURE, CTX).length, 20, '二十道门（原 18 + 空间一致性 + 空间锁句）');
 {
   const gates = gateReport(FIXTURE, {});
   ok(gates.every((g) => g.ok), '不带上游也通过（对账门跳过）');
@@ -770,7 +772,7 @@ ok(html.includes('分镜节奏带'), '01 分镜节奏带');
 ok(html.includes('分集分镜表'), '02 分集分镜表');
 ok(html.includes('生成批次单'), '03 生成批次单');
 ok(html.includes('配音对齐单'), '04 配音对齐单');
-ok(html.includes('✓ 质量门 18 / 18'), '页眉徽章全绿');
+ok(html.includes('✓ 质量门 20 / 20'), '页眉徽章全绿');
 // 提示词面板：H3 与 Seedance 两个页签并列，默认 H3；复制键跟着当前页签（前端切换时改 data-copy）
 eq((html.match(/<button class="ptab on" data-i="0">H3 提示词<\/button><button class="ptab" data-i="1">Seedance 提示词<\/button>/g) ?? []).length, 10, '每段都有 H3 / Seedance 两个页签');
 eq((html.match(/<pre class="pp">@\[图片1\] = /g) ?? []).length, 10, '每段都有程序拼好的 Seedance 提示词');
@@ -863,7 +865,7 @@ ok(html.includes('老周'), 'html 里 ID 换成名字');
   const en = renderHtml(FIXTURE, { ...CTX, lang: 'en' });
   ok(en.includes('<html lang="en">'), 'en 报告的 html lang 属性跟着语言走');
   ok(en.includes('Export JSON'), 'en 界面：导出按钮英文');
-  ok(en.includes('Quality gates 18 / 18'), 'en 界面：页眉徽章英文');
+  ok(en.includes('Quality gates 20 / 20'), 'en 界面：页眉徽章英文');
   ok(en.includes('>Seedance prompt</button>') && en.includes('<b>Blocking</b>') && en.includes('· slight shake</p>'), 'en 界面：页签、走位、稳定性都有英文标签');
   ok(en.includes('Cut rhythm strip'), 'en 界面：节奏带节标题英文');
   ok(en.includes('Segment cards'), 'en 界面：分镜表节标题英文');
@@ -1034,6 +1036,64 @@ ok(html.includes('老周'), 'html 里 ID 换成名字');
   const noDuration = clone(plan);
   delete noDuration.nodes[0].derived;
   ok(validatePlan(noDuration).some((e) => e.includes('derived.duration')), '校验器拦缺派生时长');
+}
+
+
+/* ---------------- 空间一致性（站位 ↔ 分镜，软门） ---------------- */
+
+// world→screen：唯一依据是场景卡 camera.yaw
+{
+  const t = (side, yaw, want) => assert.strictEqual(worldSideToScreen(side, yaw), want, `${side}@${yaw} 应为 ${want}`);
+  t('north', 0, 'ahead'); t('east', 0, 'right'); t('south', 0, 'behind'); t('west', 0, 'left');
+  t('north', 90, 'left'); t('east', 90, 'ahead'); t('south', 90, 'right'); t('west', 90, 'behind');
+  t('north', 180, 'behind'); t('east', 180, 'left'); t('south', 180, 'ahead'); t('west', 180, 'right');
+  t('north', 270, 'right'); t('east', 270, 'behind'); t('south', 270, 'left'); t('west', 270, 'ahead');
+  assert.strictEqual(worldSideToScreen('up', 0), '', '未知方位给空串，不猜');
+  assert.strictEqual(worldSideToScreen('east', 45), 'right', '非法 yaw 退回 0');
+  passed += 18;
+}
+
+// 软门：人物集合 / 进出场
+{
+  const board = {
+    episodes: [{
+      ep: 1,
+      segments: [
+        { id: 'E01-01', sceneIndex: 1, cuts: [{ beats: [1, 2], characters: ['C01'] }, { beats: [3, 4], characters: ['C01', 'C04'] }] },
+        { id: 'E01-02', sceneIndex: 1, cuts: [{ beats: [5, 6], characters: ['C01', 'C04'] }] },
+      ],
+    }],
+  };
+  // 没给 staging：不查
+  assert.deepStrictEqual(spaceConsistencyWarnings(board, {}), [], '没给 staging 不报');
+  // 站位说两人开场都在，但第 1 拍分镜只有宝钗 → 报
+  const staging1 = { scenes: [{ ep: 1, sceneId: 'S01', places: [
+    { id: 'C01', present: true }, { id: 'C04', present: true },
+  ] }] };
+  const w1 = spaceConsistencyWarnings(board, { staging: staging1 });
+  assert.ok(w1.length === 1 && w1[0].includes('缺 C04'), `应报缺 C04：${w1.join('|')}`);
+  // 补上 enterAt=3（第 3 拍才进）→ 不报
+  const staging2 = { scenes: [{ ep: 1, sceneId: 'S01', places: [
+    { id: 'C01', present: true }, { id: 'C04', present: true, enterAt: 3 },
+  ] }] };
+  assert.deepStrictEqual(spaceConsistencyWarnings(board, { staging: staging2 }), [], 'enterAt 对上就不报');
+  // 第二段写了 spaceRef，actors 与 cuts 不一致 → 报
+  const bad = JSON.parse(JSON.stringify(board));
+  bad.episodes[0].segments[1].spaceRef = { sceneId: 'S01', actors: [{ id: 'C01' }] };
+  const w2 = spaceConsistencyWarnings(bad, { staging: staging2 });
+  assert.ok(w2.some((x) => x.includes('spaceRef.actors')), `应报 spaceRef 不一致：${w2.join('|')}`);
+  passed += 4;
+}
+
+// spaceRef 结构校验：写错要红
+{
+  const bad = JSON.parse(JSON.stringify(FIXTURE));
+  bad.episodes[0].segments[0].spaceRef = { sceneId: 'S1', actors: [{ screenSide: '左' }] };
+  const problems = validateStoryboard(bad, CTX);
+  assert.ok(problems.some((x) => x.includes('spaceRef.sceneId')), 'sceneId 格式错要报');
+  assert.ok(problems.some((x) => x.includes('缺 id')), 'actors 缺 id 要报');
+  assert.ok(problems.some((x) => x.includes('screenSide')), 'screenSide 非法要报');
+  passed += 3;
 }
 
 console.log(`✓ ${passed} 项自测全部通过`);

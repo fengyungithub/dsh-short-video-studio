@@ -69,7 +69,9 @@ maxFrames：
 
 对每个 chunk：
 
-1. 把 `pictureRefs` 物化成画布图片节点（若还没有），拿 node id；
+1. 用 `chunk.refs`（形如 `kf-E01-01-0` 的**帧节点 id**）直接当参考；不再把 `pictureRefs` 物化成节点。
+   `refs` 由 `keyframeRef(segmentId, cutIndex)` 确定性生成，与插件侧 `keyframeNodeId()` 同一规则；
+   `pictureRefs` 只用于导出/兼容。若某帧还没出图（refs 指向的节点不存在），先回 Step 1 出帧，不要临时拼路径。
 2. 调：
 
 ```js
@@ -77,7 +79,7 @@ comfy_generate_video({
   type: 'r2v',
   tier,
   prompt: chunk.prompt,
-  ref_nodes: pictureNodeIds,
+  ref_nodes: chunk.refs,
   length: chunk.length,
   title: `${chunk.planId} 片段`,
   group: '⑦ 视频',

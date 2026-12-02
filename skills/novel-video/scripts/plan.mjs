@@ -14,6 +14,17 @@ function segmentIdOf(seg, ep, index) {
   return str(seg?.id).trim() || `E${String(ep).padStart(2, '0')}-${String(index + 1).padStart(2, '0')}`
 }
 
+/**
+ * 分镜帧节点的画布 id：`kf-<段号>-<切序>`。
+ *
+ * 与插件侧 `lib/canvas-media.js` 的 `keyframeNodeId()` **同一规则**（有的节点 id 就由这里算出来）。
+ * 用它是为了让 skill 不需要先查画布拿 uuid：帧的引用可以是「可计算的业务坐标」。
+ */
+export function keyframeRef(segmentId, cutIndex) {
+  const safe = String(segmentId ?? '').trim().replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'seg'
+  return `kf-${safe}-${Number(cutIndex) || 0}`
+}
+
 function normalizeCuts(seg) {
   const cuts = Array.isArray(seg?.cuts) ? seg.cuts : []
   let start = 0
@@ -103,6 +114,8 @@ export function buildVideoPlan(board, opts = {}) {
           seconds: Number((length / FPS).toFixed(3)),
           length,
           cutIndexes: current.map((c) => c.index),
+          // 帧引用用节点 id（稳定、可计算）；pictureRefs 保留给导出/兼容消费方，不作编排真相
+          refs: current.map((c) => keyframeRef(segmentId, c.index)),
           pictureRefs: current.map((c) => str(c.picture)).filter(Boolean),
           prompt: '',
           promptRewritten: false,
@@ -126,6 +139,7 @@ export function buildVideoPlan(board, opts = {}) {
       segments.push({
         segmentKey,
         segmentId,
+        segmentEntityId: `storyboard:segment:${segmentId}`,
         ep: ep?.ep ?? e + 1,
         sceneIndex: seg?.sceneIndex,
         duration: cuts.reduce((n, c) => n + c.seconds, 0),

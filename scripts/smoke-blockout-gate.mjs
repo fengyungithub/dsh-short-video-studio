@@ -1,3 +1,4 @@
+process.env.DSH_SVS_SKILL_INSTALL = 'off' // 测试隔离：不碰真实 ~/.dsh/skills（apply 时读取）
 /**
  * scripts/smoke-blockout-gate.mjs — 3D 白模路径的批准门与配置
  *

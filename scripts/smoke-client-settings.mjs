@@ -1,3 +1,4 @@
+process.env.DSH_SVS_SKILL_INSTALL = 'off' // 测试隔离：不碰真实 ~/.dsh/skills（apply 时读取）
 /**
  * scripts/smoke-client-settings.mjs — P3/P4 客户端冒烟测试（不启浏览器）。
  *

@@ -644,7 +644,7 @@ A：只有**同一个字段**两边都改才冲突；人改 A、skill 改 B 会�
 - `list` / 数组字段的逐行编辑器（`cuts` 仍只读；`flow` 已有 `json` 字段可编辑）。
 - 结构编辑（画布增删段/切）与批准指纹绑定。
 - `canvas_apply` 与创作批准门的正式关系（当前投影不触发批准门）。
-- 安装端默认 `skillSync` 在开发态仍关闭；需要 `DSH_SVS_SKILL_SYNC=on` 或手动 `npm run skills:sync` 才会把新版 skill 推到 `~/.dsh/skills`（旧戳会先备份到 `~/.dsh/skills/.backup/`）。
+- `skillSync` **默认开启**（含开发态）：每次启动把新版 skill 推到 `~/.dsh/skills`（手改过的副本只提示不覆盖；旧戳会先备份到 `~/.dsh/skills/.backup/`）；要开发态停手设 `auto`，要彻底关掉设 `off`。
 
 ## 附录 A · 关键证据索引
 

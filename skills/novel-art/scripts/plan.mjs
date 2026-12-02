@@ -87,6 +87,8 @@ export function sceneFields() {
       editable: false,
       item: { title: '{{state}}', body: '{{prompt}}' },
     },
+    // 空间真相源（docs/plans/space-consistency-plan.md S1）：只读展示，人改了会被重投影覆盖
+    { key: 'space', label: '空间规格（只读：主视角 yaw / 尺度 / 可站物）', type: 'json', path: 'space', editable: false, rows: 10 },
     { key: 'image', label: '场景图', type: 'media', editable: false },
   ];
 }
@@ -193,12 +195,15 @@ export function buildPlan(art, opts = {}) {
     const fields = fieldsFor(sceneFields(), scene);
     const values = {};
     for (const f of fields) if (f.editable) values[f.key] = str(getPath(scene, f.path).value);
+    const sceneId = str(scene?.id).trim();
     nodes.push({
       key: `art:scenes[${i}]`,
+      // 稳定业务 ID：数组重排后仍按场景认领，不把旧卡/旧图挪给别的场景。
+      entityId: `scene:${sceneId || `S${i + 1}`}`,
       kind: 'entity',
       title: cardTitle(scene, 'S', i),
       group: GROUP_SCENES,
-      source: { path: `scenes[${i}]` },
+      source: { path: `scenes[${i}]`, ...(sceneId ? { expectedId: sceneId, expectedIdField: 'id' } : {}) },
       fields,
       values,
       card: { type: 'mediaCover', field: 'image' },
@@ -210,12 +215,14 @@ export function buildPlan(art, opts = {}) {
     const fields = fieldsFor(propFields(), prop);
     const values = {};
     for (const f of fields) if (f.editable) values[f.key] = str(getPath(prop, f.path).value);
+    const propId = str(prop?.id).trim();
     nodes.push({
       key: `art:props[${i}]`,
+      entityId: `prop:${propId || `P${i + 1}`}`,
       kind: 'entity',
       title: cardTitle(prop, 'P', i),
       group: GROUP_PROPS,
-      source: { path: `props[${i}]` },
+      source: { path: `props[${i}]`, ...(propId ? { expectedId: propId, expectedIdField: 'id' } : {}) },
       fields,
       values,
       card: { type: 'mediaCover', field: 'image' },

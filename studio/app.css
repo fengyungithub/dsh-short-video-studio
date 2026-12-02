@@ -1113,3 +1113,120 @@ table.node-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .stage-save-status { font-size: 11px; color: var(--muted); margin-right: auto; }
 .stage-token-float { position: fixed; z-index: 10000; pointer-events: none; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
 .stage-tray.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
+
+/* ---- 抽卡版本（D9）+ 生成参考区（D10） ---- */
+.node-thumb .thumb .ref-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--media-bg) 62%, transparent);
+  color: var(--media-fg);
+  cursor: default;
+}
+.node-thumb .thumb .ref-badge.dirty {
+  /* 文字色仍用 --media-fg（黑底上达 AA）；用 warn 色描边表达「参考已改」 */
+  border: 1px solid var(--warn);
+}
+.version-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; font-size: 12px; color: var(--muted); }
+.version-select {
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 3px 6px;
+  font-size: 12px;
+}
+.version-tip { font-size: 11px; color: var(--muted); }
+.refs-section { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; }
+.refs-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.refs-title { font-size: 12px; font-weight: 600; color: var(--text); }
+.refs-dirty {
+  font-size: 11px;
+  color: var(--warn);
+  border: 1px solid var(--warn);
+  border-radius: 999px;
+  padding: 1px 8px;
+  background: color-mix(in srgb, var(--warn) 12%, var(--panel));
+}
+.refs-hint { font-size: 11px; color: var(--muted); margin: 6px 0; line-height: 1.5; }
+.refs-sources { color: var(--text); background: var(--panel-2); border-radius: 4px; padding: 4px 6px; }
+.refs-warn { color: var(--warn); }
+.refs-error { color: var(--danger); }
+.refs-row { display: flex; gap: 8px; align-items: flex-start; margin-top: 6px; }
+.refs-label { flex: 0 0 64px; width: 64px; font-size: 11px; color: var(--muted); padding-top: 8px; }
+.refs-list { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.ref-chip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 22px 3px 3px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+  max-width: 220px;
+}
+.ref-chip img, .ref-chip video {
+  width: 48px;
+  height: 36px;
+  object-fit: cover;
+  border-radius: 5px;
+  background: var(--media-bg);
+}
+.ref-chip-label { font-size: 11px; color: var(--text); max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ref-chip-remove {
+  position: absolute;
+  top: 1px;
+  right: 2px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  padding: 2px;
+}
+.ref-chip-remove:hover { color: var(--danger); }
+.ref-chip-error { border-color: var(--danger); color: var(--danger); font-size: 11px; padding: 4px 22px 4px 6px; }
+.refs-audio-play {
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+}
+.refs-add {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px dashed var(--border);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.refs-add:hover { border-color: var(--accent); color: var(--accent); }
+.refs-disabled { font-size: 11px; color: var(--muted); font-style: italic; }
+.refs-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+.refs-tab.active { border-color: var(--accent); color: var(--accent); }
+.refs-pane { display: flex; flex-direction: column; gap: 4px; max-height: 46vh; overflow: auto; }
+.refs-pick {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+  padding: 6px 8px;
+  cursor: pointer;
+  color: var(--text);
+}
+.refs-pick:hover { border-color: var(--accent); }
+.refs-pick-kind { flex: 0 0 72px; font-size: 11px; color: var(--muted); }
+.refs-pick-name { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

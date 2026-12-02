@@ -1,3 +1,4 @@
+process.env.DSH_SVS_SKILL_INSTALL = 'off' // 测试隔离：不碰真实 ~/.dsh/skills（apply 时读取）
 // 用 mock cordis 上下文验证 apply() 不会抛错、工具/路由/systemPrompt 都能注册。
 import { apply } from '../lib/index.js'
 

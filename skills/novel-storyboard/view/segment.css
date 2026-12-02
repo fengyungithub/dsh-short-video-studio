@@ -5,7 +5,11 @@
 .sb-seg { position:absolute; top:0; bottom:0; border-right:1px solid var(--border); font-size:10px; color:var(--muted); overflow:hidden; padding:2px 4px; box-sizing:border-box; }
 .sb-cuts { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:10px; }
 .sb-cut { border:1px solid var(--border); border-radius:8px; overflow:hidden; background:var(--panel); }
-.sb-pic { height:150px; background:var(--panel-2); display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:12px; }
+.sb-pic { position:relative; height:150px; background:var(--panel-2); display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:12px; }
+.sb-frame-tag { position:absolute; left:6px; top:6px; padding:1px 6px; border-radius:999px; background:rgba(0,0,0,.55); color:#fff; font-size:10px; line-height:16px; letter-spacing:.02em; }
+/* 段卡里的分镜图已迁到 ⑥ 分镜图 的独立帧节点：这里只留一行状态，不再占 150px 图位 */
+.sb-pic-status { height:auto; justify-content:flex-start; background:transparent; padding:0 0 2px; }
+.sb-pic-status .sb-frame-tag { position:static; background:var(--panel-2); color:var(--muted); }
 .sb-pic img { width:100%; height:100%; object-fit:contain; background:#fff; }
 .sb-body { padding:8px 10px; display:flex; flex-direction:column; gap:6px; }
 .sb-k { font-size:11px; color:var(--muted); }

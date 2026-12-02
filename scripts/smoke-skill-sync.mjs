@@ -5,8 +5,8 @@
  * skills 推到 ~/.dsh/skills；之后继续改仓库 skill，下次启动就撞上「你改过，本次未覆盖」，
  * 既刷屏又让开发中的 skill 永远不同步。
  *
- * 判定优先级：DSH_SVS_SKILL_INSTALL=off > DSH_SVS_SKILL_SYNC > cfg.skillSync > auto
- *   auto = 仓库工作树（有 .git）不同步；安装态同步。
+ * 判定优先级：DSH_SVS_SKILL_INSTALL=off > DSH_SVS_SKILL_SYNC > cfg.skillSync > 默认 on
+ *   默认 = 同步；auto = 显式选择「仓库工作树（有 .git）不同步、安装态同步」。
  */
 
 const { _internals } = await import('../lib/index.js')
@@ -39,17 +39,18 @@ const restore = () => {
   }
 }
 
-console.log('[1] 默认策略')
+console.log('[1] 默认策略：同步')
 {
   ok('_internals 暴露了判定函数', typeof decide === 'function')
   const isRepo = existsSync(join(process.cwd(), '.git'))
   const d = decide()
-  if (isRepo) {
-    ok('仓库工作树（开发态）默认**不同步**', d.sync === false, d.reason)
-    ok('并且说明了原因与怎么改回来', /不同步/.test(d.reason) && /skillSync=on/.test(d.reason), d.reason)
-  } else {
-    ok('安装态默认同步', d.sync === true, d.reason)
-  }
+  ok('未设置时默认同步（开发态也一样）', d.sync === true, d.reason)
+  ok('原因写明是默认', /默认同步/.test(d.reason), d.reason)
+  // auto 仍然保留，作为「按加载方式」的显式选择
+  process.env.DSH_SVS_SKILL_SYNC = 'auto'
+  const a = decide()
+  ok('显式 auto：开发态不同步 / 安装态同步', a.sync === !isRepo, a.reason)
+  delete process.env.DSH_SVS_SKILL_SYNC
 }
 
 console.log('[2] 显式开关')
@@ -63,8 +64,7 @@ console.log('[2] 显式开关')
   process.env.DSH_SVS_SKILL_SYNC = '0'
   ok('=0 同义', decide().sync === false)
   process.env.DSH_SVS_SKILL_SYNC = '很奇怪的值'
-  ok('非法值回落到 auto（不报错、不静默当成 on）',
-    decide().sync === (existsSync(join(process.cwd(), '.git')) ? false : true))
+  ok('非法值回落到默认同步（不静默当成 off）', decide().sync === true, decide().reason)
 }
 
 console.log('[3] 老开关仍然最优先')
@@ -93,7 +93,7 @@ console.log('[4] 配置文件 cfg.skillSync 生效')
 }
 
 
-console.log('[5] 端到端：apply() 是否真的不写 ~/.dsh/skills')
+console.log('[5] 端到端：apply() 按策略写 / 不写 ~/.dsh/skills（HOME 指到临时目录）')
 {
   // 把 HOME 指到临时目录，apply() 时若同步就会在那里建 .dsh/skills
   const dir = mkdtempSync(join(tmpdir(), 'svs-home-'))
@@ -120,6 +120,11 @@ console.log('[5] 端到端：apply() 是否真的不写 ~/.dsh/skills')
   const off = await runApply('off')
   ok('DSH_SVS_SKILL_SYNC=off：apply() 不建 ~/.dsh/skills', !existsSync(off.skillsDir))
   ok('  但工具照常注册（跳过同步不影响插件本体）', off.tools > 20, String(off.tools))
+
+  const def = await runApply(null)
+  ok('未设置：apply() 默认同步（会装 skills）', existsSync(def.skillsDir))
+  ok('  默认同步后副本数 = <包>/skills 的目录数',
+    existsSync(def.skillsDir) && readdirSync(def.skillsDir).length === readdirSync(join(root, 'skills'), { withFileTypes: true }).filter((d) => d.isDirectory()).length)
 
   const on = await runApply('on')
   ok('DSH_SVS_SKILL_SYNC=on：apply() 会装 skills', existsSync(on.skillsDir))

@@ -27,7 +27,8 @@ const report = _internals.syncBundledSkills({
   refresh: force ? 'force' : '',
 })
 const pick = (k) => (report[k] || []).length
-console.log(`安装 ${pick('installed')} · 刷新 ${pick('refreshed')} · 旧版升级 ${pick('legacyUpgraded')} · 补戳 ${pick('stamped')} · 未变 ${pick('upToDate')}`)
+console.log(`安装 ${pick('installed')} · 收编 ${pick('adopted')} · 刷新 ${pick('refreshed')} · 旧版升级 ${pick('legacyUpgraded')} · 补戳 ${pick('stamped')} · 未变 ${pick('upToDate')}`)
+for (const x of report.adopted) console.log('  收编（补写版本戳）：' + x)
 for (const x of report.legacyUpgraded) console.log('  旧版升级：' + x)
 for (const x of report.keptUserEdited) console.log('  跳过（你改过）：' + x)
 for (const x of report.conflicts) console.log('  冲突（同名非插件安装）：' + x)

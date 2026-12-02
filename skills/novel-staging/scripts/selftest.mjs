@@ -14,6 +14,7 @@ import {
   MIN_APART,
   blockingLines,
   defaultFacing,
+  firstBeatOfScene,
   gateReport,
   moveTo,
   nearestPlace,
@@ -163,7 +164,7 @@ const ROUND = { name: '红木圆桌', alt: 'round table', plan: [0.3, 0.3, 0.7, 
 {
   const opts = { script: SCRIPT, art: ART };
   const gates = gateReport(FIXTURE, opts);
-  eq(gates.length, 8, '八道门');
+  eq(gates.length, 10, '十道门（原 8 道 + enterAt + 空间物对账）');
   ok(gates.every((g) => g.ok), '自带样例全部通过（对着样例剧本和美术）');
   eq(validateStaging(FIXTURE, opts), [], '样例没有违规');
   ok(gate(FIXTURE, 'cast-complete').detail.includes('未提供 script.json'), '没给剧本：明说没跟剧本核对');
@@ -276,6 +277,61 @@ const ROUND = { name: '红木圆桌', alt: 'round table', plan: [0.3, 0.3, 0.7, 
   ok(live[0].text.includes('is not one of the things'), '报告页面上的检查有英文说法');
 }
 
+
+/* ---------------- 空间一致性：enterAt / space-items ---------------- */
+
+{
+  // 草稿（readFrom=prompt）时编项只提示，不拦
+  const g = gate(FIXTURE, 'space-items', { script: SCRIPT, art: ART });
+  ok(g.ok, '没有场景图时，编项门只提示不拦（草稿）');
+  ok(g.detail.includes('草稿提示'), '草稿提示写进门的 detail');
+}
+{
+  // 按图认的：编项必须硬拦
+  const d = clone();
+  for (const loc of d.locations) if (loc.readFrom === 'picture') loc.readFrom = 'picture';
+  d.locations[0].readFrom = 'picture';
+  const art = JSON.parse(JSON.stringify(ART));
+  art.scenes[0].space = { camera: { yaw: 0 }, items: [{ name: '只有这一个东西', alt: 'only thing', plan: [0.1, 0.1, 0.3, 0.3], on: true }] };
+  const g2 = gate(d, 'space-items', { script: SCRIPT, art });
+  ok(!g2.ok, '按图认的场景里，用了不在场景卡的东西就拦');
+  ok(g2.detail.includes('不在场景卡的空间物/锚点里'), '报错说清不在场景卡里');
+}
+{
+  // enterAt 形状：0 / 负数 / 非整数都拦
+  const d = clone();
+  const p0 = d.scenes.find((s) => (s.places ?? []).some((p) => p.present === true));
+  const place = p0.places.find((p) => p.present === true);
+  place.enterAt = 0;
+  ok(!gate(d, 'enter-at').ok, 'enterAt=0 被拦');
+  place.enterAt = 1.5;
+  ok(!gate(d, 'enter-at').ok, 'enterAt 非整数被拦');
+  place.enterAt = null;
+  ok(gate(d, 'enter-at').ok, '不写 enterAt 不拦');
+}
+{
+  // enterAt 对账剧本：写错了红
+  const d = clone();
+  const sc = d.scenes.find((s) => s.sceneId === SCRIPT.episodes[0].scenes[0].sceneId && s.ep === 1);
+  const place = sc.places.find((p) => p.present === true);
+  const first = firstBeatOfScene(SCRIPT.episodes[0].scenes[0], place);
+  ok(Number.isInteger(first), '剧本里能定位到这个人第一次出现的拍');
+  place.enterAt = first + 2;
+  const g = gate(d, 'enter-at', { script: SCRIPT, art: ART });
+  ok(!g.ok, 'enterAt 与剧本不一致被拦');
+  ok(g.detail.includes(`第 ${first} 拍`), '报错点名剧本第几拍');
+  place.enterAt = first;
+  ok(gate(d, 'enter-at', { script: SCRIPT, art: ART }).ok, '改对之后就过');
+}
+{
+  // 开场不在的人不能有 enterAt
+  const d = clone();
+  const sc = d.scenes.find((s) => (s.places ?? []).some((p) => p.present === false));
+  const place = sc.places.find((p) => p.present === false);
+  place.enterAt = 1;
+  ok(!gate(d, 'enter-at').ok, '开场不在却写了 enterAt 被拦');
+}
+
 /* ---------------- 报告 ---------------- */
 
 {
@@ -290,7 +346,7 @@ const ROUND = { name: '红木圆桌', alt: 'round table', plan: [0.3, 0.3, 0.7, 
   ok(html.includes('id="staging-data"') && html.includes('function stagingCore()'), '报告带着数据和同一份算法');
   ok(html.includes('class="card scene"') && html.includes('class="room"'), '每场一张能拖的平面');
   ok(html.includes('导出 JSON') && html.includes('还原到文件里的版本'), '导出和还原按钮');
-  ok(html.includes('✓ 质量门 8/8'), '页眉质量门徽章');
+  ok(html.includes('✓ 质量门 10/10'), '页眉质量门徽章');
   const d = clone();
   d.scenes[0].places[0].name = '</script><b>x';
   const bad = renderHtml(d);
@@ -349,8 +405,10 @@ const ROUND = { name: '红木圆桌', alt: 'round table', plan: [0.3, 0.3, 0.7, 
   eq(plan.dataset.path, 'work/渡口-staging.json', 'plan 数据集路径原样透传（正斜杠）');
   eq(plan.groupOrder.join(','), '⑤ 站位', '分组顺序只有 ⑤ 站位');
   eq(plan.nodes.length, FIXTURE.scenes.length, '一场一个节点（样例 9 场 = 9 个）');
-  ok(plan.nodes.every((n) => n.kind === 'entity' && n.layout === 'stage'), '只产 entity 站位卡（layout=stage）');
-  ok(plan.nodes.every((n) => (n.template?.sections || []).some((x) => x.type === 'stage')), '站位模板声明 stage section');
+  ok(plan.nodes.every((n) => n.kind === 'entity'), '只产 entity 站位卡');
+  // 站位视图由 theme 提供（entity.default + novel-staging/stage），plan 只声明 view。
+  ok(plan.nodes.every((n) => n.view?.theme === 'novel-staging/stage'), 'view.theme 指向 stage 主题');
+  ok(plan.nodes.every((n) => (n.view?.writeback || []).length === 4), 'view.writeback 声明四个回写键');
   ok(!plan.nodes.some((n) => n.kind === 'page'), '不出报告 page 节点（站位卡即报告）');
   eq(new Set(plan.nodes.map((n) => n.key)).size, plan.nodes.length, 'plan 的 key 全唯一');
 

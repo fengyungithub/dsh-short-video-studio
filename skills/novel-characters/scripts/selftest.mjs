@@ -869,7 +869,7 @@ ok(/blob\.type !== 'image\/png'/.test(sheetHtml), '非 PNG 先转码——Safari
   ok(!/"_fromAsset"|"kind": "character"/.test(raw), 'canvas.json 不保留 character kind / _fromAsset');
 
   const cardSpec = CANVAS.nodes.find((n) => n.id === 'character-card');
-  eq(cardSpec.kind, 'record', 'canvas.json 的角色设定是 record');
+  eq(cardSpec.kind, 'entity', 'canvas.json 的角色设定是 entity（form 只是编辑态）');
   eq(cardSpec.step, 'Step 6', '角色设定归属 Step 6（第二趟出卡）');
   eq(cardSpec.key, 'cast:characters[{{i}}]', 'canvas.json 的 key 模板与 plan.mjs 同形');
   eq(cardSpec.title, '{{name}} 角色设定', 'canvas.json 的标题模板');

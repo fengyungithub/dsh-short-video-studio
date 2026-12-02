@@ -105,6 +105,25 @@ const PROJECT = {
     },
     { id: 'n-frame', kind: 'image', title: 'S01 检查帧', group: 'ungrouped', status: 'ready', order: 6, media: 'demo/frame.png', params: { capability: 'image.from_video' } },
     {
+      // D9/D10 样例：视频节点带 recipe + 两版抽卡 + 参考（图片 x2 + 音频 x1）+ recipeDirty
+      id: 'n-clip', kind: 'video', title: 'S01 片段', group: '视频', status: 'ready', order: 10,
+      media: 'demo/clip.mp4',
+      params: {
+        capability: 'video.reference2video', type: 'r2v', tier: 'balanced', length: 124, fps: 24,
+        prompt: '[Shot 1] Anchored to <Picture 1>; [Shot 2] <Picture 3>',
+        recipe: {
+          dialectVersion: 1, type: 'r2v',
+          ref_nodes: ['n-frame', 'character:luna'], audio_ref_nodes: ['voice:x'],
+          first_frame_node: null, last_frame_node: null, ref_video_nodes: [], continuity_from: null,
+        },
+        versions: [
+          { v: 1, media: 'demo/clip.mp4', at: 1, seed: 7, tier: 'balanced' },
+          { v: 2, media: 'demo/clip2.mp4', at: 2, seed: 9, tier: 'balanced' },
+        ],
+        currentVersion: 2, recipeDirty: true,
+      },
+    },
+    {
       id: 'n-prompt', kind: 'text', title: 'S01 片段 提示词（分档）', group: '角色', status: 'ready', order: 8,
       content: '# S01 片段 提示词（分档）\n\n<!-- dsh-svs-prompt-bank v1 -->\n\n## fast\n\nFAST-ONLY 不该被展示\n\n## balanced\n\nBALANCED-ONLY 不该被展示\n\n## quality\n\nQUALITY-PROMPT subject_definitions: <Subject 1> 小狐狸。\n',
     },
@@ -140,6 +159,31 @@ const server = createServer((req, res) => {
   if (rel === 'api/canvas/theme') { jsonRes(res, 200, { ok: true, theme: JSON.parse(readFileSync(join(SKILLS, 'novel-staging', 'theme.json'), 'utf8')) }); return }
   if (rel.startsWith('skill-theme/novel-staging/')) { const f = join(SKILLS, 'novel-staging', ...rel.slice('skill-theme/novel-staging/'.length).split('/')); if (!existsSync(f)) { res.writeHead(404).end(); return } res.writeHead(200, { 'content-type': f.endsWith('.css') ? 'text/css' : 'text/javascript' }).end(readFileSync(f)); return }
   if (rel === 'api/assets/to-canvas') { jsonRes(res, 200, { ok: true, nodeId: 'n-from-lib' }); return }
+  if (/^api\/canvas\/node\/[^/]+\/refs$/.test(rel) && req.method === 'GET') {
+    // D10：参考区（槽位 + 失效 + <Picture N> 对账）——stub 按节点类型给一份可断言的形状
+    const nodeId = decodeURIComponent(rel.split('/')[3] || '')
+    const isVideo = nodeId === 'n-clip'
+    jsonRes(res, 200, {
+      ok: true, nodeId, kind: isVideo ? 'video' : 'image', type: isVideo ? 'r2v' : '',
+      allowedSlots: isVideo
+        ? ['ref_nodes', 'first_frame_node', 'last_frame_node', 'ref_video_nodes', 'audio_ref_nodes', 'continuity_from']
+        : ['ref_nodes'],
+      refDirty: isVideo, recipe: {},
+      pictureWarning: isVideo ? '提示词里引用了 <Picture 3>，但当前只有 2 张图片参考——重抽前请核对（不会自动改提示词）' : '',
+      slots: isVideo
+        ? [
+            { slot: 'ref_nodes', index: 0, ref: 'n-frame', resolved: { kind: 'node', label: 'S01 检查帧', media: 'demo/frame.png', mediaKind: 'image' } },
+            { slot: 'ref_nodes', index: 1, ref: 'character:luna', resolved: { kind: 'asset', assetId: 'character:luna', label: 'luna', mediaKind: 'image' } },
+            { slot: 'audio_ref_nodes', index: 0, ref: 'voice:x', resolved: { kind: 'asset', assetId: 'voice:x', label: '声线样本', mediaKind: 'audio' } },
+          ]
+        : [],
+    })
+    return
+  }
+  if (/^api\/canvas\/node\/[^/]+\/refs$/.test(rel) && req.method === 'POST') {
+    jsonRes(res, 200, { ok: true, slots: [], recipe: {}, refDirty: true })
+    return
+  }
   if (rel === 'api/assets/rename') {
     let raw = ''
     req.on('data', (c) => { raw += c })
@@ -781,6 +825,42 @@ try {
     ok('记录卡把切清单渲染成只读列表', formInfo.listItems === 2, JSON.stringify(formInfo))
     ok('记录卡显示派生总时长', formInfo.derived.includes('15'), JSON.stringify(formInfo))
     ok('记录卡显示同步状态（dirty）', formInfo.sync.includes('未同步'), JSON.stringify(formInfo))
+
+    // D9/D10：视频详情里的「抽卡版本 + 生成参考」，以及卡片墙的 🔗N 角标
+    await openDetail(p, 'n-clip')
+    try { await p.waitForSelector('.detail-dialog .refs-section .ref-chip', { timeout: 5000 }) } catch { /* 下面断言会报 */ }
+    const refsInfo = await p.evaluate(() => ({
+      section: Boolean(document.querySelector('.detail-dialog .refs-section')),
+      chips: [...document.querySelectorAll('.detail-dialog .ref-chip')].map((el) => el.textContent.trim()),
+      dirty: Boolean(document.querySelector('.detail-dialog .refs-dirty')),
+      warn: (document.querySelector('.detail-dialog .refs-warn') || {}).textContent || '',
+      versions: [...document.querySelectorAll('.detail-dialog .version-select option')].map((o) => o.textContent.trim()),
+      disabled: document.querySelectorAll('.detail-dialog .refs-disabled').length,
+      addBtns: document.querySelectorAll('.detail-dialog .refs-add').length,
+      shapeHint: (document.querySelector('.detail-dialog .refs-shape-hint') || {}).textContent || '',
+    }))
+    await closeDetail(p)
+    ok('视频详情有「生成参考」区', refsInfo.section)
+    ok('参考 chip 渲染 3 条（2 图 + 1 音频）', refsInfo.chips.length === 3, JSON.stringify(refsInfo.chips))
+    ok('参考区显示「产物早于当前参考」', refsInfo.dirty)
+    ok('显示 <Picture N> 对账提示', /Picture 3/.test(refsInfo.warn), refsInfo.warn)
+    ok('版本选择器有 2 版', refsInfo.versions.length === 2, JSON.stringify(refsInfo.versions))
+    ok('r2v 下首/末帧收进「不可用」提示（不给 + 号）', /首帧/.test(refsInfo.shapeHint) && /末帧/.test(refsInfo.shapeHint) && refsInfo.addBtns >= 1, JSON.stringify({ hint: refsInfo.shapeHint, a: refsInfo.addBtns }))
+    const refBadge = await p.evaluate(() => (document.querySelector('.node-thumb[data-node-id="n-clip"] .ref-badge') || {}).textContent || '')
+    ok('卡片墙显示 🔗N 角标', /🔗3/.test(refBadge), refBadge)
+
+    // 图片节点：参考区只该有「图片参考」（首/末帧、参考视频/音频、续接都是视频生成的输入）
+    await openDetail(p, 'n-frame')
+    try { await p.waitForSelector('.detail-dialog .refs-section .refs-label', { timeout: 5000 }) } catch {}
+    const imgRefs = await p.evaluate(() => ({
+      labels: [...document.querySelectorAll('.detail-dialog .refs-label')].map((e) => e.textContent.trim()),
+      addBtns: document.querySelectorAll('.detail-dialog .refs-add').length,
+      hints: [...document.querySelectorAll('.detail-dialog .refs-hint')].map((e) => e.textContent.trim()).join(' | '),
+    }))
+    await closeDetail(p)
+    ok('图片节点参考区只有「图片参考」', imgRefs.labels.length === 1 && imgRefs.labels[0] === '图片参考', JSON.stringify(imgRefs.labels))
+    ok('图片节点没有首/末帧等视频槽位', !/首帧|末帧|参考视频|参考音频|续接/.test(imgRefs.hints) && imgRefs.addBtns === 1, JSON.stringify(imgRefs))
+    await openDetail(p, 'n-form')
 
     // 点编辑 → 输入控件出现
     await p.evaluate(() => {

@@ -1,3 +1,4 @@
+process.env.DSH_SVS_SKILL_INSTALL = 'off' // 测试隔离：不碰真实 ~/.dsh/skills（apply 时读取）
 /**
  * scripts/smoke-prompt-bank.mjs — 分档提示词库（prompt bank）与角色卡双版本元数据。
  *
@@ -193,28 +194,41 @@ const auto = await tools.comfy_generate_video.execute({
   title: 'S02 片段', group: 'shot clips', length: 124,
 }, exec)
 eq('只传 prompt 也能生成', auto.ok, true, auto.error)
-eq('自动创建提示词节点', Boolean(auto.promptNodeId), true)
+// D7：提示词属于产物节点本身，默认不再单开文本节点
+eq('默认不再自动创建提示词节点', Boolean(auto.promptNodeId), false, auto.promptNodeId)
 {
-  const n = project().nodes.find((x) => x.id === auto.promptNodeId)
-  ok('自动提示词节点是文本', n?.kind === 'text', n?.kind)
-  eq('正文就是提示词（不分段）', String(n?.content || '').trim(), 'AUTO_PERSISTED_PROMPT')
-  ok('不再写 ## fast/balanced/quality 标记', !String(n?.content || '').includes('## '), n?.content)
   const v = project().nodes.find((x) => x.id === auto.nodeId)
-  eq('视频节点回指提示词节点', v.params.prompt_node, auto.promptNodeId)
+  eq('提示词存在视频节点自己身上', v.params.prompt, 'AUTO_PERSISTED_PROMPT')
+  eq('视频节点不指任何提示词节点', v.params.prompt_node || '', '')
+  ok('画布上没有多出来的提示词文本节点', !project().nodes.some((x) => x.params?.promptBank && x.params?.promptFor === auto.nodeId))
+}
+
+// 显式 persist_prompt=true 仍保留「落到文提示词节点」的通道（skill 自定义提示词库用）
+const explicitPersist = await tools.comfy_generate_video.execute({
+  ...base, type: 'r2v', tier: 'balanced', prompt: 'EXPLICIT_BANK_PROMPT', persist_prompt: true,
+  title: 'S02b 片段', group: 'shot clips', length: 124,
+}, exec)
+eq('persist_prompt=true 才落提示词节点', Boolean(explicitPersist.promptNodeId), true)
+{
+  const n = project().nodes.find((x) => x.id === explicitPersist.promptNodeId)
+  ok('显式提示词节点是文本', n?.kind === 'text', n?.kind)
+  eq('正文就是提示词本身', String(n?.content || '').trim(), 'EXPLICIT_BANK_PROMPT')
 }
 
 const rewrite = await tools.comfy_generate_video.execute({
   ...base, type: 'r2v', tier: 'quality', nodeId: auto.nodeId,
   title: 'S02 片段·升档', group: 'shot clips', length: 124,
 }, exec)
-eq('同 nodeId 升档：免 prompt 读回提示词', rewrite.ok, true, rewrite.error)
+eq('同 nodeId 升档：免 prompt 读回节点自己的提示词', rewrite.ok, true, rewrite.error)
 eq('同 nodeId 升档仍用原 prompt', requests.at(-1).text.includes('AUTO_PERSISTED_PROMPT'), true)
+eq('重渲不新建提示词节点', Boolean(rewrite.promptNodeId), false)
 
 const upByTitle = await tools.comfy_generate_video.execute({
   ...base, type: 'r2v', tier: 'quality', title: 'S02 片段', group: 'shot clips', length: 124,
 }, exec)
-eq('新 nodeId 同标题：免 prompt 找回提示词', upByTitle.ok, true, upByTitle.error)
-eq('新 nodeId 同标题：复用同一节点', upByTitle.promptNodeId, auto.promptNodeId)
+// 旧行为（按标题猜回提示词节点）已下线：没有 prompt 也没有 nodeId 时必须报错，不猜
+eq('新 nodeId 不猜提示词：明确报错', upByTitle.ok, false)
+ok('报错说明缺 prompt', /缺少 prompt/.test(String(upByTitle.error)), String(upByTitle.error))
 
 const readPrompt = await tools.canvas_get_prompt.execute({ ...base, nodeId: bankId }, exec)
 eq('canvas_get_prompt 返回正文', readPrompt.prompt.trim(), 'SINGLE_PROMPT')

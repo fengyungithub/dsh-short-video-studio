@@ -1,3 +1,4 @@
+process.env.DSH_SVS_SKILL_INSTALL = 'off' // 测试隔离：不碰真实 ~/.dsh/skills（apply 时读取）
 /**
  * 冒烟：逐镜自检门（shot gate）
  * 覆盖 shotGateLevel 归一化 + 生成/拼接 deny 路径 + 重渲豁免 + 续接来源检查 +

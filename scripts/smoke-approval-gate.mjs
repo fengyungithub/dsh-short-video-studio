@@ -1,3 +1,4 @@
+process.env.DSH_SVS_SKILL_INSTALL = 'off' // 测试隔离：不碰真实 ~/.dsh/skills（apply 时读取）
 /**
  * 冒烟：创作批准门（approval gate，tools/pre-execute）+ canvas_approve
  * 覆盖：

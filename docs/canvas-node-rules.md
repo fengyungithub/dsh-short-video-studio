@@ -180,7 +180,7 @@ sources          → concat
 - 角色文字设定的 owner = `cast` record；
 - 角色参考图集的 owner = `character-refs` 资产节点（entity + `mediaList` 视图，或兼容的 `character` 复合节点）；
 - 单张临时图（比如这次手工出的「定妆图」）的 owner = 它自己的 image 节点；它是**临时产物**，不是 character-refs 资产，也不应该写进 cast record。
-- 生成工具应接受目标：`targetNodeId + fieldKey`；产物写回该节点的 `values[fieldKey]`（或 `params.assetId`），不产生兄弟节点。
+- 生成工具应接受目标：`targetNodeId + fieldKey`；产物写回该节点的 `values[fieldKey]`（或 `params.assetId`），不产生兄弟节点。**已实现**：`comfy_generate_image_request` 默认**不建可见卡**——owner 按请求 id 的 `<角色>` 自动解析（`charrefs:<角色>` / 「<角色> 参考图集」，也可显式传 `target_node_id` / `field`），图写进 `mediaList`/`media`，本次渲染节点标辅助产物（不上画布）；**找不到 owner 也不建散图**（只给 warning，先 `plan --allow-empty` 建图集）。只有 `standalone: true`（临时单张图）才建独立可见 image 卡。
 
 ### 4.2 它和依赖、合并的关系
 
@@ -264,7 +264,7 @@ cast 卡的 `image.prompt` 只是给 character-refs 的输入；改它会让 B �
 |---|---|---|
 | media 字段渲染 | ✅ 前端 `formMediaElement` 已支持 | — |
 | media 字段投影 | ✅ 允许无 path；`canvas_apply` 会把源文件拷进 `canvas/<sid>/` 并改写值 | — |
-| 生成工具目标 | ❌ `comfy_generate_image` 只创建/更新 `image` 节点 | 需要 `targetNodeId + field` 写回；`/canvas/node/<id>/generate` 也只支持 image/video 节点 |
+| 生成工具目标 | `comfy_generate_image_request` ✅ 支持 `target_node_id + field (+ item)` 写回 owner（`lib/canvas-media.js`）；`comfy_generate_image` ❌ 仍只创建/更新 `image` 节点 | 单图入口（`comfy_generate_image`）与 `/canvas/node/<id>/generate` 需要同一套写回；`item` 的版本/确认字段由 skill 自己维护 |
 | 角色参考图集节点 | ✅ plan 已实现（`character-refs/scripts/plan.mjs`，每份 asset.json → 1 个 entity + mediaList + 版本目录）；渡口还没有 asset.json，所以画布上暂无图集节点 | 跑 character-refs 出图后，对每份 asset.json 跑 plan + canvas_apply |
 | asset 引用 | ⚠️ 有 `assetId` 元数据，但生成图未自动入库 | 归属与资产库的边界待定 |
 

@@ -45,13 +45,36 @@
 | `summary` | 是 | 中文 | **设计意图**：这个空间讲什么故事、要什么感觉，不是户型说明 |
 | `anchors` | 3–5 个 | 中文 | **一致性锚点** `{name, desc}`：每次生成都必须出现的可辨识特征。认场景靠它，QC 生成镜头也靠它 |
 | `lighting` | ≥1 个 | state 中文 / prompt 英文 | **光照状态**：AI 换时段是重新生成不是重新打灯，每个状态必须落成完整提示词 |
-| `image.prompt` | 是 | **英文** | 主视角单图提示词，**必须写明空景无人** |
+| `space` | 建议 | 结构 | **空间真相源**（见下）：主视角 `camera.yaw` / 尺度参照 / 能站能坐的 `items[]`。有了它，站位与分镜才能对账；没有只提示不阻断（老项目兼容） |
+| `image.prompt` | 是 | **英文** | 主视角单图提示词，**必须写明空景无人**；有 `space` 时必须包含由 yaw 派生的视角句 `Seen from the <南/西/北/东> end at eye height, looking <方向>.` |
+| `image.rev` | 否 | 任意字符串 | **场景图版本**：出图后由调用方/画布写入（内容哈希或版本号）。站位认图时把自己的版本记进 `staging.locations[].sceneImageRev`；两者不一致 = 站位是按旧图认的，要重新认图（`space:check` 会提示） |
 | `image.negativePrompt` | 是 | **英文** | **必须禁人**（people/figure/…），这是空景的硬保证 |
 | `image.sheet` | 是 | **英文** | 环境设定图完整版面指令（见 `sheet.md`），必须整段包含 `scene-pass.md` 两档表面处理句之一 |
 | `image.tags` | 是 | 英文 | 标签数组：题材、材质、光照、色板。不打画风标，见 `scene-pass.md` |
 | `variantOf` | 否 | — | 变体的母场景 id。AI 生成一个新景很便宜，但**变体复用母场景资产更一致**——outline 里带 reusePlan 的场景优先做成变体 |
 | `changes` | variantOf 时必填 | 中文 | 相对母场景改了什么（换时段/换天气/换前景/删道具） |
 | `usage` | 否 | — | `{episodes, beats}`，seed 自动填，手写也行 |
+
+
+### `space`（空间真相源）
+
+```jsonc
+"space": {
+  "camera": { "yaw": 0, "pos": [0.5, 0.95], "heightM": 1.6 },
+  "scaleRef": { "item": "冰裂纹卵石路", "widthM": 2.4 },
+  "items": [
+    { "name": "冰裂纹卵石路", "alt": "cracked-ice pebble path",
+      "plan": [0.34, 0.30, 0.62, 0.96], "on": true, "round": false }
+  ]
+}
+```
+
+- **坐标系**：俯视平面，`plan` 是归一化框 `[x0,y0,x1,y1]`（x 向右=东、y 向下=南），和站位卡同一套；
+- **`camera.yaw`**：主视角朝向，只能 `0 / 90 / 180 / 270`（0=朝北、90=朝东）。它是「世界方位 ↔ 画面左右」的唯一换算依据；
+- **`items`**：人和道具能站/能靠的东西。`name` 必须在 `anchors` 里有同名锚点（场景图会画出它），`alt` 是英文名（出图提示词要用）；
+- **场景图提示词必须含视角句**：`Seen from the south end at eye height, looking north.`（yaw 变了这句跟着变，门会逐字查）。
+
+> 站位的 `plan` 是按图实测（`readFrom: picture`）或按提示词推算（`prompt`）；不一致时以实测为准，并回写到这里。
 
 ## 单件道具（以校验器为准）
 
@@ -70,7 +93,7 @@
 | `image.sheet` | 是 | **英文** | 设定图版面指令，**必须写明 pure white background** + 同一套两档表面处理句之一 |
 | `usage` | 否 | — | `{episodes, beats}` |
 
-## 硬规则（10 道质量门，全是代码）
+## 硬规则（11 道质量门，全是代码）
 
 1. 锚点 3–5 个——少了认不出，多了核对不过来
 2. 光照状态 ≥1 且都有英文提示词

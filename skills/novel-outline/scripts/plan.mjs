@@ -140,12 +140,15 @@ export function buildPlan(outline, opts = {}) {
     const derived = {};
     if (Array.isArray(ep?.sceneIds)) derived.sceneCount = ep.sceneIds.length;
     if (Array.isArray(ep?.characterIds)) derived.characterCount = ep.characterIds.length;
+    const epId = str(ep?.ep).trim();
     nodes.push({
       key: `outline:episodes[${i}]`,
+      // 稳定业务 ID：集插入/重排时按集号认领，不把分集卡挪给别的集。
+      entityId: `outline:episode:${pad2(epNumber)}`,
       kind: 'entity',
       title: `EP${pad2(epNumber)} 梗概`,
       group: GROUP_OUTLINE,
-      source: { path: `episodes[${i}]` },
+      source: { path: `episodes[${i}]`, ...(epId ? { expectedId: epId, expectedIdField: 'ep' } : {}) },
       fields,
       values,
       derived,

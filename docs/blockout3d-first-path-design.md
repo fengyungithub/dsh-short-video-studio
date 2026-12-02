@@ -804,7 +804,7 @@ STEP 8  拼接交付
 
 | 缺口 | 落地 |
 |---|---|
-| 代表帧 / mp4 挂画布 | 新工具 `canvas_add_media`（工作区内媒体 → 同 kind 节点；默认拷贝进 `canvas/<sid>/`；`params` 可带指纹字段） |
+| 代表帧 / mp4 挂画布 | `canvas_put`（`kind: image/video` + `path`；媒体落到 `canvas/<sid>/`；`params` 可带指纹字段） |
 | 蓝图 `staging` | `lib/blockout.js` 解析 `lens/height/from/lookAt` → 自动生成 `cam-staging`；`blockout:build` 一起下 |
 | 代表帧渲染 | `npm run blockout:still`（`cam-staging` 单帧，`--out` 落盘） |
 | 人物根位移 | `npm run blockout:actors`（`IN → OUT` 世界坐标 → `director.fcurves.set` 的 x/z + yaw） |

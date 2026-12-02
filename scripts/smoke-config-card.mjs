@@ -1,3 +1,4 @@
+process.env.DSH_SVS_SKILL_INSTALL = 'off' // 测试隔离：不碰真实 ~/.dsh/skills（apply 时读取）
 /**
  * 冒烟：项目配置卡（settings v2 + applyProjectConfig）
  * 覆盖：建卡 / rev / configured / 片型 flow 已移除（v1.21 决策 D1）/ groupOrder / 卡内容同步 / 乐观并发 /

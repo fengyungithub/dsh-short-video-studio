@@ -1116,8 +1116,34 @@ import { markdownToHtml } from './markdown.js'
           const c = e.payload.conflict
           const f = fields.find((x) => x.key === c.field) || { key: c.field, label: c.field }
           const choice = await openFieldConflict(f, c)
-          if (choice === 'canvas') { await saveEdits(true); return }
-          if (choice === 'json') { state.draft[c.field] = c.json; state.errors = {}; render(); return }
+          // 只对**用户明确选择的那一个字段**强制写：旧实现 `saveEdits(true)` 会把整批
+          // changes 一起 force，等于替用户确认了其它还没看到的冲突字段。
+          if (choice === 'canvas') {
+            try {
+              applySavedNode(node, await saveFormField(node, f, changes[c.field], true))
+            } catch (err) {
+              state.errors = { __save: err?.message || String(err) }
+              render()
+              return
+            }
+            await saveEdits(false)
+            return
+          }
+          if (choice === 'json') {
+            // 采用 JSON 侧：把 JSON 的现值 force 写回一次（内容不变），
+            // 服务端据此刷新 baseHash / 清 dirty；否则下次提交仍会按旧 base 判冲突。
+            try {
+              applySavedNode(node, await saveFormField(node, f, c.json, true))
+            } catch (err) {
+              state.errors = { __save: err?.message || String(err) }
+              render()
+              return
+            }
+            state.draft[c.field] = c.json
+            state.errors = {}
+            await saveEdits(false)
+            return
+          }
           return
         }
         state.errors = { __save: e.message || String(e) }
@@ -1250,6 +1276,410 @@ import { markdownToHtml } from './markdown.js'
     }
     if (actions.childNodes.length) wrap.appendChild(actions)
     body.appendChild(wrap)
+  }
+
+  // ---- 生成参考（Recipe）区：D10 -------------------------------------------
+  // 参考是**生成输入**：只在详情里显示，可删可加，改动只写 recipe（只影响下一次抽卡）。
+  const REF_SLOT_LABEL = {
+    ref_nodes: '图片参考',
+    first_frame_node: '首帧',
+    last_frame_node: '末帧',
+    ref_video_nodes: '参考视频',
+    audio_ref_nodes: '参考音频',
+    continuity_from: '续接',
+  }
+  const REF_SLOT_ORDER = ['ref_nodes', 'first_frame_node', 'last_frame_node', 'ref_video_nodes', 'audio_ref_nodes', 'continuity_from']
+  const REF_SLOT_KINDS = {
+    ref_nodes: ['image', 'entity'],
+    first_frame_node: ['image', 'entity'],
+    last_frame_node: ['image', 'entity'],
+    ref_video_nodes: ['video'],
+    audio_ref_nodes: ['audio', 'video'],
+    continuity_from: ['video'],
+  }
+  const REF_SLOT_HINT = {
+    ref_nodes: 'r2v 节点：角色卡 / 场景卡 / 分镜帧，绑身份与环境',
+    first_frame_node: 'i2v 节点：首帧串联（同场景续接）',
+    last_frame_node: 'i2v 节点：末帧串联',
+    ref_video_nodes: '白模 / 预演视频（≤3 段，2–15s）',
+    audio_ref_nodes: '声线参考（≤3 段，总 ≤15s，≤15MB）',
+    continuity_from: '链式续接：接上一镜的 latent',
+  }
+
+  function refMediaUrl(ref) {
+    const u = new URLSearchParams({ token: TOKEN, sessionId, workspaceId, ref: String(ref) })
+    return ROUTE_ROOT + '/media?' + u.toString()
+  }
+
+  /** 卡片墙角标用的引用数（recipe 优先，老节点回退到散落参数）。 */
+  function refsCountOf(node) {
+    const p = node?.params || {}
+    const r = p.recipe && typeof p.recipe === 'object' ? p.recipe : p
+    let n = 0
+    for (const k of ['ref_nodes', 'audio_ref_nodes', 'ref_video_nodes']) {
+      if (Array.isArray(r[k])) n += r[k].filter(Boolean).length
+    }
+    if (r.first_frame_node) n++
+    if (r.last_frame_node) n++
+    if (r.continuity_from) n++
+    return n
+  }
+
+  /** 形状约束：返回空串 = 可用；否则返回禁用原因。 */
+  function refSlotDisabledReason(shape, slot) {
+    if (shape === 'i2v' && !['first_frame_node', 'last_frame_node'].includes(slot)) {
+      return 'i2v（首末帧串联）节点不能用这个槽位'
+    }
+    if (shape === 'r2v' && ['first_frame_node', 'last_frame_node'].includes(slot)) {
+      return 'r2v（参考绑定）节点不能用这个槽位'
+    }
+    return ''
+  }
+
+  function appendVersionBar(body, node) {
+    const versions = Array.isArray(node.params?.versions) ? node.params.versions.filter((v) => v && v.media) : []
+    if (versions.length < 2) return
+    const bar = document.createElement('div')
+    bar.className = 'version-bar'
+    const label = document.createElement('span')
+    label.className = 'version-label'
+    label.textContent = '抽卡版本'
+    const sel = document.createElement('select')
+    sel.className = 'version-select'
+    for (const v of versions) {
+      const o = document.createElement('option')
+      o.value = String(v.v)
+      o.textContent = `v${v.v}` + (Number(v.v) === Number(node.params?.currentVersion) ? '（当前）' : '')
+        + (v.tier ? ` · ${v.tier}` : '') + (v.seed !== null && v.seed !== undefined ? ` · seed ${v.seed}` : '')
+      if (Number(v.v) === Number(node.params?.currentVersion)) o.selected = true
+      sel.appendChild(o)
+    }
+    sel.addEventListener('change', async () => {
+      sel.disabled = true
+      try {
+        await api('/canvas/node/' + encodeURIComponent(node.id) + '/version', {
+          method: 'POST', body: JSON.stringify({ v: Number(sel.value) }),
+        })
+        await load()
+        closeNodeDetail()
+      } catch (e) {
+        sel.disabled = false
+        alertBox('切换版本失败：' + (e.message || String(e)))
+      }
+    })
+    bar.appendChild(label)
+    bar.appendChild(sel)
+    const tip = document.createElement('span')
+    tip.className = 'version-tip'
+    tip.textContent = '切版本只换画面，不重新生成、不烧算力'
+    bar.appendChild(tip)
+    body.appendChild(bar)
+  }
+
+  function appendRefsSection(body, node) {
+    const wrap = document.createElement('div')
+    wrap.className = 'refs-section'
+    body.appendChild(wrap)
+    let busy = false
+
+    const refresh = () => { paint().catch(() => {}) }
+
+    async function paint() {
+      if (busy) return
+      busy = true
+      try {
+        wrap.innerHTML = ''
+        const head = document.createElement('div')
+        head.className = 'refs-head'
+        const title = document.createElement('span')
+        title.className = 'refs-title'
+        title.textContent = '生成参考（Recipe）'
+        head.appendChild(title)
+
+        let data = null
+        let loadError = ''
+        try {
+          data = await api('/canvas/node/' + encodeURIComponent(node.id) + '/refs')
+        } catch (e) {
+          loadError = e?.message || String(e)
+        }
+        if (data?.refDirty || node.params?.recipeDirty) {
+          const dirty = document.createElement('span')
+          dirty.className = 'refs-dirty'
+          dirty.textContent = '产物早于当前参考 · 抽卡生效'
+          dirty.title = '参考已改，但当前画面还是按旧参考生成的；点「抽卡」后用新参考重生成（旧版本保留）'
+          head.appendChild(dirty)
+        }
+        wrap.appendChild(head)
+
+        // 分镜帧：这张图「该吃哪些参考」——角色 / 场景 / 道具（缺图的显式标 ⚠）
+        const kf = data?.keyframe
+        if (kf && kf.references) {
+          const parts = []
+          for (const c of kf.references.characters || []) {
+            parts.push(`角色 ${c.name || c.id}${c.file ? `（${c.view || '参考图'}）` : ' ⚠ 无图'}`)
+          }
+          const sc = kf.references.scene
+          if (sc) parts.push(`场景 ${sc.id}${sc.file ? '' : ' ⚠ 无图'}`)
+          for (const pr of kf.references.props || []) parts.push(`道具 ${pr.id}${pr.file ? '' : ' ⚠ 无图'}`)
+          const line = document.createElement('div')
+          line.className = 'refs-hint refs-sources'
+          line.textContent = '参考来源：' + (parts.length ? parts.join(' · ') : '（本切没有声明角色/场景/道具）')
+          line.title = '分镜帧的参考由分镜数据推导：cut.characters → 角色参考图集、段 sceneIndex → 场景空景图、cut.props → 道具图；缺图会标 ⚠'
+          wrap.appendChild(line)
+        }
+
+        if (loadError) {
+          const err = document.createElement('div')
+          err.className = 'refs-hint refs-error'
+          err.textContent = '读取参考失败：' + loadError
+          wrap.appendChild(err)
+          return
+        }
+        const hint = document.createElement('div')
+        hint.className = 'refs-hint'
+        hint.textContent = '参考只影响下一次抽卡，不会改动已有画面；改完点「抽卡」重生成。'
+        wrap.appendChild(hint)
+
+        if (data?.pictureWarning) {
+          const warn = document.createElement('div')
+          warn.className = 'refs-hint refs-warn'
+          warn.textContent = '⚠ ' + data.pictureWarning
+          wrap.appendChild(warn)
+        }
+
+        const bySlot = new Map()
+        for (const it of data?.slots || []) {
+          if (!bySlot.has(it.slot)) bySlot.set(it.slot, [])
+          bySlot.get(it.slot).push(it)
+        }
+        const shape = data?.type || node.params?.type || ''
+        const allowedSlots = Array.isArray(data?.allowedSlots) ? data.allowedSlots : REF_SLOT_ORDER
+        const hiddenSlots = []
+        for (const slot of REF_SLOT_ORDER) {
+          const items = bySlot.get(slot) || []
+          const applicable = allowedSlots.includes(slot)
+          // 节点类型不支持这个槽位：有历史脏数据才显示（允许删掉），否则整行隐藏。
+          // 图片节点只该有「图片参考」——首/末帧、参考视频、参考音频、续接都是视频生成的输入。
+          if (!applicable && !items.length) continue
+          const disabled = applicable ? refSlotDisabledReason(shape, slot) : `${node.kind || '该'} 节点不支持此槽位（历史遗留，可直接删除）`
+          // 图片参考永远显示（空槽也要有 + 号）；视频里按形状禁用的槽位只在**已有脏数据**时显示，
+          // 否则收成底部一行提示，避免 r2v/i2v 各占 4 行灰字。
+          if (!items.length && applicable && slot !== 'ref_nodes' && disabled) { hiddenSlots.push(slot); continue }
+          const row = document.createElement('div')
+          row.className = 'refs-row'
+          const lab = document.createElement('div')
+          lab.className = 'refs-label'
+          lab.textContent = REF_SLOT_LABEL[slot]
+          lab.title = REF_SLOT_HINT[slot] || ''
+          row.appendChild(lab)
+          const list = document.createElement('div')
+          list.className = 'refs-list'
+          for (const it of items) list.appendChild(refChip(it))
+          if (disabled) {
+            const dis = document.createElement('span')
+            dis.className = 'refs-disabled'
+            dis.textContent = disabled
+            list.appendChild(dis)
+          } else {
+            const add = document.createElement('button')
+            add.className = 'btn refs-add'
+            add.type = 'button'
+            add.textContent = '+'
+            add.title = '添加' + REF_SLOT_LABEL[slot]
+            add.addEventListener('click', () => openRefPicker(node, slot, refresh))
+            list.appendChild(add)
+          }
+          row.appendChild(list)
+          wrap.appendChild(row)
+        }
+        if (hiddenSlots.length) {
+          const note = document.createElement('div')
+          note.className = 'refs-hint refs-shape-hint'
+          note.textContent = `按当前形状（${shape || '未定'}）不可用：${hiddenSlots.map((s) => REF_SLOT_LABEL[s]).join(' / ')}`
+          wrap.appendChild(note)
+        }
+      } finally {
+        busy = false
+      }
+    }
+
+    function refChip(item) {
+      const chip = document.createElement('div')
+      chip.className = 'ref-chip' + (item.error ? ' ref-chip-error' : '')
+      const r = item.resolved
+      if (item.error) {
+        chip.textContent = '⚠ ' + (item.ref.length > 18 ? item.ref.slice(0, 16) + '…' : item.ref)
+        chip.title = '引用失效：' + item.error + ((item.candidates || []).length ? `\n候选：${item.candidates.join('；')}` : '')
+      } else {
+        const mk = r?.mediaKind || ''
+        let media = null
+        if (mk === 'image') {
+          media = document.createElement('img')
+          media.loading = 'lazy'
+          media.src = refMediaUrl(item.ref)
+          media.alt = r?.label || item.ref
+        } else if (mk === 'video') {
+          media = document.createElement('video')
+          media.preload = 'metadata'
+          media.muted = true
+          media.playsInline = true
+          media.src = refMediaUrl(item.ref)
+        } else if (mk === 'audio') {
+          media = document.createElement('button')
+          media.type = 'button'
+          media.className = 'refs-audio-play'
+          media.textContent = '▶'
+          media.title = '试听'
+          media.addEventListener('click', (ev) => {
+            ev.stopPropagation()
+            try { new Audio(refMediaUrl(item.ref)).play() } catch { /* 浏览器可能拦自动播放 */ }
+          })
+        }
+        if (media) chip.appendChild(media)
+        const lab = document.createElement('span')
+        lab.className = 'ref-chip-label'
+        lab.textContent = r?.label || item.ref
+        lab.title = `${r?.label || item.ref}\n${item.ref}`
+        chip.appendChild(lab)
+      }
+      const rm = document.createElement('button')
+      rm.className = 'ref-chip-remove'
+      rm.type = 'button'
+      rm.textContent = '×'
+      rm.title = '删除这条参考（只改配方，不重生成）'
+      rm.addEventListener('click', async (ev) => {
+        ev.stopPropagation()
+        rm.disabled = true
+        try {
+          await api('/canvas/node/' + encodeURIComponent(node.id) + '/refs', {
+            method: 'POST',
+            body: JSON.stringify({ action: 'remove', slot: item.slot, index: item.index }),
+          })
+          node.params = { ...(node.params || {}), recipeDirty: true }
+          refresh()
+        } catch (e) {
+          rm.disabled = false
+          alertBox('删除参考失败：' + (e.message || String(e)))
+        }
+      })
+      chip.appendChild(rm)
+      return chip
+    }
+
+    function openRefPicker(targetNode, slot, done) {
+      const dlg = openDialog('添加' + (REF_SLOT_LABEL[slot] || '参考'))
+      const tabs = document.createElement('div')
+      tabs.className = 'refs-tabs'
+      const pane = document.createElement('div')
+      pane.className = 'refs-pane'
+      dlg.body.appendChild(tabs)
+      dlg.body.appendChild(pane)
+      const add = async (ref) => {
+        try {
+          await api('/canvas/node/' + encodeURIComponent(targetNode.id) + '/refs', {
+            method: 'POST',
+            body: JSON.stringify({ action: 'add', slot, ref }),
+          })
+          targetNode.params = { ...(targetNode.params || {}), recipeDirty: true }
+          dlg.close()
+          done()
+        } catch (e) {
+          alertBox('添加失败：' + (e.message || String(e)))
+        }
+      }
+      const mkTab = (label, render) => {
+        const b = document.createElement('button')
+        b.className = 'btn refs-tab'
+        b.type = 'button'
+        b.textContent = label
+        b.addEventListener('click', () => {
+          for (const el of tabs.querySelectorAll('.refs-tab')) el.classList.remove('active')
+          b.classList.add('active')
+          render()
+        })
+        tabs.appendChild(b)
+        return b
+      }
+      mkTab('画布节点', () => {
+        pane.innerHTML = ''
+        const kinds = REF_SLOT_KINDS[slot] || ['image']
+        const nodes = (currentProject?.nodes || [])
+          .filter((n) => n && n.id !== targetNode.id && kinds.includes(n.kind)
+            && (n.media || (Array.isArray(n.params?.fields) && n.params.fields.some((f) => f.type === 'media' || f.type === 'mediaList'))))
+          .filter((n) => !n.params?.deprecated)
+          .slice(0, 120)
+        if (!nodes.length) { pane.textContent = '画布上没有可用的' + kinds.join(' / ') + '节点'; return }
+        for (const n of nodes) {
+          pane.appendChild(pickRow(n.title || n.id, n.kind, () => add(n.id)))
+        }
+      })
+      mkTab('资产库', () => {
+        pane.innerHTML = ''
+        ;(async () => {
+          const kinds = REF_SLOT_KINDS[slot] || ['image']
+          const want = kinds.map((k) => (k === 'entity' ? 'image' : k))
+          try {
+            const r = await api('/assets')
+            const assets = (r?.assets || []).filter((a) => want.includes(a.kind))
+            if (!assets.length) { pane.textContent = '资产库里没有可用的' + want.join(' / ') + '资产'; return }
+            for (const a of assets) pane.appendChild(pickRow(a.displayName || a.id, a.kind, () => add(a.id)))
+          } catch (e) {
+            pane.textContent = '读取资产库失败：' + (e.message || String(e))
+          }
+        })()
+      })
+      const uploadKinds = (REF_SLOT_KINDS[slot] || []).filter((k) => k === 'image' || k === 'audio')
+      if (uploadKinds.length) mkTab('上传文件', () => {
+        pane.innerHTML = ''
+        const tip = document.createElement('div')
+        tip.className = 'refs-hint'
+        tip.textContent = '上传的图会先落到画布会话目录，再作为参考加入（不新建节点）。'
+        const input = document.createElement('input')
+        input.type = 'file'
+        input.accept = uploadKinds.includes('audio') ? 'image/*,audio/*' : 'image/*'
+        input.addEventListener('change', () => {
+          const file = input.files && input.files[0]
+          if (!file) return
+          const reader = new FileReader()
+          reader.onload = async () => {
+            try {
+              const r = await api('/canvas/node/' + encodeURIComponent(targetNode.id) + '/refs-upload', {
+                method: 'POST',
+                body: JSON.stringify({ filename: file.name, dataUrl: String(reader.result || '') }),
+              })
+              if (!r?.media) throw new Error('上传没有返回媒体路径')
+              await add(r.media)
+            } catch (e) {
+              alertBox('上传失败：' + (e.message || String(e)))
+            }
+          }
+          reader.readAsDataURL(file)
+        })
+        pane.appendChild(tip)
+        pane.appendChild(input)
+      })
+      tabs.querySelector('.refs-tab')?.click()
+      dlg.foot.appendChild(dialogBtn('关闭', dlg.close))
+    }
+
+    function pickRow(label, kind, onClick) {
+      const row = document.createElement('button')
+      row.type = 'button'
+      row.className = 'refs-pick'
+      const tag = document.createElement('span')
+      tag.className = 'refs-pick-kind'
+      tag.textContent = (KIND_ICON[kind] || '📄') + ' ' + (kind || '')
+      const name = document.createElement('span')
+      name.className = 'refs-pick-name'
+      name.textContent = label
+      row.appendChild(tag)
+      row.appendChild(name)
+      row.addEventListener('click', onClick)
+      return row
+    }
+
+    refresh()
   }
 
   function closeNodeDetail() {
@@ -2436,6 +2866,15 @@ import { markdownToHtml } from './markdown.js'
       dur.textContent = secs + 's'
       thumb.appendChild(dur)
     }
+    // D10：参考数量角标（不铺缩略图，只给计数，点开详情看）
+    const refCount = refsCountOf(node)
+    if (refCount > 0 && (node.kind === 'image' || node.kind === 'video')) {
+      const rb = document.createElement('span')
+      rb.className = 'ref-badge' + (node.params?.recipeDirty ? ' dirty' : '')
+      rb.textContent = '🔗' + refCount
+      rb.title = `本产物用了 ${refCount} 条参考` + (node.params?.recipeDirty ? '\n参考已改，产物还是按旧参考生成的（点抽卡重生成）' : '')
+      thumb.appendChild(rb)
+    }
     card.appendChild(thumb)
 
     const info = document.createElement('div')
@@ -2651,6 +3090,11 @@ import { markdownToHtml } from './markdown.js'
         hint.className = 'media-prompt-empty'
         hint.textContent = '尚无提示词（生成前需要先有提示词）'
         body.appendChild(hint)
+      }
+      // 抽卡版本切换（D9）+ 生成参考区（D10）：仅图片 / 视频
+      if (canEditPrompt) {
+        appendVersionBar(body, node)
+        appendRefsSection(body, node)
       }
     }
 

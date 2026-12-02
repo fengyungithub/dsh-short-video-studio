@@ -131,7 +131,7 @@ ok(castNamesOf({ characters: [] }).length === 0, '空 cast 不炸');
 
 eq(validateArt(FIXTURE, NAMES).length, 0, '自带样例通过校验（含角色名检查）');
 ok(gateReport(FIXTURE, NAMES).every((g) => g.ok), '样例全部质量门通过');
-eq(gateReport(FIXTURE).length, 10, '质量门共 10 道（场景 6 + 道具 4）');
+eq(gateReport(FIXTURE).length, 11, '质量门共 11 道（场景 6 + 道具 4 + 空间 1）');
 
 /* ---------------- 质量门逐项击穿 ---------------- */
 // 每一道门都要证明它真的会拦——不然就是永远为真的假测试
@@ -298,7 +298,7 @@ ok(/e\.key === 'Escape'/.test(html), 'Esc 关闭弹层');
   ok(withImg.includes('class="zoom" data-src="images/x-sheet.png"'), '出图后图片可点，弹层拿到地址');
   ok(withImg.includes('cursor:zoom-in'), '鼠标提示可放大');
 }
-eq((html.match(/<li class="ok">/g) || []).length, 10, '10 道质量门全 ✓');
+eq((html.match(/<li class="ok">/g) || []).length, 11, '11 道质量门全 ✓');
 ok(html.includes('gatepill pass'), '页眉徽章通过态');
 ok(html.includes('未提供 cast.json'), '报告如实标注角色名检查被跳过');
 
@@ -471,4 +471,75 @@ eq(FIXTURE.props.length, 2, '样例带两件叙事道具');
   ok(gateEn.includes('Consistency anchors, 3–5'), 'EN 报告的质量门标签翻译且阈值原样保留');
   ok(!gateEn.includes('一致性锚点 3–5 个'), 'EN 报告不再出现中文门标签');
 }
+
+/* ---------------- 空间规格 space（docs/plans/space-consistency-plan.md） ---------------- */
+
+// 老项目没有 space：只提示，不红
+{
+  ok(gate(FIXTURE, 'space').ok, '没有 space 的老 art.json 不拦（只提示）');
+  ok(gate(FIXTURE, 'space').detail.includes('没有 space'), '缺 space 时门里明说');
+}
+
+// 写全了：视角句进提示词、items 与 anchors 对齐 → 过
+function withSpace(mutate = () => {}) {
+  const d = clone();
+  const sc = d.scenes[0];
+  sc.space = {
+    camera: { yaw: 0, pos: [0.5, 0.95], heightM: 1.6 },
+    scaleRef: { item: sc.anchors[0].name, widthM: 2.4 },
+    items: sc.anchors.map((a, i) => ({ name: a.name, alt: `thing ${i + 1}`, plan: [0.1 + i * 0.15, 0.2 + i * 0.1, 0.2 + i * 0.15, 0.35 + i * 0.1], on: true })),
+  };
+  // alt 必须能在提示词里找到（gate 会查）；这里把 alt 拼进提示词，模拟「写的时候对齐了」
+  const alts = sc.space.items.map((i) => i.alt).join(' ');
+  sc.image.prompt = `Seen from the south end at eye height, looking north. ${alts}. ${sc.image.prompt}`;
+  mutate(d, sc);
+  return d;
+}
+{
+  const d = withSpace();
+  ok(gate(d, 'space').ok, `写全了 space 就通过：${gate(d, 'space').detail}`);
+}
+{
+  const d = withSpace((_, sc) => { sc.space.items[0].alt = 'something that is not in the prompt'; });
+  ok(gate(d, 'space').ok, 'alt 不在空景提示词里只提示（文字匹配太脆，不硬拦）');
+  ok(gate(d, 'space').detail.includes('不在空景提示词里'), '提示里点名是哪个 alt');
+}
+{
+  const d = withSpace((_, sc) => { sc.space.items[0].plan = [0.8, 0.8, 0.2, 0.2]; });
+  ok(!gate(d, 'space').ok, 'plan 右下小于左上被拦');
+}
+{
+  const d = withSpace((_, sc) => { sc.image.prompt = sc.image.prompt.replace('Seen from the south end at eye height, looking north.', 'A garden.'); });
+  ok(!gate(d, 'space').ok, '提示词删掉派生视角句被拦');
+}
+{
+  const d = withSpace((_, sc) => { sc.space.camera.yaw = 45; });
+  ok(!gate(d, 'space').ok, 'yaw 不是 0/90/180/270 被拦');
+}
+{
+  const d = withSpace((_, sc) => { sc.space.items[0].alt = ''; });
+  ok(!gate(d, 'space').ok, '缺 alt（英文名）被拦');
+}
+{
+  const d = withSpace((_, sc) => { sc.space.items.length = 0; });
+  ok(!gate(d, 'space').ok, 'items 为空被拦');
+}
+
+
+// 漏项门（软）：给 outline 才查；大纲提到、场景卡没画 → 只提示不红
+{
+  const gates = gateReport(FIXTURE, NAMES, { outline: OUTLINE });
+  eq(gates.length, 12, '给 --outline 时多一道漏项软门（11 + 1）');
+  ok(gates.find((g) => g.id === 'space-terms').ok, '软门默认不红');
+}
+{
+  const outline = JSON.parse(JSON.stringify(OUTLINE));
+  const os = Array.isArray(outline.scenes) ? outline.scenes[0] : null;
+  ok(os, '样例大纲有场景表');
+  os.reusePlan = `${os.reusePlan ?? ''} 草坡固定不动`;
+  const g = gateReport(FIXTURE, NAMES, { outline }).find((x) => x.id === 'space-terms');
+  ok(g.ok, '漏项只提示，不改 ok');
+  ok(g.detail.includes('草坡'), `点名大纲提到但场景卡没画的空间物：${g.detail}`);
+}
+
 console.log(`✓ ${passed} 项自测全部通过`);

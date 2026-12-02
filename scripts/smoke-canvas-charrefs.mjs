@@ -12,6 +12,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { buildPlan, validatePlan } from '../skills/character-refs/scripts/plan.mjs'
+import { buildProjection } from '../skills/character-refs/scripts/projection.mjs'
+import { writeMediaIntoNode, pickMediaField } from '../lib/canvas-media.js'
 
 process.env.DSH_SVS_SKILL_INSTALL = 'off'
 process.env.DSH_SVS_SKILL_REFRESH = 'off'
@@ -37,7 +39,7 @@ const writeAsset = (current = 2) => {
   const versions = [{ v: 1, file: 'default/front-full.v1.png', confirmed: false }]
   if (current >= 2) versions.push({ v: 2, file: 'default/front-full.v2.png', confirmed: true })
   if (current >= 3) versions.push({ v: 3, file: 'default/front-full.v3.png', confirmed: true })
-  writeFileSync(assetPath, JSON.stringify({
+  const asset = {
     name: '阿禾', lang: 'zh',
     layers: {
       face: { en: 'Round face, dark eyes' },
@@ -50,7 +52,10 @@ const writeAsset = (current = 2) => {
       'front-full': { current, versions },
       'face-front': { current: 1, versions: [{ v: 1, file: 'default/face-front.v1.png', confirmed: true }] },
     } } },
-  }, null, 2))
+  }
+  // 真实资产由 new / card-sync 落 cardProjection；canvas_apply 的 source.path 依赖它
+  asset.cardProjection = buildProjection(asset, 'default')
+  writeFileSync(assetPath, JSON.stringify(asset, null, 2))
 }
 writeAsset(2)
 
@@ -83,10 +88,10 @@ console.log('# 1 asset.json → 1 个参考图集 record')
   ok(n.kind === 'entity' && n.params.layout === 'gallery', 'entity + gallery')
   ok(n.params.meta.character === '阿禾', 'meta.character 关联 cast')
   ok(n.params.meta.assetType === 'character-refs', 'meta.assetType 标记参考图集')
-  ok(n.params.template?.sections?.length === 3, 'template.sections 由 plan 声明')
+  ok(n.params.template?.sections?.length === 4, 'template.sections 由 plan 声明（gallery + 3 组 fields）')
   ok(n.params.card?.type === 'mediaCover' && n.params.card?.coverWhen?.view === 'front-full', '列表卡 cover 由 plan 的 card 声明')
-  ok(n.params.source?.path === 'layers', 'source 指向 asset.json 的 layers（可编辑设定层）')
-  ok(n.params.fields.some((f) => f.key === 'layers.face' && f.editable === true), '设定层字段可编辑')
+  ok(n.params.source?.path === 'cardProjection', 'source 指向 asset.json 的 cardProjection（8 槽投影）')
+  ok(n.params.fields.some((f) => f.key === 'face' && f.editable === true), '设定层字段可编辑（卡内 8 槽）')
   ok(n.params.fields.some((f) => f.key === 'views' && f.type === 'mediaList'), 'views 是 mediaList')
   ok(n.params.values.views.length === 2, '2 个当前视图')
   const viewsField = n.params.fields.find((f) => f.key === 'views')
@@ -116,6 +121,52 @@ console.log('# 3 加一版 → 原地更新，不新建')
   ok(r.ok === true && r.updated === 1 && r.created === 0, 'updated=1 / created=0', JSON.stringify({ c: r.created, u: r.updated }))
   ok(p.nodes.length === before, '节点数不变')
   ok(p.nodes[0].params.values.views.find((v) => v.view === 'front-full').current === 3, '当前版本切到 v3')
+}
+
+console.log('# 4 空图集（--allow-empty）：owner 先存在，出图才有地方写回')
+{
+  const asset = JSON.parse(readFileSync(assetPath, 'utf8'))
+  asset.outfits.default.views = {}
+  let threw = false
+  try {
+    buildPlan(asset, { datasetPath: 'chars/阿禾/asset.json', assetDir: join(ws, 'chars', '阿禾'), cwd: ws })
+  } catch { threw = true }
+  ok(threw, '默认仍然拦「一个视图都没有」的投影（防漏 gen）')
+
+  const plan = buildPlan(asset, { datasetPath: 'chars/阿禾/asset.json', assetDir: join(ws, 'chars', '阿禾'), cwd: ws, allowEmpty: true })
+  ok(plan.nodes.length === 1 && plan.nodes[0].layout === 'gallery', 'allowEmpty 仍产出 1 个图集节点')
+  ok(plan.nodes[0].values.views.length === 0 && plan.nodes[0].values.catalog.length === 0, '空图集的 views / catalog 是空数组')
+  ok(validatePlan(plan, { allowEmpty: true }).length === 0, 'validatePlan(allowEmpty) 放行')
+  ok(validatePlan(plan).length > 0, 'validatePlan 默认仍拦空视图')
+}
+
+console.log('# 5 一产物一 owner：写回 mediaList（不产生兄弟节点）')
+{
+  const node = {
+    kind: 'entity', title: '阿禾 参考图集',
+    params: {
+      fields: [
+        { key: 'views', type: 'mediaList', editable: false },
+        { key: 'viewCount', type: 'derived', editable: false, derive: 'views.length' },
+      ],
+      values: {}, derived: {},
+    },
+  }
+  const pick = pickMediaField(node)
+  ok(pick.ok === true && pick.field.key === 'views', '缺省字段 = 第一个 mediaList')
+  const a = writeMediaIntoNode(node, { item: { view: 'front-full', label: '正面全身（锚点）', current: 1, versions: [1], confirmed: false }, mediaPath: 'canvas/s1/a.png' })
+  ok(a.ok === true && a.created === true && a.count === 1, '首次写入 = 新增一项（不是新节点）')
+  const b = writeMediaIntoNode(node, { item: { view: 'front-full', label: '正面全身（锚点）', current: 2, versions: [1, 2], confirmed: false }, mediaPath: 'canvas/s1/b.png' })
+  ok(b.ok === true && b.created === false && b.count === 1, '同一 view 再写 = 原地更新（不追加）')
+  ok(node.params.values.views[0].file === 'canvas/s1/b.png' && node.params.values.views[0].current === 2, 'file / current 已更新')
+  const c = writeMediaIntoNode(node, { item: { view: 'face-front' }, mediaPath: 'canvas/s1/c.png' })
+  ok(c.ok === true && c.created === true && c.count === 2, '换 view = 新增第二项')
+  ok(node.params.derived.viewCount === 2, '派生字段 views.length 同步重算')
+  ok(writeMediaIntoNode(node, { field: 'nope', item: {}, mediaPath: 'x.png' }).ok === false, '字段不存在 → 明确报错')
+  const req = T.comfy_generate_image_request
+  ok(Boolean(req.parameters.properties.target_node_id && req.parameters.properties.field && req.parameters.properties.item), 'comfy_generate_image_request 暴露 target_node_id / field / item')
+  ok(req.parameters.properties.standalone?.type === 'boolean', 'comfy_generate_image_request 暴露 standalone（只有它才建可见散图）')
+  ok(String(req.description).includes('默认不在画布上留可见卡'), '工具描述写明「默认不留可见卡」')
 }
 
 rmSync(ws, { recursive: true, force: true })

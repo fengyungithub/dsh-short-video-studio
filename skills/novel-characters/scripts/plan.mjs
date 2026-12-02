@@ -175,8 +175,11 @@ export function buildPlan(cast, opts = {}) {
     if (existsSync(sheetAbs)) values.sheet = relToCwd(sheetAbs);
     const derived = {};
     if (fields.some((f) => f.key === 'importance')) derived.importance = str(c.importance);
+    const charId = str(c?.id).trim();
     nodes.push({
       key: `cast:characters[${i}]`,
+      // 稳定业务 ID：角色重排/插入时按角色认领，不把设定卡与图挪给别人。
+      entityId: `character:${charId || slug(name)}`,
       kind: 'entity',
       layout: 'default',
       template: {
@@ -198,7 +201,7 @@ export function buildPlan(cast, opts = {}) {
       },
       title: `${name} 角色设定`,
       group: GROUP_CARD,
-      source: { path: `characters[${i}]` },
+      source: { path: `characters[${i}]`, ...(charId ? { expectedId: charId, expectedIdField: 'id' } : {}) },
       fields,
       values,
       derived,

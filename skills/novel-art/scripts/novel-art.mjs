@@ -107,7 +107,135 @@ export const PROP_SCALES = {
 /** 道具参考图不许有手——拿着道具的手是最常见的污染。 */
 const HANDS_BAN = /hand|finger/i;
 
-export function gateReport(doc, castNames = null) {
+
+/* ------------------------------------------------------------------ */
+/* 空间规格（space）：场景图的「空间真相源」                            */
+/* ------------------------------------------------------------------ */
+/*
+ * 依据 docs/plans/space-consistency-plan.md（S1）：
+ *   · 空间关系此前只活在空景提示词的散文里，站位/分镜只能各自再猜一遍；
+ *   · 这里给场景卡加机器可读的 `space`：主视角（yaw）+ 尺度参照 + 能站能坐的 items（俯视 plan）；
+ *   · 场景图提示词必须**由 space 派生**——至少包含由 yaw 算出的那句视角短语，门会逐字查。
+ *
+ * 坐标系：俯视平面，x 向右=东、y 向下=南；`camera.yaw` 是镜头朝向（0=朝北，顺时针 90=朝东）。
+ */
+
+export const SPACE_YAWS = [0, 90, 180, 270];
+const YAW_VIEW = {
+  0: ['south end', 'north'],
+  90: ['west end', 'east'],
+  180: ['north end', 'south'],
+  270: ['east end', 'west'],
+};
+
+/** 由 yaw 得到的固定视角短语（场景图提示词必须包含它）。 */
+export function spaceViewPhrase(space) {
+  const yaw = Number(space?.camera?.yaw);
+  const hit = YAW_VIEW[Number.isFinite(yaw) ? yaw : 0] ?? YAW_VIEW[0];
+  return `Seen from the ${hit[0]} at eye height, looking ${hit[1]}.`;
+}
+
+const boxCenter = (b) => (Array.isArray(b) && b.length === 4
+  ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]
+  : null);
+
+/**
+ * 一件东西在画面上落在哪一侧、哪个景深（由 `space.camera.yaw` 投影）。
+ * @returns {{side:'left'|'ahead'|'right', depth:'near'|'mid'|'far', lateral:number, forward:number}}
+ */
+export function spaceItemScreen(item, yaw = 0) {
+  const c = boxCenter(item?.plan);
+  if (!c) return { side: 'ahead', depth: 'mid', lateral: 0, forward: 0 };
+  const dx = c[0] - 0.5;
+  const dy = c[1] - 0.5;
+  const rad = ((Number(yaw) || 0) * Math.PI) / 180;
+  const fx = Math.sin(rad);
+  const fy = -Math.cos(rad);
+  const rx = Math.cos(rad);
+  const ry = Math.sin(rad);
+  const forward = dx * fx + dy * fy;
+  const lateral = dx * rx + dy * ry;
+  const side = lateral > 0.12 ? 'right' : lateral < -0.12 ? 'left' : 'ahead';
+  const depth = forward > 0.2 ? 'far' : forward < -0.05 ? 'near' : 'mid';
+  return { side, depth, lateral, forward };
+}
+
+/** 场景 `space` 的问题：结构错误（红）、以及只提示的建议（黄）。 */
+export function spaceProblems(doc) {
+  const errors = [];
+  const warns = [];
+  const scenes = Array.isArray(doc?.scenes) ? doc.scenes : [];
+  for (const sc of scenes) {
+    const label = sc?.id ?? '(无 id)';
+    const space = sc?.space;
+    if (!space) { warns.push(`${label} 没有 space（空间真相源缺失，站位/分镜无法对账）`); continue; }
+    const yaw = Number(space?.camera?.yaw);
+    if (!SPACE_YAWS.includes(yaw)) errors.push(`${label} space.camera.yaw 必须是 ${SPACE_YAWS.join('/')}（当前 ${space?.camera?.yaw}）`);
+    const items = Array.isArray(space?.items) ? space.items : [];
+    if (!items.length) errors.push(`${label} space.items 为空`);
+    const anchorNames = new Set((sc?.anchors ?? []).map((a) => String(a?.name ?? '').trim()).filter(Boolean));
+    const itemNames = new Set();
+    for (const it of items) {
+      const n = String(it?.name ?? '').trim();
+      if (!n) { errors.push(`${label} space.items 里有一件没写 name`); continue; }
+      if (itemNames.has(n)) errors.push(`${label} space.items 名字重复：${n}`);
+      itemNames.add(n);
+      if (!String(it?.alt ?? '').trim()) errors.push(`${label} space.items「${n}」缺 alt（英文名，场景图提示词要用）`);
+      if (!Array.isArray(it?.plan) || it.plan.length !== 4 || !it.plan.every((v) => typeof v === 'number' && v >= 0 && v <= 1)
+        || !(it.plan[2] > it.plan[0]) || !(it.plan[3] > it.plan[1])) {
+        errors.push(`${label} space.items「${n}」的 plan 要四个 0–1 的数且右下大于左上`);
+      }
+      if (typeof it?.on !== 'boolean') errors.push(`${label} space.items「${n}」的 on 要写 true 或 false`);
+      // 空间物必须「画得出来」：它的英文名（alt）要出现在空景提示词里，否则场景图不会有它
+      const alt = String(it?.alt ?? '').trim();
+      const promptText = String(sc?.image?.prompt ?? '');
+      if (alt && promptText && !promptText.toLowerCase().includes(alt.toLowerCase())) {
+        warns.push(`${label} space.items「${n}」的 alt「${alt}」不在空景提示词里——建议把它的英文名写进提示词，否则场景图不一定画出它`);
+      }
+    }
+    // 锚点是「认得出场景」的特征，最好都能落到空间物上（只是提示，不拦）
+    for (const a of anchorNames) if (!itemNames.has(a)) warns.push(`${label} 锚点「${a}」没有对应的 space.items（人不能站在它旁边？）`);
+    const prompt = String(sc?.image?.prompt ?? '');
+    const phrase = spaceViewPhrase(space);
+    if (prompt && !prompt.includes(phrase)) {
+      errors.push(`${label} 空景提示词缺 space 派生的视角句「${phrase}」（改了 yaw 就要重写这句）`);
+    }
+  }
+  return { errors, warns };
+}
+
+/*
+ * G2 漏项门（软）：大纲里提到的空间物，场景卡里有没有对应锚点。
+ * 只做常见空间名词的确定性扫描——不是 NLP，宁少不误报；命中但场景卡全篇没提就提示。
+ * 与站位侧的 G1（编项门）配对：一个防「站位站到不存在的东西上」，一个防「美术漏画剧本要用的东西」。
+ */
+export const SPACE_NOUNS = [
+  '草坡', '竹丛', '石阶', '台阶', '栏杆', '游廊', '亭', '假山', '湖石', '叠石', '山石',
+  '池', '池塘', '溪', '浅滩', '花径', '卵石路', '井', '墙', '篱', '台', '石桌', '棋枰',
+  '桌', '椅', '榻', '船', '岸', '坡', '垂柳', '柳', '松', '荷', '槅子', '望柱', '廊',
+];
+
+/**
+ * @returns {string[]} 大纲提到、但场景卡（名称/设计意图/锚点/空间物/提示词）里都没有的空间名词
+ */
+export function spaceTermsProblems(doc, outline) {
+  const out = [];
+  if (!outline || !Array.isArray(doc?.scenes)) return out;
+  const outlineScenes = Array.isArray(outline.scenes) ? outline.scenes : [];
+  for (const sc of doc.scenes) {
+    const os = outlineScenes.find((o) => o?.id && o.id === sc?.id)
+      ?? outlineScenes.find((o) => o?.name && sc?.name && o.name === sc.name);
+    if (!os) continue;
+    const want = JSON.stringify(os);
+    const cardText = JSON.stringify([sc?.name, sc?.summary, sc?.anchors, sc?.space?.items, sc?.image?.prompt, sc?.image?.sheet]);
+    const raw = SPACE_NOUNS.filter((n) => want.includes(n) && !cardText.includes(n));
+    // 去掉被更长命中项包含的短词：命中「草坡」时不再单独报「坡」
+    const hit = raw.filter((n) => !raw.some((m) => m !== n && m.includes(n)));
+    if (hit.length) out.push(`${sc?.id ?? '?'} 大纲提到「${[...new Set(hit)].join('、')}」，场景卡里没有对应锚点/空间物`);
+  }
+  return out;
+}
+export function gateReport(doc, castNames = null, opts = {}) {
   const gates = [];
   const add = (id, label, ok, detail = '') => gates.push({ id, label, ok, detail });
   const scenes = Array.isArray(doc?.scenes) ? doc.scenes : [];
@@ -203,6 +331,18 @@ export function gateReport(doc, castNames = null) {
   add('prop-hands', '道具参考图无手：反向提示词禁手', props.length === 0 || bad.hands.length === 0, bad.hands.join('；'));
   add('prop-white', '道具设定图纯白背景可抠', props.length === 0 || bad.whitebg.length === 0, bad.whitebg.join('；'));
 
+  // 空间规格（space）：场景图的空间真相源（缺省只提示，写错才红）
+  {
+    const sp = spaceProblems(doc);
+    const detail = [...sp.errors, ...sp.warns].slice(0, 4).join('；');
+    add('space', '空间规格 space：yaw / items 与 anchors 一致、空景提示词含派生的视角句', sp.errors.length === 0, detail);
+  }
+  // 漏项门（软）：大纲提到、场景卡没画的空间物。给了 --outline 才有得查。
+  if (opts.outline) {
+    const terms = spaceTermsProblems(doc, opts.outline);
+    add('space-terms', '大纲提到的空间物在场景卡里有对应锚点/空间物（软门，只提示）', true, terms.slice(0, 4).join('；'));
+  }
+
   return gates;
 }
 
@@ -222,6 +362,9 @@ export function validateArt(doc, castNames = null) {
     p('scenes 为空');
     return problems;
   }
+
+  // 空间规格 space：结构错误要让 validate 也红（缺 space 只是提示，不阻断老项目）
+  for (const e of spaceProblems(doc).errors) p(e);
 
   // 道具（可选块）：给了就逐件查结构
   for (const pr of doc.props ?? []) {
@@ -969,6 +1112,13 @@ function main(argv) {
     return;
   }
 
+  if (cmd === 'space-sentence') {
+    const yaw = Number(rest[0]);
+    if (![0, 90, 180, 270].includes(yaw)) throw new Error('用法：space-sentence <0|90|180|270>');
+    console.log(spaceViewPhrase({ camera: { yaw } }));
+    return;
+  }
+
   if (cmd === 'validate' || cmd === 'checkup') {
     const [path] = rest;
     if (!path) throw new Error(`用法：${cmd} <art.json> [--cast cast.json]`);
@@ -976,10 +1126,16 @@ function main(argv) {
     const castPath = flag(rest, '--cast');
     const names = castPath ? castNamesOf(readJson(castPath)) : null;
     if (!castPath) console.error('⚠️ 没给 --cast，跳过「提示词不含角色名」检查');
+    const outlinePath = flag(rest, '--outline');
+    if (!outlinePath) console.error('⚠️ 没给 --outline，跳过「大纲空间物漏项」软门');
+    const gateOpts = { outline: outlinePath ? readJson(outlinePath) : null };
 
     if (cmd === 'checkup') {
-      const gates = gateReport(doc, names);
-      for (const g of gates) console.log(`${g.ok ? '✓' : '✗'} ${g.label}${!g.ok && g.detail ? ` — ${g.detail}` : ''}`);
+      const gates = gateReport(doc, names, gateOpts);
+      for (const g of gates) {
+        const mark = g.ok ? (g.detail ? '⚠' : '✓') : '✗';
+        console.log(`${mark} ${g.label}${g.detail ? ` — ${g.detail}` : ''}`);
+      }
       const failedN = gates.filter((g) => !g.ok).length;
       console.log(failedN ? `\n✗ ${failedN} 项未过` : '\n✓ 全部通过');
       if (failedN) process.exit(1);

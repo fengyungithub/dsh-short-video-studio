@@ -95,7 +95,7 @@ dsh plugin --profile web add dsh-short-video-studio
 dsh web   # 重启后会话出现「画布」tab；自带 skill 已自动装到 ~/.dsh/skills/
 ```
 
-安装后自动完成三件事：`skills/` 下 skill 复制到 `~/.dsh/skills/`（**版本戳刷新**：每个副本的 `.dsh-studio-manifest` 记下插件版本 + 内容哈希，内容被你改过就只提示、绝不覆盖，没改过才随插件升级刷新；`DSH_SVS_SKILL_REFRESH=off` 关掉刷新、`=force` 连改过的也覆盖）。**从 git 工作树加载（开发本插件时）默认不同步 skills**，免得边改边被推到 `~/.dsh/skills` 再撞上「你改过，未覆盖」；要强制同步设 `DSH_SVS_SKILL_SYNC=on`，要彻底关掉设 `DSH_SVS_SKILL_SYNC=off`（旧开关 `DSH_SVS_SKILL_INSTALL=off` 仍然最优先），配置文件里等价键是 `skillSync: auto|on|off`（缺省 `auto`）；Web 设置页新增 **ComfyUI** 配置菜单；会话多出「画布」视图 tab。
+安装后自动完成三件事：`skills/` 下 skill 复制到 `~/.dsh/skills/`（**版本戳刷新**：每个副本的 `.dsh-studio-manifest` 记下插件版本 + 内容哈希，内容被你改过就只提示、绝不覆盖，没改过才随插件升级刷新；`DSH_SVS_SKILL_REFRESH=off` 关掉刷新、`=force` 连改过的也覆盖）。**默认同步**（含从 git 工作树加载的开发态：每次启动把 `<包>/skills` 刷到 `~/.dsh/skills`，手改过的副本仍只提示不覆盖）；要按加载方式区分就设 `DSH_SVS_SKILL_SYNC=auto`（开发态不同步），要彻底关掉设 `=off`（旧开关 `DSH_SVS_SKILL_INSTALL=off` 仍然最优先），配置文件里等价键是 `skillSync: on|off|auto`（缺省 `on`）；Web 设置页新增 **ComfyUI** 配置菜单；会话多出「画布」视图 tab。
 
 开始创作：在会话里说
 
@@ -249,7 +249,7 @@ Agent 会按 skill 定义的流程推进：项目简报 → 故事大纲 → 角
 |---|---|
 | 生成 | `comfy_generate_image`（文生图；**传 `ref_nodes` 时走图生图** `image.image2image`）· `comfy_generate_video` · `comfy_generate_music`（BGM）· `comfy_render`（通用入口，模型无关）· `comfy_list_workflows`（查能力/工作流） |
 | 后处理 | `extract_frame`（抽帧）· `extract_audio`（抽音轨，作声线参考）· `image_crop`（图片裁切：画布图片节点 / 图片资产 → 指定矩形或按面板均分；可选工具，**不再是角色卡标准步骤**）· `video_concat`（拼接成片）· `video_refine`（精修：目标分辨率 + keep/cover + preserve/regenerate，一调用换实现）· `video_upscale`（旧，超分）· `video_regenerate`（旧，重画）· `video_interpolate`（补帧：48/60fps，时长与音轨不变） |
-| 画布 | `canvas_list_nodes` · `canvas_write_node` · `canvas_add_media`（本地图片/视频/音频 → 画布节点） · `canvas_get_node` · `canvas_write_prompt_bank`（每镜分档提示词） · `canvas_get_prompt` · `canvas_group_nodes` · `canvas_reorder` · `canvas_get_state` · `canvas_set_state` |
+| 画布 | `canvas_list_nodes` · `canvas_write_node` · `canvas_get_node` · `canvas_write_prompt_bank`（每镜分档提示词） · `canvas_get_prompt` · `canvas_group_nodes` · `canvas_reorder` · `canvas_get_state` · `canvas_set_state` |
 | 资产 | `asset_list`（列出跨会话资产，含 kind）· `asset_to_canvas`（物化回画布：图片/视频/音频→媒体节点，文本→text/table 节点）· `asset_ingest`（系列模式：用户批准清单后，AI 把节点/文件登记进资产库；默认不覆盖同名） |
 
 > 全部工具**模型无关**：capability 由注册表 `preferred` 解析到具体工作流，prompt 与流程里不硬编码模型名。

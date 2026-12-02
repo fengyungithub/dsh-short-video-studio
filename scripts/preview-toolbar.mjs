@@ -1,3 +1,4 @@
+process.env.DSH_SVS_SKILL_INSTALL = 'off' // 测试隔离：不碰真实 ~/.dsh/skills（apply 时读取）
 /**
  * scripts/preview-toolbar.mjs — 离屏渲染「生成参数条」（composer input.attachments 槽位）并截图。
  *

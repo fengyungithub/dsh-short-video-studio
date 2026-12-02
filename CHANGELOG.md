@@ -5,6 +5,126 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 分镜帧独立成节点（C 方案：一切一 image 节点）
+
+> 来源：本项目画布上 5 次真实抽卡只留下 2 张、2 张成了无人引用的孤儿、且段卡 `values.cuts` 与 `data.cuts` 长期分叉——因为「帧」只是 `cuts[i].picture` 一个路径字符串，没有版本、没有配方、生成完还要把节点删掉。方案见 [`docs/plans/storyboard-keyframe-shape-plan.md`](docs/plans/storyboard-keyframe-shape-plan.md)（2026-12-02 拍板：B1=C / B2=保留指针 / B3=24 版 / B4=全做）。
+
+- **帧节点（`lib/canvas-media.js`）**：新增 `keyframeNodeId()`（`kf-<段号>-<切序>`，skill 侧可确定性计算、不依赖 uuid）、`ensureImageNode()`（按 id upsert，绝不建第二个）、`ensureGroupOrder()`（把分组插到指定位置）。
+- **cut-image 端点重写**：改为「确保帧节点存在 → `comfy_generate_image(nodeId=…)` 追加版本」，因此每次抽卡都进 `params.versions[]`（24 版）+ `recipe`/`seed`，**不再删节点、不再删文件**；同时把 `cuts[i].picture` + `cuts[i].keyframeId` 写进画布 `data`、`values.cuts` 快照与 `storyboard.json`（只写语义字段，剔掉前端派生的 `index`/`start`）。尺寸不再写死 1344×768（走项目 `aspectRatio` + 档位默认面积）。
+- **不静默降级**：参考图推导缺角色图/场景图/道具图时返回 `warnings`；没有任何参考时响应里显式标 `capability: image.text2image`。
+- **video-plan 引用改节点 id（`skills/novel-video/scripts/plan.mjs`）**：chunk 新增 `refs: ["kf-E01-01-0", …]`（与插件的 id 规则逐字一致）与 `segments[].segmentEntityId`；`pictureRefs` 保留为导出/兼容字段。生成时 `ref_nodes: chunk.refs`，不再「把路径物化成节点」。
+- **段卡帧角标**：`view/segment.js` 每切显示 `f<i>`（有帧）/ `f<i> · 待出帧`，`title` 提示帧节点 id；版本切换在 `⑥ 分镜图` 的帧节点卡上（studio 已有版本下拉）。
+- **新增工具脚本**：`scripts/migrate-keyframes.mjs`（存量 picture → 帧节点，幂等，默认 dryRun）、`scripts/check-keyframes.mjs`（一致性门：`cut.picture === 节点.media`、`cut.keyframeId === 节点.id`）、`scripts/gc-canvas-media.mjs`（孤儿媒体回收，默认只读）。
+- **测试**：新增 `scripts/smoke-keyframes.mjs`（7 组断言：id 规范两侧一致 / upsert 不重复 / 分组插入 / 迁移计划与冲突 / 迁移+一致性门 / 引用解析 / 孤儿识别），已并入 `npm run smoke`；`skills/novel-video/scripts/selftest.mjs` 补 `refs` 断言，并修好它一直指向不存在路径的样例（`demo/` 与 `tmp/demo/` 都认）。
+- **本项目实跑**：`migrate-keyframes --apply` 在会话 `ada3f5ad` 上补出 `kf-E01-01-0` / `kf-E01-01-1` 两个帧节点与 `⑥ 分镜图` 分组，`check-keyframes` 0 漂移。
+
+### Unreleased — EP01-S01 示例：台词与分镜重建
+
+- 按「只重建 EP01-S01」的范围，改写该场 10 句台词（每句长度 ≤ 原句，保证切点/时长不变），并逐条同步到分镜 H3 提示词的 `<d>` 块（按旧句匹配替换，避免命中错片）；`④ 剧本` / `⑥ 分镜` 已重新投影。
+- 校验：`novel-script` 全量通过（667.3s / 720s）；S01 25 拍被恰好一次连续认领；`h3-dialogue` 逐字门绿。EP01 仍余两条门（S04 整场无分镜、时长 78s/120s）——`EP01-S04` 不在本次范围。
+
+### Unreleased — 空间一致性：H3 空间锁句（P2.2）
+
+- **`spaceLine`（空间锁句）**：由场景卡 `space` 派生一句英文空间描述（`Spatial lock: the camera sits at the south end at eye height, looking north; … item side, depth …`），逐字插入 H3 提示词的 `integrated_multimodal_description` 之后（不动对齐行与 `[Shot k]` 切点）。
+- **段卡只读 `spaceLine`** + **第 20 道软门 `space-lock`**：段上写了 `spaceLine` 就必须逐字出现在 H3 提示词里；`space:check` 把它纳入端到端报告。
+- 示例 12 段全部写入；H3 结构 / 语言 / 台词三道硬门保持绿；顺带修正 S01 提示词里与 `space.plan` 矛盾的方位措辞（柳枝、草坡）。
+
+### Unreleased — 空间一致性：生成注入 + 侧别校验 + 换版检测
+
+- **关键帧生成注入 `space`（P2.1）**：`cut-image` 端点把场景卡的 `space` 投影成英文空间提示（`Seen from the south end at eye height, looking north. Layout: cracked-ice pebble path ahead, near; …`）拼进生成用提示词；节点记 `meta.spaceHint` / `meta.promptFrame`，作者写的 `cut.frame` 不被改写。
+- **侧别投影校验（门 ②，软）**：`expectedActorSide(space, item, worldSide, yaw)`；`space-consistency` 会核对 `spaceRef.actors[].screenSide` 与「站位 + 场景卡 space + yaw」是否一致，不一致点名。
+- **场景图换版检测（P0.6）**：`staging.locations[].sceneImageRev` 与 art `image.rev` 不一致 → `space:check` 提示「站位是按旧图认的」。
+- **blocking 由 spaceRef 派生**：12 段改成「谁在画面左/中/右、近/中/远景、站/坐、朝哪、在哪个物品旁」；段级 blocking = 主视角下的人物关系，镜头级反打仍由 cuts 的 `composition/cameraPosition` 表达。
+- 补 S02/S03 四个锚点的空间位置（不可站的不许站）；`smoke-keyframe-route` 37→40 项。
+
+### Unreleased — 空间一致性：依赖边 + 分镜 spaceRef
+
+- **`canvas_apply` 的 `depends_on` 支持 entityId**：解析顺序改为 稳定 entityId → plan key → 标题；plan 之间可以用业务 ID 串依赖。
+- **三级依赖链**：`novel-staging` 的站位卡依赖其场景卡（按标题 `${id} ${name}`），`novel-storyboard` 的段卡依赖本场站位卡（按标题 `EP01-S1 站位`）——改场景空间/站位会让下级节点标 stale。本项目已形成 `③ S01 → ⑤ EP01-S1 站位 → ⑥ E01-01 分镜段`。
+- **段卡新增只读 `spaceRef`**：`{sceneId, camera:{yaw}, actors:[{id, screenSide, depth, posture, facing, item}]}`，由站位 + 场景卡 `space` 推导（sceneId / 主视角 yaw / 段内所有人 + 相对主视角的画面侧与景深）；`novel-storyboard` 的 plan 会把它写进 `data` 并在段卡上只读展示。
+- 示例数据：12 段全部补 `spaceRef`；S02–S04 的 22 条 `alt` 对齐到提示词原文。
+
+### Unreleased — 空间一致性：通用工具与示例数据
+
+- **`novel-art.mjs space-sentence <yaw>`**：打印 yaw 对应的固定视角句（`Seen from the south end at eye height, looking north.`）——任何项目都能直接拿到、贴进空景提示词。
+- **`scripts/check-space-consistency.mjs`（`npm run space:check`）**：项目无关的端到端自检，一次跑完①美术 `space` 结构与视角句/大纲漏项、②站位 `enterAt` 与编项、③分镜首拍同框 vs 站位；只把「空间相关」的失败算硬错误（剧本节拍/时长等不属于本自检），软提示单列，退出码 0/1/2。
+- **示例数据（宝钗扑蝶）重建**：S01 补「草坡」锚点并写进英文提示词（剧本/分镜用到、美术原来漏画）；4 个场景写 `space`（yaw 0 + 尺度参照 + items 取自该地点认图清单）；站位删掉编造的「短竹丛」，坠儿改站「冰裂纹卵石路」东侧并补 `enterAt=3`；③ 场景卡 / ⑤ 站位已重新投影到画布。
+
+### Unreleased — 空间一致性（场景图 ↔ 站位 ↔ 分镜）P0
+
+> 来源：两轮实测——站位/分镜/场景图三份空间描述互不校验。方案见 [`docs/plans/space-consistency-plan.md`](docs/plans/space-consistency-plan.md)。
+
+- **场景卡新增 `space`（空间真相源）**：`camera.yaw`（0/90/180/270）+ `scaleRef` + `items[]`（俯视 `plan`，与站位同一套坐标）。`novel-art` 新增门 `space`：yaw 合法、items 与 anchors 同名、`plan` 合法、`alt` 英文名非空，且**空景提示词必须含由 yaw 派生的视角句**（`Seen from the south end at eye height, looking north.`）。缺 `space` 只提示不阻断（老项目兼容）。提供 `spaceViewPhrase()` / `spaceItemScreen()` 纯函数。
+- **漏项软门 `space-terms`**：给 `--outline` 时扫描大纲里的空间名词（草坡/竹丛/石阶…），场景卡全篇没提就提示——本项目立刻报出「S01 大纲提到草坡，场景卡没有」。
+- **站位新增 `enterAt`（第几拍进画面）**：seed 预填、形状门校验（正整数；开场不在的人不许写）；给 `--script` 时与剧本首次出现拍对账（`firstBeatOfScene`）。解决「后来才出场的人被排成开场就在」。
+- **编项门 `space-items`**：站位里用到的物品名必须在场景卡 `space.items ∪ anchors` 里；按图认的（`readFrom: picture`）硬拦，按提示词推算的降级为软提示——本项目报出「短竹丛不在场景卡」。
+- **分镜接入站位**：`--staging` 输入；新增第 19 道**软门 `space-consistency`**（本场首拍同框 == 站位开场在场且 `enterAt<=首拍`，点名缺谁/多谁）；`spaceRef` 结构校验；`worldSideToScreen(worldSide, yaw)` 作为唯一世界→画面换算函数（18 例单测）。
+- 三份 skill 文档同步（`scene-pass.md` / `schema.md` / `SKILL.md`）；自测：art 166 / staging 171 / storyboard 409 全绿。
+
+### Unreleased — 分镜帧的参考规则 + 段卡去图
+
+> 承接上一条（分镜帧独立成 `image` 节点）。用户反馈两件事：段卡里不该再显示分镜图；分镜图该吃哪些参考（角色/场景/道具）要看得见、且生成时真的传给图像模型。
+
+- **段卡不再显示图片**：`skills/novel-storyboard/view/segment.js` 只留一行状态 `f<i> · 已出帧 / 待出帧`（`title` 提示帧节点 id）；抽卡中的 spinner 遮罩改成状态文字。分镜图去新增的 `⑥ 分镜图` 分组看（版本/配方/重抽都在帧节点卡上）。
+- **参考规则（语义优先）**：`keyframeRefSpecOf(cut, data)` 从分镜数据推出「该挂哪些资产」——`cut.characters` → 角色参考图集（**特写优先 `face-front`，其余 `front-full`，每人一张锚点**，避免参考过载）、段 `sceneIndex` → 场景卡 `values.image`（空景）、`cut.props` → 道具卡 `values.image`；`resolveKeyframeRefs()` 再按画布**当前**状态解析成文件。规则放在 `lib/canvas-media.js`，插件与迁移脚本共用同一套。
+- **缺什么必须出声**：不再静默跳过缺图；`warnings` 里逐条写（`场景 S01 场景图未出，本帧没有场景参考`），没有任何参考时响应显式标 `capability: image.text2image`。
+- **节点上看得见**：帧节点落 `meta.refSpec`（语义来源）与 `meta.references`（本次解析：角色名/视图/场景 id/道具 id + 文件；缺图项 `file: null`）。画布详情「生成参考（Recipe）」区新增一行 `参考来源：角色 薛宝钗（front-full）· 场景 S01 · 道具 P01`，缺图标 `⚠ 无图`；老帧节点没存过 `references` 时 `GET /refs` 按 `refSpec` 现场解析一次。
+- **重抽按当前画布重新解析**：帧节点重抽（`POST /canvas/node/<id>/generate`）时，若 `meta.refSpec` 在且人没手改参考（`recipeDirty`），就用它重新解析 refs——场景图/道具图后来补上、角色卡换版，重抽会自动吃到。
+- **指针同步**：帧节点是产物真相源，段卡 `cuts[i].picture` 只是指针；帧节点重抽后回写指针（画布 `data`/`values` 快照 + `storyboard.json`）。新增 `migrate-keyframes --sync-pointers` 修历史漂移——本项目实跑修了 2 条（帧节点已到 v2，指针还停在 v1）。
+- 测试：`smoke-keyframe-route` 28 → **37 项**（三张参考齐全、特写取 `face-front`、缺场景图 warning、`references.scene.file=null`、补图后 `/generate` 重新解析、指针跟随新图）。
+
+### Unreleased — 媒体引用方言 + 提示词归产物 + 抽卡配方/版本/参考区
+
+> 来源：session `15ab2214…` 的实测事故——生成一个镜头花了 5 次工具调用（2 次调用不存在的 `canvas_add_media`、1 次把分镜帧包装成节点、1 次事后补 meta），且卡片上改提示词重生成会丢掉参考图/镜号/自检结论。方案见 [`docs/plans/storyboard-video-ref-node-plan.md`](docs/plans/storyboard-video-ref-node-plan.md)。
+
+- **引用方言（`lib/refs.js`）**：`ref_nodes` / `first_frame_node` / `last_frame_node` / `audio_ref_nodes` / `ref_video_nodes` 现在接受画布节点 id、`节点id#字段`、`节点id#字段[i]`（mediaList）、`节点id#data.<路径>`（如 `#data.cuts.0.picture`）、entityId 写法、资产 id、以及**工作区文件路径**（`canvas/<sid>/x.png`、`frames/E01-01/f1.png`、绝对路径、`file:` 前缀）。裸文件名一律拒绝（同名文件会静默指错图）。解析失败带原因 + 候选。
+- **引用溯源**：节点参数新增 `ref_files` / `ref_owners` / `ref_dialect`；`lib/graph.js` 增 `ref_owners` 边——文件引用也能反查 owner、进依赖图。
+- **提示词归产物（D7）**：`persist_prompt` 默认 false，不再自动建「XX 提示词（分档）」文本节点；提示词就是媒体节点自己的 `params.prompt`。重渲免 prompt 时读节点自己的提示词（旧行为是读一个可能过期的文本节点）。`prompt_node` 通道保留（显式传才用）。新增 `scripts/migrate-prompt-bank.mjs`（`--apply` / `--backfill-recipe`）迁移存量。
+- **抽卡配方（D8）**：生成时把完整输入存成 `params.recipe`；`POST /canvas/node/<id>/generate` 改为**按 recipe 重放**（旧实现只重放 prompt + 一个写错键名的 `refNodes`，等于每次重生成都丢参考图/形状/镜号）。老节点无 recipe 时用 `recipeFromNode` 回退推断。
+- **版本与重渲合并（D9）**：每次抽卡进 `params.versions[]`（保留 24 条）+ `currentVersion`；同 nodeId 重渲改为**合并**（保留 `meta` / `dependsOn` / `shotId` / `character` / `cardVariant` / `pairedNodeId`），不再整体替换。
+- **参考区与切版本（D10）**：新增 `GET/POST /canvas/node/<id>/refs`（槽位解析、label、失效引用红 chip、`<Picture N>` 对账提示；**槽位按节点类型裁剪**——图片节点只有 `ref_nodes`，首/末帧/参考视频/音频/续接只属于视频，历史脏槽位标 `notApplicable` 可删）、`POST /canvas/node/<id>/version`（切版本不重生成）、`POST /canvas/node/<id>/refs-upload`、`/media?ref=`；画布详情新增「生成参考（Recipe）」区（缩略图、删/加、形状禁用）+ 抽卡版本选择器，卡片墙新增 `🔗N` 角标。
+- **`canvas_put` 允许只改元数据**：带 `nodeId`、不传 path 时沿用已有媒体（此前 `canvas_put({nodeId, meta})` 直接失败——会话里那次「补 segmentKey」的调用其实是红的，错误还被汇总文案吞了）；失败时逐条列出原因。
+- 新增测试：`smoke-ref-dialect`（41）、`smoke-ref-integration`（28）、`smoke-ref-route`（29）、`smoke-migrate-prompt-bank`（17）；`smoke-prompt-bank` 按新语义改写；`preview-canvas` 增参考区/版本/角标断言（158）。
+- **skill 同步改默认开启**：`skillSyncDecision()` 未设置时不再「开发态不同步」，改为**默认同步**（`DSH_SVS_SKILL_INSTALL=off` 仍最优先；`DSH_SVS_SKILL_SYNC=auto` 保留旧的按加载方式判定，`off` 彻底关闭）。手改过的副本仍只提示不覆盖；旧戳先备份到 `~/.dsh/skills/.backup/`。`smoke-skill-sync` 补「未设置 → apply() 默认装 skills」的端到端断言。
+- **提示词/注册表对齐（D6）**：`canvas_add_media` 确认无效，从系统提示词 / README / USER-MANUAL / 设计文档里删除；顺带清掉提示词里其它已下线工具名（`canvas_write_node` / `canvas_group_nodes` / `canvas_reorder` / `canvas_write_prompt`），改为 `canvas_put` 写法。新增 `scripts/smoke-tool-registry.mjs`（24 项）：提示词里出现的工具名必须都在注册表里、已下线工具不得再出现。
+
+### Unreleased — 画布写入契约：回写原子性与字段级冲突
+
+- **`canvas_pull({apply:true})` 改两阶段提交**：先全量预检（读数据集 + 逐字段比对 `baseHash`），有任何冲突就**整批不写**；`applied` 只在写盘成功后累计，冲突项带上 `dataset`。修掉「一个字段冲突、另一个字段已落盘，却返回 ok:false（未写入）」的旧行为。
+- **修正回写落点**：字段 `path` 是**相对 `source.path`** 的，回写必须落在该节点对应的数据对象上；旧实现直接写到数据根，会污染顶层键。
+- **UI 字段冲突只强制选中的那一个**：`saveEdits` 不再对整批 `changes` 传 `force`；「采用 JSON」改为 force 写回现值以刷新服务端 `baseHash`，避免同一冲突反复出现。
+- 新增 `scripts/smoke-canvas-pull-atomic.mjs`（10 项）：冲突整批不写 / `applied` 为空 / 冲突带 dataset / 冲突消失后两字段都写回。
+- 新增 `docs/canvas-write-contract-review-and-plan.md`：画布写入契约审查结论、目标架构与 P0/P1/P2 整改计划。
+- **整块 `data` 回写加基线 CAS**（分镜 `cuts`、站位 `places/extras/why`）：`canvas_apply` 投影时写 `node.params.viewBase`；`POST /canvas/node` 回写前比对，冲突返回 409 且**不保存 project**（避免画布已改、JSON 未写），写数据库失败显式 500 不再 `console.warn`。新增 `lib/canvas-writeback.js`（`viewBaseOf` / `viewConflicts`）与 `scripts/smoke-canvas-viewbase.mjs`（14 项，直接调 `handleApi`）。
+- `_internals` 增加 `makeRoutes`，供路由层测试使用已知 token 调 `handleApi`。
+- **`canvas_apply` 冲突时整批不写**：保存前检查冲突，有冲突直接返回（`created/updated` 归零，不 `saveProject`），修掉「返回 ok:false 说未写入、实际已写了一半」。新增 `scripts/smoke-canvas-apply-atomic.mjs`（9 项）。
+- **渲染提交合并（并发保护）**：新增 `commitRenderProject`——`runRender` 结束时不直接写旧快照，而是比对磁盘：没变走快路径；变了以磁盘为基底，只覆盖本次拥有的节点（渲染节点 / 提示词节点 / 配对节点）并镜像批准失效，`settings.chainNext` 取较大值，其它并发改动保留。合并时回一条 warning。新增 `scripts/smoke-canvas-concurrent-commit.mjs`（12 项）。
+- **长任务统一提交合并**：拼接 / 超分 / 重生成 / 补帧 / 抽音轨 / 裁切全部改走 `commitRenderProject`（`ownedIds = [nodeId]`，裁切额外带配对节点），不再整份覆盖并发编辑。
+- **字段基线类型安全（hash v2）**：新增 `hashValueV2`（`'1'` ≠ `1`、`'true'` ≠ `true`）+ `baseMatches`（兼容 v1 旧基线，比较时按前缀选算法）。投影与回写写 v2；`mergePlanValues` 用 `legacyHash` 与老基线比较并保留旧格式，避免动到存量 `params.base`。新增 `scripts/smoke-canvas-hash-types.mjs`（20 项）。
+- **稳定业务 ID（entityId）+ 数据身份断言（expectedId）**：plan 可声明 `entityId` 与 `source.expectedId/expectedIdField`；`canvas_apply` 认领顺序改为 entityId → key → 标题/分组 → 数据坐标，写前断言「这一格仍是那个对象」，不匹配即冲突且整批不写。novel-art / novel-characters 已声明。新增 `scripts/smoke-canvas-entity-id.mjs`（11 项）。
+- 修复两个 skill 的过时自测断言（`record`→`entity`；站位改断言 `view.theme`），`novel-characters`（429 项）与 `novel-staging`（159 项）自测恢复全绿。
+- **数据集重绑保护**：`canvas_apply` 发现同名数据集指向另一个文件时默认冲突、整批不写（`plan.dataset.rebind: true` 才允许），避免同会话换作品时旧节点串数据。新增 `scripts/smoke-canvas-dataset-rebind.mjs`（8 项）。
+- **plan 支持媒体节点**：`buildNodeSpec` 认识 `image/video/audio`（`path`/`media`），`canvas_apply` 把媒体落地到 `canvas/<sid>/` 并写进节点；幂等比较带上 `node.media`，重投不再误判 updated。新增 `scripts/smoke-canvas-media-node.mjs`（8 项）。
+- **生成到 owner（`attach_to`）**：`comfy_generate_image` 新增 `attach_to: { nodeId, field, item }`——生成结果直接写回卡片媒体字段，渲染节点标辅助产物（不显示为散图）；`nodeId` 指向 entity/text 等非媒体节点时直接拒绝，避免把整张卡替换成图片（毁卡）。novel-art / novel-characters 的 SKILL 已写明用法。新增 `scripts/smoke-canvas-attach-to.mjs`（16 项）。
+- **参考图解析支持卡片字段 + 失败即报错**：`ref_nodes` 现在可以直接引用卡片媒体字段（`media` / `mediaList`，优先 `front-full`/`face-front`），也可写 `卡片id#字段`；解析不出来的参考不再静默跳过，而是抛 `ref-unresolved`（首帧/末帧同理）——避免 r2v 变成零参考生成却无提示。新增 `scripts/smoke-canvas-ref-resolve.mjs`（10 项）。
+- **失效判定改用 `builtAt`**：`commitRenderProject` 给产物节点记录生成时刻，`graph.js` 用它代替下游 `createdAt` 比较——同 nodeId 重渲后不再永久 stale。新增 `scripts/smoke-canvas-stale-builtat.mjs`（6 项）。
+- **孤儿报告 + dryRun 纯化**：`canvas_apply` 返回 `orphans`（本数据集里已不在本次 plan 中的节点，只报告不删除）；`canvas_put` 的 `dryRun` 只校验文件存在、不再提前拷贝媒体/报告。新增 `scripts/smoke-canvas-orphans-dryrun.mjs`（12 项）。
+- **稳定业务 ID 铺满六个 skill**：outline / cast / art / script / staging / storyboard 的 plan 都声明 `entityId` 与 `source.expectedId`；场景类用「集号 + 地点 + 该集内第几次」，避开 sceneId 本身重复（同一取景地多场）。数组重排后节点 id 与内容不再互换。新增 `scripts/smoke-canvas-entity-id-rollout.mjs`（23 项）。
+- **画布「生成」按钮与 agent 共用写回**：`POST /canvas/node/<id>/generate` 的 entity 分支改为传 `attach_to` 给生成工具，由 `attachMediaToOwner` 写回卡片；渲染节点标辅助产物而不是删除（可追溯、与 charrefs 一致）。新增 `scripts/smoke-canvas-generate-route.mjs`（8 项）。
+- 画布写入契约整改第一批（T1–T12）全部落地并有回归；`npm run smoke` 全量通过。整改计划与 T13 决策点见 `docs/canvas-write-contract-review-and-plan.md`。
+- **T13 拍板落地（认产物 + 契约门 + 审计）**：`attach_to` 写回时创建/更新隐藏**产物记录**（`media-<card>-<field>`，image + auxiliary + assetKind + owner），重出即作废该记录批准；`canvas_approve(target='assets', nodeIds=[卡片])` 自动展开为记录；`unapprovedCards` 把有未批准产物的卡片计为待批准。UI 生成写 `project.audit` 的 `ui-generate`（op / tier / targetField），可与 agent 调用区分。新增 `scripts/smoke-canvas-owner-approval.mjs`（18 项）。
+- 新增真浏览器走查 `scripts/preview-writeback-flows.mjs`（8 项）：字段冲突只强制选中字段、卡片「抽卡」后缩略图显示生成结果。运行需要本地 `puppeteer-core`（不在项目依赖里）。
+
+### Unreleased — 角色参考图集「一产物一 owner」写回（默认不留散图）
+
+- `comfy_generate_image_request` **默认不在画布上留可见卡**：owner 按请求 id 的 `<角色>` 自动解析（`charrefs:<角色>` / 「<角色> 参考图集」，也可显式 `target_node_id` / `field`），图写进该节点 `values[field]`，本次渲染节点标辅助产物（不上画布）。**找不到 owner 也不建散图**：只返回文件并给 warning（先 `plan --allow-empty` 建图集）。
+- 新增 `standalone: true`：只有明确要「临时单张图、不进图集」时才建独立可见 image 卡。
+- 同一条 render 现在回传并显示 `implementation` / `tier` 与 `warnings`（`negative-merged` 不再隐身）。
+- 新增 `lib/canvas-media.js`：`pickMediaField` / `writeMediaIntoNode`（按 `view/key/id/slot` 原地更新 mediaList 项、同步 `views.length` 派生）/ `markWritebackSource`。
+- character-refs：`plan.mjs` 支持 `--allow-empty`（先建空图集）；SKILL.md / canvas.json 写明「每角色 1 个图集节点、出图自动写回、不建散卡、收尾断言节点数 == 角色数」。
+- `scripts/smoke-canvas-charrefs.mjs` 补 15 项：空图集、默认仍拦空视图、mediaList 原地更新/追加、派生同步、工具参数与描述。
+- 真机 e2e（本机 ComfyUI · fast 档）：空图集 → 出图自动写回 → `canvas_list_nodes` 只剩图集节点（`hiddenAux=1`）→ `standalone` 才出可见卡。
+
 ### Unreleased — cut 抽卡引用/加载/放大
 
 - cut-image 自动解析：cut.characters→outline 姓名→参考图集 anchor、sceneIndex→场景图、props→道具图，并附开场走位。

@@ -22,8 +22,15 @@ export default function mount(host, ctx) {
   const wrap = document.createElement('div'); wrap.className = 'sb-cuts'
   for (const c of cuts) {
     const card = document.createElement('div'); card.className = 'sb-cut'
-    const pic = document.createElement('div'); pic.className = 'sb-pic'
-    if (c.picture) { const img = document.createElement('img'); img.src = ctx.mediaUrl(c.picture); img.alt = `cut ${c.index}`; img.style.cursor = 'zoom-in'; img.addEventListener('click', () => ctx.openImage && ctx.openImage(img.src, img.alt)); pic.appendChild(img) } else pic.textContent = '暂无分镜图'
+    // 分镜图不再画在段卡里（C 方案：帧是 ⑥ 分镜图 里的独立 image 节点，带版本/配方/重抽）。
+    // 段卡这里只留一行状态：这一切出没出帧、对应哪个帧节点。
+    const pic = document.createElement('div'); pic.className = 'sb-pic sb-pic-status'
+    const tag = document.createElement('span'); tag.className = 'sb-frame-tag'
+    tag.textContent = c.picture ? `f${c.index} · 已出帧` : `f${c.index} · 待出帧`
+    tag.title = c.keyframeId
+      ? `帧节点 ${c.keyframeId}（在「⑥ 分镜图」分组，版本/重抽/参考都在那张卡上）`
+      : '还没出帧：点「抽卡」会建/更新帧节点 kf-<段号>-<切序>'
+    pic.appendChild(tag)
     card.appendChild(pic)
     const body = document.createElement('div'); body.className = 'sb-body'
     const k = document.createElement('div'); k.className = 'sb-k'; k.textContent = `cut ${c.index} · ${c.size || ''} · ${c.camera || ''} · ${c.seconds || 0}s`; body.appendChild(k)
@@ -43,11 +50,8 @@ export default function mount(host, ctx) {
       buttons.forEach((b) => { b.disabled = true })
       gen.textContent = '抽卡中…'
       pic.classList.add('is-loading')
-      const mask = document.createElement('div')
-      mask.className = 'sb-loading'
-      const spin = document.createElement('span'); spin.className = 'sb-spinner'
-      const txt = document.createElement('span'); txt.textContent = '抽卡中…'
-      mask.appendChild(spin); mask.appendChild(txt); pic.appendChild(mask)
+      const prevTag = tag.textContent
+      tag.textContent = '抽卡中…'
       try {
         const r = await ctx.generateCut(prompt, `cuts.${c.index}.picture`, c.refs || [])
         c.picture = r.media; await save('已保存')
@@ -58,7 +62,7 @@ export default function mount(host, ctx) {
       } catch (e) { if (status) status.textContent = '抽卡失败：' + (e.message || e) }
       finally {
         pic.classList.remove('is-loading')
-        mask.remove()
+        tag.textContent = prevTag
         buttons.forEach((b, i) => { b.disabled = states[i] })
         gen.textContent = '抽卡'
       }
