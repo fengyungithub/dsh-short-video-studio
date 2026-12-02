@@ -6,6 +6,7 @@ node_modules/
 e2e-out/
 .tmp-workspace/
 canvas/
+tmp/
 
 # 本地临时工作目录（统一前缀 .tmp-*：会话草稿 / 调试脚本 / 下载缓存 / 试运行沙箱，
 # 体量可达 GB 级且随时可再生，一律不入库）
