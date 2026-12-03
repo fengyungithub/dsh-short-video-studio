@@ -344,8 +344,10 @@ async function main() {
         expect: { ok: true },
       },
       {
-        id: 'A3', kind: 'tool', source: 'SKILL.md#流程', tool: 'comfy_generate_image',
-        args: { title: '缺少 prompt 的图', asset_kind: 'bogus' }, // 缺必填 prompt + 枚举外
+        // P2.5 后 comfy_generate_image 的 prompt 可在 nodeId+needs 时省略，
+        // 所以「缺必填」换一个确定必填的参数来测（canvas_get_node 缺 nodeId）。
+        id: 'A3', kind: 'tool', source: 'SKILL.md#流程', tool: 'canvas_get_node',
+        args: {}, // 缺必填 nodeId
         expect: { ok: true },
       },
     ],
@@ -619,7 +621,7 @@ async function main() {
   ok(invalidFindings.length === 2, `恰好两条 invalid-args finding（实际 ${invalidFindings.length}）`)
   ok(invalidFindings.every((f) => f.severity === 'blocker'), '两条都是 blocker')
   ok(invalidFindings.some((f) => /r9v|bogus/.test(f.title + f.actual)), '一条报枚举越界（type=r9v / asset_kind=bogus）')
-  ok(invalidFindings.some((f) => /prompt/.test(f.title + f.actual)), '一条报缺少必填 prompt')
+  ok(invalidFindings.some((f) => /nodeId|node_id/i.test(f.title + f.actual)), '一条报缺少必填 nodeId')
   ok(iaRep?.counts?.blocker === 2, `counts.blocker = 2（实际 ${iaRep?.counts?.blocker}）`)
   ok(stepOf(iaRep, 'A2')?.status === 'error' && stepOf(iaRep, 'A3')?.status === 'error', '两条调用都没进入执行（status=error）')
 

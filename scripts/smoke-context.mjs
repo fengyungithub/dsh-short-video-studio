@@ -11,7 +11,7 @@ import { createServer } from 'node:http'
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { resolveNeeds } from '../lib/context.js'
+import { resolveNeeds, generationInput, mergeInputs } from '../lib/context.js'
 import { analyzeProject } from '../lib/graph.js'
 import { inputSha } from '../lib/build.js'
 
@@ -166,6 +166,27 @@ console.log('# 3 canvas_context + fields(ctxId)')
     ok(g2.nodes.get('cast').promptReview === false, '上游改回 → 软失效消失')
   }
   await new Promise((r) => server.close(r))
+}
+
+console.log('# 5 生成路径（档 3）：needs → prompt/refs，合并 build.inputs')
+{
+  const node = { id: 'n1', params: { needs: { template: '{{look}} — {{face}}', slots: [
+    { role: 'look', ref: 'dataset:outline#episodes[0].hook' },
+    { role: 'face', ref: 'node:cast#field:persona.appearance' },
+    { role: 'ref', ref: 'asset:character:8f3a', mode: 'attach' },
+  ] } } }
+  const gen = generationInput(node, ctx)
+  ok(gen.prompt.includes('雨夜渡口'), 'prompt 由 needs 拼出')
+  eq(gen.refs, ['asset:character:8f3a'], 'attach 槽进 refs')
+  eq(gen.inputs.length, 3, 'inputs 覆盖文本与 attach')
+  eq(generationInput({ id: 'x', params: {} }, ctx), null, '没有 needs → null')
+
+  const merged = mergeInputs(
+    [{ role: 'ref', ref: 'node:a', sha: 'old' }, { role: 'ref', ref: 'node:b', sha: 'b' }],
+    [{ role: 'ref', ref: 'node:a', sha: 'new' }],
+  )
+  eq(merged.find((x) => x.ref === 'node:a').sha, 'new', '同 ref 新值覆盖')
+  eq(merged.length, 2, '不同 ref 保留')
 }
 
 console.log(`\n${failed ? '✗ 失败 ' + failed + ' 项' : '全部通过'}：${passed} 项`)
