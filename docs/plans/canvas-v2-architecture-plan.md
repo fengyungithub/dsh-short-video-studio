@@ -613,3 +613,4 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 - 投影对账：241 字段 0 差异
 - 仍为空的 6 张 refMedia 卡（4 角色 sheet + S04/P02）是因为没有对应图片文件，不是迁移遗漏
 - 视觉抽查建议：画布打开这 4 个场景/道具卡，确认缩略图跟随产物节点
+- 插件路由验证：真实工程 `GET /canvas` → 200、79 节点、`projection {nodes:53, fields:241, errors:0}`、10 张 refMedia 卡
