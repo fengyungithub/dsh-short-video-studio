@@ -29,7 +29,7 @@ const eq = (a, b, name) => ok(JSON.stringify(a) === JSON.stringify(b), name, `�
 const ws = mkdtempSync(join(tmpdir(), 'smoke-commit-'))
 const SID = 'k1'
 mkdirSync(join(ws, 'canvas', SID), { recursive: true })
-writeFileSync(join(ws, 'ds.json'), JSON.stringify({ episodes: [{ hook: '旧钩子' }] }, null, 2))
+writeFileSync(join(ws, 'ds.json'), JSON.stringify({ episodes: [{ hook: '旧钩子', body: '旧正文' }] }, null, 2))
 const project = {
   schemaVersion: 1, sessionId: SID, settings: {}, approvals: {},
   datasets: { outline: { jsonPath: 'ds.json', rev: 1 } },
@@ -37,6 +37,11 @@ const project = {
     { id: 'a', kind: 'image', title: '图 A', group: 'g', status: 'ready', order: 1, createdAt: 1, updatedAt: 1, params: {} },
     { id: 'b', kind: 'text', title: '文本 B', group: 'g', status: 'ready', content: '正文', order: 2, createdAt: 1, updatedAt: 1, params: {} },
     { id: 'c', kind: 'text', title: '文本 C', group: 'g', status: 'ready', content: '', order: 3, createdAt: 1, updatedAt: 1, params: {} },
+    { id: 'cfg', kind: 'text', title: '配置卡', group: '配置', status: 'ready', order: 5, createdAt: 1, updatedAt: 1, content: '配置正文', params: { configCard: true } },
+    {
+      id: 't', kind: 'text', title: '正文节点', group: 'g', status: 'ready', content: '旧正文', order: 6, createdAt: 1, updatedAt: 1,
+      params: { source: { dataset: 'outline', path: 'episodes[0]', fields: ['body'] }, values: { body: '旧正文' } },
+    },
     {
       id: 'd', kind: 'entity', title: '分集 D', group: 'g', status: 'ready', order: 4, createdAt: 1, updatedAt: 1,
       params: {
@@ -220,6 +225,32 @@ console.log('# 12 /canvas/node 简单 patch 走 commit（老响应形状保留�
   ok(stale.status === 409, '老 expectedRev 失效 → 409（证明 rev 已 bump）', String(stale.status))
   const complex = await post('/canvas/node', { id: 'b', params: { prompt: 'params 路径' } })
   ok(complex.status === 200, '带 params 的复杂写入仍走老逻辑', String(complex.status))
+}
+
+console.log('# 13 复杂写入：rev 只 +1；配置卡 patch 被拒')
+{
+  const beforeRev = Number(readProject().rev) || 0
+  const r = await post('/canvas/node', { id: 't', content: '新正文' })
+  ok(r.status === 200, '复杂写入成功', String(r.status))
+  eq(Number(readProject().rev), beforeRev + 1, '一次请求只落盘一次（rev +1）', `before=${beforeRev} after=${readProject().rev}`)
+  eq(JSON.parse(readFileSync(join(ws, 'ds.json'), 'utf8')).episodes[0].body, '新正文', '数据集已写回')
+
+  const cfg = await post('/canvas/commit', { op: 'patch', nodeId: 'cfg', changes: { content: '想改配置卡' } })
+  ok(cfg.status === 400, '配置卡正文 patch → 400', String(cfg.status))
+}
+
+console.log('# 14 同值字段写入：清 dirty、changed:false、rev 不再空跳')
+{
+  const proj = readProject()
+  proj.nodes.find((n) => n.id === 'd').params.dirty = ['hook']
+  writeFileSync(projectPath, JSON.stringify(proj, null, 2))
+  const before = Number(proj.rev) || 0
+  const r = await post('/canvas/node/d/fields', { changes: { hook: '旧钩子' } })
+  const body = await r.json()
+  ok(r.status === 200 && body.changed === false, '同值 → changed:false', JSON.stringify(body))
+  const after = readProject()
+  eq(after.nodes.find((n) => n.id === 'd').params.dirty, [], 'dirty 被清掉（投影不再钉住旧值）')
+  eq(Number(after.rev), before + 1, '清 dirty 仍算一次真实落盘')
 }
 
 } finally {

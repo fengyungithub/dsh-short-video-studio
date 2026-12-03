@@ -540,3 +540,22 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 1. `canvas_pull` 的 apply 路径在投影模式下已 no-op，但工具本身未标记 deprecated；存量项目若缓存本来不一致，默认读会显示 JSON 真值（预期行为）。
 2. `lib/index.js` 拆 routes/store/gates 未开始（风险最高）。
 3. 真实会话迁移 `--apply` 未执行（等用户确认）。
+
+### 终检审计 · 2026-12-03（默认投影 + 写路径）
+
+两路只读审查（projection/pull、write/export）后的修复：
+
+| 问题 | 修法 |
+|---|---|
+| 默认读投影后 `canvas_pull` / `canvas_get_node` 仍返回存量 values（两份真相） | 两者都改用 `projectNodeValues`；pull 的 no-op 分支也返回节点清单（形状不变） |
+| 投影失败静默（数据集缺失/路径取不到保留幽灵值） | `projectValues` 返回 `failed[]` + `errors`，字段路径取不到时**删除**该值；首次失败 `console.warn`；`failed` 进 GET 响应 |
+| 老 text 节点没有 `params.fields` 不参与投影 | 字段表回落 `source.fields`（点号路径）；投影读与 dirty 判定共用 |
+| 每次 GET 重读并重算 sha256 | 投影内按 dataset 缓存、`readDataset({hash:false})` |
+| pull no-op 把不可应用的 dirty 也算「有待写」 | 只认「source + 字段存在 + editable + path」的 dirty；no-op 仍返回清单 |
+| 复杂写入（`/canvas/node` 单字段 text）一次请求两次落盘、失败不回滚 | 内层写完直接返回（rev 只 +1）；保存失败回滚 dataset 字节并 500 |
+| 同值字段写入不清 dirty（投影下永久钉住） | 同值也清 dirty 并落盘（`changed:false` + `dirtyCleared`） |
+| `op=patch` 能改配置卡正文 | `applyNodePatch` 拒绝配置卡 content |
+| 导出路径可由节点 id 越界 | `report-export` 用 `resolveInside` 约束在 `canvas/<sid>/` |
+| 死代码 `bumpRev` | 删除（rev 的唯一 bump 点在 `saveProject`） |
+
+**仍未覆盖**：`canvas_put` / `canvas_pull(apply)` / `canvas_export_report` 等工具写路径还没有统一加 `withProjectLock`（commit 类通道才保证 409 语义）；投影失败还只在响应/日志，UI 没有降级横幅；`source.fields` 节点的**写回**仍走 `values` 隐式取值。

@@ -109,6 +109,25 @@ console.log('# 2 路由：默认不变，?values=project 返回投影')
   const pulled = await T.canvas_pull.execute({ sessionId: SID, workspaceId: 'w', apply: true }, exec)
   ok(pulled.ok === true && pulled.changed === false && pulled.projection === true, '投影模式无 dirty → pull no-op', JSON.stringify(pulled))
   eq(JSON.parse(readFileSync(file, 'utf8')).rev, p1.rev, 'pull no-op 不改 rev')
+  ok(Array.isArray(pulled.nodes) && pulled.nodes.length > 0, 'no-op 仍返回节点清单（契约不变）', JSON.stringify(pulled.nodes))
+
+  // pull 读 / canvas_get_node 与 GET /canvas 同一套投影值（不再两份真相）
+  const readPull = await T.canvas_pull.execute({ sessionId: SID, workspaceId: 'w' }, exec)
+  eq(readPull.nodes.find((n) => n.nodeId === 'd')?.values?.hook, '新钩子', 'pull 读 = 投影值')
+  const got = await T.canvas_get_node.execute({ sessionId: SID, workspaceId: 'w', nodeId: 'd' }, exec)
+  eq(got.node.params.values.hook, '新钩子', 'canvas_get_node = 投影值')
+
+  // 投影失败要出声：路径取不到 → stats.errors / failed
+  const p2 = JSON.parse(readFileSync(file, 'utf8'))
+  p2.nodes.push({ id: 'bad', kind: 'entity', title: '坏投影', order: 9, createdAt: 1, updatedAt: 1, params: {
+    source: { dataset: 'outline', path: 'episodes[9]' },
+    fields: [{ key: 'hook', label: '钩子', type: 'text', path: 'hook', editable: true }],
+    values: { hook: '幽灵值' },
+  } })
+  writeFileSync(file, JSON.stringify(p2, null, 2))
+  const failedRead = await (await fetch(`${base}/api/canvas?sessionId=${SID}&workspaceId=w`, { headers })).json()
+  ok(failedRead.projection?.errors >= 1, '投影失败计入 errors', JSON.stringify(failedRead.projection).slice(0, 200))
+  ok((failedRead.projection?.failed || []).some((f) => f.nodeId === 'bad'), 'failed 指名节点', JSON.stringify(failedRead.projection?.failed))
   await new Promise((r) => server.close(r))
 }
 

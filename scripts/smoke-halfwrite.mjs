@@ -18,6 +18,7 @@ const { apply } = await import('../lib/index.js')
 
 let passed = 0
 let failed = 0
+const eq = (a, b, name) => ok(JSON.stringify(a) === JSON.stringify(b), name, `期望 ${JSON.stringify(b)} / 实际 ${JSON.stringify(a)}`)
 const ok = (cond, name, detail = '') => {
   if (cond) { passed++; console.log('  ok -', name); return }
   failed++
@@ -29,7 +30,7 @@ const SID = 'h1'
 const canvasDir = join(ws, 'canvas', SID)
 mkdirSync(canvasDir, { recursive: true })
 const dsPath = join(ws, 'd.json')
-const dsText = JSON.stringify({ episodes: [{ hook: '旧钩子' }] }, null, 2) + '\n'
+const dsText = JSON.stringify({ episodes: [{ hook: '旧钩子', body: '旧正文' }] }, null, 2) + '\n'
 writeFileSync(dsPath, dsText)
 const project = {
   schemaVersion: 1, sessionId: SID, settings: {}, approvals: {},
@@ -41,6 +42,9 @@ const project = {
       fields: [{ key: 'hook', label: '钩子', type: 'text', path: 'hook', editable: true }],
       values: { hook: '旧钩子' },
     },
+  }, {
+    id: 't', kind: 'text', title: '正文', group: 'g', status: 'ready', content: '旧正文', order: 2, createdAt: 1, updatedAt: 1,
+    params: { source: { dataset: 'outline', path: 'episodes[0]', fields: ['body'] }, values: { body: '旧正文' } },
   }],
 }
 writeFileSync(join(canvasDir, 'project.json'), JSON.stringify(project, null, 2))
@@ -76,6 +80,11 @@ try {
     const r = await post('/canvas/node/d/fields', { changes: { hook: '新钩子' } })
     ok(r.status === 500, 'project 落盘失败 → 500', String(r.status))
     ok(readFileSync(dsPath, 'utf8') === dsText, '数据集已回滚到写入前字节', readFileSync(dsPath, 'utf8').slice(0, 80))
+
+    // 复杂写入（/canvas/node 单字段 text）同样要回滚，不能留 dataset 新、project 旧
+    const r2 = await post('/canvas/node', { id: 't', content: '新正文' })
+    ok(r2.status === 500, '复杂写入落盘失败 → 500', String(r2.status))
+    eq(JSON.parse(readFileSync(dsPath, 'utf8')).episodes[0].body, '旧正文', '复杂写入的数据集也回滚了')
     const p = JSON.parse(readFileSync(join(canvasDir, 'project.json'), 'utf8'))
     ok(p.nodes.find((n) => n.id === 'd').params?.base?.hook === undefined, 'project 未被部分写（无新 base）')
   }
