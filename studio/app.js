@@ -1405,9 +1405,9 @@ import { markdownToHtml } from './markdown.js'
     ta.rows = Math.min(12, Math.max(3, Math.round(prompt.length / 60)))
     ta.addEventListener('change', async () => {
       try {
-        await api('/canvas/node', {
+        await api('/canvas/commit', {
           method: 'POST',
-          body: JSON.stringify({ id: node.id, params: { ...node.params, prompt: ta.value, promptEdited: true } }),
+          body: JSON.stringify({ op: 'prompt', nodeId: node.id, prompt: ta.value }),
         })
         node.params = { ...(node.params || {}), prompt: ta.value, promptEdited: true }
         ta.classList.add('dirty')

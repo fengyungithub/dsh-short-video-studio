@@ -159,6 +159,19 @@ console.log('# 7 op=fields：字段回写走同一套 writeback')
   ok(okCtx.status === 200, '老 /fields 入口仍可用', String(okCtx.status))
 }
 
+console.log('# 8 op=prompt：提示词保存走 commit')
+{
+  const r = await post('/canvas/commit', { op: 'prompt', nodeId: 'b', prompt: '新的提示词', expectedRev: 5 })
+  const body = await r.json()
+  ok(r.status === 200 && body.ok === true, '200 ok', JSON.stringify(body).slice(0, 200))
+  eq(body.rev, 6, 'rev = 6')
+  const b = readProject().nodes.find((n) => n.id === 'b')
+  eq(b.params?.prompt, '新的提示词', 'prompt 已写盘')
+  eq(b.params?.promptEdited, true, 'promptEdited 已记')
+  const bad = await post('/canvas/commit', { op: 'prompt', nodeId: 'nope', prompt: 'x' })
+  ok(bad.status === 400, '节点不存在 → 400', String(bad.status))
+}
+
 } finally {
   await new Promise((r) => server.close(r))
 }

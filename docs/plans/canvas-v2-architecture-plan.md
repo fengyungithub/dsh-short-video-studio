@@ -443,7 +443,10 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 | fields 收敛 | 新增 `lib/writeback.js`（字段回写/冲突 409/ctxId→authoredWith/audit）；`/fields` 与 `commit(op=fields)` 共用；commit 带 `expectedRev` |
 | 测试 | `smoke-canvas-commit` 扩到 30 项（patch/rev/409/不落盘/deps/fields/错误输入/老入口/并发）；`smoke-canvas-fields` 19 项、`smoke-context` 30 项；`npm run smoke` 全绿 |
 
-**P3 剩余**：`prompt` / `generate` 等通道迁到 commit；`values` 读时投影（`canvas_pull` 退役）；`lib/index.js` 拆 routes/store/gates。
+| prompt 收敛 | `commitInMemory` 增 `op:'prompt'`（写 `params.prompt` + `promptEdited` + bump rev）；studio 的提示词编辑器改走 `/canvas/commit` |
+| 测试 | `smoke-canvas-commit` 扩到 35 项（prompt 写盘/未知节点） |
+
+**P3 剩余**：`generate` 审计入口；`values` 读时投影（`canvas_pull` 退役）；`lib/index.js` 拆 routes/store/gates。
 
 ### 对照审计 · 2026-12-03（真实会话 `session-ada3f5ad`）
 
