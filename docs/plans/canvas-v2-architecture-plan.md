@@ -4,7 +4,7 @@
 > 设计依据：[`architecture-evolution-canvas-graph-2026-12.md`](../architecture-evolution-canvas-graph-2026-12.md)（三条不变量、build.inputs、§5.8–5.11 粒度/视图引用/边规则）
 > UI 基线：本地原型 `docs/prototypes/canvas-v3-realdata.html`（**不入库**；v4 不采纳）
 > 上下文装配：[`context-assembly-design.md`](../context-assembly-design.md)
-> 状态：**P0、P1（含收尾）、P1.5 核心、P2 报告数据化已实施（2026-12-03）**；P2 详情页 / P2.5 / P3 待实施（见 §17 实施记录）
+> 状态：**P0、P1（含收尾）、P1.5 核心、P2 报告数据化、P2.5 上下文装配第一块已实施（2026-12-03）**；P2 详情页 / P2.5 生成路径 / P3 待实施（见 §17 实施记录）
 
 ---
 
@@ -406,3 +406,14 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 | 测试 | 新增 `smoke-report-characters/staging/storyboard`（各 25 项）；相关 skill 自测 429/205/409 项；`npm run smoke` 全绿 |
 
 **P2 剩余**：详情页 14 种按类型分发；`page` 节点全面降级为导出物。
+
+### P2.5 · 2026-12-03（上下文装配第一块：作者路径）
+
+| 项 | 落地 |
+|---|---|
+| 解析器 | 新增 `lib/context.js`：`normalizeNeeds` / `resolveNeeds`（文本槽 / 媒体 attach / 预算 / 截断 head·tail / 去重 / missing·dropped 出声 / template 与 `[role @sha]` 渲染 / ctxId） |
+| 工具 | 新增 `canvas_context({nodeId|needs, purpose, budget})`：返回 packet/attach/missing/dropped/render 与 `ctxId`；把 packet 记进 `project.ctxLedger`（最近 20 条） |
+| 记账 | `POST /canvas/node/:id/fields` 支持 `ctxId`：校验存在后盖 `params.authoredWith = {ctxId, at, inputs}`；未知/过期 → 400；没带 ctxId 且节点有 needs → `authoredWith:null` |
+| 测试 | 新增 `smoke-context`（19 项：解析/预算/去重/attach/missing/template/tail/ctxId 可复现/工具+路由记账）；工具契约 192 项、工具清单 332 项全绿 |
+
+**P2.5 剩余**：生成路径按 `needs` 自动拼 prompt/ref_nodes（档 3，与服务端解析共用 `build.inputs`）、`authoredWith` 软失效（`prompt-review`）的图与 UI、`verbatim` 槽升硬失效。

@@ -1,0 +1,148 @@
+/**
+ * 冒烟：上下文装配（P2.5）
+ *
+ * ① resolveNeeds：解析 / 预算 / 截断 / 去重 / attach / missing / dropped / 来源标记；
+ * ② canvas_context 工具：返回 ctxId，并把 packet 记进 ctxLedger；
+ * ③ POST /fields 带 ctxId：盖 authoredWith；未知 ctxId → 400。
+ *
+ * 用法：node scripts/smoke-context.mjs
+ */
+import { createServer } from 'node:http'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { resolveNeeds } from '../lib/context.js'
+
+process.env.DSH_SVS_SKILL_INSTALL = 'off'
+process.env.DSH_SVS_SKILL_REFRESH = 'off'
+const { apply } = await import('../lib/index.js')
+
+let passed = 0
+let failed = 0
+const ok = (cond, name, detail = '') => {
+  if (cond) { passed++; console.log('  ok -', name); return }
+  failed++
+  console.log(`  ✗ ${name}${detail ? `  ← ${detail}` : ''}`)
+}
+const eq = (a, b, name) => ok(JSON.stringify(a) === JSON.stringify(b), name, `期望 ${JSON.stringify(b)} / 实际 ${JSON.stringify(a)}`)
+
+const ws = mkdtempSync(join(tmpdir(), 'smoke-context-'))
+mkdirSync(join(ws, 'canvas', 'c1'), { recursive: true })
+writeFileSync(join(ws, 'ds.json'), JSON.stringify({ episodes: [{ hook: '雨夜渡口' }] }, null, 2))
+
+const project = {
+  nodes: [
+    { id: 'cast', kind: 'entity', title: '沈知微', params: { values: { persona: { appearance: '鹅蛋脸，眉尖微蹙' }, image: { prompt: '月白立领对襟衫' } } } },
+    { id: 'seg', kind: 'entity', title: 'E01-01', params: { values: { h3Prompt: '上一镜的走位句，尾巴要保留' } } },
+  ],
+  datasets: { outline: { jsonPath: 'ds.json', rev: 1 } },
+}
+const ctx = { project, root: ws }
+
+console.log('# 1 解析与来源标记')
+{
+  const needs = {
+    template: '{{look}} — {{face}}',
+    slots: [
+      { role: 'look', ref: 'dataset:outline#episodes[0].hook', priority: 1 },
+      { role: 'face', ref: 'node:cast#field:persona.appearance', priority: 1, maxChars: 6 },
+      { role: 'wardrobe', ref: 'node:cast#field:image.prompt', priority: 2 },
+      { role: 'prevShot', ref: 'node:seg#field:h3Prompt', priority: 5, truncate: 'tail', maxChars: 5 },
+      { role: 'ref', ref: 'asset:character:8f3a', mode: 'attach' },
+      { role: 'gone', ref: 'node:nope#field:x' },
+    ],
+  }
+  const r = resolveNeeds(needs, ctx)
+  eq(Object.keys(r.packet).sort(), ['face', 'look', 'prevShot', 'wardrobe'], '四个文本槽')
+  eq(r.attach.length, 1, '一个媒体槽（不进文本）')
+  eq(r.missing.length, 1, '缺失槽出声', JSON.stringify(r.missing))
+  eq(r.render, '雨夜渡口 — 鹅蛋脸，眉尖', 'template 按槽填充（maxChars=6）')
+  ok(r.packet.face.chars === 6 && r.packet.face.truncated, 'maxChars 截断并标记')
+  eq(r.packet.prevShot.content, '尾巴要保留', 'truncate: tail 保留结尾（5 字）')
+  ok(r.inputs.every((x) => x.role && x.ref), 'inputs 可用于 authoredWith 记账')
+  ok(/^ctx_[0-9a-f]{12}$/.test(r.ctxId), 'ctxId 形态', r.ctxId)
+
+  const again = resolveNeeds(needs, ctx)
+  eq(again.ctxId, r.ctxId, '同输入同 ctxId（可复现）')
+}
+
+console.log('# 2 去重与预算')
+{
+  const needs = { slots: [
+    { role: 'a', ref: 'dataset:outline#episodes[0].hook' },
+    { role: 'b', ref: 'dataset:outline#episodes[0].hook' },
+    { role: 'c', ref: 'node:cast#field:image.prompt', priority: 9 },
+  ] }
+  const r = resolveNeeds(needs, ctx)
+  eq(Object.keys(r.packet), ['a', 'c'], '不同 ref 各自保留')
+  const dup = resolveNeeds({ slots: [
+    { role: 'a', ref: 'dataset:outline#episodes[0].hook' },
+    { role: 'b', ref: 'dataset:outline#episodes[0].hook' },
+  ] }, ctx)
+  eq(Object.keys(dup.packet), ['a'], '同 ref+sha 只出现一次')
+  const tiny = resolveNeeds({ slots: [
+    { role: 'keep', ref: 'dataset:outline#episodes[0].hook', priority: 1 },
+    { role: 'drop', ref: 'node:cast#field:image.prompt', priority: 9 },
+  ] }, { ...ctx, budget: 8 })
+  ok(tiny.dropped.some((d) => d.role === 'drop'), '超预算丢低优先级', JSON.stringify(tiny.dropped))
+  ok(Boolean(tiny.packet.keep), '高优先级保留')
+}
+
+console.log('# 3 canvas_context + fields(ctxId)')
+{
+  // 数据坐标节点：fields 路由要求 source.dataset/path + editable 字段
+  const proj = {
+    schemaVersion: 1, sessionId: 'c1', settings: {}, approvals: {},
+    datasets: { outline: { jsonPath: 'ds.json', rev: 1 } },
+    nodes: [
+      {
+        id: 'cast', kind: 'entity', title: '沈知微', order: 1, createdAt: 1, updatedAt: 1,
+        params: {
+          source: { dataset: 'outline', path: 'episodes[0]' },
+          fields: [{ key: 'hook', label: '钩子', type: 'text', path: 'hook', editable: true }],
+          values: { hook: '雨夜渡口' },
+          needs: { slots: [{ role: 'look', ref: 'dataset:outline#episodes[0].hook' }] },
+        },
+      },
+    ],
+  }
+  writeFileSync(join(ws, 'canvas', 'c1', 'project.json'), JSON.stringify(proj, null, 2))
+
+  const routes = []
+  const reg = []
+  apply({
+    webServer: { register: (spec) => { routes.push(spec); return () => {} } },
+    tools: { register: (t) => { reg.push(t); return () => {} } },
+    systemPrompt: { section: () => () => {} },
+    workspaceRegistry: { get: () => ({ id: 'w', path: ws, sessionIds: ['c1'] }), list: () => [{ id: 'w', path: ws, sessionIds: ['c1'] }] },
+    on: () => () => {},
+    effect: (fn) => { const d = fn(); return typeof d === 'function' ? d : () => {} },
+  })
+  const T = Object.fromEntries(reg.map((t) => [t.name, t]))
+  const exec = { agent: { id: 'c1', session: { id: 'c1', meta: { cwd: ws } } } }
+  const out = await T.canvas_context.execute({ sessionId: 'c1', workspaceId: 'w', nodeId: 'cast' }, exec)
+  ok(out.ok === true && /^ctx_/.test(out.ctxId), '工具返回 ctxId', JSON.stringify(out).slice(0, 200))
+  eq(out.packet.look.content, '雨夜渡口', 'packet 内容来自数据集')
+
+  const server = createServer((req, res) => routes[0].handler(req, res))
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  const base = `http://127.0.0.1:${server.address().port}/dsh-short-video-studio`
+  const html = await (await fetch(base + '/')).text()
+  const token = (html.match(/__DSH_SVS_TOKEN__ = "([^"]+)"/) || [])[1]
+  const headers = { 'content-type': 'application/json', 'x-dsh-svs-token': token }
+  const post = (path, body) => fetch(`${base}/api${path}?sessionId=c1&workspaceId=w`, { method: 'POST', headers, body: JSON.stringify(body) })
+
+  const bad = await post('/canvas/node/cast/fields', { changes: { hook: '新钩子' }, ctxId: 'ctx_nope' })
+  ok(bad.status === 400, '未知 ctxId → 400', String(bad.status))
+
+  const good = await post('/canvas/node/cast/fields', { changes: { hook: '新钩子' }, ctxId: out.ctxId })
+  const gb = await good.json()
+  ok(good.status === 200 && gb.ok !== false, '带 ctxId 写字段成功', JSON.stringify(gb).slice(0, 200))
+  const after = JSON.parse(readFileSync(join(ws, 'canvas', 'c1', 'project.json'), 'utf8')).nodes.find((n) => n.id === 'cast')
+  eq(after.params.authoredWith?.ctxId, out.ctxId, 'authoredWith 记下 ctxId')
+  ok(Array.isArray(after.params.authoredWith?.inputs) && after.params.authoredWith.inputs[0].ref === 'dataset:outline#episodes[0].hook', 'authoredWith 带输入指纹')
+  await new Promise((r) => server.close(r))
+}
+
+console.log(`\n${failed ? '✗ 失败 ' + failed + ' 项' : '全部通过'}：${passed} 项`)
+process.exit(failed ? 1 : 0)
