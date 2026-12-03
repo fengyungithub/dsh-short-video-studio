@@ -379,7 +379,10 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 | 真实数据验证 | `session-ada3f5ad` dry-run：18 个媒体节点、8 条输入；关键帧 f0 归一为 `node:<图集>#view:front-full` + 场景节点 + 道具节点；4 组重复产物将归档 4 个 |
 | 测试 | 新增 `smoke-view-refs`（16 项）、`smoke-migrate-canvas-v2`（19 项）；`smoke-keyframe-route` / `smoke-keyframes` 仍全绿 |
 
-**P1.5 剩余**：数据卡去媒体字段（`cast.sheet` / `scene.values.image` / `cuts[].picture`，需同步各 skill 的 `plan.mjs`）、图集反查「view 被 N 个节点引用」UI。
+| refMedia 第一步 | 新增字段类型 `refMedia`（卡片字段存产物节点 id）：`writeMediaIntoNode` 只接受 `nodeRef`；`attach_to` 命中时产物节点保持可见、记 owner/mediaRecords，不再建隐藏 owner 记录；studio 渲染为「缩略图 + → 产物标题」（可跳转） |
+| 测试 | 新增 `smoke-canvas-refmedia`（10 项，含假 ComfyUI 真生成）；`preview-canvas` 167 项（refMedia 渲染断言） |
+
+**P1.5 剩余**：把 `cast.sheet` / `scene.values.image` / `prop.image` 真正迁到 `refMedia`（含迁移脚本与 skill plan 改动）、图集反查「view 被 N 个节点引用」UI。
 
 ### P2 · 2026-12-03（第一块：报告数据化）
 

@@ -36,7 +36,7 @@ export const PAGE_GLOBS = ['*cast*-report.html', 'reports/cast.html'];
 export const PAGE_HEIGHT = 1100;
 
 /** 字段类型白名单：与插件（lib/canvas-api.js 的 FIELD_TYPES）保持一致。 */
-export const FIELD_TYPES = ['text', 'markdown', 'number', 'select', 'toggle', 'lines', 'list', 'media', 'mediaList', 'derived', 'json'];
+export const FIELD_TYPES = ['text', 'markdown', 'number', 'select', 'toggle', 'lines', 'list', 'media', 'mediaList', 'refMedia', 'derived', 'json'];
 
 /**
  * 角色设定字段 schema。顺序即渲染顺序：

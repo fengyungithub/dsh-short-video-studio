@@ -332,6 +332,35 @@ import { markdownToHtml } from './markdown.js'
     return wrap
   }
 
+  /** refMedia：字段值是产物节点 id —— 显示产物标题/缩略图，点击跳到产物（P1.5）。 */
+  function formRefMediaElement(field, node) {
+    const box = document.createElement('div')
+    box.className = 'field-refmedia'
+    const id = String(fieldRawValue(node, field.key) || '').trim()
+    if (!id) { box.textContent = '（未绑定产物）'; return box }
+    const target = (currentProject?.nodes || []).find((n) => n.id === id)
+    if (!target) { box.textContent = `引用的产物节点不存在：${id}`; return box }
+    if (target.media && target.kind === 'image') {
+      const img = document.createElement('img')
+      img.src = mediaUrl(target.media)
+      img.alt = target.title || id
+      img.loading = 'lazy'
+      box.appendChild(img)
+    }
+    const btn = document.createElement('button')
+    btn.className = 'btn small'
+    btn.type = 'button'
+    btn.textContent = '→ ' + (target.title || id)
+    btn.title = '跳到产物节点（媒体与版本都在它身上）'
+    btn.onclick = (e) => {
+      e.stopPropagation()
+      locateNode(target.id)
+      openNodeDetail(target)
+    }
+    box.appendChild(btn)
+    return box
+  }
+
   function formReadonlyElement(field, node) {
     const type = String(field.type || '')
     if (type === 'list') return formListElement(field, fieldRawValue(node, field.key))
@@ -344,6 +373,7 @@ import { markdownToHtml } from './markdown.js'
       d.textContent = derived === undefined || derived === null || derived === '' ? '—' : fieldText(derived)
       return d
     }
+    if (type === 'refMedia') return formRefMediaElement(field, node)
     if (type === 'media' || type === 'mediaList') return formMediaElement(fieldRawValue(node, field.key))
     // 未知类型：只读 JSON，不猜编辑语义
     const pre = document.createElement('pre')
@@ -727,7 +757,7 @@ import { markdownToHtml } from './markdown.js'
     let el
     if (field.type === 'mediaList' && Array.isArray(field.actions) && field.actions.length) {
       el = appendMediaGallery(node, field)
-    } else if (['list', 'derived', 'media', 'mediaList'].includes(type)) {
+    } else if (['list', 'derived', 'media', 'mediaList', 'refMedia'].includes(type)) {
       el = formReadonlyElement(field, node)
     } else if (type === 'markdown') {
       el = document.createElement('div')
@@ -2969,7 +2999,7 @@ import { markdownToHtml } from './markdown.js'
       for (const f of fields) {
         if (lines.length >= 4) break
         const type = String(f.type || '')
-        if (type === 'list' || type === 'derived' || type === 'media' || type === 'mediaList') continue
+        if (type === 'list' || type === 'derived' || type === 'media' || type === 'mediaList' || type === 'refMedia') continue
         const v = fieldRawValue(node, f.key)
         const t = Array.isArray(v)
           ? v.length + ' 项'

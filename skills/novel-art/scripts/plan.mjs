@@ -39,7 +39,7 @@ export const PAGE_TITLE = '③ 美术报告';
 export const PAGE_KEY = 'art:page';
 
 /** record 字段允许的类型（与插件 canvas-api 的 FIELD_TYPES 对齐，只列本 skill 用到的）。 */
-export const FIELD_TYPES = ['text', 'markdown', 'number', 'select', 'toggle', 'lines', 'list', 'media', 'mediaList', 'derived', 'json'];
+export const FIELD_TYPES = ['text', 'markdown', 'number', 'select', 'toggle', 'lines', 'list', 'media', 'mediaList', 'refMedia', 'derived', 'json'];
 
 const has = (obj, key) => !!obj && typeof obj === 'object' && Object.prototype.hasOwnProperty.call(obj, key);
 const str = (v) => (v == null ? '' : String(v));

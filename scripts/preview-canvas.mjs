@@ -97,8 +97,9 @@ const PROJECT = {
           { key: 'blocking', label: '开场走位', type: 'text', path: 'blocking', editable: true },
           { key: 'cuts', label: '本段的切（只读）', type: 'list', path: 'cuts', editable: false, item: { title: '#{{index}} · {{size}}', body: '{{frame}}' } },
           { key: 'duration', label: '总时长', type: 'derived', editable: false },
+          { key: 'image', label: '场景图（引用）', type: 'refMedia', editable: false },
         ],
-        values: { h3Prompt: '原始提示词', blocking: '她站在岸边', cuts: [{ size: 'medium', frame: '中景' }, { size: 'wide', frame: '大远景' }] },
+        values: { h3Prompt: '原始提示词', blocking: '她站在岸边', cuts: [{ size: 'medium', frame: '中景' }, { size: 'wide', frame: '大远景' }], image: 'n-frame' },
         base: { h3Prompt: { hash: 'sha256:x', rev: 0 }, blocking: { hash: 'sha256:y', rev: 0 } },
         dirty: ['h3Prompt'], derived: { duration: '15s' },
       },
@@ -862,17 +863,20 @@ try {
         modeInFooter: !!document.querySelector('.detail-dialog .detail-actions .form-mode-actions'),
         modeInNode: !!document.querySelector('.detail-dialog .node .form-mode-actions'),
         preview: (card.querySelector('.form-preview-markdown') || {}).textContent || '',
+        refMedia: card.querySelectorAll('.field-refmedia').length,
+        refMediaText: (card.querySelector('.field-refmedia') || {}).textContent || '',
       }
     })
     ok('记录卡默认是预览态（没有输入框）', !formInfo.missing && formInfo.textareas === 0, JSON.stringify(formInfo))
     ok('记录卡预览有「编辑」按钮', formInfo.buttons.includes('编辑'), JSON.stringify(formInfo.buttons))
+    ok('refMedia 字段渲染成产物引用', formInfo.refMedia === 1 && formInfo.refMediaText.includes('S01 检查帧'), JSON.stringify(formInfo).slice(0, 300))
     ok('记录卡模式栏在弹窗底部悬浮区', formInfo.modeInFooter && !formInfo.modeInNode, JSON.stringify({ footer: formInfo.modeInFooter, node: formInfo.modeInNode }))
     ok('详情底部没有「关闭」按钮，靠右上角 X / Esc', await p.evaluate(() => {
       const btns = [...document.querySelectorAll('.detail-dialog .dialog-actions button')].map((b) => b.textContent.trim())
       const x = document.querySelector('.detail-dialog .dialog-x')
       return !btns.includes('关闭') && Boolean(x)
     }))
-    ok('记录卡渲染字段行（不是退化成文本）', formInfo.fields === 4, JSON.stringify(formInfo))
+    ok('记录卡渲染字段行（不是退化成文本）', formInfo.fields === 5, JSON.stringify(formInfo))
     ok('记录卡把切清单渲染成只读列表', formInfo.listItems === 2, JSON.stringify(formInfo))
     ok('记录卡显示派生总时长', formInfo.derived.includes('15'), JSON.stringify(formInfo))
     ok('记录卡显示同步状态（dirty）', formInfo.sync.includes('未同步'), JSON.stringify(formInfo))
@@ -945,6 +949,8 @@ try {
       return {
         textareas: card.querySelectorAll('.field-textarea').length,
         preview: (card.querySelector('.form-preview-markdown') || {}).textContent || '',
+        refMedia: card.querySelectorAll('.field-refmedia').length,
+        refMediaText: (card.querySelector('.field-refmedia') || {}).textContent || '',
       }
     })
     await closeDetail(p)
