@@ -189,5 +189,31 @@ console.log('# 5 生成路径（档 3）：needs → prompt/refs，合并 build.
   eq(merged.length, 2, '不同 ref 保留')
 }
 
+console.log('# 6 verbatim：逐字槽一变就升硬失效，缺失则不能生成')
+{
+  const needs = { slots: [{ role: 'line', ref: 'dataset:outline#episodes[0].hook', verbatim: true }] }
+  const r = resolveNeeds(needs, ctx)
+  ok(r.inputs[0].verbatim === true, 'inputs 保留 verbatim 标记')
+  const gen = generationInput({ id: 'v', params: { needs } }, ctx)
+  eq(gen.verbatimRefs, ['dataset:outline#episodes[0].hook'], 'generationInput 给出 verbatimRefs')
+  const miss = generationInput({ id: 'v', params: { needs: { slots: [{ role: 'x', ref: 'node:nope', verbatim: true }] } } }, ctx)
+  eq(miss.missingVerbatim.length, 1, '缺失的逐字槽进 missingVerbatim')
+
+  // 图：authoredWith 的逐字输入变了 → status=stale（不是 prompt-review）
+  const p2 = { nodes: [], datasets: ctx.project.datasets, settings: {} }
+  const sha = inputSha('dataset:outline#episodes[0].hook', { project: p2, root: ws })
+  p2.nodes.push({ id: 'k', kind: 'text', title: 'k', updatedAt: 1, createdAt: 1, params: {
+    authoredWith: { ctxId: 'ctx_x', at: 1, inputs: [{ role: 'line', ref: 'dataset:outline#episodes[0].hook', sha: sha.sha }] },
+    verbatimRefs: ['dataset:outline#episodes[0].hook'],
+  } })
+  const old = readFileSync(join(ws, 'ds.json'), 'utf8')
+  writeFileSync(join(ws, 'ds.json'), JSON.stringify({ episodes: [{ hook: '改过的逐字台词' }] }, null, 2))
+  const g = analyzeProject(p2, { shaOf: (ref) => inputSha(ref, { project: p2, root: ws }) })
+  ok(g.nodes.get('k').status === 'stale', '逐字槽变 → stale', JSON.stringify(g.nodes.get('k')))
+  ok((g.nodes.get('k').reasons || []).some((x) => x.code === 'verbatim-changed'), '原因是 verbatim-changed', JSON.stringify(g.nodes.get('k').reasons))
+  eq(g.nodes.get('k').promptReview, false, '不再只是软提示')
+  writeFileSync(join(ws, 'ds.json'), old)
+}
+
 console.log(`\n${failed ? '✗ 失败 ' + failed + ' 项' : '全部通过'}：${passed} 项`)
 process.exit(failed ? 1 : 0)

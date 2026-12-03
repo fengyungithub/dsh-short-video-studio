@@ -33,7 +33,7 @@ const { apply } = await import('../lib/index.js')
 
 const ws = mkdtempSync(join(tmpdir(), 'smoke-needs-ws-'))
 mkdirSync(join(ws, 'canvas', 'c1'), { recursive: true })
-writeFileSync(join(ws, 'outline.json'), JSON.stringify({ episodes: [{ hook: '雨夜渡口' }] }, null, 2))
+writeFileSync(join(ws, 'outline.json'), JSON.stringify({ episodes: [{ hook: '雨夜渡口', line: '逐字台词' }] }, null, 2))
 const project = {
   schemaVersion: 1, sessionId: 'c1',
   settings: { configured: true, aspectRatio: '16:9', imageTier: 'balanced', videoTier: 'balanced', delivery: 'native', subtitles: 'none', promptContract: 'free', video: { tier: 'balanced', delivery: 'native', subtitles: 'none', promptContract: 'free' } },
@@ -57,10 +57,11 @@ const project = {
       params: {
         assetKind: 'none',
         needs: {
-          template: '{{look}}，{{face}}',
+          template: '{{look}}，{{face}}，{{line}}',
           slots: [
             { role: 'look', ref: 'dataset:outline#episodes[0].hook' },
             { role: 'face', ref: 'node:cast#field:persona.appearance' },
+            { role: 'line', ref: 'dataset:outline#episodes[0].line', verbatim: true },
           ],
         },
       },
@@ -95,6 +96,7 @@ try {
   const refs = (kf.params?.build?.inputs || []).map((x) => x.ref)
   ok(refs.includes('dataset:outline#episodes[0].hook'), 'build.inputs 含文本输入（数据集）', JSON.stringify(refs))
   ok(refs.includes('node:cast#field:persona.appearance'), 'build.inputs 含节点字段输入', JSON.stringify(refs))
+  ok((kf.params?.verbatimRefs || []).includes('dataset:outline#episodes[0].line'), '逐字槽记进 verbatimRefs', JSON.stringify(kf.params?.verbatimRefs))
   const submitted = JSON.stringify(prompts[0] || {})
   ok(submitted.includes('雨夜渡口') || submitted.includes('鹅蛋脸'), '提交的 graph 里带解析后的提示词', submitted.slice(0, 200))
 

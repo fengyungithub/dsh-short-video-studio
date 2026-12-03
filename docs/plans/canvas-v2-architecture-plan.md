@@ -417,9 +417,10 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 | 软失效 | `analyzeProject` 对比 `authoredWith.inputs` 的 sha → `promptReview/reviews`（**不进 status**，不阻塞）；图接口、`canvas_graph` 工具、卡片「⚠ 上游已变」、详情提示都带上；上游改回自动消失 |
 | 生成路径（图片/视频） | 两个生成工具在只给 nodeId 且节点有 `needs` 时：服务端用 `generationInput` 拼 prompt + attach 参考（视频 r2v 追加 ref_nodes，i2v 忽略并出声）；生成后 `mergeInputs` 并进 `build.inputs`，记 `promptSource:'needs'` / `needsCtx`；图片 `prompt` 从 required 移除 |
 | 端到端 | 新增 `smoke-needs-generate`（11 项，进程内假 ComfyUI）：只给 nodeId → 真提交 `/prompt` → 节点拿到媒体、`build.inputs` 含 needs 文本输入、`promptSource='needs'`；图片/视频各一遍 |
-| 测试 | `smoke-context` 30 项；工具契约 192 项、工具清单 332 项、能力契约 69 项全绿 |
+| verbatim | 槽标 `verbatim:true` 时进 `verbatimRefs`；生成前缺逐字槽直接拒；`authoredWith` 里该输入变化 → 硬失效 `verbatim-changed`（不再是 prompt-review） |
+| 测试 | `smoke-context` 36 项；`smoke-needs-generate` 12 项（逐字槽记入）；工具契约 192 项、工具清单 332 项、能力契约 69 项全绿 |
 
-**P2.5 剩余**：`verbatim` 槽升硬失效；attach 槽在 i2v 下的替代策略（当前出声忽略）。
+**P2.5 剩余**：attach 槽在 i2v 下的替代策略（当前出声忽略）。
 
 ### P3 · 2026-12-03（第一切片：统一 commit + 乐观并发）
 
