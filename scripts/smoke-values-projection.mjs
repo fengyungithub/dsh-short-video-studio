@@ -87,6 +87,16 @@ console.log('# 2 路由：默认不变，?values=project 返回投影')
   eq(projected.nodes.find((n) => n.id === 'd').params.values.beat, '旧节拍', '投影读保留 dirty')
   eq(projected.projection?.dirtyKept, 1, '响应带投影统计')
   eq(JSON.parse(readFileSync(join(ws, 'canvas', SID, 'project.json'), 'utf8')).nodes.find((n) => n.id === 'd').params.values.hook, '旧钩子', '投影不落盘')
+
+  // 项目开关：打开后默认读走投影；?values=stored 可强制存量
+  const file = join(ws, 'canvas', SID, 'project.json')
+  const p0 = JSON.parse(readFileSync(file, 'utf8'))
+  p0.settings = { ...(p0.settings || {}), features: { ...(p0.settings?.features || {}), valuesProjection: true } }
+  writeFileSync(file, JSON.stringify(p0, null, 2))
+  const flagged = await (await fetch(`${base}/api/canvas?sessionId=${SID}&workspaceId=w`, { headers })).json()
+  eq(flagged.nodes.find((n) => n.id === 'd').params.values.hook, '新钩子', '开关打开 → 默认读走投影')
+  const stored = await (await fetch(`${base}/api/canvas?values=stored&sessionId=${SID}&workspaceId=w`, { headers })).json()
+  eq(stored.nodes.find((n) => n.id === 'd').params.values.hook, '旧钩子', '?values=stored 强制读存量')
   await new Promise((r) => server.close(r))
 }
 
