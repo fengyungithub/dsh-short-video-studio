@@ -136,6 +136,15 @@ console.log('# 7 canvas_apply 把 report-only page 写进画布')
     ok(Boolean(page), '画布上有 page 节点')
     ok(Array.isArray(page?.params?.page?.report?.blocks) && page.params.page.report.blocks.length >= 5, '节点 params.page.report 落盘', JSON.stringify(page?.params?.page && Object.keys(page.params.page)))
     eq(page.params.page.report.blocks[0].type, 'metrics', '落盘的是同一份 blocks')
+
+    // 导出渲染器接线：canvas_export_report 生成自包含 HTML 并写 page.file
+    const exp = await T.canvas_export_report.execute({ sessionId: 's1', workspaceId: 'w', nodeId: page.id }, exec)
+    ok(exp.ok === true, '导出报告成功', JSON.stringify(exp).slice(0, 200))
+    const html = readFileSync(join(ws, exp.file), 'utf8')
+    ok(html.includes('<!doctype html>') && html.includes('渡口'), '导出 HTML 含标题', html.slice(0, 80))
+    const after = JSON.parse(readFileSync(join(ws, 'canvas', 's1', 'project.json'), 'utf8'))
+    const p2 = after.nodes.find((n) => n.kind === 'page')
+    eq(p2.params.page.file, exp.file, 'page.file 已写回节点')
   } finally {
     process.chdir(prev)
   }

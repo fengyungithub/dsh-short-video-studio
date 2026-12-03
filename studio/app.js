@@ -1312,21 +1312,27 @@ import { markdownToHtml } from './markdown.js'
       const thead = document.createElement('thead')
       const tr = document.createElement('tr')
       tr.appendChild(document.createElement('th'))
+      tr.appendChild(document.createElement('th'))
       for (const c of block.columns || []) {
         const th = document.createElement('th')
         th.textContent = typeof c === 'object' ? (c.label ?? '') : String(c)
         tr.appendChild(th)
       }
+      const noteTh = document.createElement('th')
+      tr.appendChild(noteTh)
       thead.appendChild(tr); table.appendChild(thead)
       const tbody = document.createElement('tbody')
       for (const row of block.rows || []) {
         const r = document.createElement('tr')
         const n = document.createElement('td'); n.className = 'name'; n.textContent = row.label || ''
-        r.appendChild(n)
+        const t = document.createElement('td'); t.className = 'tier'; t.textContent = row.tier || ''
+        r.append(n, t)
         for (const v of row.cells || []) {
           const td = document.createElement('td'); td.className = v ? 'on' : ''
           r.appendChild(td)
         }
+        const note = document.createElement('td'); note.textContent = row.note || ''
+        r.appendChild(note)
         tbody.appendChild(r)
       }
       table.appendChild(tbody); wrap.appendChild(table)
@@ -1436,9 +1442,16 @@ import { markdownToHtml } from './markdown.js'
   function appendPromptEditor(body, node, opts) {
     const o = opts || {}
     const p = node.params && typeof node.params === 'object' ? node.params : {}
-    const prompt = p.prompt !== undefined && p.prompt !== null ? String(p.prompt) : ''
+    // 单一真相源：params.prompt 优先；老项目没有时用调用方给的合并值（旧提示词库）作为初值。
+    const prompt = p.prompt !== undefined && p.prompt !== null && String(p.prompt) !== ''
+      ? String(p.prompt)
+      : String(o.initialPrompt ?? '')
     const wrap = document.createElement('div')
     wrap.className = 'prompt-editor'
+    const editorLabel = document.createElement('div')
+    editorLabel.className = 'prompt-editor-label'
+    editorLabel.textContent = '📝 提示词（单份，不分档位）'
+    wrap.appendChild(editorLabel)
     const ta = document.createElement('textarea')
     ta.className = 'prompt-editor-text'
     ta.value = prompt
@@ -3297,9 +3310,10 @@ import { markdownToHtml } from './markdown.js'
     const scroll = document.createElement('div')
     scroll.className = 'detail-scroll'
     appendDetailOverview(scroll, node)
-    const card = nodeCard(node)
+    const card = nodeCard(node, prompt)
     scroll.appendChild(card)
-    if (prompt) {
+    const editorWillShow = (node.kind === 'image' || node.kind === 'video') && Boolean(node.params?.prompt || prompt)
+    if (prompt && !editorWillShow) {
       const box = document.createElement('div')
       box.className = 'detail-prompt'
       const label = document.createElement('div')
@@ -3448,7 +3462,7 @@ import { markdownToHtml } from './markdown.js'
     host.appendChild(box)
   }
 
-  function nodeCard(node) {
+  function nodeCard(node, prompt) {
     const card = document.createElement('div')
     card.className = 'node'
     card.dataset.nodeId = node.id
@@ -3570,9 +3584,9 @@ import { markdownToHtml } from './markdown.js'
     // 两者都没有 → 一行提示（没有提示词就无从生成，不给按钮）。音频不提供生成按钮。
     if (!bodyCustom && isMediaKind) {
       const canEditPrompt = node.kind === 'image' || node.kind === 'video'
-      if (node.params?.prompt || (canEditPrompt && !node.media)) {
+      if (node.params?.prompt || prompt || (canEditPrompt && !node.media)) {
         // 没媒体时也要给一个空提示词框：先写提示词，再点「生成」；有媒体时折叠起来 + 「重生成」
-        appendPromptEditor(body, node, { collapsed: Boolean(node.media) })
+        appendPromptEditor(body, node, { collapsed: Boolean(node.media), initialPrompt: prompt })
       } else if (!node.media) {
         const hint = document.createElement('div')
         hint.className = 'media-prompt-empty'

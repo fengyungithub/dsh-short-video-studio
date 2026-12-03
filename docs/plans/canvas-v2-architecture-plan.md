@@ -515,10 +515,12 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 | `mode:'attach'` + 文件路径进 missing | `readSlot` 对 file + attach 直接进 attach；用例覆盖 |
 | `verbatimRefs` 只增不减 | `recordNeedsBuild` 用本次 needs 全集覆盖（没有就删键）；e2e 用例：去掉 verbatim 重渲后键消失 |
 
+| 导出渲染器接线 | 新增 `canvas_export_report`：把 report 数据渲染成自包含 HTML 写 `page.file`；`canvas_apply` 写 page 前跑 `validateReport`（errors 转 warnings） |
+| 提示词单一真相源 | 编辑器初值 `params.prompt ?? 旧提示词库合并值`；`nodeCard` 透传 prompt；媒体详情不再重复显示只读提示词块 |
+| deps 成环 | `applyNodeDeps` 加边前 DFS 检测，命中环 → 400 + 环路径；no-op 语义保留 |
+| matrix 对齐 | 画布渲染补齐 `tier`/`note` 列，与导出一致（preview 断言列数=4） |
+
 **未修（已知问题，按优先级）**：
 
-1. 导出渲染器 `renderReportHtml` / `validateReport` 生产零调用，导出 HTML 仍由各 skill 自己拼。
-2. 详情提示词双真相源：显示走旧提示词库、编辑器写 `params.prompt`。
-3. deps 允许成环；graph 对环当健康、失效不传导。
-4. 画布/导出两渲染器的 matrix 列不一致（导出多 tier/note 列）。
-5. 无 ctxId 写字段仍会把 `authoredWith` 置 null（硬失效由 build.inputs 兜底，但软提示会消失）。
+1. `/canvas/node` 通用写路径仍未走 commit（P3 完整收敛未做完；其它 40+ 写路径已随 `saveProject` 参与 rev）。
+2. 无 ctxId 写字段仍会把 `authoredWith` 置 null（硬失效由 `build.inputs` 兜底，但软提示会消失）。

@@ -1287,3 +1287,4 @@ table.node-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .view-ref-num { color: var(--muted); }
 .detail-overview { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .detail-overview-chip { font-size: 11px; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 2px 9px; background: var(--panel); }
+.prompt-editor-label { font-size: 11px; color: var(--muted); margin-bottom: 4px; }

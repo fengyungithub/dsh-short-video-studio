@@ -202,6 +202,14 @@ console.log('# 10 真并发：同一 expectedRev 只能一个成功')
   ok(titles.includes('并发 A') || titles.includes('并发 B'), '成功的那次写入在盘上', JSON.stringify(titles))
 }
 
+console.log('# 11 deps 成环被拒')
+{
+  const r = await post('/canvas/commit', { op: 'deps', nodeId: 'a', add: ['c'] })
+  const body = await r.json()
+  ok(r.status === 400 && /成环/.test(String(body.error || '')), '加入会成环的依赖 → 400', JSON.stringify(body))
+  eq(readProject().nodes.find((n) => n.id === 'a').params?.dependsOn ?? [], [], '被拒后未写入')
+}
+
 } finally {
   await new Promise((r) => server.close(r))
 }

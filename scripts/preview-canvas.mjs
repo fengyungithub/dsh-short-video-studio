@@ -122,6 +122,7 @@ const PROJECT = {
             { id: 'beat-cover', label: '爽点覆盖', ok: true, detail: '4/4' },
             { id: 'scene-cap', label: '主场景上限', ok: false, detail: '4 个' },
           ] },
+          { type: 'matrix', title: '调度矩阵', columns: ['EP01'], rows: [{ label: '沈知微', tier: '主角', cells: [1], note: '合计 1' }] },
           { type: 'doc', title: '改编核心', paragraphs: ['一只想当宇航员的小狐狸。'] },
         ],
       } } },
@@ -882,23 +883,26 @@ try {
         blocks: byType('.report-block'),
         metrics: byType('.report-metric'),
         tables: byType('.report-table'),
-        rows: byType('.report-table tbody tr'),
+        rows: byType('.report-table:not(.report-matrix) tbody tr'),
         timelineMarks: byType('.report-timeline .mark'),
         gates: byType('.report-gate'),
         badGates: byType('.report-gate .bad'),
         docParas: byType('.report-doc p'),
         iframe: byType('.report-embed iframe'),
         overview: [...(card ? card.closest('.detail-scroll') : document).querySelectorAll('.detail-overview-chip')].map((x) => x.textContent),
+        matrixCols: (card ? card.closest('.detail-scroll') : document).querySelectorAll('.report-matrix thead th').length,
+        matrixText: (card ? card.closest('.detail-scroll') : document).querySelector('.report-matrix')?.textContent || '',
       }
     })
     await closeDetail(p)
-    ok('报告节点渲染 report 区块（不是 iframe）', reportInfo.blocks === 5 && reportInfo.iframe === 0, JSON.stringify(reportInfo))
+    ok('报告节点渲染 report 区块（不是 iframe）', reportInfo.blocks === 6 && reportInfo.iframe === 0, JSON.stringify(reportInfo))
     ok('报告 KPI 渲染 3 张卡', reportInfo.metrics === 3, `实际 ${reportInfo.metrics}`)
     ok('报告表格有 2 行数据', reportInfo.rows === 2, JSON.stringify(reportInfo))
     ok('报告时间轴画出 2 个 mark', reportInfo.timelineMarks === 2, `实际 ${reportInfo.timelineMarks}`)
     ok('报告门渲染 2 条（含 1 条失败）', reportInfo.gates === 2 && reportInfo.badGates === 1, JSON.stringify(reportInfo))
     ok('报告正文段落来自数据', reportInfo.docParas === 1, JSON.stringify(reportInfo))
-    ok('报告概览条显示区块/门/导出', reportInfo.overview.some((x) => x.includes('5 区块')) && reportInfo.overview.some((x) => x.includes('2 个门') && x.includes('1 未过')), JSON.stringify(reportInfo.overview))
+    ok('matrix 两渲染器列对齐（name/tier/cells/note）', reportInfo.matrixCols === 4 && /主角/.test(reportInfo.matrixText) && /合计 1/.test(reportInfo.matrixText), JSON.stringify({ cols: reportInfo.matrixCols, text: reportInfo.matrixText.slice(0, 120) }))
+    ok('报告概览条显示区块/门/导出', reportInfo.overview.some((x) => x.includes('6 区块')) && reportInfo.overview.some((x) => x.includes('2 个门') && x.includes('1 未过')), JSON.stringify(reportInfo.overview))
 
     // 记录卡（kind=record，form 是编辑态）：默认预览；点编辑才出控件；保存批量提交
     const fieldPosts = []
@@ -1198,11 +1202,12 @@ console.log('\n[卡片视图]')
   // 8) 详情：单份提示词 + 全宽卡片
   await openDetail(p, 'n-shot')
   ok('详情里是原来那种全宽卡片', await p.evaluate(() => Boolean(document.querySelector('.detail-dialog .node'))))
-  eq('详情里有单份提示词块', await p.evaluate(() => Boolean(document.querySelector('.detail-dialog .detail-prompt'))), true)
-  ok('提示词取的是 quality 段',
-    await p.evaluate(() => /QUALITY-PROMPT/.test(document.querySelector('.detail-dialog .detail-prompt').textContent)))
-  ok('详情里提示词标注「不分档位」',
-    await p.evaluate(() => /不分档位/.test(document.querySelector('.detail-dialog .detail-prompt-label').textContent)))
+  eq('详情里有单份提示词编辑器', await p.evaluate(() => Boolean(document.querySelector('.detail-dialog .prompt-editor-text'))), true)
+  ok('编辑器初值取的是 quality 段（旧提示词库合并）',
+    await p.evaluate(() => /QUALITY-PROMPT/.test(document.querySelector('.detail-dialog .prompt-editor-text').value)),
+    await p.evaluate(() => JSON.stringify({ v: (document.querySelector('.detail-dialog .prompt-editor-text')||{}).value, has: !!document.querySelector('.detail-dialog .prompt-editor-text') })))
+  ok('编辑器标注「不分档位」',
+    await p.evaluate(() => /不分档位/.test(document.querySelector('.detail-dialog .prompt-editor-label').textContent)))
   ok('详情里带了动作按钮（AI 修改/入库）',
     await p.evaluate(() => {
       const btns = [...document.querySelectorAll('.detail-dialog .node-actions button')].map((b) => b.textContent.trim())
