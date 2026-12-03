@@ -96,6 +96,8 @@ try {
   const refs = (kf.params?.build?.inputs || []).map((x) => x.ref)
   ok(refs.includes('dataset:outline#episodes[0].hook'), 'build.inputs 含文本输入（数据集）', JSON.stringify(refs))
   ok(refs.includes('node:cast#field:persona.appearance'), 'build.inputs 含节点字段输入', JSON.stringify(refs))
+  const faceInput = (kf.params?.build?.inputs || []).find((x) => x.ref === 'node:cast#field:persona.appearance')
+  ok(/^sha256:/.test(faceInput?.sha || ''), '嵌套字段指纹非空（#field:persona.appearance）', JSON.stringify(faceInput))
   ok((kf.params?.verbatimRefs || []).includes('dataset:outline#episodes[0].line'), '逐字槽记进 verbatimRefs', JSON.stringify(kf.params?.verbatimRefs))
   const submitted = JSON.stringify(prompts[0] || {})
   ok(submitted.includes('雨夜渡口') || submitted.includes('鹅蛋脸'), '提交的 graph 里带解析后的提示词', submitted.slice(0, 200))

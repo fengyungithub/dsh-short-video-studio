@@ -147,6 +147,20 @@ export function planMigration(project, root) {
       if (m && byId.has(m[1])) referenced.add(m[1])
     }
   }
+  // 批准账本 / mediaRecords / refMedia 指向的节点也不能归档（否则账本与卡片引用悬空）。
+  for (const id of (Array.isArray(project?.approvals?.assets?.nodeIds) ? project.approvals.assets.nodeIds : [])) {
+    if (byId.has(String(id))) referenced.add(String(id))
+  }
+  for (const n of nodes) {
+    const mr = n.params?.mediaRecords
+    if (mr && typeof mr === 'object') for (const id of Object.values(mr)) if (byId.has(String(id))) referenced.add(String(id))
+    const fields = Array.isArray(n.params?.fields) ? n.params.fields : []
+    for (const f of fields) {
+      if (String(f?.type) !== 'refMedia') continue
+      const v = n.params?.values?.[f.key]
+      if (byId.has(String(v))) referenced.add(String(v))
+    }
+  }
 
   // 重复产物：同 media 的媒体节点只留一个 owner，其余标 deprecated。
   const groups = new Map()
@@ -160,7 +174,10 @@ export function planMigration(project, root) {
   for (const [media, list] of groups) {
     if (list.length < 2) continue
     // 保留：auxiliary owner 记录（批准账本认它）优先；否则最早创建的那个。
-    const keep = list.find((n) => n.params?.auxiliary === true)
+    const keep = list.find((n) => n.params?.auxKind === 'owner-media' && referenced.has(n.id))
+      || list.find((n) => n.params?.auxKind === 'owner-media')
+      || list.find((n) => referenced.has(n.id))
+      || list.find((n) => n.params?.auxiliary === true)
       || [...list].sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0))[0]
     const drop = list.filter((n) => n !== keep && !referenced.has(n.id) && n.params?.deprecated !== true)
     if (!drop.length) continue

@@ -33,6 +33,7 @@ w('kf.png', '89504e470d0a1a0aBBBB')
 w('dup.png', '89504e470d0a1a0aCCCC')
 w('done.png', '89504e470d0a1a0aDDDD')
 w('art.png', '89504e470d0a1a0aEEEE')
+w('owner.png', '89504e470d0a1a0aFFFF')
 
 const projectPath = join(ws, 'canvas', 's1', 'project.json')
 let planStats = null
@@ -40,6 +41,7 @@ let planDuplicates = null
 const project = {
   schemaVersion: 1,
   settings: { rev: 4 },
+  approvals: { assets: { nodeIds: ['owner1'] } },
   nodes: [
     { id: 'g', kind: 'entity', title: '宝钗 参考图集', createdAt: 1, updatedAt: 1, params: { meta: { assetType: 'character-refs', character: '宝钗' }, values: { views: [{ view: 'front-full', file: 'media/front.png', current: 9 }] } } },
     { id: 'x', kind: 'image', title: '图 X', media: 'media/dup.png', createdAt: 2, updatedAt: 2, params: {} },
@@ -50,6 +52,9 @@ const project = {
     { id: 'art1', kind: 'image', title: '场景图产物', media: 'media/art.png', createdAt: 7, updatedAt: 7, params: {} },
     { id: 'card', kind: 'entity', title: '场景卡', createdAt: 8, updatedAt: 8, params: { fields: [{ key: 'image', type: 'refMedia' }], values: { image: 'media/art.png' } } },
     { id: 'card2', kind: 'entity', title: '坏引用卡', createdAt: 9, updatedAt: 9, params: { fields: [{ key: 'image', type: 'refMedia' }], values: { image: 'media/nope.png' } } },
+    { id: 'card3', kind: 'entity', title: '带 owner 的卡', createdAt: 10, updatedAt: 10, params: { mediaRecords: { image: 'owner1' }, values: {} } },
+    { id: 'render2', kind: 'image', title: '渲染临时节点', media: 'media/owner.png', createdAt: 11, updatedAt: 11, params: { auxiliary: true, auxKind: 'asset-writeback' } },
+    { id: 'owner1', kind: 'image', title: 'owner 记录', media: 'media/owner.png', createdAt: 12, updatedAt: 12, params: { auxiliary: true, auxKind: 'owner-media' } },
   ],
 }
 writeFileSync(projectPath, JSON.stringify(project, null, 2))
@@ -84,9 +89,9 @@ console.log('# 3 重复产物：保留 owner，其余归档（不删）')
   const duplicates = planDuplicates
   const g = duplicates.find((d) => String(d.media).endsWith('dup.png'))
   ok(Boolean(g), 'dup.png 被发现为重复组', JSON.stringify(duplicates))
-  eq(g.keep, 'dup2', '保留 auxiliary owner')
-  eq(g.archived.map((x) => x.id), ['dup1'], '其余归档')
-  eq(planStats.archivedNodes, 1, '归档计数')
+  eq(g.keep, 'x', '保留被引用的产物（x 被 kf 引用）')
+  eq(g.archived.map((x) => x.id), ['dup1', 'dup2'], '其余归档')
+  eq(planStats.archivedNodes, 3, '归档计数（dup1/dup2/render2）')
   const dup1 = project.nodes.find((n) => n.id === 'dup1')
   eq(dup1.params.deprecated, true, 'deprecated 标记写入内存对象')
   ok(project.nodes.some((n) => n.id === 'dup1'), '节点还在（不硬删）')
@@ -104,6 +109,10 @@ console.log('# 4 apply：原子写回')
   eq(after.nodes.find((n) => n.id === 'card2').params.values.image, 'media/nope.png', '找不到产物时保留原值')
   eq(planStats.refMediaConverted, 1, 'refMedia 转换计数')
   eq(planStats.refMediaUnresolved, 1, 'refMedia 不可解析计数')
+  const ownerGroup = planDuplicates.find((d) => String(d.media).endsWith('owner.png'))
+  ok(Boolean(ownerGroup), 'owner.png 被视为重复组', JSON.stringify(planDuplicates))
+  eq(ownerGroup.keep, 'owner1', '保留被 mediaRecords/批准账本引用的 owner 记录')
+  eq(ownerGroup.archived.map((x) => x.id), ['render2'], '只归档未被引用的渲染节点')
 }
 
 console.log(`\n${failed ? '✗ 失败 ' + failed + ' 项' : '全部通过'}：${passed} 项`)

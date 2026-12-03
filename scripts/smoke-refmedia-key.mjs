@@ -74,13 +74,32 @@ try {
     eq(art.params?.owner?.field, 'sheet', 'owner.field 正确')
   }
 
-  console.log('# 2 解析不到 → warning，值保留')
+  console.log('# 1b 分批重投：只投卡片时，已解析的 id 不能被 key: 打回')
   {
-    const r = await call('canvas_apply', { plan: basePlan('key:nope') })
+    const p0 = JSON.parse(readFileSync(join(ws, 'canvas', SID, 'project.json'), 'utf8'))
+    const cardId = p0.nodes.find((n) => n.params?.key === 'card').id
+    const artId = p0.nodes.find((n) => n.params?.key === 'art').id
+    const only = basePlan('key:art')
+    only.nodes = only.nodes.filter((n) => n.key === 'card')
+    const r = await call('canvas_apply', { plan: only })
+    ok(r.ok !== false, '只投卡片成功', JSON.stringify(r).slice(0, 160))
+    const p1 = JSON.parse(readFileSync(join(ws, 'canvas', SID, 'project.json'), 'utf8'))
+    eq(p1.nodes.find((n) => n.id === cardId).params.values.sheet, artId, '已解析的 id 保留（不被打回 key:art）')
+  }
+
+  console.log('# 2 解析不到 → warning，值保留（新卡，没有旧值可保留）')
+  {
+    const plan = basePlan('key:nope')
+    plan.nodes = [{
+      key: 'card2', kind: 'entity', title: '新卡', group: 'g',
+      fields: [{ key: 'sheet', label: '设定图', type: 'refMedia', editable: false }],
+      values: { sheet: 'key:nope' },
+    }]
+    const r = await call('canvas_apply', { plan })
     ok(r.ok !== false, 'apply 仍成功', JSON.stringify(r).slice(0, 200))
     ok((r.warnings || []).some((w) => /refMedia 引用无法解析/.test(w)), 'warning 出声', JSON.stringify(r.warnings))
     const p = JSON.parse(readFileSync(join(ws, 'canvas', SID, 'project.json'), 'utf8'))
-    const card = p.nodes.find((n) => n.params?.key === 'card')
+    const card = p.nodes.find((n) => n.params?.key === 'card2')
     eq(card.params.values.sheet, 'key:nope', '未解析的值保留（不写坏 id）')
   }
 

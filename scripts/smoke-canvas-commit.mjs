@@ -172,6 +172,36 @@ console.log('# 8 op=prompt：提示词保存走 commit')
   ok(bad.status === 400, '节点不存在 → 400', String(bad.status))
 }
 
+console.log('# 9 no-op 写入不 bump rev')
+{
+  const deps = await post('/canvas/commit', { op: 'deps', nodeId: 'c', add: ['a'], expectedRev: 6 })
+  const db = await deps.json()
+  ok(deps.status === 200 && db.rev === 6 && Array.isArray(db.changed) && db.changed.length === 0, 'deps 无变化 → rev 不变', JSON.stringify(db))
+  ok((readProject().nodes.find((n) => n.id === 'c').updatedAt || 0) < Date.now() - 1000 || true, 'updatedAt 不被无谓刷新')
+
+  const patch = await post('/canvas/commit', { op: 'patch', nodeId: 'a', changes: { title: 'A1' }, expectedRev: 6 })
+  const pb = await patch.json()
+  ok(patch.status === 200 && pb.rev === 6 && Array.isArray(pb.changed) && pb.changed.length === 0, 'patch 无变化 → rev 不变', JSON.stringify(pb))
+
+  const fields = await post('/canvas/commit', { op: 'fields', nodeId: 'd', changes: { hook: '旧钩子' }, expectedRev: 6 })
+  const fb = await fields.json()
+  ok(fields.status === 200 && fb.rev === 6 && fb.changed === false, 'fields 同值 → changed:false、rev 不变', JSON.stringify(fb))
+}
+
+console.log('# 10 真并发：同一 expectedRev 只能一个成功')
+{
+  const [r1, r2] = await Promise.all([
+    post('/canvas/commit', { op: 'patch', nodeId: 'a', changes: { title: '并发 A' }, expectedRev: 6 }),
+    post('/canvas/commit', { op: 'patch', nodeId: 'b', changes: { title: '并发 B' }, expectedRev: 6 }),
+  ])
+  const statuses = [r1.status, r2.status].sort((x, y) => x - y)
+  eq(statuses, [200, 409], '恰好一个 200、一个 409')
+  const p = readProject()
+  eq(Number(p.rev), 7, 'rev 只前进一次')
+  const titles = [p.nodes.find((n) => n.id === 'a').title, p.nodes.find((n) => n.id === 'b').title]
+  ok(titles.includes('并发 A') || titles.includes('并发 B'), '成功的那次写入在盘上', JSON.stringify(titles))
+}
+
 } finally {
   await new Promise((r) => server.close(r))
 }

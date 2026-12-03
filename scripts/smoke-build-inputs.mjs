@@ -137,6 +137,30 @@ console.log('# 6 图：边来自 build.inputs')
   eq(toC.map((e) => e.from).sort(), ['g', 's'], '上游是 g 与 s')
 }
 
+console.log('# 6b 有 build 时仍保留 dependsOn/sources 边；空 build 回退 legacy 失效')
+{
+  const n = [
+    { id: 'seg', kind: 'entity', title: 'seg', params: {} },
+    { id: 'src', kind: 'image', title: 'src', media: 'media/a.png', updatedAt: 500, params: {} },
+    { id: 'clip', kind: 'video', title: 'clip', media: 'media/c.mp4', params: {
+      dependsOn: ['seg'], sources: ['src'],
+      build: { v: 1, inputs: [{ role: 'ref', ref: 'node:g', sha: 'sha256:x' }], configRev: 0 },
+    } },
+    { id: 'g', kind: 'image', title: 'g', media: 'media/a.png', updatedAt: 1, params: {} },
+  ]
+  const edges = deriveEdges(n)
+  ok(edges.some((e) => e.from === 'seg' && e.to === 'clip' && e.kind === 'declared'), 'build 存在时 dependsOn 边仍在', JSON.stringify(edges))
+  ok(edges.some((e) => e.from === 'src' && e.to === 'clip' && e.kind === 'concat'), 'build 存在时 sources 边仍在')
+
+  // 空 build 不应关掉 upstream-replaced（拼接节点 build.inputs 为空）
+  const p2 = { nodes: [
+    { id: 'a', kind: 'image', title: 'a', media: 'media/a.png', updatedAt: 500, params: {} },
+    { id: 'b', kind: 'video', title: 'b', media: 'media/c.mp4', params: { sources: ['a'], builtAt: 100, build: { v: 1, inputs: [], configRev: 0 } } },
+  ] }
+  const g2 = analyzeProject(p2, { shaOf: (ref) => inputSha(ref, { project: p2, root: ws }) })
+  ok(g2.nodes.get('b').status === 'stale', '空 build 回退 legacy：上游换了仍判 stale', JSON.stringify(g2.nodes.get('b')))
+}
+
 console.log('# 7 buildRecordFor 记录输出与配置版本')
 {
   const c = project.nodes.find((n) => n.id === 'c')

@@ -1196,6 +1196,36 @@ import { markdownToHtml } from './markdown.js'
    * 报告块渲染器（P2）：画布侧消费 report.blocks，与 lib/report-render.js 的导出渲染器
    * 吃同一份数据。未知类型降级成段落，不中断整张报告。
    */
+  const REPORT_BLOCK_TYPES = new Set(['metrics', 'table', 'timeline', 'matrix', 'gallery', 'gates', 'doc'])
+
+  /** 报告数据的客户端归一：坏块降级成 doc，未知类型把原始数据打出来（与 lib/report-render 对齐）。 */
+  function normalizeClientReport(report) {
+    const blocks = Array.isArray(report?.blocks) ? report.blocks : []
+    return {
+      title: String(report?.title || '报告'),
+      blocks: blocks.map((b, i) => {
+        if (!b || typeof b !== 'object' || Array.isArray(b)) {
+          return { type: 'doc', title: `区块 ${i + 1}（数据损坏）`, paragraphs: [JSON.stringify(b)] }
+        }
+        const t = String(b.type || '')
+        if (!REPORT_BLOCK_TYPES.has(t)) {
+          return { type: 'doc', title: b.title || `区块 ${i + 1}（未知类型 ${t || '?'}）`, paragraphs: [JSON.stringify(b.data ?? b, null, 2)], downgradedFrom: t }
+        }
+        return b
+      }),
+    }
+  }
+
+  /** 节点上的报告数据：兼容 page.report / report.report / report.blocks 三种存量形状。 */
+  function reportOfNode(node) {
+    const a = node.params?.page?.report
+    const b = node.params?.report?.report
+    if (Array.isArray(a?.blocks)) return a
+    if (Array.isArray(b?.blocks)) return b
+    if (Array.isArray(node.params?.report?.blocks)) return node.params.report
+    return null
+  }
+
   function renderReportBlock(block) {
     const wrap = document.createElement('section')
     wrap.className = 'report-block'
@@ -1209,7 +1239,7 @@ import { markdownToHtml } from './markdown.js'
     if (type === 'metrics') {
       const grid = document.createElement('div')
       grid.className = 'report-metrics'
-      for (const it of block.items || []) {
+      for (const it of (Array.isArray(block.items) ? block.items : [])) {
         const c = document.createElement('div')
         c.className = 'report-metric' + (it.accent ? ' accent' : '')
         const l = document.createElement('div'); l.className = 'l'; l.textContent = it.label || ''
@@ -1303,7 +1333,7 @@ import { markdownToHtml } from './markdown.js'
     } else if (type === 'gallery') {
       const grid = document.createElement('div')
       grid.className = 'report-gallery'
-      for (const it of block.items || []) {
+      for (const it of (Array.isArray(block.items) ? block.items : [])) {
         const fig = document.createElement('figure')
         const img = document.createElement('img'); img.src = mediaUrl(it.src); img.alt = it.label || ''; img.loading = 'lazy'
         const cap = document.createElement('figcaption'); cap.textContent = (it.label || '') + (it.note ? ' · ' + it.note : '')
@@ -1327,7 +1357,17 @@ import { markdownToHtml } from './markdown.js'
   function appendReportBlocks(host, report) {
     const wrap = document.createElement('div')
     wrap.className = 'report-blocks'
-    for (const b of Array.isArray(report?.blocks) ? report.blocks : []) wrap.appendChild(renderReportBlock(b))
+    for (const b of normalizeClientReport(report).blocks) {
+      try {
+        wrap.appendChild(renderReportBlock(b))
+      } catch (e) {
+        // 单个坏块不能拖垮整张报告，更不能拖垮整个画布。
+        const err = document.createElement('div')
+        err.className = 'report-block report-block-error'
+        err.textContent = `区块渲染失败：${e?.message || String(e)}`
+        wrap.appendChild(err)
+      }
+    }
     host.appendChild(wrap)
   }
 
@@ -2974,14 +3014,16 @@ import { markdownToHtml } from './markdown.js'
       return wrap
     }
     if (node.kind === 'page' || (node.params && (node.params.page || node.params.report))) {
-      const rep = (node.params?.page || node.params?.report)?.report
-      if (Array.isArray(rep?.blocks) && rep.blocks.length) {
+      const rep = reportOfNode(node)
+      if (rep && normalizeClientReport(rep).blocks.length) {
         // P2：报告节点显示数据摘要（KPI 前 3 项），不再只显示文件名。
         const pre = document.createElement('div')
         pre.className = 'text-preview report-preview'
-        const metrics = rep.blocks.find((b) => b.type === 'metrics')
-        pre.textContent = metrics
-          ? metrics.items.slice(0, 3).map((i) => `${i.label} ${i.value}`).join(' · ')
+        const blocks = normalizeClientReport(rep).blocks
+        const metrics = blocks.find((b) => b.type === 'metrics')
+        const items = Array.isArray(metrics?.items) ? metrics.items : []
+        pre.textContent = items.length
+          ? items.slice(0, 3).map((i) => `${i.label} ${i.value}`).join(' · ')
           : String(rep.title || '报告（视图）')
         return pre
       }
@@ -3180,8 +3222,7 @@ import { markdownToHtml } from './markdown.js'
 
   /** 详情页的类型分发（P2）：report / segment / gallery / media / text / entity。 */
   function detailKindOf(node) {
-    const embed = node.params?.page || node.params?.report
-    if (Array.isArray(embed?.report?.blocks) && embed.report.blocks.length) return 'report'
+    if (reportOfNode(node)) return 'report'
     if (node.params?.layout === 'segment' || Array.isArray(node.params?.data?.cuts) || Array.isArray(node.params?.values?.cuts)) return 'segment'
     if (Array.isArray(node.params?.values?.views) && node.params.values.views.length) return 'gallery'
     if (node.kind === 'image' || node.kind === 'video' || node.kind === 'audio') return 'media'
@@ -3195,12 +3236,12 @@ import { markdownToHtml } from './markdown.js'
     const chips = []
     if (kind === 'report') {
       const embed = node.params?.page || node.params?.report || {}
-      const blocks = Array.isArray(embed.report?.blocks) ? embed.report.blocks : []
-      const gates = blocks.find((b) => b.type === 'gates')
+      const blocks = normalizeClientReport(reportOfNode(node) || {}).blocks
+      const gates = blocks.find((b) => b.type === 'gates' && Array.isArray(b.items))
       chips.push(`${blocks.length} 区块`)
       if (gates) {
-        const failed = (gates.items || []).filter((g) => !g.ok).length
-        chips.push(`${(gates.items || []).length} 个门${failed ? ` · ${failed} 未过` : ''}`)
+        const failed = gates.items.filter((g) => !g.ok).length
+        chips.push(`${gates.items.length} 个门${failed ? ` · ${failed} 未过` : ''}`)
       }
       chips.push(embed.file ? '有导出 HTML' : '无导出 HTML')
     } else if (kind === 'segment') {
@@ -3457,12 +3498,13 @@ import { markdownToHtml } from './markdown.js'
     // 嵌入页面（kind=page，新；kind=report 为旧名）：HTML 直接 iframe 进画布。
     // 报告里的交互（staging 的拖拽）照常可用；导出通过 postMessage 回父窗，由画布侧接收并回写。
     const embed = node.params?.page || node.params?.report
-    const hasReport = Array.isArray(embed?.report?.blocks) && embed.report.blocks.length > 0
+    const reportData = reportOfNode(node)
+    const hasReport = Boolean(reportData)
     const isPage = !isForm && !isText && Boolean(embed?.file || hasReport)
     if (isPage) {
       if (hasReport) {
         // P2：报告是数据 → 画布直接渲染；HTML 降级成「导出物」，不再占主视图。
-        appendReportBlocks(body, embed.report)
+        appendReportBlocks(body, reportData)
         if (embed?.file) {
           const a = document.createElement('a')
           a.className = 'btn report-export'

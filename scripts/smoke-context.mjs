@@ -98,6 +98,14 @@ console.log('# 3 canvas_context + fields(ctxId)')
     datasets: { outline: { jsonPath: 'ds.json', rev: 1 } },
     nodes: [
       {
+        id: 'other', kind: 'entity', title: '另一张卡', order: 2, createdAt: 1, updatedAt: 1,
+        params: {
+          source: { dataset: 'outline', path: 'episodes[0]' },
+          fields: [{ key: 'hook', label: '钩子', type: 'text', path: 'hook', editable: true }],
+          values: { hook: '雨夜渡口' },
+        },
+      },
+      {
         id: 'cast', kind: 'entity', title: '沈知微', order: 1, createdAt: 1, updatedAt: 1,
         params: {
           source: { dataset: 'outline', path: 'episodes[0]' },
@@ -136,6 +144,9 @@ console.log('# 3 canvas_context + fields(ctxId)')
 
   const bad = await post('/canvas/node/cast/fields', { changes: { hook: '新钩子' }, ctxId: 'ctx_nope' })
   ok(bad.status === 400, '未知 ctxId → 400', String(bad.status))
+
+  const wrong = await post('/canvas/node/other/fields', { changes: { hook: '盗用上下文' }, ctxId: out.ctxId })
+  ok(wrong.status === 400, 'ctxId 属于别的节点 → 400', String(wrong.status))
 
   const good = await post('/canvas/node/cast/fields', { changes: { hook: '新钩子' }, ctxId: out.ctxId })
   const gb = await good.json()
@@ -187,6 +198,14 @@ console.log('# 5 生成路径（档 3）：needs → prompt/refs，合并 build.
   )
   eq(merged.find((x) => x.ref === 'node:a').sha, 'new', '同 ref 新值覆盖')
   eq(merged.length, 2, '不同 ref 保留')
+}
+
+console.log('# 5b 生成路径不按 400 字默认截断')
+{
+  const long = '长'.repeat(1000)
+  const p3 = { nodes: [{ id: 'big', kind: 'text', title: 'big', params: { values: {} }, content: long }], datasets: {} }
+  const gen = generationInput({ id: 'g', params: { needs: { template: '{{body}}', slots: [{ role: 'body', ref: 'node:big' }] } } }, { project: p3, root: ws })
+  ok(gen.prompt.length > 900, '长内容完整进 prompt（不被 400 字截断）', String(gen.prompt.length))
 }
 
 console.log('# 6 verbatim：逐字槽一变就升硬失效，缺失则不能生成')

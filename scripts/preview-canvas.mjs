@@ -126,6 +126,16 @@ const PROJECT = {
         ],
       } } },
     },
+    {
+      // 坏报告：null block + 缺 items 的 metrics —— 不能把整个画布拖成「加载失败」。
+      id: 'n-report-bad', kind: 'page', title: '坏报告', group: '大纲', status: 'ready', order: 14,
+      params: { page: { height: 500, report: { version: 1, title: '坏报告', blocks: [null, { type: 'metrics', title: '坏 KPI' }] } } },
+    },
+    {
+      // 未知 block：画布要降级显示原始数据（与导出渲染器一致），不能空白。
+      id: 'n-report-unknown', kind: 'page', title: '未知块报告', group: '大纲', status: 'ready', order: 15,
+      params: { page: { height: 400, report: { version: 1, title: '未知块', blocks: [{ type: 'chart', title: '怪块', data: { a: 1 } }] } } },
+    },
     { id: 'n-frame', kind: 'image', title: 'S01 检查帧', group: 'ungrouped', status: 'ready', order: 6, media: 'demo/frame.png', params: { capability: 'image.from_video' } },
     {
       id: 'n-gallery', kind: 'image', title: '角色参考图集', group: '角色', status: 'ready', order: 12, media: 'demo/scene.png',
@@ -843,6 +853,24 @@ try {
     ok('被引用的视图显示 1 个节点', viewRefs.some((v) => v.name === 'front-full' && v.num.includes('1 个节点')), JSON.stringify(viewRefs))
     ok('没人用的视图显示「未被引用」', viewRefs.some((v) => v.name === 'face-front' && v.none), JSON.stringify(viewRefs))
     ok('图集概览显示视图数/引用数', galleryOverview.some((x) => x.includes('2 视图')) && galleryOverview.some((x) => x.includes('1 处引用')), JSON.stringify(galleryOverview))
+
+    // 坏报告：单个坏块不能拖垮画布/详情
+    await openDetail(p, 'n-report-bad')
+    const badInfo = await p.evaluate(() => {
+      return {
+        blocks: document.querySelectorAll('.detail-dialog .report-block').length,
+        text: (document.querySelector('.detail-dialog .report-blocks') || {}).textContent || '',
+        loadFailed: /加载失败/.test(document.body.textContent || ''),
+      }
+    })
+    await closeDetail(p)
+    ok('坏报告不拖垮画布（没有「加载失败」）', !badInfo.loadFailed, JSON.stringify(badInfo).slice(0, 200))
+    ok('坏块降级成可见错误/数据，而不是抛错', badInfo.blocks === 2 && /数据损坏/.test(badInfo.text), JSON.stringify(badInfo).slice(0, 300))
+
+    await openDetail(p, 'n-report-unknown')
+    const unknownInfo = await p.evaluate(() => (document.querySelector('.detail-dialog .report-blocks') || {}).textContent || '')
+    await closeDetail(p)
+    ok('未知 block 显示原始数据（与导出渲染器一致）', /"a": 1/.test(unknownInfo) && /怪块/.test(unknownInfo), JSON.stringify(unknownInfo).slice(0, 200))
 
     // P2：报告节点 —— 画布消费 report.blocks（不是 iframe）
     await openDetail(p, 'n-report')

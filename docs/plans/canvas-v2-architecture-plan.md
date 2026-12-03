@@ -490,3 +490,34 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 2. 已 `deprecated` 的节点不再计入归档，第二次运行不会重复报「将归档 4 个」。
 
 **真实执行顺序**：先重跑各 skill 的 plan（字段类型换成 `refMedia`）→ 再 `migrate --apply`。迁移可以跑两次（第二次是空操作），所以顺序反了也能补。
+
+### 独立代码审计 · 2026-12-03
+
+三路只读审查（store/writeback、context/graph/refMedia、report/studio UI），各自跑单点测试、给出文件:行号与复现。共 30 条发现。
+
+**本轮已修**（均有回归用例）：
+
+| 问题 | 修法 |
+|---|---|
+| commit 并发双 200 + 静默丢写 | `withProjectLock`：load→校验→变更→save 整体串行；`/fields`、`/deps` 一并加锁；真并发测试断言「一个 200、一个 409、rev 只 +1」 |
+| 分批重投把已解析的 refMedia id 打回 `key:` | `mergePlanValues`：plan 值是 `key:` 且画布已有具体 id → 保留画布值；新增分批重投用例 |
+| 迁移重复归档误伤批准账本 / `mediaRecords` 指向的 owner | `referenced` 并入 approvals / mediaRecords / refMedia 值；keep 优先 `owner-media` → 被引用 → auxiliary；用例覆盖 |
+| 有 `build.inputs` 就丢 `dependsOn`/`sources`/`ref_owners` 边 | 只跳过 recipe 类键，其余照旧派生；用例断言 build + declared/concat 并存 |
+| 空 `build.inputs` 关掉 legacy `upstream-replaced` | 空输入时回退时间戳启发式；用例覆盖 |
+| 嵌套 `#field:persona.appearance` 指纹恒 null | `inputSha` 改用 `getPath`（与 `readSlot` 同源）；e2e 断言 sha 非空 |
+| 生成路径默认把每个槽截到 400 字 | `generationInput` 的槽默认 `maxChars=Infinity`；用例断言长内容完整进 prompt |
+| `ctxId` 不绑定节点 | `writeNodeFields` 校验 `entry.nodeId`，不属于该节点直接 400；用例覆盖 |
+| 无变化的 deps/patch/fields 仍 bump rev / 刷新 `updatedAt` | 无变化返回 `changed:false`，不 bump、不写数据集、不追加 audit；用例覆盖 |
+| 一个坏 report block 把整个画布拖成「加载失败」 | studio 客户端归一 + 单块 try/catch；坏块/未知块 fixture 断言画布仍可用、未知块显示原始数据 |
+
+**未修（已知问题，按优先级）**：
+
+1. `project.rev` 仍只有 commit/fields/deps 会 bump；其余 40+ 写路径（`/canvas/node`、apply、生成提交等）不 bump → 对它们 `expectedRev` 是假保证。治本要把 bump 移进 `saveProject`。
+2. dataset 已写、`saveProject` 失败 → 半写（dataset 新、base 旧），下次写会跳过冲突检查。需要回滚或小事务。
+3. 迁移只记 `ref_nodes`/`ref_owners`，首末帧 / 续接 / 提示词节点的边在迁移后消失；应按 `RECIPE_SLOTS` 全量写。
+4. `mode:'attach'` + 文件路径仍进 `missing`（`readSlot` 先按文本读失败）。
+5. `verbatimRefs` 只增不减；无 ctxId 写字段会清空 `authoredWith`，逐字硬失效可能时有时无。
+6. 导出渲染器 `renderReportHtml` / `validateReport` 生产零调用，导出 HTML 仍由各 skill 自己拼。
+7. 详情提示词双真相源：显示走旧提示词库、编辑器写 `params.prompt`。
+8. deps 允许成环；graph 对环当健康、失效不传导。
+9. 画布/导出两渲染器的 matrix 列不一致（导出多 tier/note 列）。
