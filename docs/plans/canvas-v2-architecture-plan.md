@@ -428,6 +428,7 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 | store 语义 | 新增 `lib/store.js`：`projectRev/bumpRev/revConflict`、`applyNodePatch`（title/group/status/content/media）、`applyNodeDeps`（只改软边）、`commitInMemory`（op=patch/deps） |
 | 统一入口 | 新增 `POST /api/canvas/commit`：`expectedRev` 严格比对，冲突 409 且不落盘；成功 `rev+1`；返回 node/changed/dependsOn |
 | 老入口收敛 | `/canvas/node/:id/deps` 改为复用 `applyNodeDeps` 并 bump rev（响应仍带 `dependsOn`） |
-| 测试 | 新增 `smoke-canvas-commit`（21 项：patch/rev/409/不落盘/deps/错误输入/老入口/并发）；`npm run smoke` 全绿 |
+| fields 收敛 | 新增 `lib/writeback.js`（字段回写/冲突 409/ctxId→authoredWith/audit）；`/fields` 与 `commit(op=fields)` 共用；commit 带 `expectedRev` |
+| 测试 | `smoke-canvas-commit` 扩到 30 项（patch/rev/409/不落盘/deps/fields/错误输入/老入口/并发）；`smoke-canvas-fields` 19 项、`smoke-context` 30 项；`npm run smoke` 全绿 |
 
-**P3 剩余**：`fields` / `prompt` / `generate` 等通道迁到 commit；`values` 读时投影（`canvas_pull` 退役）；`lib/index.js` 拆 routes/store/gates。
+**P3 剩余**：`prompt` / `generate` 等通道迁到 commit；`values` 读时投影（`canvas_pull` 退役）；`lib/index.js` 拆 routes/store/gates。

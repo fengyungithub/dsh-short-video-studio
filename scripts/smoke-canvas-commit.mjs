@@ -29,12 +29,22 @@ const eq = (a, b, name) => ok(JSON.stringify(a) === JSON.stringify(b), name, `�
 const ws = mkdtempSync(join(tmpdir(), 'smoke-commit-'))
 const SID = 'k1'
 mkdirSync(join(ws, 'canvas', SID), { recursive: true })
+writeFileSync(join(ws, 'ds.json'), JSON.stringify({ episodes: [{ hook: '旧钩子' }] }, null, 2))
 const project = {
   schemaVersion: 1, sessionId: SID, settings: {}, approvals: {},
+  datasets: { outline: { jsonPath: 'ds.json', rev: 1 } },
   nodes: [
     { id: 'a', kind: 'image', title: '图 A', group: 'g', status: 'ready', order: 1, createdAt: 1, updatedAt: 1, params: {} },
     { id: 'b', kind: 'text', title: '文本 B', group: 'g', status: 'ready', content: '正文', order: 2, createdAt: 1, updatedAt: 1, params: {} },
     { id: 'c', kind: 'text', title: '文本 C', group: 'g', status: 'ready', content: '', order: 3, createdAt: 1, updatedAt: 1, params: {} },
+    {
+      id: 'd', kind: 'entity', title: '分集 D', group: 'g', status: 'ready', order: 4, createdAt: 1, updatedAt: 1,
+      params: {
+        source: { dataset: 'outline', path: 'episodes[0]' },
+        fields: [{ key: 'hook', label: '钩子', type: 'text', path: 'hook', editable: true }],
+        values: { hook: '旧钩子' },
+      },
+    },
   ],
 }
 writeFileSync(join(ws, 'canvas', SID, 'project.json'), JSON.stringify(project, null, 2))
@@ -50,12 +60,18 @@ apply({
   on: () => () => {},
   effect: (fn) => { const d = fn(); return typeof d === 'function' ? d : () => {} },
 })
-const server = createServer((req, res) => routes[0].handler(req, res))
+const server = createServer((req, res) => {
+  Promise.resolve(routes[0].handler(req, res)).catch((e) => {
+    console.error('[smoke-canvas-commit] handler error:', e?.stack || e)
+    try { res.writeHead(500, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: false, error: e?.message || String(e) })) } catch { /* 已断开 */ }
+  })
+})
 await new Promise((r) => server.listen(0, '127.0.0.1', r))
 const base = `http://127.0.0.1:${server.address().port}/dsh-short-video-studio`
 const html = await (await fetch(base + '/')).text()
 const token = (html.match(/__DSH_SVS_TOKEN__ = "([^"]+)"/) || [])[1]
-const headers = { 'content-type': 'application/json', 'x-dsh-svs-token': token }
+// 每个请求单独连接：避免未消费的 409 body 让 keep-alive 复用脏连接（测试端问题，不是产品）。
+const headers = { 'content-type': 'application/json', 'x-dsh-svs-token': token, connection: 'close' }
 const post = (path, body) => fetch(`${base}/api${path}?sessionId=${SID}&workspaceId=w`, { method: 'POST', headers, body: JSON.stringify(body) })
 
 try {
@@ -122,6 +138,27 @@ try {
     ok(second.status === 409, '第二个 409', String(second.status))
     eq(readProject().nodes.find((n) => n.id === 'a').title, 'A1', '最终是第一个的值')
   }
+console.log('# 7 op=fields：字段回写走同一套 writeback')
+{
+  const r = await post('/canvas/commit', { op: 'fields', nodeId: 'd', changes: { hook: '新钩子' }, expectedRev: 4 })
+  const body = await r.json()
+  ok(r.status === 200 && body.ok === true, '200 ok', JSON.stringify(body).slice(0, 200))
+  eq(body.rev, 5, 'rev = 5')
+  eq(body.changed, true, 'changed = true')
+  eq(JSON.parse(readFileSync(join(ws, 'ds.json'), 'utf8')).episodes[0].hook, '新钩子', '数据集已写回')
+  eq(readProject().nodes.find((n) => n.id === 'd').params.values.hook, '新钩子', '节点 values 已更新')
+
+  const stale = await post('/canvas/commit', { op: 'fields', nodeId: 'd', changes: { hook: '冲突值' }, expectedRev: 4 })
+  ok(stale.status === 409, '旧 expectedRev → 409', String(stale.status))
+  eq(JSON.parse(readFileSync(join(ws, 'ds.json'), 'utf8')).episodes[0].hook, '新钩子', '409 不写数据集')
+
+  const badCtx = await post('/canvas/commit', { op: 'fields', nodeId: 'd', changes: { hook: 'x' }, ctxId: 'ctx_nope', expectedRev: 5 })
+  ok(badCtx.status === 400, '未知 ctxId → 400', String(badCtx.status))
+
+  const okCtx = await post('/canvas/node/d/fields', { changes: { hook: '旧钩子' }, ctxId: '' })
+  ok(okCtx.status === 200, '老 /fields 入口仍可用', String(okCtx.status))
+}
+
 } finally {
   await new Promise((r) => server.close(r))
 }
