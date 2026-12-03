@@ -531,7 +531,8 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 | values 读时投影 | 新增 `lib/projection.js` + `GET /canvas?values=project`：非 dirty 字段按 `source.dataset/path` 从 JSON 重算，dirty 字段保留画布值；**只读、不落盘** |
 | 项目开关 | `settings.features.valuesProjection`（默认关）打开后默认读走投影；`?values=stored` 可强制读存量 |
 | 真实数据对账 | `session-ada3f5ad` 副本：53 个有 source 的节点 / 241 个字段，投影与存量 **0 差异**、0 dirty、0 错误——切默认读在它身上是 no-op |
-| 测试 | 新增 `smoke-values-projection`（13 项：重算/dirty/无 source/路由/不落盘/开关/强制存量） |
+| pull 收敛 | 投影模式下若没有 dirty 字段，`canvas_pull(apply:true)` 直接 no-op（不重写投影、不动 rev）；有 dirty 仍走原回写 |
+| 测试 | `smoke-values-projection` 扩到 15 项（开关/强制存量/pull no-op 不改 rev） |
 
 **未修（已知问题）**：
 

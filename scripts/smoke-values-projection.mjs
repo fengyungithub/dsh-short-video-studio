@@ -66,9 +66,10 @@ console.log('# 1 纯投影：非 dirty 重算、dirty 保留')
 console.log('# 2 路由：默认不变，?values=project 返回投影')
 {
   const routes = []
+  const tools = []
   apply({
     webServer: { register: (spec) => { routes.push(spec); return () => {} } },
-    tools: { register: () => () => {} },
+    tools: { register: (t) => { tools.push(t); return () => {} } },
     systemPrompt: { section: () => () => {} },
     workspaceRegistry: { get: () => ({ id: 'w', path: ws, sessionIds: [SID] }), list: () => [{ id: 'w', path: ws, sessionIds: [SID] }] },
     on: () => () => {},
@@ -97,6 +98,16 @@ console.log('# 2 路由：默认不变，?values=project 返回投影')
   eq(flagged.nodes.find((n) => n.id === 'd').params.values.hook, '新钩子', '开关打开 → 默认读走投影')
   const stored = await (await fetch(`${base}/api/canvas?values=stored&sessionId=${SID}&workspaceId=w`, { headers })).json()
   eq(stored.nodes.find((n) => n.id === 'd').params.values.hook, '旧钩子', '?values=stored 强制读存量')
+
+  // 投影模式下没有 dirty：canvas_pull(apply) 必须是 no-op
+  const p1 = JSON.parse(readFileSync(file, 'utf8'))
+  p1.nodes.find((n) => n.id === 'd').params.dirty = []
+  writeFileSync(file, JSON.stringify(p1, null, 2))
+  const T = Object.fromEntries(tools.map((t) => [t.name, t]))
+  const exec = { agent: { id: SID, session: { id: SID, meta: { cwd: ws } } } }
+  const pulled = await T.canvas_pull.execute({ sessionId: SID, workspaceId: 'w', apply: true }, exec)
+  ok(pulled.ok === true && pulled.changed === false && pulled.projection === true, '投影模式无 dirty → pull no-op', JSON.stringify(pulled))
+  eq(JSON.parse(readFileSync(file, 'utf8')).rev, p1.rev, 'pull no-op 不改 rev')
   await new Promise((r) => server.close(r))
 }
 
