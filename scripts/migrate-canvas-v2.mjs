@@ -77,7 +77,8 @@ export function planMigration(project, root) {
     if (!MEDIA_KINDS.has(node.kind)) continue
     const p = node.params || {}
     const existing = Array.isArray(p.build?.inputs) ? p.build.inputs : null
-    if (existing && existing.length) { actions.push({ nodeId: node.id, title: node.title, action: 'skip', reason: '已有 build.inputs' }); continue }
+    // 空输入的 build 也是「已迁移」（文生图产物没有上游输入），不再重写。
+    if (existing) { actions.push({ nodeId: node.id, title: node.title, action: 'skip', reason: '已有 build.inputs' }); continue }
     const refs = refsOf(node)
     const inputs = []
     const seen = new Set()
@@ -161,7 +162,7 @@ export function planMigration(project, root) {
     // 保留：auxiliary owner 记录（批准账本认它）优先；否则最早创建的那个。
     const keep = list.find((n) => n.params?.auxiliary === true)
       || [...list].sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0))[0]
-    const drop = list.filter((n) => n !== keep && !referenced.has(n.id))
+    const drop = list.filter((n) => n !== keep && !referenced.has(n.id) && n.params?.deprecated !== true)
     if (!drop.length) continue
     for (const n of drop) n.params = { ...(n.params || {}), deprecated: true, archivedBy: 'migrate-canvas-v2' }
     duplicates.push({ media, keep: keep.id, keepTitle: keep.title, archived: drop.map((n) => ({ id: n.id, title: n.title })) })

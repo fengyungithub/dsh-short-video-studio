@@ -36,6 +36,7 @@ w('art.png', '89504e470d0a1a0aEEEE')
 
 const projectPath = join(ws, 'canvas', 's1', 'project.json')
 let planStats = null
+let planDuplicates = null
 const project = {
   schemaVersion: 1,
   settings: { rev: 4 },
@@ -63,6 +64,7 @@ console.log('# 2 dry-run：归一引用，不写盘')
   const before = readFileSync(projectPath, 'utf8')
   const { actions, duplicates, stats } = planMigration(project, ws)
   planStats = stats
+  planDuplicates = duplicates
   ok(readFileSync(projectPath, 'utf8') === before, 'planMigration 不写盘')
   const kf = actions.find((a) => a.nodeId === 'kf')
   ok(kf && kf.action === 'migrate', 'kf 被迁移')
@@ -79,12 +81,12 @@ console.log('# 2 dry-run：归一引用，不写盘')
 
 console.log('# 3 重复产物：保留 owner，其余归档（不删）')
 {
-  const { duplicates, stats } = planMigration(project, ws)
+  const duplicates = planDuplicates
   const g = duplicates.find((d) => String(d.media).endsWith('dup.png'))
   ok(Boolean(g), 'dup.png 被发现为重复组', JSON.stringify(duplicates))
   eq(g.keep, 'dup2', '保留 auxiliary owner')
   eq(g.archived.map((x) => x.id), ['dup1'], '其余归档')
-  eq(stats.archivedNodes, 1, '归档计数')
+  eq(planStats.archivedNodes, 1, '归档计数')
   const dup1 = project.nodes.find((n) => n.id === 'dup1')
   eq(dup1.params.deprecated, true, 'deprecated 标记写入内存对象')
   ok(project.nodes.some((n) => n.id === 'dup1'), '节点还在（不硬删）')
