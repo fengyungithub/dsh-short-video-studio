@@ -1,0 +1,1417 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>画布 v2 原型 · 宝钗扑蝶（真实数据）</title>
+<style>
+:root{
+  --bg:#f4f5f7; --panel:#fff; --panel-2:#eef1f5; --border:#d7dbe2; --border-2:#c3c9d4;
+  --text:#1f2329; --muted:#5c6470; --faint:#8b93a1;
+  --accent:#2f5fd0; --accent-weak:#e9eefb; --accent-ink:#1e46ad;
+  --ok:#0d6b47; --ok-weak:#e6f3ed;
+  --stale:#b45309; --stale-weak:#fdf1e3;
+  --blocked:#5b6472; --blocked-weak:#eceef2;
+  --review:#6d28d9; --review-weak:#f1ecfd;
+  --danger:#c02020; --seal:#8a3324;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  --serif:"Songti SC","STSong","Source Han Serif SC","Noto Serif CJK SC",Georgia,serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --shadow:0 2px 10px rgba(20,26,38,.06);
+  --shadow-drawer:-14px 0 44px rgba(20,26,38,.14);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:13px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.mono{font-family:var(--mono)}
+
+/* topbar */
+.topbar{height:54px;display:flex;align-items:center;gap:14px;padding:0 16px;background:var(--panel);border-bottom:1px solid var(--border);position:relative;z-index:20}
+.brand{display:flex;align-items:baseline;gap:8px;flex:none}
+.brand b{font:400 18px/1 var(--serif);letter-spacing:.02em}
+.brand span{font-size:10.5px;color:var(--faint);letter-spacing:.14em;text-transform:uppercase}
+.chips{display:flex;gap:6px;flex-wrap:wrap;flex:1;min-width:0}
+.chip{font-size:11px;color:var(--muted);background:var(--panel-2);border:1px solid var(--border);border-radius:999px;padding:3px 9px;white-space:nowrap}
+.chip b{color:var(--text);font-weight:500}
+.bar{display:flex;gap:6px;flex:none}
+.btn{background:var(--panel);border:1px solid var(--border);border-radius:7px;padding:6px 11px;font-size:12px;transition:.14s}
+.btn:hover{border-color:var(--border-2);background:var(--panel-2)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{background:var(--accent-ink)}
+.btn.ghost{background:transparent}
+.btn.on{background:var(--accent-weak);border-color:#b9c9f2;color:var(--accent-ink)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.sm{padding:4px 8px;font-size:11.5px}
+
+/* hint */
+.hint{display:flex;align-items:center;gap:10px;padding:7px 16px;background:#fbfbf8;border-bottom:1px solid var(--border);font-size:11.5px;color:var(--muted);position:relative;z-index:19}
+.hint b{color:var(--text);font-weight:600}
+.hint .step{display:inline-flex;align-items:center;gap:5px;padding:2px 7px;background:var(--panel);border:1px solid var(--border);border-radius:6px}
+.hint .arrow{color:#c2c6bf}
+.hint .stats{margin-left:auto;display:flex;gap:10px;align-items:center;flex:none}
+.stat{display:inline-flex;align-items:center;gap:4px}
+.dot{width:7px;height:7px;border-radius:50%;display:inline-block}
+.dot.ready{background:var(--ok)} .dot.stale{background:var(--stale)} .dot.blocked{background:var(--blocked)} .dot.review{background:var(--review)}
+
+/* canvas */
+#stage{position:absolute;inset:88px 0 0 0;overflow:auto;padding:16px 18px 90px}
+#inner{position:relative;min-height:100%}
+#edges{position:absolute;left:0;top:0;pointer-events:none;overflow:visible;z-index:1;display:none}
+#stage.graph #edges{display:block}
+.lane{position:relative;margin-bottom:16px;z-index:2}
+.lane-head{display:flex;align-items:center;gap:9px;margin:0 0 7px 2px;font-size:12px;color:var(--muted)}
+.lane-no{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:5px;background:var(--panel);border:1px solid var(--border);font:11px/1 var(--mono);color:var(--faint)}
+.lane-title{font:400 13.5px/1 var(--serif);color:var(--text);letter-spacing:.03em}
+.lane-count{font-size:11px;color:var(--faint)}
+.lane-count.warn{color:var(--stale)}
+.lane-row{display:flex;gap:10px;flex-wrap:wrap;align-items:stretch}
+
+/* card */
+.card{position:relative;width:188px;background:var(--panel);border:1px solid var(--border);border-radius:9px;padding:8px 9px 7px;box-shadow:var(--shadow);cursor:pointer;transition:.14s;overflow:hidden}
+.card:hover{border-color:var(--border-2);box-shadow:0 6px 18px rgba(20,26,38,.09);transform:translateY(-1px)}
+.card.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-weak)}
+.card.dim{opacity:.3}
+.card::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:2px;border-radius:2px;background:transparent}
+.card[data-status="stale"]::before{background:var(--stale)}
+.card[data-status="blocked"]::before{background:var(--blocked)}
+.card[data-status="review"]::before{background:var(--review)}
+.card[data-status="stale"]{border-color:#e7c9a8}
+.card-top{display:flex;align-items:center;gap:5px;margin-bottom:5px}
+.tchip{font-size:9px;letter-spacing:.05em;color:var(--faint);border:1px solid var(--border);border-radius:4px;padding:1px 4px;white-space:nowrap}
+.tchip.art{color:#7a5a1e;border-color:#e6d9bd;background:#fbf7ee}
+.badge{margin-left:auto;font-size:9.5px;border-radius:999px;padding:1px 6px;white-space:nowrap}
+.badge.ready{color:var(--ok);background:var(--ok-weak)}
+.badge.stale{color:var(--stale);background:var(--stale-weak)}
+.badge.blocked{color:var(--blocked);background:var(--blocked-weak)}
+.badge.review{color:var(--review);background:var(--review-weak)}
+.card-title{font-size:12px;font-weight:600;line-height:1.3;margin-bottom:6px;min-height:31px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pv{height:76px;border-radius:6px;overflow:hidden;background:var(--panel-2);border:1px solid #e6e9ef;position:relative}
+.pv p{margin:0;padding:6px 7px;font-size:10px;line-height:1.45;color:#454c58;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.pv img{width:100%;height:100%;object-fit:cover;display:block}
+.pv .ph{display:grid;place-items:center;height:100%;font-size:9px;letter-spacing:.12em;color:var(--faint);text-transform:uppercase}
+.pv .play{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(180deg,transparent 40%,rgba(0,0,0,.28))}
+.pv .play i{width:26px;height:26px;border:1px solid rgba(255,255,255,.7);border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:10px;color:#fff}
+.mini4{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;height:100%;padding:2px}
+.mini4 img{width:100%;height:100%;object-fit:cover;border-radius:3px}
+.pv .kpis{display:flex;gap:3px;padding:5px}
+.pv .kpi{flex:1;background:#fff;border:1px solid var(--border);border-radius:4px;padding:3px 4px}
+.pv .kpi u{display:block;font:8px/1.3 var(--mono);color:var(--faint);text-decoration:none}
+.pv .kpi b{font:400 12px/1.2 var(--serif)}
+.card-foot{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:9.5px;color:var(--faint)}
+.card-foot .r{margin-left:auto;font-family:var(--mono);font-size:9px}
+
+/* drawer */
+#drawer{position:fixed;top:88px;right:0;bottom:0;width:580px;max-width:96vw;background:var(--panel);border-left:1px solid var(--border);box-shadow:var(--shadow-drawer);transform:translateX(102%);transition:transform .22s ease;z-index:30;display:flex;flex-direction:column}
+#drawer.open{transform:translateX(0)}
+#drawer.wide{width:760px}
+.dw-head{padding:13px 44px 11px 18px;border-bottom:1px solid var(--border);position:relative;background:#fcfcfd}
+.dw-type{display:flex;align-items:center;gap:7px;font-size:10.5px;color:var(--faint);margin-bottom:5px;flex-wrap:wrap}
+.dw-type .mono{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block}
+.dw-type .badge{margin-left:0}
+.dw-type .type{font-family:var(--mono);letter-spacing:.04em;color:var(--accent-ink);background:var(--accent-weak);border:1px solid #c7d3f4;border-radius:4px;padding:0 5px}
+.dw-head h2{margin:0;font:400 20px/1.3 var(--serif);padding-right:28px}
+.dw-sub{margin-top:4px;font-size:11px;color:var(--faint);display:flex;gap:8px;flex-wrap:wrap}
+.dw-close{position:absolute;right:10px;top:10px;border:0;background:transparent;font-size:16px;color:var(--faint);padding:4px 6px;border-radius:6px}
+.dw-close:hover{background:var(--panel-2);color:var(--text)}
+.dw-body{flex:1;overflow:auto;padding:0 18px 20px}
+.dw-foot{border-top:1px solid var(--border);padding:10px 18px;display:flex;gap:7px;align-items:center;background:#fcfcfd;flex-wrap:wrap}
+.dw-foot .sp{margin-left:auto}
+.dw-foot .sync{font-size:11px;color:var(--faint)}
+.dw-foot .sync.dirty{color:var(--stale);font-weight:600}
+
+/* detail primitives */
+.sec{padding:13px 0;border-bottom:1px solid #eef0f4}
+.sec:last-child{border-bottom:0}
+.sec-h{display:flex;align-items:center;gap:8px;margin:0 0 9px}
+.sec-h h3{margin:0;font-size:11px;letter-spacing:.14em;color:var(--faint);text-transform:uppercase;font-weight:600}
+.sec-h .n{margin-left:auto;font:10px/1.6 var(--mono);color:var(--faint);letter-spacing:0;text-transform:none}
+.sec-h .n.warn{color:var(--stale)}
+.fld{display:block;margin-bottom:10px}
+.fld-h{display:flex;align-items:baseline;gap:7px;margin-bottom:3px}
+.fld-h b{font-size:11.5px;font-weight:600;color:#333a45}
+.fld-h em{font-style:normal;font-size:10.5px;color:var(--faint)}
+.fld-h .fd{margin-left:auto;font-size:9px;color:var(--stale);display:none}
+.fld.dirty .fd{display:inline}
+textarea.fld-in{width:100%;border:1px solid var(--border);border-radius:7px;padding:7px 9px;background:#fff;font:12px/1.65 var(--sans);resize:vertical;min-height:34px}
+textarea.fld-in:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-weak)}
+textarea.fld-in.mono{font:11px/1.6 var(--mono)}
+.fld.dirty textarea.fld-in{border-color:#e7c9a8;background:#fffdf9}
+.ro{border:1px dashed var(--border);border-radius:7px;padding:7px 9px;font-size:12px;line-height:1.6;color:#454c58;background:#fbfbfc;white-space:pre-wrap}
+.mono-ro{font:10.5px/1.6 var(--mono);color:var(--muted);word-break:break-all}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.tag{font-size:10.5px;border:1px solid var(--border);background:var(--panel-2);border-radius:999px;padding:2px 8px;color:var(--muted)}
+.tag.on{border-color:#b9c9f2;background:var(--accent-weak);color:var(--accent-ink)}
+.muted{color:var(--faint);font-size:11px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.split{display:grid;grid-template-columns:200px 1fr;gap:16px;align-items:start}
+.split-right{min-width:0}
+.figure{border:1px solid #e2e5ec;border-radius:9px;overflow:hidden;background:#11151c}
+.figure img{display:block;width:100%;height:auto}
+.figure .cap{font-size:10px;color:#b9c2d1;background:#11151c;padding:5px 8px;display:flex;justify-content:space-between}
+.banner{border-radius:8px;padding:9px 11px;font-size:12px;line-height:1.6;margin-bottom:10px}
+.banner.stale{background:var(--stale-weak);border:1px solid #f0d5b5}
+.banner.blocked{background:var(--blocked-weak);border:1px solid #dfe3ea}
+.banner.ok{background:var(--ok-weak);border:1px solid #cfe7db}
+.banner b{font-weight:600}
+.banner .code{font:9.5px/1.6 var(--mono);letter-spacing:.06em;color:var(--muted)}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+
+/* style */
+.swatches{display:flex;gap:6px;margin:8px 0 4px}
+.swatches i{height:26px;flex:1;border-radius:5px;border:1px solid rgba(0,0,0,.08)}
+.kv{display:grid;grid-template-columns:92px 1fr;gap:4px 10px;font-size:12px}
+.kv dt{color:var(--faint);font-size:11px}
+.kv dd{margin:0}
+
+/* gallery */
+.gal-main{position:relative;border-radius:9px;overflow:hidden;border:1px solid #e2e5ec;background:#f3f2ee}
+.gal-main img{display:block;width:100%;max-height:420px;object-fit:contain;background:#f3f2ee}
+.gal-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+.gal-strip button{border:2px solid transparent;border-radius:7px;padding:0;overflow:hidden;background:#0f131a;position:relative}
+.gal-strip button img{display:block;width:100%;height:74px;object-fit:cover}
+.gal-strip button.on{border-color:var(--accent)}
+.gal-strip button span{position:absolute;left:3px;bottom:3px;font:9px/1.4 var(--mono);color:#fff;background:rgba(0,0,0,.55);padding:1px 4px;border-radius:3px}
+.verbar{display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.vpill{font:10px/1.8 var(--mono);border:1px solid var(--border);border-radius:5px;padding:0 6px;background:#fff;color:var(--muted)}
+.vpill.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.vpill.ok{border-color:#bfe3d3;background:var(--ok-weak);color:var(--ok)}
+table.tbl{width:100%;border-collapse:collapse;font-size:11.5px}
+table.tbl th,table.tbl td{text-align:left;padding:5px 6px;border-bottom:1px solid #eef0f4;vertical-align:top}
+table.tbl th{font-weight:500;color:var(--faint);font-size:10.5px}
+
+/* script */
+.flow{border:1px solid #e6e9ef;border-radius:9px;overflow:hidden}
+.fline{display:flex;gap:9px;padding:8px 11px;border-bottom:1px solid #f1f3f6;align-items:flex-start;position:relative}
+.fline:last-child{border-bottom:0}
+.fline.act{background:#fbfbf9;color:#6b6252}
+.fline .sig{flex:none;width:40px;font:10px/1.5 var(--mono);color:var(--faint);padding-top:2px}
+.fline.act .sig{color:#b08a54}
+.fline .who{flex:none;font-size:10px;border-radius:4px;padding:1px 6px;background:var(--panel-2);border:1px solid var(--border);color:var(--muted)}
+.fline .txt{flex:1;min-width:0;font-size:12.5px;line-height:1.7;outline:none}
+.fline.act .txt{font-style:italic}
+.fline .del{flex:none;opacity:0;border:0;background:transparent;color:var(--faint);font-size:13px}
+.fline:hover .del{opacity:1}
+.fline .del:hover{color:var(--danger)}
+.fline .dlv{display:block;font-size:10.5px;color:var(--faint);font-style:normal;margin-top:1px}
+.flow-tools{display:flex;gap:6px;margin-top:8px;align-items:center}
+
+/* staging */
+.stage-wrap{border:1px solid #e2e5ec;border-radius:9px;background:#f7f4ee;overflow:hidden;position:relative}
+.stage-svg{display:block;width:100%;height:auto;touch-action:none}
+.stage-legend{display:flex;gap:12px;font-size:10.5px;color:var(--faint);padding:6px 10px;border-top:1px solid #e6e2d8;background:#fbf9f4}
+.stage-legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:middle}
+
+/* segment */
+.timeline{border:1px solid #e6e9ef;border-radius:9px;overflow:hidden}
+.tl-track{display:flex;height:92px;background:#0f131a}
+.tl-cut{position:relative;border-right:1px solid rgba(255,255,255,.16);overflow:hidden;cursor:pointer;min-width:24px}
+.tl-cut:last-child{border-right:0}
+.tl-cut img{width:100%;height:100%;object-fit:cover;opacity:.82;display:block}
+.tl-cut .empty{position:absolute;inset:0;background:repeating-linear-gradient(45deg,#151b25,#151b25 8px,#1b2230 8px,#1b2230 16px);display:grid;place-items:center;font-size:9px;color:#5d6a7e;letter-spacing:.1em}
+.cut-ph{width:132px;height:100%;min-height:96px;background:repeating-linear-gradient(45deg,#f3f4f7,#f3f4f7 8px,#e9ecf2 8px,#e9ecf2 16px);display:grid;place-items:center;font-size:10px;color:var(--faint)}
+.tl-cut .lab{position:absolute;left:5px;top:4px;right:4px;display:flex;justify-content:space-between;font:9px/1.3 var(--mono);color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.tl-cut .lab b{font-weight:600}
+.tl-cut.on{outline:2px solid var(--accent);outline-offset:-2px}
+.tl-cut.on img{opacity:1}
+.tl-meta{display:flex;gap:10px;font-size:10.5px;color:var(--faint);padding:5px 8px;background:#fafbfd;border-top:1px solid #eef0f4;flex-wrap:wrap}
+.cut-card{display:grid;grid-template-columns:132px 1fr;gap:10px;margin-top:10px;border:1px solid #e6e9ef;border-radius:8px;overflow:hidden}
+.cut-card img{width:132px;height:100%;object-fit:cover;display:block;background:#11151c}
+.cut-card .cbody{padding:7px 9px 7px 0;font-size:11.5px;line-height:1.6}
+.cut-card .cbody b{font-size:11px}
+.alignbox{font:11px/1.6 var(--mono);background:#fbfbf8;border:1px dashed var(--border);border-radius:7px;padding:7px 9px;color:#4a5160;word-break:break-word}
+
+/* media/detail */
+.media-big{border-radius:9px;overflow:hidden;background:#0f131a;border:1px solid #e2e5ec}
+.media-big img,.media-big video{display:block;width:100%;max-height:360px;object-fit:contain;background:#0f131a}
+.thumbs{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.thumbs button{border:2px solid transparent;border-radius:6px;padding:0;overflow:hidden;background:#0f131a}
+.thumbs button img{display:block;width:72px;height:48px;object-fit:cover}
+.thumbs button.on{border-color:var(--accent)}
+
+/* report */
+.tabs{display:flex;gap:4px;margin-bottom:10px}
+.tab{border:1px solid var(--border);background:#fff;border-radius:6px;padding:4px 10px;font-size:11.5px;color:var(--muted)}
+.tab.on{background:var(--accent-weak);border-color:#b9c9f2;color:var(--accent-ink)}
+.kpirow{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px}
+.kpibox{border:1px solid var(--border);border-radius:8px;padding:7px 9px;background:#fff}
+.kpibox u{display:block;font:9px/1.6 var(--mono);letter-spacing:.08em;color:var(--faint);text-decoration:none}
+.kpibox b{font:400 20px/1.2 var(--serif)}
+.kpibox em{font-style:normal;font-size:10px;color:var(--faint);margin-left:3px}
+.gates2{display:flex;flex-direction:column;gap:4px}
+.grow{display:flex;gap:8px;align-items:center;font-size:12px;padding:5px 8px;border:1px solid #eef0f4;border-radius:6px}
+.grow em{font:10px/1 var(--mono);color:var(--faint);font-style:normal;width:18px}
+.grow .st{margin-left:auto;font-size:10.5px}
+.grow .st.ok{color:var(--ok)} .grow .st.warn{color:var(--stale)}
+iframe.report{width:100%;height:520px;border:1px solid var(--border);border-radius:8px;background:#fff}
+
+/* doc */
+.doc{font:14px/2 var(--serif);color:#2b3038;max-width:34em;margin:0 auto;padding:10px 0}
+.doc p{margin:0 0 .9em}
+.doc .lead{color:var(--faint);font-size:12px;line-height:1.8;border-left:2px solid var(--border);padding-left:10px;font-family:var(--sans)}
+
+/* spec modal */
+#modal{position:fixed;inset:0;background:rgba(11,13,18,.42);display:none;place-items:center;z-index:40;padding:22px}
+#modal.open{display:grid}
+.sheet{width:min(900px,96vw);max-height:88vh;background:var(--panel);border-radius:12px;box-shadow:0 24px 80px rgba(10,14,22,.35);display:flex;flex-direction:column;overflow:hidden}
+.sheet-head{padding:15px 18px 12px;border-bottom:1px solid var(--border);display:flex;gap:12px;align-items:flex-start}
+.sheet-head h2{margin:0;font:400 18px/1.3 var(--serif)}
+.sheet-head p{margin:5px 0 0;font-size:11.5px;color:var(--faint)}
+.sheet-body{padding:8px 18px 18px;overflow:auto}
+.sheet-foot{padding:12px 18px;border-top:1px solid var(--border);display:flex;gap:8px;background:#fcfcfd}
+table.spec{width:100%;border-collapse:collapse;font-size:12px}
+table.spec th,table.spec td{text-align:left;padding:7px 8px;border-bottom:1px solid #eef0f4;vertical-align:top}
+table.spec th{font-size:10.5px;color:var(--faint);font-weight:500}
+table.spec td b{font-weight:600}
+table.spec .mono{font-size:10.5px;color:var(--muted)}
+
+/* legend/toast */
+#legend{position:fixed;left:16px;bottom:16px;display:none;gap:14px;align-items:center;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:7px 11px;font-size:11px;color:var(--muted);z-index:25;box-shadow:var(--shadow)}
+body.graph #legend{display:flex}
+#legend .ln{display:inline-block;width:18px;height:0;border-top:2px solid var(--accent);margin-right:5px;vertical-align:middle}
+#legend .ln.sug{border-top:2px dashed #c48a3a}
+#legend label{display:flex;gap:4px;align-items:center;font-size:11px}
+#toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,14px);background:#151a23;color:#e8ecf3;font-size:12px;padding:9px 14px;border-radius:8px;opacity:0;pointer-events:none;transition:.2s;z-index:60;max-width:72vw;box-shadow:0 10px 30px rgba(10,14,22,.3)}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#toast b{color:#9fd8ff;font-weight:500}
+details.tech{border-top:1px solid var(--border);margin-top:6px;padding:10px 0 0}
+details.tech summary{cursor:pointer;font-size:11px;letter-spacing:.1em;color:var(--faint);text-transform:uppercase;list-style:none}
+details.tech summary::-webkit-details-marker{display:none}
+details.tech summary::before{content:"▸ ";font-size:10px}
+details.tech[open] summary::before{content:"▾ "}
+.tech-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+.tech-box{border:1px solid #eef0f4;border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.6}
+.tech-box h4{margin:0 0 5px;font-size:10px;letter-spacing:.1em;color:var(--faint);text-transform:uppercase}
+.tech-box .row{display:flex;gap:6px;padding:3px 0;border-bottom:1px dashed #f1f3f6}
+.tech-box .row:last-child{border-bottom:0}
+.tech-box .row .k{font:9.5px/1.7 var(--mono);color:var(--accent-ink);background:var(--accent-weak);border-radius:3px;padding:0 4px;height:17px;flex:none}
+.tech-box .row .v{min-width:0;word-break:break-all}
+.tech-box .row .s{font:9.5px/1.7 var(--mono);color:var(--faint);margin-left:auto;flex:none}
+
+@media (max-width:1280px){.hint .step,.hint .arrow{display:none}}
+@media (max-width:1120px){.chips .chip:nth-child(n+4){display:none}}
+@media (max-width:980px){#drawer,#drawer.wide{width:100vw;max-width:none}.split{grid-template-columns:1fr}.kpirow{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><b>画布 v2</b><span>real data</span></div>
+  <div class="chips">
+    <span class="chip">项目 · <b>宝钗扑蝶</b></span>
+    <span class="chip">红楼梦 27 回 · 本节选</span>
+    <span class="chip">16:9 · 视频 <b>balanced</b> · 图片 <b>quality</b></span>
+    <span class="chip">契约 <b>minimax-h3-i2va</b></span>
+    <span class="chip">节点 <b id="nodeCount">79</b></span>
+  </div>
+  <div class="bar">
+    <button class="btn" id="btnStyle" title="用 v2 的建议边模拟上游画风变更">模拟改画风</button>
+    <button class="btn" id="btnGraph" title="依赖图谱：实线=已记录边，虚线=v2 建议边">图谱</button>
+    <button class="btn" id="btnFilter" title="只看失效/上游待重建">只看失效</button>
+    <button class="btn" id="btnSpec" title="14 种节点详情页的设计规格">详情页规格</button>
+    <button class="btn" id="btnHealth" title="用真实数据跑出的体检项">体检</button>
+    <button class="btn ghost" id="btnReset">重置</button>
+  </div>
+</header>
+
+<div class="hint">
+  <span class="step">① 点任意卡片打开<b>类型专属详情页</b></span><span class="arrow">→</span>
+  <span class="step">② E01-01 片段：真实的失效 + 自检</span><span class="arrow">→</span>
+  <span class="step">③ 点「详情页规格」看 14 种布局</span>
+  <span class="stats" id="stats"></span>
+</div>
+
+<main id="stage"><div id="inner"><svg id="edges" aria-hidden="true"></svg></div></main>
+<aside id="drawer" aria-label="节点详情"></aside>
+<div id="modal" role="dialog" aria-modal="true"></div>
+<div id="legend">
+  <span><i class="ln"></i>已记录边</span>
+  <span><i class="ln sug"></i>v2 建议边</span>
+  <label><input type="checkbox" id="chkSug"> 显示建议边</label>
+</div>
+<div id="toast" role="status"></div>
+
+<script src="real-data.js"></script>
+<script>
+/* ================= 0. 数据与状态 ================= */
+const D = window.DEMO
+const NODES = D.nodes
+const byId = new Map(NODES.map(n => [n.id, n]))
+const GROUP_ORDER = D.groups
+
+const S = {
+  selected: null,
+  focus: null,
+  graph: false,
+  filter: false,
+  showSug: false,
+  stale: new Set(),
+  ack: new Set(),
+  edit: new Map(),          // nodeId -> {field: value}
+  galleryView: new Map(),   // nodeId -> view
+  galleryVer: new Map(),    // nodeId -> version number
+  cutSel: new Map(),        // nodeId -> cut index
+  reportTab: new Map(),     // nodeId -> 'view'|'html'
+  stageDrag: new Map(),
+}
+
+// 真实失效：E01-01 片段 的上游 kf-E01-01-1 在 13:59 被重做，晚于片段 08:18
+const clipNode = NODES.find(n => n.type === 'clip')
+if (clipNode) S.stale.add(clipNode.id)
+
+/* ================= 1. 通用工具 ================= */
+const $ = (s, r = document) => r.querySelector(s)
+const $$ = (s, r = document) => [...r.querySelectorAll(s)]
+const inner = $('#inner'), stage = $('#stage'), drawer = $('#drawer')
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+const nl = (s) => esc(s).replace(/\n/g, '<br>')
+const clip = (s, n = 26) => { s = String(s ?? ''); return s.length > n ? s.slice(0, n) + '…' : s }
+const textOf = (x) => typeof x === 'string' ? x : (x?.text || x?.label || x?.name || x?.value || (x ? JSON.stringify(x) : ''))
+const listText = (arr) => (arr || []).map(textOf)
+const docText = (n) => String(n.content || '').split('\n').filter(l => !/^>\s*源文本/.test(l)).join('\n').trim()
+
+function edgesOf(id) { return D.edges.filter(e => e.to === id) }
+function downOf(id) { return D.edges.filter(e => e.from === id) }
+function nodeStatus(id) {
+  if (S.ack.has(id)) return 'ready'
+  if (S.stale.has(id)) return 'stale'
+  for (const e of D.edges) {
+    if (e.to === id && e.recorded && S.stale.has(e.from)) return 'blocked'
+  }
+  return 'ready'
+}
+function reasonsOf(id) {
+  const out = []
+  if (S.stale.has(id)) {
+    if (id === clipNode?.id) {
+      out.push({ code: 'upstream-replaced', upstream: 'kf-E01-01-1', detail: '上游「E01-01 f1」在 2026-12-02 13:59 被重做，晚于本片段 08:18；片段里那一帧仍是旧版本。' })
+    } else {
+      out.push({ code: 'input-changed', detail: S.reasonFor?.[id] || '上游输入已变更' })
+    }
+  }
+  if (nodeStatus(id) === 'blocked') {
+    const ups = D.edges.filter(e => e.to === id && e.recorded && S.stale.has(e.from)).map(e => byId.get(e.from)?.title)
+    out.push({ code: 'upstream-restale', detail: `上游「${ups.join('、')}」待重建` })
+  }
+  return out
+}
+function counts() {
+  const c = { ready: 0, stale: 0, blocked: 0 }
+  for (const n of NODES) c[nodeStatus(n.id)]++
+  return c
+}
+function val(n, k) {
+  const e = S.edit.get(n.id)
+  if (e && Object.prototype.hasOwnProperty.call(e, k)) return e[k]
+  const v = n.values?.[k]
+  return v === undefined ? '' : v
+}
+function datasetOf(n) {
+  const ds = n.source?.dataset || ''
+  return ds ? ds + '.json' : n.params?.sourcePath?.split('/').pop() || 'dataset.json'
+}
+function setEdit(n, k, v) {
+  let e = S.edit.get(n.id)
+  if (!e) { e = {}; S.edit.set(n.id, e) }
+  e[k] = v
+  const box = drawer.querySelector(`[data-fld="${k}"]`)
+  if (box) box.closest('.fld')?.classList.add('dirty')
+  updateSyncBar(n)
+}
+function dirtyOf(n) { return Object.keys(S.edit.get(n.id) || {}) }
+function updateSyncBar(n) {
+  const bar = $('#syncCount')
+  if (!bar) return
+  const k = dirtyOf(n).length
+  bar.textContent = k ? `${k} 项未保存` : '已同步'
+  bar.className = 'sync' + (k ? ' dirty' : '')
+}
+function saveNode(n) {
+  const e = S.edit.get(n.id)
+  if (!e) return
+  for (const [k, v] of Object.entries(e)) {
+    if (!n.values) n.values = {}
+    n.values[k] = v
+  }
+  S.edit.delete(n.id)
+  toast(`已写回 <b>${esc(datasetOf(n))}</b> · rev +1 · baseHash 更新（冲突会 409，不会静默覆盖）`)
+  openDrawer(n.id, true)
+  renderLanes()
+}
+
+/* ================= 2. 画布卡片 ================= */
+function preview(n) {
+  const t = n.type
+  if (t === 'gallery') {
+    const vs = (n.values.views || []).slice(0, 4)
+    return `<div class="pv"><div class="mini4">${vs.map(v => `<img src="${esc(v.thumb)}" alt="" loading="lazy">`).join('')}</div></div>`
+  }
+  if (t === 'scene' || t === 'prop' || t === 'keyframe' || (t === 'generic' && n.thumb)) {
+    const src = n.thumb || n.imageThumb
+    return `<div class="pv">${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : '<div class="ph">未出图</div>'}</div>`
+  }
+  if (t === 'clip') {
+    return `<div class="pv">${n.thumb ? `<img src="${esc(n.thumb)}" alt="" loading="lazy"><span class="play"><i>▶</i></span>` : '<div class="ph">video</div>'}</div>`
+  }
+  if (t === 'report') {
+    const k = reportKpis(n).slice(0, 3)
+    return `<div class="pv"><div class="kpis">${k.map(x => `<span class="kpi"><u>${esc(x.label)}</u><b>${esc(x.value)}</b></span>`).join('')}</div>
+      <div style="padding:0 5px"><div style="height:6px;border-radius:3px;background:#e2e6ee;display:flex;overflow:hidden">
+        <i style="width:26%;background:#8a3324"></i><i style="width:18%;background:#b06a4a"></i><i style="width:22%;background:#8a3324"></i></div>
+        <div style="font:9px/1.6 var(--mono);color:var(--faint);display:flex;justify-content:space-between"><span>EP01</span><span>EP06</span></div></div>
+      </div>`
+  }
+  if (t === 'staging') {
+    const places = n.data?.places || []
+    const dots = places.slice(0, 4).map((p, i) => `<circle cx="${38 + i * 34}" cy="${46 - (i % 2) * 10}" r="6" fill="${i ? '#2f5fd0' : '#8a3324'}"/>`).join('')
+    return `<div class="pv" style="background:#f7f4ee"><svg viewBox="0 0 180 76" width="100%" height="100%">
+      <rect x="10" y="12" width="64" height="34" rx="3" fill="#e6dccb" stroke="#cbbca4"/>
+      <rect x="92" y="34" width="76" height="28" rx="3" fill="#e6dccb" stroke="#cbbca4"/>
+      ${dots}</svg></div>`
+  }
+  if (t === 'segment') {
+    const cuts = n.cuts || []
+    const total = cuts.reduce((a, c) => a + (Number(c.seconds) || 0), 0) || 1
+    return `<div class="pv" style="background:#0f131a"><div style="display:flex;height:100%">
+      ${cuts.map(c => `<div style="flex:${(c.seconds || 1) / total * 100};position:relative;overflow:hidden;border-right:1px solid rgba(255,255,255,.15)">
+        ${c.thumb ? `<img src="${esc(c.thumb)}" style="width:100%;height:100%;object-fit:cover;opacity:.8" loading="lazy">` : ''}
+        <span style="position:absolute;left:3px;top:3px;font:8px/1.3 var(--mono);color:#fff;text-shadow:0 1px 2px #000">${esc(c.size)} ${c.seconds}s</span>
+      </div>`).join('')}</div></div>`
+  }
+  if (t === 'script') {
+    const flow = Array.isArray(n.values.flow) ? n.values.flow : []
+    return `<div class="pv"><p>${flow.slice(0, 4).map(x => x.line ? `【${esc(x.speaker || '')}】${esc(clip(x.line, 18))}` : `（${esc(clip(x.action, 18))}）`).join('<br>')}</p></div>`
+  }
+  if (t === 'character') {
+    return `<div class="pv"><p>${esc(clip(n.values.oneLiner || n.values['persona.appearance'] || '', 60))}</p></div>`
+  }
+  if (t === 'style') {
+    return `<div class="pv" style="padding:7px"><div class="swatches" style="margin:0 0 5px">
+      <i style="background:#c8d3c9"></i><i style="background:#d8c9d5"></i><i style="background:#c9a98c"></i></div>
+      <div style="font-size:9.5px;line-height:1.45;color:#454c58;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(n.values.label?.zh || n.values.label || '')}</div></div>`
+  }
+  if (t === 'doc') {
+    return `<div class="pv" style="background:#fff"><p style="font-family:var(--serif);font-size:10.5px">${esc(clip(docText(n), 90))}</p></div>`
+  }
+  if (t === 'config') {
+    return `<div class="pv" style="display:grid;place-items:center"><span style="font-size:11px;color:var(--faint)">⚙ 项目配置</span></div>`
+  }
+  return `<div class="pv"><p>${esc(clip(n.values?.summary || n.values?.hook || n.content || '（空节点）', 70))}</p></div>`
+}
+const TYPE_LABEL = {
+  style: '画风', episode: '集卡', character: '角色设定', gallery: '参考图集', scene: '场景卡', prop: '道具卡',
+  script: '场次卡', staging: '站位卡', segment: '分镜段', keyframe: '关键帧', clip: '视频片段',
+  report: '报告', doc: '文档', config: '配置', generic: '节点',
+}
+function cardHTML(n) {
+  const st = nodeStatus(n.id)
+  const ups = edgesOf(n.id).length, downs = downOf(n.id).length
+  const badge = { ready: '就绪', stale: '已失效', blocked: '上游待重建' }[st]
+  return `<article class="card" data-id="${esc(n.id)}" data-status="${st}" tabindex="0" role="button"
+    aria-label="${esc(n.title)}，${badge}">
+    <div class="card-top"><span class="tchip ${n.kind === 'artifact' ? 'art' : ''}">${esc(TYPE_LABEL[n.type] || n.kind)}</span>
+      <span class="badge ${st}">${badge}</span></div>
+    <div class="card-title">${esc(n.title)}</div>
+    ${preview(n)}
+    <div class="card-foot"><span>输入 ${ups}</span><span>下游 ${downs}</span><span class="r">${esc(n.kind)}</span></div>
+  </article>`
+}
+function renderLanes() {
+  inner.querySelectorAll('.lane').forEach(e => e.remove())
+  const html = GROUP_ORDER.map(g => {
+    const items = NODES.filter(n => n.group === g).sort((a, b) => a.order - b.order)
+    if (!items.length) return ''
+    const bad = items.filter(n => nodeStatus(n.id) !== 'ready').length
+    const [no, ...rest] = g.split(' ')
+    return `<section class="lane" data-group="${esc(g)}">
+      <div class="lane-head"><span class="lane-no">${esc(no)}</span><span class="lane-title">${esc(rest.join(' '))}</span>
+      <span class="lane-count ${bad ? 'warn' : ''}">${items.length}${bad ? ` · ${bad} 需处理` : ''}</span></div>
+      <div class="lane-row">${items.map(cardHTML).join('')}</div></section>`
+  }).join('')
+  inner.insertAdjacentHTML('beforeend', html)
+  bindCards(); drawGraph(); updateStats()
+}
+function bindCards() {
+  $$('.card', inner).forEach(el => {
+    el.addEventListener('click', () => openDrawer(el.dataset.id))
+    el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDrawer(el.dataset.id) } })
+    el.addEventListener('mouseenter', () => { S.focus = el.dataset.id; paintFocus(); drawGraph() })
+    el.addEventListener('mouseleave', () => { S.focus = null; paintFocus(); drawGraph() })
+  })
+  paintFocus()
+}
+function paintFocus() {
+  const f = S.focus
+  if (!f) { $$('.card', inner).forEach(c => c.classList.remove('dim')); return }
+  const rel = new Set([f])
+  D.edges.forEach(e => { if (e.to === f) rel.add(e.from); if (e.from === f) rel.add(e.to) })
+  $$('.card', inner).forEach(c => c.classList.toggle('dim', !rel.has(c.dataset.id)))
+}
+function updateStats() {
+  const c = counts()
+  $('#stats').innerHTML = `<span class="stat"><i class="dot ready"></i>就绪 ${c.ready}</span>
+    <span class="stat"><i class="dot stale"></i>失效 ${c.stale}</span>
+    <span class="stat"><i class="dot blocked"></i>上游待重建 ${c.blocked}</span>
+    <span class="stat" style="color:var(--faint)">依赖 ${D.stats.edgesRecorded} 已记录 / ${D.stats.edgesSuggested} 建议</span>`
+  $('#nodeCount').textContent = NODES.length
+  if (S.filter) {
+    NODES.forEach(n => {
+      const el = inner.querySelector(`.card[data-id="${CSS.escape(n.id)}"]`)
+      if (el) el.style.display = nodeStatus(n.id) === 'ready' ? 'none' : ''
+    })
+    $$('.lane', inner).forEach(l => {
+      const any = [...l.querySelectorAll('.card')].some(c => c.style.display !== 'none')
+      l.style.display = any ? '' : 'none'
+    })
+  } else {
+    $$('.card', inner).forEach(c => c.style.display = '')
+    $$('.lane', inner).forEach(l => l.style.display = '')
+  }
+  drawGraph()
+}
+
+/* ================= 3. 图谱 ================= */
+function drawGraph() {
+  const svg = $('#edges')
+  if (!S.graph) { svg.innerHTML = ''; return }
+  const ib = inner.getBoundingClientRect()
+  const w = inner.scrollWidth, h = inner.scrollHeight
+  svg.setAttribute('width', w); svg.setAttribute('height', h); svg.setAttribute('viewBox', `0 0 ${w} ${h}`)
+  const pos = {}
+  $$('.card', inner).forEach(c => {
+    if (c.style.display === 'none') return
+    const r = c.getBoundingClientRect()
+    pos[c.dataset.id] = { x: r.left - ib.left, y: r.top - ib.top, w: r.width, h: r.height }
+  })
+  const f = S.focus || S.selected
+  const rel = new Set()
+  if (f) { rel.add(f); D.edges.forEach(e => { if (e.to === f) rel.add(e.from); if (e.from === f) rel.add(e.to) }) }
+  const list = D.edges.filter(e => e.recorded || S.showSug)
+  const paths = list.map(e => {
+    const a = pos[e.from], b = pos[e.to]
+    if (!a || !b) return ''
+    const vertical = (b.y - a.y) > 40 && Math.abs(b.y - a.y) > Math.abs(b.x - a.x) * 0.55
+    let d
+    if (vertical) {
+      const x1 = a.x + a.w / 2, y1 = a.y + a.h, x2 = b.x + b.w / 2, y2 = b.y
+      const dy = Math.max(24, (y2 - y1) * 0.45)
+      d = `M${x1},${y1} C${x1},${y1 + dy} ${x2},${y2 - dy} ${x2},${y2}`
+    } else {
+      const x1 = a.x + a.w, y1 = a.y + a.h / 2, x2 = b.x, y2 = b.y + b.h / 2
+      const dx = Math.max(30, Math.abs(x2 - x1) * 0.45)
+      d = `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`
+    }
+    const dim = f && !(rel.has(e.from) && rel.has(e.to))
+    const col = e.recorded ? '#2f5fd0' : '#c48a3a'
+    return `<path d="${d}" fill="none" stroke="${col}" stroke-width="${dim ? 1 : (e.recorded ? 1.4 : 1)}"
+      stroke-dasharray="${e.recorded ? '' : '5 4'}" opacity="${dim ? .1 : (e.recorded ? .5 : .42)}"
+      marker-end="url(#arw-${e.recorded ? 'r' : 's'})"/>`
+  }).join('')
+  svg.innerHTML = `<defs>
+    <marker id="arw-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2f5fd0"/></marker>
+    <marker id="arw-s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c48a3a"/></marker>
+  </defs>${paths}`
+}
+
+/* ================= 4. 详情页公共件 ================= */
+function fld(n, key, label, opt = {}) {
+  const raw = val(n, key)
+  const text = Array.isArray(raw) ? JSON.stringify(raw, null, 2) : String(raw ?? '')
+  const calc = Math.max(2, Math.min(16, Math.ceil(text.length / (opt.mono ? 42 : 36))))
+  const rows = Math.max(opt.rows || 2, calc)
+  const dirty = (S.edit.get(n.id) || {})[key] !== undefined
+  return `<label class="fld ${dirty ? 'dirty' : ''}">
+    <span class="fld-h"><b>${esc(label)}</b>${opt.hint ? `<em>${esc(opt.hint)}</em>` : ''}<i class="fd">未保存</i></span>
+    <textarea class="fld-in ${opt.mono ? 'mono' : ''}" rows="${rows}" data-fld="${esc(key)}" spellcheck="false">${esc(text)}</textarea>
+  </label>`
+}
+function ro(label, value, opt = {}) {
+  if (value === undefined || value === null || value === '') return ''
+  return `<div class="fld"><span class="fld-h"><b>${esc(label)}</b></span>
+    <div class="${opt.mono ? 'mono-ro' : 'ro'}">${opt.html || nl(value)}</div></div>`
+}
+function tags(arr, cls = '') {
+  return `<div class="chips">${listText(arr).map(x => `<span class="tag ${cls}">${esc(x)}</span>`).join('')}</div>`
+}
+function sec(title, body, extra = '') {
+  return `<section class="sec"><div class="sec-h"><h3>${esc(title)}</h3>${extra ? `<span class="n">${extra}</span>` : ''}</div>${body}</section>`
+}
+function banner(kind, code, text) {
+  return `<div class="banner ${kind}"><div class="code">${esc(code)}</div><div>${text}</div></div>`
+}
+function mediaBig(src, thumb, cap) {
+  return `<div class="media-big"><img src="${esc(thumb || src)}" alt="${esc(cap || '')}"></div>`
+}
+
+/* ---- 构建说明：输入 / 下游 / 失效 ---- */
+function techPanels(n) {
+  const ups = edgesOf(n.id), downs = downOf(n.id)
+  const rs = reasonsOf(n.id)
+  const rec = ups.filter(e => e.recorded), sug = ups.filter(e => !e.recorded)
+  const row = (e) => `<div class="row"><span class="k">${esc(e.role)}</span>
+    <span class="v">${esc(byId.get(e.from)?.title || e.from)}${e.recorded ? '' : ' <span style="color:#c48a3a">· 建议</span>'}</span></div>`
+  return `<details class="tech"><summary>构建说明 · 输入 ${ups.length} / 下游 ${downs.length} / 失效 ${rs.length}</summary>
+    <div class="tech-grid">
+      <div class="tech-box"><h4>输入（${rec.length} 已记录 · ${sug.length} 建议）</h4>
+        ${rec.length ? rec.map(row).join('') : '<div class="muted">没有已记录的输入。v2 要求生成时写 build.inputs。</div>'}
+        ${sug.length ? `<div class="muted" style="margin-top:6px">建议补的边（按 skill 语义推断）：</div>${sug.slice(0, 6).map(row).join('')}` : ''}
+      </div>
+      <div class="tech-box"><h4>下游</h4>
+        ${downs.length ? downs.map(e => `<div class="row"><span class="k">${esc(e.role)}</span><span class="v">${esc(byId.get(e.to)?.title || e.to)}</span></div>`).join('') : '<div class="muted">暂无下游</div>'}
+      </div>
+      <div class="tech-box" style="grid-column:1/-1"><h4>失效与建议</h4>
+        ${rs.length ? rs.map(r => `<div class="row"><span class="k">${esc(r.code)}</span><span class="v">${esc(r.detail)}</span></div>`).join('') : '<div class="muted">没有失效：输入指纹全部匹配。</div>'}
+      </div>
+    </div>
+  </details>`
+}
+function footActions(n, primary, rest = []) {
+  const k = dirtyOf(n).length
+  return `<div class="dw-foot">
+    ${k ? `<button class="btn primary" id="saveBtn">保存 ${k} 项 · 写回 ${esc(datasetOf(n))}</button>` : ''}
+    ${primary ? `<button class="btn ${k ? '' : 'primary'}" id="actPrimary">${esc(primary.label)}</button>` : ''}
+    ${rest.map(a => `<button class="btn" data-act="${esc(a.act)}">${esc(a.label)}</button>`).join('')}
+    <span class="sp"></span>
+    <span class="sync" id="syncCount">${k ? k + ' 项未保存' : '已同步'}</span>
+  </div>`
+}
+
+/* ================= 5. 各类型详情页 ================= */
+const VIEW = {
+  style: vStyle, episode: vEpisode, character: vCharacter, gallery: vGallery,
+  scene: vScene, prop: vProp, script: vScript, staging: vStaging,
+  segment: vSegment, keyframe: vKeyframe, clip: vClip, report: vReport,
+  doc: vDoc, config: vConfig, generic: vGeneric,
+}
+
+/* 5.1 画风 */
+function vStyle(n) {
+  return `<div class="dw-body">
+    ${banner('ok', 'ROOT', '根节点：所有产物的画风输入。改这里会让下游全部过期——这是设计出来的。')}
+    ${sec('身份', `<div class="swatches">
+        <i style="background:#c8d3c9"></i><i style="background:#d8c9d5"></i><i style="background:#c9a98c"></i><i style="background:#8d7b68"></i><i style="background:#e6e2d8"></i>
+      </div>
+      <dl class="kv" style="margin-top:8px">
+        <dt>名称</dt><dd>${esc(n.values.label?.zh || n.values.label || '')}</dd>
+        <dt>介质</dt><dd>${esc(n.values.medium || '')}</dd>
+        <dt>色板</dt><dd>${esc(n.values.palette || '')}</dd>
+        <dt>版本</dt><dd class="mono">v${esc(n.values.version || 1)} · 用于 ${downOf(n.id).length} 个下游</dd>
+      </dl>`)}
+    ${sec('画面介质 render', fld(n, 'render', '英文 · 会拼进每张图的提示词', { rows: 7, mono: true }))}
+    ${sec('人物皮肤 person.skin', fld(n, 'personSkin', '只进人物图，绝不进场景', { rows: 4, mono: true }))}
+    ${sec('世界 place.world', fld(n, 'placeWorld', '只进场景图，拼在 render 前', { rows: 4, mono: true }))}
+    ${sec('负面词', `<div class="grid2">${fld(n, 'negDefect', '缺陷词', { rows: 2, mono: true })}${fld(n, 'negScene', '场景词', { rows: 2, mono: true })}</div>`)}
+    ${sec('样片', `<div class="grid2">
+      <figure class="figure"><img src="assets/a2fd82af-8c75-4ef8-9c22-e563b260dcea_00001_.jpg" alt=""><div class="cap"><span>场景样片 · S01</span><span>16:9</span></div></figure>
+      <figure class="figure"><img src="assets/6fe2ea78-front-full.v9.jpg" alt=""><div class="cap"><span>人物样片 · 薛宝钗</span><span>锚点 v9</span></div></figure>
+    </div><div class="acts"><button class="btn" data-act="sample">用这版画风出两张样片</button></div>`)}
+    ${techPanels(n)}
+  </div>${footActions(n, { label: '锁定画风 v' + (n.values.version || 1) }, [{ label: '派生新版本', act: 'derive' }])}`
+}
+
+/* 5.2 集卡 */
+function vEpisode(n) {
+  const ep = (n.title.match(/EP0?(\d+)/) || [])[1] || ''
+  const scripts = NODES.filter(x => x.type === 'script' && x.title.startsWith('EP0' + ep))
+  return `<div class="dw-body">
+    ${sec('三句话', `<div class="chips" style="margin-bottom:8px">
+        <span class="tag">场次 ${esc(n.values.sceneCount ?? scripts.length)}</span>
+        <span class="tag">角色 ${esc(n.values.characterCount ?? '—')}</span>
+        <span class="tag">时长目标 ~2 分钟</span></div>
+      ${fld(n, 'hook', '开场钩子', { rows: 2 })}
+      ${fld(n, 'synopsis', '本集梗概', { rows: 5 })}
+      ${fld(n, 'suspense', '结尾悬念', { rows: 2 })}`)}
+    ${sec('本集场次', `<div class="chips">${scripts.map(s => `<button class="tag" data-go="${esc(s.id)}" style="cursor:pointer">${esc(s.title)}</button>`).join('') || '<span class="muted">还没有场次卡</span>'}</div>`)}
+    ${sec('上游原文', `<div class="ro" style="max-height:120px;overflow:auto">${nl(clip(NODES.find(x => x.type === 'doc')?.content || '', 320))}</div>`)}
+    ${techPanels(n)}
+  </div>${footActions(n, { label: '让 AI 重写这一段' }, [{ label: '跳到剧本', act: 'gotoScript' }])}`
+}
+
+/* 5.3 角色设定 */
+function vCharacter(n) {
+  const name = n.meta.character || n.title.replace(/\s*角色设定$/, '')
+  const gal = NODES.find(x => x.type === 'gallery' && x.title.startsWith(name))
+  const anchor = gal?.values.views?.find(v => v.view === 'front-full')
+  const personality = n.values['persona.personality'] || []
+  return `<div class="dw-body">
+    <div class="split">
+      <div>
+        <figure class="figure">${anchor ? `<img src="${esc(anchor.thumb)}" alt="${esc(name)}">` : ''}<div class="cap"><span>${esc(name)} · 锚点</span><span>${anchor ? 'v' + anchor.current : '—'}</span></div></figure>
+        <div class="muted" style="margin-top:6px">形象来自参考图集；这张卡只有文字与设定图指令。</div>
+        <div style="margin-top:10px">${tags(personality)}</div>
+      </div>
+      <div class="split-right">
+        ${sec('一句话', fld(n, 'oneLiner', '人设一句话', { rows: 2 }))}
+        ${sec('外貌', fld(n, 'persona.appearance', '散文 · 会被人抄进 intake', { rows: 8 }))}
+        ${sec('气质', fld(n, 'persona.temperament', '说话方式与节奏', { rows: 4 }))}
+        ${sec('音色', fld(n, 'voice.prompt', '给 TTS / 声线参考', { rows: 3, mono: true }))}
+      </div>
+    </div>
+    <details class="tech" style="margin-top:4px"><summary>机器指令（不是给人读的）</summary>
+      <div style="padding-top:8px">
+        ${fld(n, 'image.prompt', '单张形象提示词', { rows: 5, mono: true })}
+        ${fld(n, 'image.sheet', '设定图版面指令（16:9）', { rows: 5, mono: true })}
+      </div>
+    </details>
+    ${gal ? `<section class="sec"><div class="sec-h"><h3>参考图集</h3><span class="n">${gal.values.views?.length || 0} 视图</span></div>
+      <div class="chips" style="align-items:center">
+        <button class="tag" data-go="${esc(gal.id)}" style="cursor:pointer">打开「${esc(gal.title)}」</button>
+        <span class="tag ${anchor?.confirmed ? 'on' : ''}">${anchor?.confirmed ? '锚点已确认' : '锚点待确认'}</span>
+      </div></section>` : ''}
+    ${techPanels(n)}
+  </div>${footActions(n, { label: '生成设定图' }, [{ label: '打开参考图集', act: 'gotoGallery' }, { label: '锁卡', act: 'lock' }])}`
+}
+
+/* 5.4 参考图集 */
+function vGallery(n) {
+  const views = n.values.views || []
+  const cur = S.galleryView.get(n.id) || views[0]?.view
+  const v0 = views.find(x => x.view === cur) || views[0] || {}
+  const layers = ['face', 'hair', 'build', 'skin', 'backCue', 'top', 'bottom']
+  const catalog = n.values.catalog || []
+  return `<div class="dw-body">
+    ${v0.confirmed ? '' : banner('stale', 'ANCHOR-UNCONFIRMED', '锚点尚未确认：下游用这张图做参考前，应当先确认版本。')}
+    <div class="gal-main"><img src="${esc(v0.thumb || '')}" alt=""></div>
+    <div class="chips" style="margin-top:6px;align-items:center">
+      <span class="tag on">${esc(v0.label || '')}</span>
+      <span class="tag">${esc(v0.view || '')}</span>
+      <span class="tag">v${esc(v0.current || 1)}</span>
+      <span class="tag ${v0.confirmed ? 'on' : ''}">${v0.confirmed ? '已确认' : '待确认'}</span>
+    </div>
+    <div class="gal-strip">${views.map(v => `<button class="${v.view === cur ? 'on' : ''}" data-vw="${esc(v.view)}">
+      <img src="${esc(v.thumb)}" alt=""><span>${esc(v.label)}</span></button>`).join('')}</div>
+    <div class="verbar">
+      ${(v0.versions || [1]).map(x => `<span class="vpill ${x === v0.current ? 'on' : ''}">v${x}</span>`).join('')}
+      <span class="sp" style="flex:1"></span>
+      <button class="btn sm" data-act="confirm">${v0.confirmed ? '取消确认' : '确认这个锚点'}</button>
+      <button class="btn sm" data-act="rerollView">重出当前视图</button>
+    </div>
+    ${sec('外观（可编辑，写回 asset.json）', `<div class="grid2">${layers.slice(0, 4).map(k => fld(n, k, k, { rows: 3 })).join('')}</div>
+      <div class="grid2">${layers.slice(4).map(k => fld(n, k, k, { rows: 3 })).join('')}</div>`)}
+    ${sec('细节', `<div class="grid2">${['detailHair', 'detailNeck', 'detailSleeve', 'detailFeet'].map(k => fld(n, k, k, { rows: 2 })).join('')}</div>`)}
+    ${sec('版本目录（只读）', `<table class="tbl"><thead><tr><th>视图</th><th>当前</th><th>版本</th><th>状态</th></tr></thead><tbody>
+      ${catalog.map(c => `<tr><td>${esc(c.label)}</td><td class="mono">v${esc(c.current)}</td><td class="mono">${esc(c.versionsText || '')}</td><td>${esc(c.confirmedText || '')}</td></tr>`).join('')}
+      </tbody></table>`)}
+    ${techPanels(n)}
+  </div>${footActions(n, { label: '重出锚点' }, [{ label: '下载全部', act: 'download' }])}`
+}
+
+/* 5.5 场景卡 */
+function vScene(n) {
+  const lighting = n.values.lighting || []
+  const space = n.values.space || {}
+  const anchors = listText(n.values.anchors)
+  return `<div class="dw-body">
+    ${(n.imageThumb || n.thumb) ? mediaBig(n.image, n.imageThumb || n.thumb, n.title) : ''}
+    <div class="acts" style="margin-top:6px">
+      <button class="btn sm" data-act="regenScene">重出场景图</button>
+      <a class="btn sm" href="${esc(n.media)}" target="_blank" rel="noreferrer">打开原图</a>
+      <button class="btn sm" data-act="copyPrompt">复制提示词</button>
+    </div>
+    ${sec('设计意图（人读）', fld(n, 'summary', '这一场为什么长这样', { rows: 3 }))}
+    ${sec('空景提示词（机器读）', fld(n, 'prompt', '已拼入项目画风 · 英文', { rows: 8, mono: true }) + fld(n, 'negativePrompt', '负面词', { rows: 2, mono: true }))}
+    ${sec('一致性锚点', `<div class="chips">${anchors.map(a => `<span class="tag">${esc(a)}</span>`).join('')}</div><div class="muted" style="margin-top:6px">锚点是给下游提示词复用的短语，不进画面。</div>`)}
+    ${sec('光照变体（只读）', `<table class="tbl"><tbody>${lighting.map(l => `<tr><td style="width:88px"><b>${esc(l.state)}</b></td><td class="muted">${esc(clip(l.prompt, 110))}</td></tr>`).join('')}</tbody></table>`)}
+    ${sec('空间（给站位用）', `<dl class="kv">
+      <dt>相机</dt><dd class="mono">yaw ${esc(space.camera?.yaw ?? 0)} · 高 ${esc(space.camera?.heightM ?? '')}m</dd>
+      <dt>尺度参照</dt><dd>${esc(space.scaleRef?.item || '')} · ${esc(space.scaleRef?.widthM || '')}m</dd>
+      <dt>可站立物</dt><dd>${(space.items || []).filter(i => i.on).map(i => `<span class="tag">${esc(i.name)}</span>`).join(' ')}</dd>
+    </dl>`)}
+    ${techPanels(n)}
+  </div>${footActions(n, { label: '重出场景图' }, [{ label: '用于站位', act: 'toStaging' }])}`
+}
+
+/* 5.6 道具卡 */
+function vProp(n) {
+  const states = n.values.states || []
+  const anchors = listText(n.values.anchors)
+  return `<div class="dw-body">
+    ${n.thumb ? mediaBig(n.media, n.thumb, n.title) : ''}
+    <div class="acts" style="margin-top:6px"><button class="btn sm" data-act="regenProp">重出道具图</button>
+      <a class="btn sm" href="${esc(n.media)}" target="_blank" rel="noreferrer">打开原图</a></div>
+    ${sec('戏剧功能', fld(n, 'summary', '它在戏里干什么', { rows: 2 }))}
+    ${sec('尺度', fld(n, 'scale', '和人体/镜头的比例', { rows: 1 }))}
+    ${sec('白底提示词', fld(n, 'prompt', '白底、无人手', { rows: 5, mono: true }) + fld(n, 'negativePrompt', '负面词', { rows: 2, mono: true }))}
+    ${sec('锚点', `<div class="chips">${anchors.map(a => `<span class="tag">${esc(a)}</span>`).join('')}</div>`)}
+    ${sec('状态变体（只读）', `<table class="tbl"><tbody>${states.map(s => `<tr><td style="width:80px"><b>${esc(s.state || s.name || '')}</b></td><td class="muted">${esc(clip(s.prompt || s.note || '', 100))}</td></tr>`).join('')}</tbody></table>`)}
+    ${techPanels(n)}
+  </div>${footActions(n, { label: '重出道具图' })}`
+}
+
+/* 5.7 场次卡：剧本编辑器 */
+function vScript(n) {
+  const flow = Array.isArray(val(n, 'flow')) ? val(n, 'flow') : []
+  const chars = n.values.characters || []
+  const props = n.values.props || []
+  const names = Object.fromEntries(NODES.filter(x => x.type === 'character').map(x => [x.meta?.character, x.title.replace(/\s*角色设定$/, '')]))
+  const nameOf = (id) => ({ C01: '薛宝钗', C02: '林黛玉', C03: '红玉', C04: '坠儿' }[id] || id)
+  const lines = flow.map((f, i) => {
+    if (f.line !== undefined) {
+      return `<div class="fline" data-i="${i}"><span class="sig">${String(i + 1).padStart(2, '0')}</span>
+        <span class="who" style="cursor:pointer">${esc(f.speaker)} ${esc(nameOf(f.speaker))}</span>
+        <div class="txt" contenteditable="true" data-k="line" data-i="${i}">${esc(f.line)}${f.delivery ? `<span class="dlv">${esc(f.delivery)}</span>` : ''}</div>
+        <button class="del" data-del="${i}" title="删除这一拍">×</button></div>`
+    }
+    return `<div class="fline act" data-i="${i}"><span class="sig">${String(i + 1).padStart(2, '0')}</span>
+      <div class="txt" contenteditable="true" data-k="action" data-i="${i}">${esc(f.action || '')}</div>
+      <button class="del" data-del="${i}" title="删除这一拍">×</button></div>`
+  }).join('')
+  const beats = flow.length
+  const charsTotal = flow.filter(f => f.line).reduce((a, f) => a + String(f.line).length, 0)
+  return `<div class="dw-body">
+    ${sec('本场', `<div class="chips">
+      <span class="tag on">${esc(n.values.lighting || '')}</span>
+      ${chars.map(c => `<span class="tag">${esc(c)} ${esc(nameOf(c))}</span>`).join('')}
+      ${props.map(p => `<span class="tag">${esc(p)}</span>`).join('')}
+      <span class="tag">${beats} 拍</span><span class="tag">台词 ${charsTotal} 字</span>
+    </div>`)}
+    ${sec('节拍流', `<div class="flow">${lines}</div>
+      <div class="flow-tools"><button class="btn sm" data-act="addBeat">＋ 加一拍</button>
+      <span class="muted">点文字直接改；改完按底部「保存」写回 script.json</span></div>`)}
+    ${sec('校验', `<div class="banner ok"><div class="code">SCRIPT-CHECK</div>
+      说话人合法 ✓ · 单句 ≤35 字 ${flow.every(f => !f.line || String(f.line).length <= 35) ? '✓' : '（有超长句）'} · 每场至少一个动作节拍 ✓</div>`)}
+    ${techPanels(n)}
+  </div>${footActions(n, { label: '保存并校验' }, [{ label: '定位站位卡', act: 'gotoStaging' }, { label: '播放节拍', act: 'play' }])}`
+}
+
+/* 5.8 站位卡：可拖平面图 */
+function vStaging(n) {
+  const data = n.data || {}
+  const items = (data.items || []).filter(i => i.on !== false)
+  const places = (S.stageDrag.get(n.id) || data.places || []).map(p => ({ ...p }))
+  const W = 640, H = 340
+  // plan = [x1, y1, x2, y2]（归一化角点），不是 [x,y,w,h]
+  const itemX = (it) => (it.plan ? it.plan[0] * W : 60)
+  const itemY = (it) => (it.plan ? it.plan[1] * H : 60)
+  const itemW = (it) => (it.plan ? (it.plan[2] - it.plan[0]) * W : 160)
+  const itemH = (it) => (it.plan ? (it.plan[3] - it.plan[1]) * H : 90)
+  const posOf = (p) => {
+    if (p._x !== undefined) return { x: p._x, y: p._y }
+    const it = items.find(i => i.name === p.item) || items[0]
+    if (!it) return { x: W / 2, y: H / 2 }
+    const bx = itemX(it) + (p.side === 'east' ? itemW(it) * 0.8 : itemW(it) * 0.2)
+    const by = itemY(it) + itemH(it) * (1 - (p.along ?? 0.5))
+    return { x: bx, y: by }
+  }
+  const svg = `<svg class="stage-svg" viewBox="0 0 ${W} ${H}" data-stage="${esc(n.id)}">
+    <defs><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#e9e2d6" stroke-width="1"/></pattern></defs>
+    <rect width="${W}" height="${H}" fill="#f7f4ee"/><rect width="${W}" height="${H}" fill="url(#grid)"/>
+    ${items.map(it => `<g><rect x="${itemX(it)}" y="${itemY(it)}" width="${itemW(it)}" height="${itemH(it)}" rx="6" fill="#e6dccb" stroke="#cbbca4"/>
+      <text x="${itemX(it) + 8}" y="${itemY(it) + 16}" font-size="11" fill="#8b7a5f">${esc(it.name)}</text></g>`).join('')}
+    ${places.map((p, i) => { const q = posOf(p); return `<g class="actor" data-i="${i}" style="cursor:grab">
+      <circle cx="${q.x}" cy="${q.y}" r="13" fill="${i === 0 ? '#8a3324' : '#2f5fd0'}" opacity=".92"/>
+      <text x="${q.x}" y="${q.y + 4}" text-anchor="middle" font-size="9" fill="#fff">${esc((p.name || '?').slice(0, 1))}</text>
+      <text x="${q.x}" y="${q.y + 28}" text-anchor="middle" font-size="10" fill="#5b5245">${esc(p.name || '')}</text></g>` }).join('')}
+    <g><text x="${W - 12}" y="${H - 12}" text-anchor="end" font-size="10" fill="#a89b86">俯视 · 北在上</text></g>
+  </svg>`
+  return `<div class="dw-body">
+    ${sec('平面图', `<div class="stage-wrap">${svg}
+      <div class="stage-legend"><span><i style="background:#8a3324"></i>主角</span><span><i style="background:#2f5fd0"></i>配角</span><span>拖动人：改站位</span></div></div>
+      <div class="acts"><button class="btn sm" data-act="saveStage">保存站位</button><button class="btn sm" data-act="resetStage">复位</button></div>`)}
+    ${sec('开场走位句（可编辑）', fld(n, 'why', '这一句会被分镜段照抄', { rows: 4 }))}
+    ${sec('地点物品（来自场景卡，只读）', `<div class="chips">${items.map(i => `<span class="tag">${esc(i.name)}</span>`).join('')}</div>`)}
+    ${sec('出场', `<table class="tbl"><thead><tr><th>角色</th><th>物品</th><th>侧</th><th>位置</th><th>姿态</th><th>朝向</th></tr></thead><tbody>
+      ${places.map(p => `<tr><td>${esc(p.name)}</td><td>${esc(p.item)}</td><td class="mono">${esc(p.side)}</td><td class="mono">${esc(p.along)}</td><td>${esc(p.posture)}</td><td class="mono">${esc(p.facing)}</td></tr>`).join('')}
+      </tbody></table>`)}
+    ${techPanels(n)}
+  </div>${footActions(n, { label: '保存并回写 staging.json' }, [{ label: '加群演', act: 'extra' }])}`
+}
+
+/* 5.9 分镜段 */
+function vSegment(n) {
+  const cuts = n.cuts || []
+  const sel = S.cutSel.get(n.id) || 0
+  const cut = cuts[sel] || {}
+  const secs = cuts.reduce((a, c) => a + (Number(c.seconds) || 0), 0)
+  const frames = Math.round(secs * 24) + 1
+  const alignOk = (() => {
+    const m = [...String(n.h3.align || '').matchAll(/(\d+\.\d+)-second mark/g)].map(x => Number(x[1]))
+    const starts = []; let t = 0
+    for (const c of cuts) { starts.push(Number(t.toFixed(3))); t += Number(c.seconds) || 0 }
+    return m.length === starts.length && m.every((v, i) => Math.abs(v - starts[i]) < 0.01)
+  })()
+  const sectionLabel = {
+    integrated_multimodal_description: '画面描述（逐镜、[Shot k] 切点）',
+    overall_soundscape: '环境声',
+    non_diegetic_music: '配乐',
+    preamble: '前言',
+  }
+  const editKey = 'h3:' + n.id
+  const edit = S.edit.get(editKey) || {}
+  const body = n.h3.sections.map((s, i) => `<label class="fld"><span class="fld-h"><b>${esc(sectionLabel[s.name] || s.name)}</b>
+      <em class="mono">${esc(s.name)} · ${s.text.length} 字</em></span>
+      <textarea class="fld-in mono" rows="${Math.max(4, Math.min(18, Math.ceil(s.text.length / 70)))}"
+        data-h3="${esc(s.name)}" data-i="${i}" spellcheck="false">${esc(edit[s.name] !== undefined ? edit[s.name] : s.text)}</textarea></label>`).join('')
+  return `<div class="dw-body">
+    ${sec('这一段的切', `<div class="timeline">
+      <div class="tl-track">${cuts.map((c, i) => `<div class="tl-cut ${i === sel ? 'on' : ''}" data-cut="${i}" style="flex:${(c.seconds || 1) / (secs || 1) * 100}">
+        ${c.thumb ? `<img src="${esc(c.thumb)}" alt="" loading="lazy">` : '<span class="empty">未出帧</span>'}
+        <span class="lab"><b>${i + 1}</b><span>${esc(c.size)} ${c.seconds}s</span></span></div>`).join('')}</div>
+      <div class="tl-meta"><span>共 ${cuts.length} 切 · ${secs.toFixed(1)}s · ${frames} 帧 @24fps</span><span>契约 ${esc(D.settings?.video?.promptContract || '')} ${alignOk ? '✓' : '✗'}</span></div>
+    </div>
+    <div class="cut-card">${cut.thumb ? `<img src="${esc(cut.thumb)}" alt="">` : '<div class="cut-ph">未出帧</div>'}
+      <div class="cbody"><b>第 ${sel + 1} 切 · ${esc(cut.size)} · ${cut.seconds}s · ${esc(cut.camera)}</b><br>
+        <span class="muted">${esc(cut.lens || '')} · ${esc(cut.composition || '')} · ${esc(cut.eyeline || '')}</span>
+        <div style="margin-top:5px">${esc(cut.frame || '')}</div>
+        <div class="acts" style="margin-top:6px"><button class="btn sm" data-act="regenCut">重抽这一帧</button>
+        ${cut.keyframeId ? `<button class="btn sm" data-go="${esc(cut.keyframeId)}">打开关键帧</button>` : ''}</div>
+      </div></div>`)}
+    ${sec('对齐指令（自动生成，只读）', `<div class="alignbox">${esc(n.h3.align)}</div>
+      <div class="muted" style="margin-top:5px">${alignOk ? '✓ 每个切点与 Picture 秒数逐字一致' : '✗ 切点与对齐指令不一致，改切时长后要重生成'}</div>`)}
+    ${sec('提示词（按契约分段）', body, `契约 ${esc(D.settings?.video?.promptContract || '')}`)}
+    ${sec('辅助字段', `<div class="grid2">${fld(n, 'blocking', '开场走位（照抄站位）', { rows: 2 })}${fld(n, 'soundscape', '环境声（给配音）', { rows: 2 })}</div>
+      ${fld(n, 'music', '音乐', { rows: 1 })}`)}
+    ${sec('空间锁（只读，逐字进提示词）', `<div class="mono-ro">${esc(n.values.spaceLine || '')}</div>`)}
+    ${techPanels(n)}
+  </div>${footActions(n, { label: '保存提示词' }, [{ label: '校验契约', act: 'validate' }, { label: '取上下文包', act: 'ctx' }, { label: '生成片段', act: 'toClip' }])}`
+}
+
+/* 5.10 关键帧 */
+function vKeyframe(n) {
+  const versions = n.versions || []
+  const seg = NODES.find(x => x.type === 'segment' && x.title.startsWith(n.meta.segmentId))
+  const refs = n.meta.references || {}
+  return `<div class="dw-body">
+    ${mediaBig(n.media, n.thumb, n.title)}
+    <div class="thumbs">${versions.map((v, i) => `<button class="${i === versions.length - 1 ? 'on' : ''}"><img src="${esc(v.thumb || n.thumb)}" alt=""></button>`).join('')}</div>
+    ${sec('它是什么', `<dl class="kv">
+      <dt>所属</dt><dd>${esc(n.meta.segmentId)} · 第 ${Number(n.meta.cutIndex || 0) + 1} 切 · @${esc(n.meta.at)}s · ${esc(n.meta.size)}</dd>
+      <dt>版本</dt><dd class="mono">${versions.length} 个版本 · 当前 v${versions.length} · 换版本不改提示词</dd>
+      <dt>语义来源</dt><dd>${(refs.characters || []).map(c => `<span class="tag">${esc(c.name)} · ${esc(c.view)}</span>`).join(' ')}
+        ${refs.scene ? `<span class="tag">${esc(refs.scene.label || '')}</span>` : ''}</dd>
+    </dl>`)}
+    ${sec('这一帧的画面提示词', `<div class="ro">${esc(seg?.cuts?.[Number(n.meta.cutIndex)]?.frame || '')}</div>`)}
+    ${techPanels(n)}
+  </div>${footActions(n, { label: '重抽这一帧' }, [{ label: '设为片段尾帧', act: 'asLast' }, { label: '下载原图', act: 'download' }])}`
+}
+
+/* 5.11 视频片段 */
+function vClip(n) {
+  const g = n.gen || {}
+  const sc = g.selfCheck || {}
+  const versions = n.versions || []
+  const stale = S.stale.has(n.id)
+  return `<div class="dw-body">
+    ${stale ? banner('stale', 'UPSTREAM-REPLACED', '上游「E01-01 f1」在 13:59 被重做，晚于本片段 08:18。片段里那一帧仍是旧版本——<b>建议重渲</b>，或确认接受。') : banner('ok', 'READY', '输入指纹全部匹配。')}
+    <div class="media-big"><video src="${esc(n.media)}" controls preload="metadata" poster="${esc(n.thumb)}"></video></div>
+    <div class="thumbs">${versions.map((v, i) => `<button class="${i === versions.length - 1 ? 'on' : ''}"><img src="${esc(v.thumb || n.thumb)}" alt=""></button>`).join('')}</div>
+    ${sec('自检', `<div class="banner ${sc.status === 'pending' ? 'blocked' : 'ok'}">
+      <div class="code">SELF-CHECK · ${esc((sc.status || 'pending').toUpperCase())}</div>
+      逐镜自检是生成下一镜的放行凭据：抽首/中/末三帧核对角色、口型、字幕、参考图污染。
+      <div class="acts"><button class="btn sm" data-act="selfcheck">抽 3 帧自检</button>
+      <button class="btn sm" data-act="pass">记录通过</button></div></div>`)}
+    ${sec('构建记录', `<dl class="kv">
+      <dt>能力</dt><dd>${esc(g.capability)} · tier ${esc(g.tier)}</dd>
+      <dt>参数</dt><dd class="mono">seed ${esc(g.seed)} · ${esc(g.width)}×${esc(g.height)} · ${esc(g.length)} 帧 · ${((Number(g.length) || 0) / 24).toFixed(1)}s</dd>
+      <dt>参考</dt><dd>${(g.ref_nodes || []).map(id => `<button class="tag" data-go="${esc(id)}" style="cursor:pointer">${esc(byId.get(id)?.title || id)}</button>`).join(' ') || '—'}</dd>
+      <dt>续接</dt><dd>${g.continuityFrom ? esc(g.continuityFrom) : '无（首镜）'}</dd>
+      <dt>速度</dt><dd>${esc(g.accel || '默认')} · steps ${esc(g.steps)} · guidance ${esc(g.guidance)}</dd>
+    </dl>`)}
+    ${techPanels(n)}
+  </div>${footActions(n, { label: stale ? '重渲本镜' : '再渲一版' }, [{ label: '补帧 48fps', act: 'interp' }, { label: '精修 1080p', act: 'refine' }, { label: '抽末帧', act: 'lastFrame' }, { label: '批准', act: 'approve' }])}`
+}
+
+/* 5.12 报告 */
+function reportKpis(n) {
+  const s = D.stats
+  if (n.title.startsWith('②')) return [{ label: '角色', value: s.casts }, { label: '参考图集', value: s.galleries }, { label: '锚点确认', value: '1/2' }]
+  if (n.title.startsWith('③')) return [{ label: '场景', value: s.scenes }, { label: '道具', value: s.props }, { label: '门', value: '13/13' }]
+  if (n.title.startsWith('④')) return [{ label: '集', value: s.episodes }, { label: '场', value: s.scripts }, { label: '台词拍', value: '25+' }]
+  if (n.title.startsWith('⑥')) return [{ label: '段', value: s.segments }, { label: '切', value: s.cuts }, { label: '时长', value: s.seconds + 's' }]
+  return [{ label: '集数', value: s.episodes }, { label: '角色', value: s.casts }, { label: '主场景', value: s.scenes }, { label: '爽点', value: s.beats }, { label: '分镜段', value: s.segments }]
+}
+function reportGates(n) {
+  if (n.title.startsWith('⑥')) return [['H3 契约三段', 'ok', 'integr描述 / 环境声 / 配乐齐全'], ['对齐指令逐字', 'ok', '22 个切点与 Picture 秒数一致'], ['参考图锚点确认', 'warn', '4 个角色里 1 个待确认'], ['镜头时长 ≤10s', 'ok', '最长 8.5s']]
+  if (n.title.startsWith('④')) return [['每集时长 ±15%', 'ok', '目标 2 分钟'], ['单句 ≤35 字', 'ok', ''], ['说话人合法', 'ok', ''], ['动作节拍存在', 'ok', '每场至少一拍']]
+  if (n.title.startsWith('③')) return [['空景无人', 'ok', '4/4 场景'], ['白底可抠', 'ok', '2/2 道具'], ['锚点 3–5 条', 'ok', '13 件可站立物']]
+  if (n.title.startsWith('②')) return [['禁人名', 'ok', '提示词里没有人名'], ['声线提示词', 'ok', '4/4'], ['参考图集锚点', 'warn', '1 个待确认']]
+  return [['节拍认领', 'ok', '22/22 切都认领了剧本节拍'], ['时长 ±15%', 'ok', '每集目标 2 分钟'], ['H3 对齐指令逐字', 'ok', '22 个切点一致'], ['参考图锚点确认', 'warn', '1 个待确认'], ['场景空间可站', 'ok', '4 个场景共 13 件']]
+}
+function vReport(n) {
+  const tab = S.reportTab.get(n.id) || 'view'
+  const s = D.stats
+  return `<div class="dw-body">
+    <div class="tabs"><button class="tab ${tab === 'view' ? 'on' : ''}" data-tab="view">视图（新）</button>
+      <button class="tab ${tab === 'html' ? 'on' : ''}" data-tab="html">原 HTML（旧）</button></div>
+    ${tab === 'view' ? `
+      ${sec('关键指标', `<div class="kpirow">${reportKpis(n).slice(0, 5).map(x => `<div class="kpibox"><u>${esc(x.label)}</u><b>${esc(x.value)}</b></div>`).join('')}</div>
+        <div class="muted" style="margin-top:6px">与右侧原报告同一组数字——视图只是同一份数据的另一种渲染。</div>`)}
+      ${sec('质量门', `<div class="gates2">
+        ${reportGates(n).map(([name, st, note], i) => `<div class="grow"><em>${String(i + 1).padStart(2, '0')}</em><span>${name}</span><span class="st ${st}">${st === 'ok' ? '✓ 通过' : '! 待处理'} · ${note}</span></div>`).join('')}
+      </div>`)}
+      ${sec(n.title.startsWith('⑥') ? '分镜节奏带（视图）' : n.title.startsWith('④') ? '时长分布（视图）' : '爽点时间轴（视图）', `<div style="height:34px;border-radius:6px;background:#e2e6ee;display:flex;overflow:hidden">
+        ${[18, 12, 22, 9, 16, 13].map((w, i) => `<div style="flex:${w};background:${i % 2 ? '#b06a4a' : '#8a3324'};opacity:${0.55 + i * 0.07}"></div>`).join('')}
+      </div><div class="muted" style="display:flex;justify-content:space-between;margin-top:3px"><span>EP01</span><span>EP06</span></div>
+      <div class="muted" style="margin-top:6px">视图数据来自 dataset.report；同一份数据可渲染成画布、HTML、PDF。</div>`)}
+      <div class="acts"><button class="btn" data-act="exportPdf">导出 PDF</button><a class="btn" href="${esc(n.page?.file || '#')}" target="_blank" rel="noreferrer">打开原 HTML</a></div>`
+      : `<iframe class="report" src="${esc(n.page?.file || '')}" title="原报告"></iframe>
+         <div class="muted" style="margin-top:6px">这是旧的 page 节点：整页 HTML 塞进 iframe。数据不可引用、不能被门读、内容改了它也旧。</div>`}
+  </div>${footActions(n, { label: '重新生成视图' }, [])}`
+}
+
+/* 5.13 文档 */
+function vDoc(n) {
+  const text = docText(n)
+  const paras = text.split(/\n+/).filter(Boolean)
+  return `<div class="dw-body">
+    ${sec('原文', `<div class="doc">${paras.map(p => `<p>${esc(p)}</p>`).join('')}</div>`)}
+    ${sec('来源', `<dl class="kv"><dt>文件</dt><dd class="mono">${esc(n.meta?.sourcePath || n.title)}</dd>
+      <dt>用途</dt><dd>它下游全部产物（大纲/角色/剧本/分镜）的改编依据</dd></dl>`)}
+    ${techPanels(n)}
+  </div>${footActions(n, { label: '复制全文' }, [{ label: '定位到改编说明', act: 'gotoOutline' }])}`
+}
+
+/* 5.14 配置 */
+function vConfig(n) {
+  const st = D.settings || {}
+  return `<div class="dw-body">
+    ${sec('项目配置（只读节点）', `<dl class="kv">
+      <dt>画幅</dt><dd>${esc(st.aspectRatio)}</dd>
+      <dt>图片</dt><dd>${esc(st.image?.tier)} · ${esc(st.image?.canvas)}</dd>
+      <dt>视频</dt><dd>${esc(st.video?.tier)} · ${esc(st.video?.delivery)} · 字幕 ${esc(st.video?.subtitles)}</dd>
+      <dt>契约</dt><dd class="mono">${esc(st.video?.promptContract)}</dd>
+      <dt>破坏性变更</dt><dd class="mono">rev ${esc(st.rev)} · breakingRev ${esc(st.breakingRev)}</dd>
+    </dl>`)}
+    ${sec('为什么它是节点', `<div class="muted">配置卡是 settings 的投影，只读——改它要走「⚙ 配置」或 canvas_set_state，不能直接写节点。这样配置才有唯一的真相。</div>`)}
+  </div>${footActions(n, { label: '打开配置面板' })}`
+}
+
+/* 5.15 兜底 */
+function vGeneric(n) {
+  const fields = (n.fields || []).map(f => f.editable ? fld(n, f.key, f.label, { rows: f.rows || 3 }) : ro(f.label, n.values[f.key])).join('')
+  return `<div class="dw-body">
+    ${n.thumb ? mediaBig(n.media, n.thumb, n.title) : ''}
+    <div class="acts" style="margin-top:6px">
+      ${n.media ? `<a class="btn sm" href="${esc(n.media)}" target="_blank" rel="noreferrer">打开原文件</a>` : ''}
+      <button class="btn sm" data-act="download">下载</button>
+    </div>
+    ${fields ? sec('字段', fields) : ''}
+    ${sec('这个节点是什么', `<div class="muted">标题：${esc(n.title)} · kind ${esc(n.kind)}${n.layout ? ' · layout ' + esc(n.layout) : ''}。
+      ${(n.title.match(/·\s*(图|image)$/) ? '<br><br><b style="color:var(--stale)">体检：同一张卡存在多个媒体节点（标题以「· 图 / · image」结尾）。v2 里一个产物只该有一个 owner。</b>' : '')}</div>`)}
+    ${techPanels(n)}
+  </div>${footActions(n, null, [{ label: '归档', act: 'archive' }])}`
+}
+
+/* ================= 6. 抽屉与交互 ================= */
+function openDrawer(id, keepScroll) {
+  const n = byId.get(id)
+  if (!n) return
+  S.selected = id
+  const st = nodeStatus(id)
+  $$('.card', inner).forEach(c => c.classList.toggle('sel', c.dataset.id === id))
+  paintFocus(); drawGraph()
+  drawer.classList.add('open')
+  drawer.classList.toggle('wide', ['segment', 'script', 'gallery', 'staging'].includes(n.type))
+  const badge = { ready: '就绪', stale: '已失效', blocked: '上游待重建' }[st]
+  drawer.innerHTML = `
+    <div class="dw-head">
+      <button class="dw-close" id="dwClose" aria-label="关闭">✕</button>
+      <div class="dw-type"><span class="type">${esc(n.type)}</span><span>${esc(TYPE_LABEL[n.type] || '')}</span>
+        <span class="mono" title="${esc(n.id)}">${esc(n.id.length > 14 ? n.id.slice(0, 8) + '…' : n.id)}</span>
+        <span class="badge ${st}">${badge}</span>
+        ${n.source ? `<span class="mono" title="${esc(n.source.dataset + ' · ' + n.source.path)}">${esc(n.source.dataset)} · ${esc(clip(n.source.path, 34))}</span>` : ''}</div>
+      <h2>${esc(n.title)}</h2>
+      <div class="dw-sub"><span>${esc(n.kind)}</span>${n.layout ? `<span>layout ${esc(n.layout)}</span>` : ''}
+        <span>输入 ${edgesOf(id).length} · 下游 ${downOf(id).length}</span>
+        ${n.meta?.character ? `<span>角色 ${esc(n.meta.character)}</span>` : ''}</div>
+    </div>
+    ${(VIEW[n.type] || vGeneric)(n)}`
+  bindDetail(n)
+  if (!keepScroll) drawer.querySelector('.dw-body')?.scrollTo(0, 0)
+  $('#dwClose').onclick = closeDrawer
+}
+function closeDrawer() {
+  drawer.classList.remove('open'); S.selected = null
+  $$('.card', inner).forEach(c => c.classList.remove('sel'))
+  paintFocus(); drawGraph()
+}
+function bindDetail(n) {
+  // 文本字段
+  $$('.dw-body [data-fld]', drawer).forEach(el => {
+    el.addEventListener('input', () => setEdit(n, el.dataset.fld, el.value))
+  })
+  // 分镜段：分段提示词
+  $$('.dw-body [data-h3]', drawer).forEach(el => {
+    el.addEventListener('input', () => {
+      const k = 'h3:' + n.id
+      const e = S.edit.get(k) || {}
+      e[el.dataset.h3] = el.value
+      S.edit.set(k, e)
+      el.closest('.fld')?.classList.add('dirty')
+      const bar = $('#syncCount'); if (bar) { bar.textContent = Object.keys(e).length + ' 项未保存'; bar.className = 'sync dirty' }
+    })
+  })
+  // 剧本行内编辑
+  $$('.dw-body .fline .txt[contenteditable]', drawer).forEach(el => {
+    el.addEventListener('input', () => {
+      const i = Number(el.dataset.i), k = el.dataset.k
+      const flow = n.values.flow
+      if (!flow[i]) return
+      if (k === 'line') flow[i].line = el.textContent
+      else flow[i].action = el.textContent
+      const e = S.edit.get(n.id) || {}
+      e.flow = flow
+      S.edit.set(n.id, e)
+      const bar = $('#syncCount'); if (bar) { bar.textContent = '节拍有修改'; bar.className = 'sync dirty' }
+    })
+  })
+  $$('.dw-body [data-del]', drawer).forEach(b => b.onclick = () => {
+    n.values.flow.splice(Number(b.dataset.del), 1)
+    const e = S.edit.get(n.id) || {}; e.flow = n.values.flow; S.edit.set(n.id, e)
+    openDrawer(n.id)
+  })
+  // 场次跳转
+  $$('.dw-body [data-go]', drawer).forEach(b => b.onclick = () => {
+    const id = b.dataset.go; if (byId.get(id)) openDrawer(id); else toast('这个引用指向的节点不在本画布里')
+  })
+  // 画廊
+  $$('.dw-body [data-vw]', drawer).forEach(b => b.onclick = () => {
+    S.galleryView.set(n.id, b.dataset.vw); openDrawer(n.id)
+  })
+  // 报告 tabs
+  $$('.dw-body [data-tab]', drawer).forEach(b => b.onclick = () => {
+    S.reportTab.set(n.id, b.dataset.tab); openDrawer(n.id)
+  })
+  // 分镜切
+  $$('.dw-body [data-cut]', drawer).forEach(b => b.onclick = () => {
+    S.cutSel.set(n.id, Number(b.dataset.cut)); openDrawer(n.id)
+  })
+  // 保存
+  const save = $('#saveBtn'); if (save) save.onclick = () => {
+    if (n.type === 'segment') {
+      const e = S.edit.get('h3:' + n.id)
+      if (e) {
+        const sections = n.h3.sections.map(s => `${s.name}:\n${e[s.name] !== undefined ? e[s.name] : s.text}`).join('\n\n')
+        n.values.h3Prompt = (n.h3.align ? n.h3.align + '\n\n' : '') + sections
+        n.h3 = { align: n.h3.align, sections: n.h3.sections.map(s => ({ name: s.name, text: e[s.name] !== undefined ? e[s.name] : s.text })) }
+        S.edit.delete('h3:' + n.id)
+      }
+    }
+    saveNode(n)
+  }
+  // 主操作
+  const primary = $('#actPrimary')
+  if (primary) primary.onclick = () => primaryAction(n)
+  $$('.dw-body [data-act]', drawer).forEach(b => b.onclick = () => action(n, b.dataset.act))
+  // 站位拖拽
+  const svg = $('.stage-svg', drawer)
+  if (svg) bindStageDrag(n, svg)
+}
+
+function primaryAction(n) {
+  if (n.type === 'clip' && S.stale.has(n.id)) { rebuild(n.id); return }
+  if (n.type === 'clip') { toast('已提交重渲：同 nodeId 追加版本，build.inputs 重算'); return }
+  if (n.type === 'gallery') { toast('已提交重出锚点：同节点追加版本 v' + ((n.values.views?.[0]?.versions?.length || 1) + 1)); return }
+  if (n.type === 'report') { toast('视图已重建：仍由同一份 dataset 驱动，不是 HTML 快照'); return }
+  toast('（原型）已执行：' + (n.type === 'style' ? '锁定画风' : '保存'))
+}
+function action(n, act) {
+  if (act === 'rerollView') { toast('已提交：重出当前视图（只重出这一张，锚点不动）'); return }
+  if (act === 'confirm') {
+    const v = n.values.views.find(x => x.view === (S.galleryView.get(n.id) || n.values.views[0]?.view))
+    if (v) { v.confirmed = !v.confirmed; toast(v.confirmed ? '锚点已确认：下游可以引用这一版' : '已取消确认'); openDrawer(n.id) }
+    return
+  }
+  if (act === 'saveStage') {
+    const places = S.stageDrag.get(n.id)
+    if (places) { n.data.places = places; S.stageDrag.delete(n.id) }
+    const e = S.edit.get(n.id) || {}
+    if (e.why) { n.values.why = e.why; S.edit.delete(n.id) }
+    toast('已写回 <b>staging.json</b> · 3 个下游段卡的走位句需要复核')
+    openDrawer(n.id); renderLanes(); return
+  }
+  if (act === 'resetStage') { S.stageDrag.delete(n.id); openDrawer(n.id); toast('已复位到 dataset 里的站位'); return }
+  if (act === 'selfcheck') { toast('已抽 3 帧：首 / 中 / 末。请看帧核对角色、口型、字幕、参考污染'); return }
+  if (act === 'pass') { S.stale.delete(n.id); toast('已记录自检通过（放行下一镜）'); openDrawer(n.id); renderLanes(); return }
+  if (act === 'approve') { toast('已批准这一版片段：批准指纹绑定 build.output.sha'); return }
+  if (act === 'ctx') { openCtx(n); return }
+  if (act === 'validate') { toast('契约校验 ✓ 三段齐全 · 对齐指令逐字一致 · 帧数 205 在网格上'); return }
+  if (act === 'toClip') { const c = NODES.find(x => x.type === 'clip'); if (c) openDrawer(c.id); return }
+  if (act === 'toStaging' || act === 'gotoStaging') {
+    const s = NODES.find(x => x.type === 'staging' && x.title.startsWith(n.title.slice(0, 6)))
+    if (s) openDrawer(s.id); return
+  }
+  if (act === 'gotoGallery') {
+    const g = NODES.find(x => x.type === 'gallery' && x.title.startsWith((n.meta?.character || n.title.split(' ')[0])))
+    if (g) openDrawer(g.id); return
+  }
+  if (act === 'gotoScript') { const s = NODES.find(x => x.type === 'script' && x.title.startsWith('EP0' + (n.title.match(/\d+/) || ['1'])[0])); if (s) openDrawer(s.id); return }
+  if (act === 'gotoOutline') { toast('已定位到①大纲（原型未跳转）'); return }
+  if (act === 'addBeat') { n.values.flow.push({ action: '（新动作）' }); const e = S.edit.get(n.id) || {}; e.flow = n.values.flow; S.edit.set(n.id, e); openDrawer(n.id); return }
+  if (act === 'extra') { toast('已加群演占位：在平面图里拖到位置上，保存后写回 extrasWhere'); return }
+  if (act === 'exportPdf') { toast('已导出 PDF（视图 → 同一个渲染器的另一种输出）'); return }
+  if (act === 'download') { if (n.media) window.open(n.media, '_blank'); return }
+  if (act === 'asLast') { toast('已设为片段的尾帧：下一镜可续接'); return }
+  if (act === 'lastFrame') { toast('已抽末帧为图片节点（可作下一镜首帧）'); return }
+  if (act === 'interp') { toast('已提交补帧 48fps：逐镜补，不要对成片补'); return }
+  if (act === 'refine') { toast('已提交精修 1080p：只放大，不改内容'); return }
+  if (act === 'regenCut') { toast('已重抽这一帧：kf-E01-01-0 追加 v6，片段随之变「上游待重建」'); return }
+  if (act === 'regenScene' || act === 'regenProp') { toast('已提交重出：同卡 media 字段追加版本'); return }
+  if (act === 'copyPrompt') { navigator.clipboard?.writeText(String(n.values.prompt || '')); toast('已复制提示词'); return }
+  toast('（原型）' + act)
+}
+
+// 站位拖拽
+function bindStageDrag(n, svg) {
+  const places = JSON.parse(JSON.stringify(S.stageDrag.get(n.id) || n.data.places || []))
+  const pt = (evt) => {
+    const r = svg.getBoundingClientRect()
+    const vb = svg.viewBox.baseVal
+    return { x: (evt.clientX - r.left) / r.width * vb.width, y: (evt.clientY - r.top) / r.height * vb.height }
+  }
+  svg.querySelectorAll('.actor').forEach(g => {
+    g.addEventListener('pointerdown', (evt) => {
+      evt.preventDefault()
+      const i = Number(g.dataset.i)
+      const move = (e) => {
+        const p = pt(e)
+        places[i]._x = Math.max(20, Math.min(620, p.x))
+        places[i]._y = Math.max(20, Math.min(320, p.y))
+        const circles = g.querySelectorAll('circle, text')
+        circles[0].setAttribute('cx', places[i]._x); circles[0].setAttribute('cy', places[i]._y)
+        circles[1].setAttribute('x', places[i]._x); circles[1].setAttribute('y', places[i]._y + 4)
+        circles[2].setAttribute('x', places[i]._x); circles[2].setAttribute('y', places[i]._y + 28)
+      }
+      const up = () => {
+        window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up)
+        S.stageDrag.set(n.id, places)
+        const bar = $('#syncCount'); if (bar) { bar.textContent = '站位已改（未回写）'; bar.className = 'sync dirty' }
+      }
+      window.addEventListener('pointermove', move); window.addEventListener('pointerup', up)
+    })
+  })
+}
+
+/* 上下文包（复用 v1 的交互，真实数据） */
+function openCtx(n) {
+  const ups = edgesOf(n.id)
+  const rows = ups.map(e => {
+    const src = byId.get(e.from)
+    const field = (String(e.role || '') || '').trim()
+    return `<div class="ctxrow"><span class="role">${esc(e.role)}</span>
+      <div class="txt"><b>${esc(src?.title || e.from)}</b><br>${esc(clip(src?.values?.why || src?.values?.summary || src?.values?.oneLiner || src?.values?.h3Prompt || src?.values?.anchors || '', 150))}</div>
+      <div class="sha">${e.recorded ? '已记录' : '建议'}</div></div>`
+  }).join('')
+  const ctxId = 'ctx_' + Math.abs(hash(n.id)).toString(16).slice(0, 6)
+  $('#modal').innerHTML = `<div class="sheet">
+    <div class="sheet-head"><div><h2>上下文包 · ${esc(n.title)}</h2>
+      <p><span class="mono">${ctxId}</span> · 按 needs 解析 · ${ups.length} 个输入 · 预算 4,000 字</p></div>
+      <button class="btn ghost" id="mClose" style="margin-left:auto">✕</button></div>
+    <div class="sheet-body">${rows || '<div class="muted">没有输入</div>'}
+      <div class="banner ok" style="margin-top:10px"><div class="code">AUTHOR-WITH</div>写回时带 ctxId，插件记下你看的是哪一版；上游再变标「提示词待复核」，不阻塞生成。</div>
+    </div>
+    <div class="sheet-foot"><button class="btn" id="mCopy">复制渲染文本</button><span style="flex:1"></span>
+      <button class="btn primary" id="mUse">带此上下文写回</button></div>
+  </div>`
+  $('#modal').classList.add('open')
+  $('#mClose').onclick = closeModal
+  $('#mCopy').onclick = () => toast('已复制（含 role 与来源标记）')
+  $('#mUse').onclick = () => { closeModal(); toast(`已记录：本次提示词基于 <b>${ctxId}</b>`); }
+}
+function hash(s) { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return h }
+function closeModal() { $('#modal').classList.remove('open'); $('#modal').innerHTML = '' }
+
+/* ================= 7. 顶栏动作 ================= */
+function rebuild(id) {
+  S.stale.delete(id)
+  S.reasonFor = S.reasonFor || {}
+  toast('已重渲 <b>' + esc(byId.get(id)?.title) + '</b> · build.output.sha 更新 · 下游记录的输入过期')
+  openDrawer(id); renderLanes()
+}
+function simulateStyleChange() {
+  const style = NODES.find(n => n.type === 'style')
+  S.reasonFor = S.reasonFor || {}
+  const affected = D.edges.filter(e => e.from === style.id && !e.recorded)
+  affected.forEach(e => { S.stale.add(e.to); S.reasonFor[e.to] = '画风 render 已变更（v2 建议边）' })
+  const c = counts()
+  toast(`画风 v4 已生效：${c.stale} 个失效、${c.blocked} 个上游待重建`)
+  renderLanes(); if (S.selected) openDrawer(S.selected)
+}
+function toast(msg) {
+  const t = $('#toast'); t.innerHTML = msg; t.classList.add('on')
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), 2800)
+}
+
+$('#btnStyle').onclick = simulateStyleChange
+$('#btnGraph').onclick = () => {
+  S.graph = !S.graph
+  stage.classList.toggle('graph', S.graph); document.body.classList.toggle('graph', S.graph)
+  $('#btnGraph').classList.toggle('on', S.graph); drawGraph()
+  toast(S.graph ? '图谱：实线=已记录边（31），虚线=v2 建议边（50）' : '已回到卡片视图')
+}
+$('#btnFilter').onclick = () => {
+  S.filter = !S.filter; $('#btnFilter').classList.toggle('on', S.filter); updateStats()
+  toast(S.filter ? '只显示需要处理的节点' : '显示全部节点')
+}
+$('#btnReset').onclick = () => {
+  S.stale.clear(); if (clipNode) S.stale.add(clipNode.id)
+  S.ack.clear(); S.edit.clear(); S.filter = false; S.graph = false; S.galleryView.clear(); S.cutSel.clear(); S.reportTab.clear(); S.stageDrag.clear()
+  $('#btnFilter').classList.remove('on'); $('#btnGraph').classList.remove('on')
+  stage.classList.remove('graph'); document.body.classList.remove('graph')
+  closeDrawer(); renderLanes(); toast('已重置')
+}
+$('#chkSug').onchange = (e) => { S.showSug = e.target.checked; drawGraph() }
+
+/* 详情页规格 */
+const SPEC = [
+  ['style', '画风', '色板 + 分段提示词（render / skin / world）+ 样片', '3 段英文 · 负面词折叠', '锁定 · 派生版本 · 出样片'],
+  ['episode', '集卡', '三句话（钩子/梗概/悬念）+ 本集场次', '3 个文本块', '重写 · 跳剧本'],
+  ['character', '角色设定', '左形象右文字；机器指令折叠', '一句话/外貌/气质/音色', '生成设定图 · 打开图集 · 锁卡'],
+  ['gallery', '参考图集', '大图 + 视图条 + 版本条 + layers', '外观 7 项 + 细节 4 项', '重出锚点/视图 · 确认 · 下载'],
+  ['scene', '场景卡', '大图 + 人读意图 + 机器提示词 + 锚点/光照/空间', 'summary / prompt / negative', '重出 · 打开原图 · 用于站位'],
+  ['prop', '道具卡', '白底大图 + 尺度 + 状态变体', 'summary / scale / prompt', '重出'],
+  ['script', '场次卡', '剧本编辑器：动作行 + 台词行（说话人/语气）', '逐行 contenteditable', '加一拍 · 校验 · 定位站位'],
+  ['staging', '站位卡', '可拖俯视图 + 走位句', '拖人 + why', '保存回写 · 复位 · 加群演'],
+  ['segment', '分镜段', '切时间轴 + 按契约分段的提示词 + 对齐指令', '3 个契约段 + 3 个辅助字段', '校验 · 上下文包 · 生成片段'],
+  ['keyframe', '关键帧', '大图 + 版本 + 语义来源（角色/场景/道具）', '无字段（图即产物）', '重抽 · 设尾帧 · 下载'],
+  ['clip', '视频片段', '播放器 + 自检 + 构建记录', '无字段（构建记录只读）', '重渲 · 补帧 · 精修 · 抽帧 · 批准'],
+  ['report', '报告', '视图（KPI/门/时间轴）与原 HTML 双 tab', '无（派生）', '导出 PDF · 打开原 HTML'],
+  ['doc', '文档', '阅读器（衬线、窄行宽）', '无（只读）', '复制 · 定位'],
+  ['config', '配置卡', '只读键值表', '无（系统维护）', '打开配置面板'],
+]
+function openSpec() {
+  $('#modal').innerHTML = `<div class="sheet">
+    <div class="sheet-head"><div><h2>14 种节点详情页的设计规格</h2>
+      <p>同一条原则：首屏回答「这是什么 + 我现在能做什么」；技术细节（sha / rev / build）收进「构建说明」。</p></div>
+      <button class="btn ghost" id="mClose" style="margin-left:auto">✕</button></div>
+    <div class="sheet-body"><table class="spec"><thead><tr><th>类型</th><th>首屏布局</th><th>可编辑</th><th>专属操作</th></tr></thead><tbody>
+      ${SPEC.map(([t, name, layout, edit, acts]) => `<tr><td><b>${esc(name)}</b><br><span class="mono">${esc(t)}</span></td><td>${esc(layout)}</td><td>${esc(edit)}</td><td>${esc(acts)}</td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="sheet-foot"><span class="muted">点任意卡片即可按类型打开对应布局。</span></div></div>`
+  $('#modal').classList.add('open'); $('#mClose').onclick = closeModal
+}
+function openHealth() {
+  const s = D.stats
+  $('#modal').innerHTML = `<div class="sheet">
+    <div class="sheet-head"><div><h2>画布体检 · 真实数据</h2><p>用 session-ada3f5ad 的 79 个节点跑出的结果，不是编的。</p></div>
+      <button class="btn ghost" id="mClose" style="margin-left:auto">✕</button></div>
+    <div class="sheet-body">
+      <table class="spec"><thead><tr><th>项</th><th>实测</th><th>说明</th></tr></thead><tbody>
+        <tr><td>节点 / 已记录边</td><td class="mono">${s.nodes} / ${s.edgesRecorded}</td><td>skill 声明了 dependsOn，图不是空的——但缺 build.inputs，失效仍靠时间戳</td></tr>
+        <tr><td>失效节点</td><td class="mono">1</td><td>E01-01 片段：上游 kf-E01-01-1 在 13:59 重做，晚于片段 08:18</td></tr>
+        <tr><td>报告仍是 page</td><td class="mono">${s.pages}</td><td>5 份整页 HTML 塞 iframe；数据不可引用、不能被门读</td></tr>
+        <tr><td>重复媒体节点</td><td class="mono">7</td><td>P01 洒金折扇有 4 个、S01/S02/S03 各 2 个「· 图 / · image」节点</td></tr>
+        <tr><td>未分组节点</td><td class="mono">1</td><td>视频片段落在 ungrouped（应为 ⑦ 视频）</td></tr>
+        <tr><td>build.inputs</td><td class="mono">0</td><td>v2 要写；现在只有 ref_nodes / dependsOn，字段级指纹缺失</td></tr>
+      </tbody></table>
+      <div class="banner ok" style="margin-top:12px"><div class="code">结论</div>
+        这张画布能证明「机制是通的」，也暴露了「指纹没落地」：1 个真实失效 + 7 个重复产物 + 5 个 HTML 报告。</div>
+    </div>
+    <div class="sheet-foot"><span class="muted">体检项全部可在 project.json 与 graph.js 里复现。</span></div></div>`
+  $('#modal').classList.add('open'); $('#mClose').onclick = closeModal
+}
+$('#btnSpec').onclick = openSpec
+$('#btnHealth').onclick = openHealth
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return
+  if ($('#modal').classList.contains('open')) closeModal()
+  else if (drawer.classList.contains('open')) closeDrawer()
+})
+window.addEventListener('resize', () => drawGraph())
+
+/* 启动 */
+renderLanes()
+setTimeout(() => toast('79 个真实节点 · 点任意卡片看它专属的详情页；片段卡有真实失效'), 400)
+</script>
+</body>
+</html>
