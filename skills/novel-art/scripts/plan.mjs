@@ -250,6 +250,7 @@ export function buildPlan(art, opts = {}) {
     title: PAGE_TITLE,
     group: GROUP_PAGE,
     page,
+    inputs: [{ role: 'source', ref: `dataset:${datasetName}` }],
     meta: { readonly: true },
   });
 

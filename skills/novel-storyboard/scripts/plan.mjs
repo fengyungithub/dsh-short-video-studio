@@ -181,6 +181,7 @@ export function buildPlan(board, opts = {}) {
   // P2：报告节点同时带**数据**（report.blocks）与可选的导出 HTML。
   // 画布优先渲染 blocks；HTML 只是导出物（旧调用方仍可传 --html）。
   const report = buildReport(board);
+  const inputs = [{ role: 'source', ref: `dataset:${datasetName}` }];
   const page = htmlPath
     ? { file: relToCwd(htmlPath), report, height: PAGE_HEIGHT }
     : { globs: [...PAGE_GLOBS], report, height: PAGE_HEIGHT, optional: true };
@@ -190,6 +191,7 @@ export function buildPlan(board, opts = {}) {
     title: GROUP_PAGE,
     group: GROUP_PAGE,
     page,
+    inputs,
     meta: { readonly: true },
   });
 

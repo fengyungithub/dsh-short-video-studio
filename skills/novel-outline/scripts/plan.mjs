@@ -176,6 +176,7 @@ export function buildPlan(outline, opts = {}) {
     title: PAGE_TITLE,
     group: GROUP_OUTLINE,
     page,
+    inputs: [{ role: 'source', ref: `dataset:${datasetName}` }],
     meta: { readonly: true },
   });
 

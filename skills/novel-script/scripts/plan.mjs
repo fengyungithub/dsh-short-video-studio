@@ -235,6 +235,7 @@ export function buildPlan(script, opts = {}) {
     title: GROUP_PAGE,
     group: GROUP_PAGE,
     page,
+    inputs: [{ role: 'source', ref: `dataset:${datasetName}` }],
     meta: { readonly: true },
   });
 

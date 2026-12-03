@@ -4,7 +4,7 @@
 > 设计依据：[`architecture-evolution-canvas-graph-2026-12.md`](../architecture-evolution-canvas-graph-2026-12.md)（三条不变量、build.inputs、§5.8–5.11 粒度/视图引用/边规则）
 > UI 基线：本地原型 `docs/prototypes/canvas-v3-realdata.html`（**不入库**；v4 不采纳）
 > 上下文装配：[`context-assembly-design.md`](../context-assembly-design.md)
-> 状态：**P0、P1、P1.5 核心与 P2 第一块已实施（2026-12-03）**；P1.5 收尾 / P2 其余 / P3 待实施（见 §17 实施记录）
+> 状态：**P0、P1（含收尾）、P1.5 核心、P2 报告数据化已实施（2026-12-03）**；P2 详情页 / P2.5 / P3 待实施（见 §17 实施记录）
 
 ---
 
@@ -355,6 +355,17 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 | 测试 | 新增 `smoke-build-inputs`（38 项）；`smoke-canvas-graph-route` 扩到 20 项；`smoke-graph` 的 counts 断言随 `unknown` 更新；`npm run smoke` 全绿 |
 
 **P1 剩余（并入 P1.5 收尾）**：skill `seed` 写 provenance、`canvas_apply` 支持 plan 声明的 `inputs`、硬边「改配方 → recipeDirty」的 UI、迁移脚本与开关默认打开。
+
+### P1 收尾 · 2026-12-03（plan 声明的 inputs）
+
+| 项 | 落地 |
+|---|---|
+| 声明式输入 | 六个 skill 的 page 节点带 `inputs:[{role:'source', ref:'dataset:<name>'}]`；`canvas_apply` 在数据集注册后把它们算成 `params.build.inputs`（sha/kind/configRev） |
+| 整份数据引用 | `lib/build.js` 支持 `dataset:<name>`（整份）与 `dataset:<name>#<path>`（切片）；`sha` 不同粒度各自计算 |
+| 失效闭环 | 数据集变了 → 报告节点 `input-changed`；重新投影 → 指纹更新、自动回 ready |
+| 测试 | 新增 `smoke-plan-inputs`（14 项：落盘/失效/重投影/粒度）；六个 skill 自测 249/228/166/429/205/409 全绿 |
+
+**P1 剩余（可选）**：skill `seed` 的 provenance、硬边「改配方 → recipeDirty」的 UI（硬边本身不可手改，优先级低）。
 
 ### P1.5 · 2026-12-03（视图引用核心已实施）
 

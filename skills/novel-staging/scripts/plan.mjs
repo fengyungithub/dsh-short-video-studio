@@ -254,6 +254,7 @@ export function buildPlan(staging, opts = {}) {
       report: buildReport(staging),
       height: PAGE_HEIGHT,
     },
+    inputs: [{ role: 'source', ref: `dataset:${datasetName}` }],
     meta: { readonly: true },
   });
 
