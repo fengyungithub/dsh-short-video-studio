@@ -90,7 +90,7 @@ export function sceneFields() {
     },
     // 空间真相源（docs/plans/space-consistency-plan.md S1）：只读展示，人改了会被重投影覆盖
     { key: 'space', label: '空间规格（只读：主视角 yaw / 尺度 / 可站物）', type: 'json', path: 'space', editable: false, rows: 10 },
-    { key: 'image', label: '场景图', type: 'media', editable: false },
+    { key: 'image', label: '场景图', type: 'refMedia', editable: false },
   ];
 }
 
@@ -117,7 +117,7 @@ export function propFields() {
       editable: false,
       item: { title: '{{state}}', body: '{{prompt}}' },
     },
-    { key: 'image', label: '道具图', type: 'media', editable: false },
+    { key: 'image', label: '道具图', type: 'refMedia', editable: false },
   ];
 }
 
@@ -308,7 +308,7 @@ export function validatePlan(plan) {
         else if (fkeys.has(fk)) errors.push(`${fat} key 重复：${fk}`);
         else fkeys.add(fk);
         if (!FIELD_TYPES.includes(String(f.type))) errors.push(`${fat}（${fk}）字段类型不支持：${f.type}`);
-        if (!['derived', 'media', 'mediaList'].includes(String(f.type)) && !str(f.path).trim()) errors.push(`${fat}（${fk}）缺 path`);
+        if (!['derived', 'media', 'mediaList', 'refMedia'].includes(String(f.type)) && !str(f.path).trim()) errors.push(`${fat}（${fk}）缺 path`);
         if (f.type === 'list') {
           const item = f.item && typeof f.item === 'object' ? f.item : null;
           if (!item || !str(item.title).trim()) errors.push(`${fat}（${fk}）list 字段需要 item.title（可带 {{字段}}）`);

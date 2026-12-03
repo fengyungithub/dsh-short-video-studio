@@ -72,6 +72,9 @@ console.log('# 4 plan 把 report 写进 page 节点')
   ok(Array.isArray(page?.page?.report?.blocks) && page.page.report.blocks.length >= 3, 'page.report 存在')
   eq(page.page.report.blocks[0].items[0].value, scenes.length, 'page.report 与 buildReport 同源')
   eq(validatePlan(plan).errors, [], 'validatePlan 接受 report-only page')
+  const mediaFields = plan.nodes.flatMap((n) => n.fields || []).filter((f) => f.key === 'image')
+  ok(mediaFields.length > 0, '场景/道具卡有 image 字段', String(mediaFields.length))
+  ok(mediaFields.every((f) => f.type === 'refMedia'), 'image 字段已改为 refMedia（卡片不持有媒体）', JSON.stringify(mediaFields.map((f) => f.type)))
 }
 
 console.log(`\n${failed ? '✗ 失败 ' + failed + ' 项' : '全部通过'}：${passed} 项`)

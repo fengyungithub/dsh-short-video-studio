@@ -115,6 +115,22 @@ export function planMigration(project, root) {
     actions.push({ nodeId: node.id, title: node.title, action: 'migrate', refs: refs.length, inputs: inputs.length, unresolved })
   }
 
+  // refMedia：卡片字段存的是产物节点 id；迁移期还存着旧路径的，按 media 反查产物节点换掉。
+  const refMedia = { converted: 0, unresolved: [] }
+  for (const node of nodes) {
+    const fields = Array.isArray(node.params?.fields) ? node.params.fields : []
+    for (const f of fields) {
+      if (String(f?.type) !== 'refMedia' || !String(f?.key || '').trim()) continue
+      const key = String(f.key)
+      const v = node.params?.values?.[key]
+      if (typeof v !== 'string' || !v.trim() || byId.has(v)) continue
+      const candidates = nodes.filter((n) => MEDIA_KINDS.has(n.kind) && String(n.media || '') === v)
+      const art = candidates.find((n) => n.params?.auxiliary !== true) || candidates[0]
+      if (art) { node.params.values[key] = art.id; refMedia.converted += 1 }
+      else refMedia.unresolved.push({ nodeId: node.id, field: key, value: v })
+    }
+  }
+
   // 被别的节点按 id 引用的产物不能被归档（否则引用它的产物会指向一个已废弃节点）。
   const referenced = new Set()
   for (const n of nodes) {
@@ -160,6 +176,8 @@ export function planMigration(project, root) {
     unresolved: actions.reduce((a, x) => a + (x.unresolved || 0), 0),
     duplicateGroups: duplicates.length,
     archivedNodes: duplicates.reduce((a, d) => a + d.archived.length, 0),
+    refMediaConverted: refMedia.converted,
+    refMediaUnresolved: refMedia.unresolved.length,
   }
   return { actions, duplicates, stats }
 }
@@ -197,6 +215,7 @@ function main(argv) {
   console.log(`${apply ? '已写入' : 'dry-run'}：${abs}`)
   console.log(`  媒体节点 ${stats.mediaNodes} 个：迁移 ${stats.migrated}、跳过 ${stats.skipped}、输入 ${stats.inputs} 条、不可解析 ${stats.unresolved}`)
   console.log(`  重复产物 ${stats.duplicateGroups} 组，将归档 ${stats.archivedNodes} 个节点`)
+  console.log(`  refMedia 转换：${stats.refMediaConverted} 个字段；不可解析 ${stats.refMediaUnresolved}`)
   for (const a of actions.filter((x) => x.action === 'migrate' && x.refs)) {
     console.log(`  · ${a.title || a.nodeId}：${a.refs} 个引用 → ${a.inputs} 条输入${a.unresolved ? `（${a.unresolved} 条不可解析）` : ''}`)
   }

@@ -32,8 +32,10 @@ w('front.png', '89504e470d0a1a0aAAAA')
 w('kf.png', '89504e470d0a1a0aBBBB')
 w('dup.png', '89504e470d0a1a0aCCCC')
 w('done.png', '89504e470d0a1a0aDDDD')
+w('art.png', '89504e470d0a1a0aEEEE')
 
 const projectPath = join(ws, 'canvas', 's1', 'project.json')
+let planStats = null
 const project = {
   schemaVersion: 1,
   settings: { rev: 4 },
@@ -44,6 +46,9 @@ const project = {
     { id: 'dup1', kind: 'image', title: '重复 1', media: 'media/dup.png', createdAt: 4, updatedAt: 4, params: {} },
     { id: 'dup2', kind: 'image', title: '重复 2（owner）', media: 'media/dup.png', createdAt: 5, updatedAt: 5, params: { auxiliary: true } },
     { id: 'done', kind: 'image', title: '已迁移', media: 'media/done.png', createdAt: 6, updatedAt: 6, params: { build: { v: 1, inputs: [{ role: 'ref', ref: 'node:x', sha: 'sha256:abc' }] } } },
+    { id: 'art1', kind: 'image', title: '场景图产物', media: 'media/art.png', createdAt: 7, updatedAt: 7, params: {} },
+    { id: 'card', kind: 'entity', title: '场景卡', createdAt: 8, updatedAt: 8, params: { fields: [{ key: 'image', type: 'refMedia' }], values: { image: 'media/art.png' } } },
+    { id: 'card2', kind: 'entity', title: '坏引用卡', createdAt: 9, updatedAt: 9, params: { fields: [{ key: 'image', type: 'refMedia' }], values: { image: 'media/nope.png' } } },
   ],
 }
 writeFileSync(projectPath, JSON.stringify(project, null, 2))
@@ -57,6 +62,7 @@ console.log('# 2 dry-run：归一引用，不写盘')
 {
   const before = readFileSync(projectPath, 'utf8')
   const { actions, duplicates, stats } = planMigration(project, ws)
+  planStats = stats
   ok(readFileSync(projectPath, 'utf8') === before, 'planMigration 不写盘')
   const kf = actions.find((a) => a.nodeId === 'kf')
   ok(kf && kf.action === 'migrate', 'kf 被迁移')
@@ -92,6 +98,10 @@ console.log('# 4 apply：原子写回')
   ok(kf.params.build && kf.params.build.inputs[0].ref === 'node:g#view:front-full', '写回后 build.inputs 在文件里')
   eq(kf.params.build.configRev, 4, 'configRev 取 settings.rev')
   eq(after.nodes.find((n) => n.id === 'dup1').params.deprecated, true, '重复节点已标记')
+  eq(after.nodes.find((n) => n.id === 'card').params.values.image, 'art1', 'refMedia 旧路径 → 产物节点 id')
+  eq(after.nodes.find((n) => n.id === 'card2').params.values.image, 'media/nope.png', '找不到产物时保留原值')
+  eq(planStats.refMediaConverted, 1, 'refMedia 转换计数')
+  eq(planStats.refMediaUnresolved, 1, 'refMedia 不可解析计数')
 }
 
 console.log(`\n${failed ? '✗ 失败 ' + failed + ' 项' : '全部通过'}：${passed} 项`)

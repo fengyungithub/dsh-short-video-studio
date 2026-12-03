@@ -78,7 +78,7 @@
         {
           "key": "image",
           "label": "场景图",
-          "type": "media",
+          "type": "refMedia",
           "editable": false
         }
       ],
@@ -171,7 +171,7 @@
         {
           "key": "image",
           "label": "道具图",
-          "type": "media",
+          "type": "refMedia",
           "editable": false
         }
       ],

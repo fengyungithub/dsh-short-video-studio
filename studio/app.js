@@ -338,7 +338,9 @@ import { markdownToHtml } from './markdown.js'
     box.className = 'field-refmedia'
     const id = String(fieldRawValue(node, field.key) || '').trim()
     if (!id) { box.textContent = '（未绑定产物）'; return box }
+    // 兼容迁移期：字段还存着旧的文件路径时，按 media 反查产物节点，不让它显示成坏引用。
     const target = (currentProject?.nodes || []).find((n) => n.id === id)
+      || (currentProject?.nodes || []).find((n) => n.media && n.media === id)
     if (!target) { box.textContent = `引用的产物节点不存在：${id}`; return box }
     if (target.media && target.kind === 'image') {
       const img = document.createElement('img')

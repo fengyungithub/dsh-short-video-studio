@@ -380,9 +380,12 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 | 测试 | 新增 `smoke-view-refs`（16 项）、`smoke-migrate-canvas-v2`（19 项）；`smoke-keyframe-route` / `smoke-keyframes` 仍全绿 |
 
 | refMedia 第一步 | 新增字段类型 `refMedia`（卡片字段存产物节点 id）：`writeMediaIntoNode` 只接受 `nodeRef`；`attach_to` 命中时产物节点保持可见、记 owner/mediaRecords，不再建隐藏 owner 记录；studio 渲染为「缩略图 + → 产物标题」（可跳转） |
-| 测试 | 新增 `smoke-canvas-refmedia`（10 项，含假 ComfyUI 真生成）；`preview-canvas` 167 项（refMedia 渲染断言） |
+| 场景/道具迁移 | `novel-art` 的 `scene/prop` 卡 `image` 字段改为 `refMedia`；关键帧解析 `cardMediaFile()` 同时接受「节点 id / 旧路径」；studio 对旧路径按 media 反查产物节点（过渡期不显示坏引用） |
+| 迁移 | `migrate-canvas-v2` 增加 refMedia 值转换：旧路径 → 产物节点 id；找不到保留原值并计数（`refMediaConverted/Unresolved`） |
+| 重投保护 | `mergePlanValues` 把 `refMedia` 视同 media：plan 没给值时保留画布上已生成的引用，重投不会把场景图/道具图抹掉 |
+| 测试 | `smoke-canvas-refmedia` 12 项（含 `cardMediaFile` 两种值）；`smoke-report-art` 19 项（字段类型断言）；`smoke-migrate-canvas-v2` 23 项（转换/保留/计数）；`preview-canvas` 167 项；`npm run smoke` 全绿 |
 
-**P1.5 剩余**：把 `cast.sheet` / `scene.values.image` / `prop.image` 真正迁到 `refMedia`（含迁移脚本与 skill plan 改动）、图集反查「view 被 N 个节点引用」UI。
+**P1.5 剩余**：`cast.sheet` 同样迁到 `refMedia`；图集反查「view 被 N 个节点引用」UI；真实会话需先重跑 art plan 再 `--apply` 迁移。
 
 ### P2 · 2026-12-03（第一块：报告数据化）
 

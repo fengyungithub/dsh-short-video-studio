@@ -19,7 +19,7 @@ process.env.DSH_SVS_SKILL_REFRESH = 'off'
 const out = mkdtempSync(join(tmpdir(), 'smoke-refmedia-comfy-'))
 const mock = await startMockComfy({ out, quiet: true })
 process.env.DSH_SVS_COMFY_URL = mock.url
-const { apply } = await import('../lib/index.js')
+const { apply, _internals } = await import('../lib/index.js')
 
 let passed = 0
 let failed = 0
@@ -72,7 +72,14 @@ const T = Object.fromEntries(reg.map((t) => [t.name, t]))
 const exec = { agent: { id: SID, session: { id: SID, meta: { cwd: ws } } } }
 
 try {
-  console.log('# 2 attach_to 命中 refMedia → 产物节点保持可见')
+  console.log('# 1b cardMediaFile：节点 id / 旧路径都解析成文件')
+{
+  const nodes = [{ id: 'si', kind: 'image', media: 'canvas/s/scene.png' }]
+  ok(_internals.cardMediaFile(nodes, 'si') === 'canvas/s/scene.png', '节点 id → 产物 media')
+  ok(_internals.cardMediaFile(nodes, 'canvas/s/scene.png') === 'canvas/s/scene.png', '旧路径原样返回')
+}
+
+console.log('# 2 attach_to 命中 refMedia → 产物节点保持可见')
   const r = await T.comfy_generate_image.execute({
     sessionId: SID, workspaceId: 'w', prompt: '空景，无人', attach_to: { nodeId: 'card', field: 'image' },
   }, exec)

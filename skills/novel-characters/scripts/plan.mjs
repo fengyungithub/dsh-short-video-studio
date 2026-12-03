@@ -306,7 +306,7 @@ export function validatePlan(plan) {
         else if (fkeys.has(fk)) errors.push(`${fat} key 重复：${fk}`);
         else fkeys.add(fk);
         if (!FIELD_TYPES.includes(str(f.type))) errors.push(`${fat}（${fk}）字段类型不支持：${f.type}`);
-        if (!['derived', 'media', 'mediaList'].includes(String(f.type)) && !str(f.path).trim()) errors.push(`${fat}（${fk}）缺 path`);
+        if (!['derived', 'media', 'mediaList', 'refMedia'].includes(String(f.type)) && !str(f.path).trim()) errors.push(`${fat}（${fk}）缺 path`);
         if (f.type === 'derived') {
           if (!str(f.derive).trim()) errors.push(`${fat}（${fk}）缺 derive`);
           derivedKeys.add(fk);
