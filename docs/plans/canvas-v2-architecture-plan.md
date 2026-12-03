@@ -591,3 +591,15 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 - 备注：`refMedia` 转换 0——存量卡片字段仍是 `media`，要等对应 skill 重跑 `plan`（字段类型换成 `refMedia`）后再跑一次迁移（幂等，可补）
 
 **剩余可选**：`lib/index.js` 拆 routes/store/gates；skill 重跑 plan 后的 refMedia 转换；图集/场景/道具的可视化抽查。
+
+### refMedia 转换试跑 · 2026-12-04（真实会话副本）
+
+在 `session-ada3f5ad` 的**副本**上重跑 art / characters 的 `plan`，再跑迁移：
+
+- art plan：6 个 entity + 1 page，`image` 字段全部 `refMedia`；cast plan：4 + 1，`sheet` 字段 `refMedia`
+- 应用后节点数不变（79），10 张卡带 refMedia 字段
+- 迁移：`refMedia 转换 4 个字段`（3 个场景 + 1 个道具的旧路径 → 产物节点 id），不可解析 0
+- 图不变：边 39、全 ready、unknown 0
+- 角色卡 `sheet` 仍为空——cast.json 没有 `images/<slug>-sheet.png`，不是迁移遗漏
+
+**未对真实会话执行 plan 重跑**：这会改字段类型/新建/认领产物节点，属于用户数据变更，等确认。
