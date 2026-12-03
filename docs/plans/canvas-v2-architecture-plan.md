@@ -4,7 +4,7 @@
 > 设计依据：[`architecture-evolution-canvas-graph-2026-12.md`](../architecture-evolution-canvas-graph-2026-12.md)（三条不变量、build.inputs、§5.8–5.11 粒度/视图引用/边规则）
 > UI 基线：本地原型 `docs/prototypes/canvas-v3-realdata.html`（**不入库**；v4 不采纳）
 > 上下文装配：[`context-assembly-design.md`](../context-assembly-design.md)
-> 状态：**P0、P1（含收尾）、P1.5 核心、P2 报告数据化、P2.5 上下文装配、P3 第一切片已实施（2026-12-03）**；P2 详情页 / P3 其余待实施（见 §17 实施记录）
+> 状态：**P0–P3 机制已实施（2026-12-03）**；剩余：`lib/index.js` 拆文件（纯重构）与真实会话 `--apply`（等用户授权）。见 §17 实施记录与终验数字。
 
 ---
 
@@ -566,3 +566,17 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 | 测试 | `preview-canvas` 179 项（横幅）；`smoke-canvas-commit` 59 项（只改标题/过期 values 都不写 JSON） |
 
 **仍未覆盖**：`lib/index.js` 拆文件；真实会话迁移；`/canvas/node` 复杂分支（params/data）仍是老逻辑。
+
+### 最终验收 · 2026-12-03（当前 HEAD）
+
+| 项 | 结果 |
+|---|---|
+| 全量 smoke | `npm run smoke` 全绿（exit 0，含 13 个新增 smoke） |
+| 真实副本迁移 | `session-ada3f5ad` 副本：第一次 18 媒体/8 输入/3 组归档；第二次 **0/0**（幂等） |
+| 迁移后图 | 79 节点；边 **39**（declared 23 + build 8 + ref 8）；状态全 ready、`unknown 0` |
+| 投影对账 | 53 个 source 节点 / **241 字段**：0 差异、0 dirty、0 错误 |
+| 用户画布 | 未写；副本已删除 |
+
+**与计划 §15 指标的差距**：依赖边 39（目标 ≥40），差 1 条——现有图已把 `dependsOn`/`build`/`ref_owners` 都算上，剩余缺口只能靠 skill 补声明式依赖，代码侧没有可再挖的假边。其余指标（回改自动恢复、未知节点、写入口收敛、半写回滚）均有测试佐证。
+
+**剩余可选**：`lib/index.js` 拆 routes/store/gates（纯结构，风险高、无直接用户价值）；真实会话 `--apply`（需用户明确同意，先备份）。
