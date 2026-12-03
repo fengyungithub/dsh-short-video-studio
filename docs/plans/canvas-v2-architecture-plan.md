@@ -4,7 +4,7 @@
 > 设计依据：[`architecture-evolution-canvas-graph-2026-12.md`](../architecture-evolution-canvas-graph-2026-12.md)（三条不变量、build.inputs、§5.8–5.11 粒度/视图引用/边规则）
 > UI 基线：本地原型 `docs/prototypes/canvas-v3-realdata.html`（**不入库**；v4 不采纳）
 > 上下文装配：[`context-assembly-design.md`](../context-assembly-design.md)
-> 状态：**P0、P1、P1.5 核心已实施（2026-12-03）**；P1.5 收尾 / P2 / P3 待实施（见 §17 实施记录）
+> 状态：**P0、P1、P1.5 核心与 P2 第一块已实施（2026-12-03）**；P1.5 收尾 / P2 其余 / P3 待实施（见 §17 实施记录）
 
 ---
 
@@ -369,3 +369,13 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 | 测试 | 新增 `smoke-view-refs`（16 项）、`smoke-migrate-canvas-v2`（19 项）；`smoke-keyframe-route` / `smoke-keyframes` 仍全绿 |
 
 **P1.5 剩余**：数据卡去媒体字段（`cast.sheet` / `scene.values.image` / `cuts[].picture`，需同步各 skill 的 `plan.mjs`）、图集反查「view 被 N 个节点引用」UI。
+
+### P2 · 2026-12-03（第一块：报告数据化）
+
+| 项 | 落地 |
+|---|---|
+| 共享渲染器 | 新增 `lib/report-render.js`：block 词表（metrics/table/timeline/matrix/gallery/gates/doc）、`validateReport`、`normalizeReport`（未知类型降级 doc）、自包含 HTML 导出渲染器 |
+| skill 产数据 | `novel-outline` 新增 `buildReport()` + CLI `report <outline.json> [--out blocks.json]`：KPI / 爽点时间轴 / 分集表 / 角色表 / 质量门 / 改编核心，数字与 `gateReport` / `computeAssets` 同源 |
+| 测试 | 新增 `smoke-report-blocks`（27 项：结构校验、数字对账、导出渲染、未知降级、坏形态拦截） |
+
+**P2 剩余**：其余 5 个 skill 产 `report.blocks`；studio 画布渲染器（按 blocks 渲染 + 详情页 14 种）；`page` 节点降级为导出物。

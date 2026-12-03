@@ -1051,6 +1051,93 @@ const htable = (cols, rows) =>
   `<table><thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead>
 <tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('\n')}</tbody></table>`;
 
+/**
+ * 产出 report 数据（P2）：与 renderHtml 同源、但不拼 HTML。
+ * 画布渲染器与导出渲染器消费同一份 blocks；renderHtml 暂时保留给旧调用方。
+ */
+export function buildReport(outline, opts = {}) {
+  const { source, params = {}, adaptation: ad = {}, characters = [], beats = [], episodes = [], scenes = [] } = outline || {};
+  const assets = computeAssets(outline);
+  const gates = gateReport(outline);
+  const total = Number(params.episodes) || episodes.length;
+  const tierN = Object.fromEntries(assets.castPlan.map((p) => [p.tier, p.count]));
+  const primaryScenes = assets.scenes.filter((s) => s.primary);
+  const onceScenes = assets.scenes.filter((s) => s.uses === 1);
+  const riskTotal = Object.values(assets.warnings).reduce((n, e) => n + e.length, 0);
+  const majors = beats.filter((b) => (b.weight ?? 'minor') === 'major').length;
+  const beatEps = [...new Set(beats.map((b) => b.episode))].sort((a, b) => a - b);
+  let maxGap = 0;
+  for (let i = 1; i < beatEps.length; i++) maxGap = Math.max(maxGap, beatEps[i] - beatEps[i - 1]);
+  const keep = Array.isArray(ad.keep) ? ad.keep : [];
+  const cut = Array.isArray(ad.cut) ? ad.cut : [];
+  const merge = Array.isArray(ad.merge) ? ad.merge : [];
+
+  const blocks = [
+    {
+      type: 'metrics',
+      title: '关键指标',
+      items: [
+        { label: '集数', value: total, unit: '集', note: `每集约 ${params.minutesPerEpisode ?? 0} 分钟 · 正片约 ${total * (params.minutesPerEpisode ?? 0)} 分钟`, accent: true },
+        { label: '爽点', value: beats.length, note: `大 ${majors} 个 · 最大间隔 ${maxGap} 集` },
+        { label: '角色', value: characters.length, note: `主 ${tierN.lead ?? 0} · 配 ${tierN.support ?? 0} · 功能 ${tierN.functional ?? 0}` },
+        { label: '主场景', value: primaryScenes.length, note: `一次性场景 ${onceScenes.length}` },
+        { label: '风险', value: riskTotal, note: riskTotal ? '见 warnings' : '无' },
+        { label: '改编', value: String(params.adaptMode ?? ''), note: `删 ${cut.length} · 合 ${merge.length}` },
+      ],
+    },
+    {
+      type: 'timeline',
+      title: '爽点时间轴',
+      axis: { min: 1, max: Math.max(1, total), unit: '集' },
+      marks: beats.map((b) => ({ at: b.episode, label: b.type, weight: b.weight ?? 'minor' })),
+    },
+    {
+      type: 'table',
+      title: '分集梗概',
+      columns: [
+        { key: 'ep', label: '集' }, { key: 'hook', label: '开场钩子' }, { key: 'suspense', label: '结尾悬念' },
+        { key: 'scenes', label: '场景' }, { key: 'characters', label: '角色' },
+      ],
+      rows: episodes.map((e) => ({
+        ep: `EP${String(e.ep).padStart(2, '0')}`,
+        hook: e.hook, suspense: e.suspense,
+        scenes: (e.sceneIds || []).join(' / '), characters: (e.characterIds || []).join(' / '),
+      })),
+    },
+    {
+      type: 'table',
+      title: '角色表',
+      columns: [
+        { key: 'id', label: 'ID' }, { key: 'name', label: '名字' }, { key: 'tier', label: '层级' },
+        { key: 'role', label: '功能' }, { key: 'uses', label: '出现集数' },
+      ],
+      rows: byTier(characters).map((c) => ({
+        id: c.id, name: c.name, tier: TIER_LABELS[c.tier] ?? c.tier, role: c.role ?? '', uses: String(c.uses ?? ''),
+      })),
+    },
+    {
+      type: 'gates',
+      title: '质量门',
+      items: gates.map((g) => ({ id: g.id, label: g.label, ok: Boolean(g.ok), detail: g.detail || '' })),
+    },
+    {
+      type: 'doc',
+      title: '改编核心',
+      paragraphs: [
+        String(ad.core || ''),
+        ...keep.slice(0, 4).map((k) => `保留：${k.what} —— ${k.why}`),
+      ].filter(Boolean),
+    },
+  ];
+
+  return {
+    version: 1,
+    title: `${source || '改编大纲'} · 大纲`,
+    blocks,
+    source: { kind: 'outline', episodes: total, beats: beats.length, characters: characters.length, scenes: scenes.length },
+  };
+}
+
 export function renderHtml(outline, lang) {
   const { source, params, adaptation: ad, characters, beats, episodes } = outline;
   const t = tOf(lang ?? outline?.lang);
@@ -1638,6 +1725,19 @@ function main(argv) {
     // 语言优先级：--lang > outline.json 顶层 lang 字段 > zh（render 函数内解析）
     const lang = flag(rest, '--lang', null);
     process.stdout.write((rest.includes('--html') ? renderHtml(outline, lang) : renderMarkdown(outline, lang)) + '\n');
+    return;
+  }
+
+  if (cmd === 'report') {
+    const [path] = rest;
+    if (!path) throw new Error('用法：report <outline.json> [--out blocks.json]');
+    const report = buildReport(readJson(path), { lang: flag(rest, '--lang', null) });
+    const out = flag(rest, '--out', null);
+    const text = JSON.stringify(report, null, 2) + '\n';
+    if (out) {
+      writeFileSync(resolve(out), text, 'utf8');
+      console.log(`✓ ${resolve(out)}（${report.blocks.length} 个区块）`);
+    } else process.stdout.write(text);
     return;
   }
 
