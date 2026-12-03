@@ -433,3 +433,27 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 | 测试 | `smoke-canvas-commit` 扩到 30 项（patch/rev/409/不落盘/deps/fields/错误输入/老入口/并发）；`smoke-canvas-fields` 19 项、`smoke-context` 30 项；`npm run smoke` 全绿 |
 
 **P3 剩余**：`prompt` / `generate` 等通道迁到 commit；`values` 读时投影（`canvas_pull` 退役）；`lib/index.js` 拆 routes/store/gates。
+
+### 对照审计 · 2026-12-03（真实会话 `session-ada3f5ad`）
+
+`node scripts/audit-canvas-v2.mjs --project canvas/session-ada3f5ad-3cd8-4d7b-8fb9-376383e0a0a8/project.json`
+
+| 指标 | 迁移前 | 迁移后 |
+|---|---|---|
+| 节点 / 媒体节点 | 79 / 18 | 79 / 18 |
+| 媒体节点有非空 `build.inputs` | 0 | 3（两个关键帧 + 一个片段） |
+| 依赖边 | 33 | 31（declared 23 + build 8） |
+| 状态 | ready 79 | ready 79 |
+| `unknown`（strictBuild） | 0 | 0 |
+| `prompt-review` | 0 | 0 |
+| 重复产物 | — | 4 组（归档 4 个） |
+
+**读法**：
+
+- **边没有变多，反而少了 2 条**：迁移把关键帧的「文件路径 ref」换成了「节点/视图引用」，路径类边本来就没进图（`deriveEdges` 只认节点 id），所以总数从 33 → 31 是**去掉了假边、换成了真边**；`build 8` 条正是三个关键帧（3 个视图/场景/道具输入 ×2）+ 片段 2 条。
+- **`unknown` 为 0** 不是「覆盖完整」，而是 18 个媒体节点都有 legacy `builtAt`；`strictBuild` 只对「既无 build 又无 builtAt」的手写媒体节点报未知。
+- **15 个媒体节点 build.inputs 为空**：它们是文生图产物（没有上游输入），空输入是正确记录，不是漏迁。
+- **`prompt-review` 为 0**：存量节点没有 `authoredWith`；只有 P2.5 之后写过的字段才会有这个软失效。
+- **计划 §15 的「边 ≥ 40」尚未达成**：现有边主要来自 `dependsOn`（23 条），说明卡与卡之间的声明式依赖仍然偏少；下一步要么在 skill 的 `plan.mjs` 里补 `dependsOn`，要么接受「边只覆盖生成路径」的现状并把指标改成「生成路径 100% 有输入指纹」。
+
+**结论**：P0/P1/P1.5/P2/P2.5/P3 的机制都已落地并有测试；剩余的真实差距不在代码，而在**存量数据只有 3 个产物真正吃到新指纹**——要扩大覆盖面，需要一次 `--apply` 迁移（会写用户数据，未执行）和后续新生成。
