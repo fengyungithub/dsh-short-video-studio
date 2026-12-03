@@ -736,6 +736,9 @@ try {
     }
     // 复合节点（v1.23）：站位卡与角色卡必须真的渲染出结构，不能退化成「（空）」文本节点
     await openDetail(p, 'n-stage')
+    // 主题模块（/skill-theme/... 的 view/*.js）是异步载入的：全量 smoke 并发跑浏览器脚本时
+    // 偶发在挂载完成前求值 → 误判「退化成文本」。这里等平面图挂上再断言（等不到由下面的断言报错）。
+    await p.waitForSelector('.detail-dialog .stage-plane', { timeout: 5000 }).catch(() => {})
     const stageInfo = await p.evaluate(() => {
       const card = document.querySelector('.detail-dialog .node')
       if (!card) return { missing: true }

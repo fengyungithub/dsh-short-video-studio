@@ -364,6 +364,8 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 | 关键帧生成 | `cut-image` 路由在生成后把 `build.inputs` 覆盖为视图引用（显式 body.refs 的调用方保留文件引用） |
 | 帧节点重抽 | `/canvas/node/:id/generate` 的 keyframe 分支同样覆盖 `build.inputs`，避免「抽卡」把视图引用降级成文件路径 |
 | 失效隔离 | 同图集其他视图变化不影响消费者；被引用视图变化才 stale（`smoke-view-refs` 覆盖） |
-| 测试 | 新增 `smoke-view-refs`（16 项）；`smoke-keyframe-route` / `smoke-keyframes` 仍全绿 |
+| 存量迁移 | 新增 `scripts/migrate-canvas-v2.mjs`：`ref_nodes`/`ref_owners` 归一为 `node#view`/`node`/`asset`，写 `params.build`；重复媒体按 owner 保留、其余 `deprecated`（不删）；默认 dry-run，`--apply` 原子写回 |
+| 真实数据验证 | `session-ada3f5ad` dry-run：18 个媒体节点、8 条输入；关键帧 f0 归一为 `node:<图集>#view:front-full` + 场景节点 + 道具节点；4 组重复产物将归档 4 个 |
+| 测试 | 新增 `smoke-view-refs`（16 项）、`smoke-migrate-canvas-v2`（19 项）；`smoke-keyframe-route` / `smoke-keyframes` 仍全绿 |
 
-**P1.5 剩余**：`migrate-canvas-v2.mjs`（dry-run/apply：文件引用归一、重复产物归档）、数据卡去媒体字段（`cast.sheet` / `scene.values.image` / `cuts[].picture`）、图集反查「view 被 N 个节点引用」UI。
+**P1.5 剩余**：数据卡去媒体字段（`cast.sheet` / `scene.values.image` / `cuts[].picture`，需同步各 skill 的 `plan.mjs`）、图集反查「view 被 N 个节点引用」UI。
