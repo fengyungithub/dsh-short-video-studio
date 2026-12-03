@@ -4,7 +4,7 @@
 > 设计依据：[`architecture-evolution-canvas-graph-2026-12.md`](../architecture-evolution-canvas-graph-2026-12.md)（三条不变量、build.inputs、§5.8–5.11 粒度/视图引用/边规则）
 > UI 基线：本地原型 `docs/prototypes/canvas-v3-realdata.html`（**不入库**；v4 不采纳）
 > 上下文装配：[`context-assembly-design.md`](../context-assembly-design.md)
-> 状态：**P0、P1 核心已实施（2026-12-03）**；P1.5 / P2 / P3 待实施（见 §17 实施记录）
+> 状态：**P0、P1、P1.5 核心已实施（2026-12-03）**；P1.5 收尾 / P2 / P3 待实施（见 §17 实施记录）
 
 ---
 
@@ -355,3 +355,15 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 | 测试 | 新增 `smoke-build-inputs`（38 项）；`smoke-canvas-graph-route` 扩到 20 项；`smoke-graph` 的 counts 断言随 `unknown` 更新；`npm run smoke` 全绿 |
 
 **P1 剩余（并入 P1.5 收尾）**：skill `seed` 写 provenance、`canvas_apply` 支持 plan 声明的 `inputs`、硬边「改配方 → recipeDirty」的 UI、迁移脚本与开关默认打开。
+
+### P1.5 · 2026-12-03（视图引用核心已实施）
+
+| 项 | 落地 |
+|---|---|
+| 语义参考 → 视图引用 | 新增 `inputsFromReferences`：角色钉到 `node:<图集>#view:<view>`；场景/道具钉到产物节点；找不到节点才退回文件引用（仍带字节指纹） |
+| 关键帧生成 | `cut-image` 路由在生成后把 `build.inputs` 覆盖为视图引用（显式 body.refs 的调用方保留文件引用） |
+| 帧节点重抽 | `/canvas/node/:id/generate` 的 keyframe 分支同样覆盖 `build.inputs`，避免「抽卡」把视图引用降级成文件路径 |
+| 失效隔离 | 同图集其他视图变化不影响消费者；被引用视图变化才 stale（`smoke-view-refs` 覆盖） |
+| 测试 | 新增 `smoke-view-refs`（16 项）；`smoke-keyframe-route` / `smoke-keyframes` 仍全绿 |
+
+**P1.5 剩余**：`migrate-canvas-v2.mjs`（dry-run/apply：文件引用归一、重复产物归档）、数据卡去媒体字段（`cast.sheet` / `scene.values.image` / `cuts[].picture`）、图集反查「view 被 N 个节点引用」UI。
