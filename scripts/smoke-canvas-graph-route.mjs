@@ -99,6 +99,24 @@ console.log('# 3 POST /canvas/node 保留 updatedAt')
   ok(after.createdAt === before.createdAt, 'createdAt 不被改写')
 }
 
+console.log('# 4 POST /canvas/node/<id>/deps 只改软边')
+{
+  const r = await post('/canvas/node/c/deps', { add: ['a'] })
+  const body = await r.json()
+  ok(r.status === 200 && body.ok === true, '加软边成功', JSON.stringify(body))
+  ok(Array.isArray(body.dependsOn) && body.dependsOn.includes('a'), 'dependsOn 含 a')
+  const g = await (await get('/canvas/graph')).json()
+  const e = g.edges.find((x) => x.from === 'a' && x.to === 'c')
+  ok(Boolean(e) && e.kind === 'declared', '图上出现 declared 边', JSON.stringify(e))
+  const self = await post('/canvas/node/c/deps', { add: ['c'] })
+  ok(self.status === 400, '自依赖 → 400')
+  const bad = await post('/canvas/node/c/deps', { add: ['nope'] })
+  ok(bad.status === 400, '不存在的节点 → 400')
+  const rm = await post('/canvas/node/c/deps', { remove: ['a'] })
+  const rb = await rm.json()
+  ok(rm.status === 200 && !rb.dependsOn.includes('a'), '删除软边')
+}
+
 await new Promise((r) => server.close(r))
 console.log(`\n${failed ? '✗ 失败 ' + failed + ' 项' : '全部通过'}：${passed} 项`)
 process.exit(failed ? 1 : 0)

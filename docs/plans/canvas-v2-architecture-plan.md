@@ -4,7 +4,7 @@
 > 设计依据：[`architecture-evolution-canvas-graph-2026-12.md`](../architecture-evolution-canvas-graph-2026-12.md)（三条不变量、build.inputs、§5.8–5.11 粒度/视图引用/边规则）
 > UI 基线：本地原型 `docs/prototypes/canvas-v3-realdata.html`（**不入库**；v4 不采纳）
 > 上下文装配：[`context-assembly-design.md`](../context-assembly-design.md)
-> 状态：**P0 已实施（2026-12-03）**；P1 起待实施（见 §17 实施记录）
+> 状态：**P0、P1 核心已实施（2026-12-03）**；P1.5 / P2 / P3 待实施（见 §17 实施记录）
 
 ---
 
@@ -340,3 +340,18 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 | P0-8 `dependsOn` 换 entityId | staging → `scene:<id>`；storyboard → `staging:ep<集>:S<场号>`；staging 的 entityId 同步改为场号（不再用 occurrence）；`canvas_apply` 对解析不到的依赖给 warning |
 
 **测试**：新增 `scripts/smoke-canvas-graph-route.mjs`（14 项）；扩 `smoke-render-contract`（canvas_graph 防穿透）；`npm run smoke` 全绿（exit 0）。技能自测：staging 171 项 / storyboard 409 项通过。
+
+### P1 · 2026-12-03（核心已实施）
+
+| 项 | 落地 |
+|---|---|
+| 新模块 | `lib/build.js`：`parseRef/canonicalRef`、`inputSha`（字段 v2 哈希 / 媒体字节 sha + 缓存）、`inputsFromRecipe`、`recipeHashOf`、`buildRecordFor` |
+| 写构建记录 | `commitRenderProject` 为 owned 媒体节点写 `params.build`（v/at/recipeHash/inputs/output/configRev）；记录失败兜底 `buildError`，不阻断渲染 |
+| 图 | `deriveEdges` 有 `build.inputs` 时以它为准（kind=`build`），不再反推 9 个 recipe 键；老节点走兼容路径 |
+| 失效 v2 | 重算输入指纹比对（`input-changed` / `input-missing`）；`sha:null` 的输入跳过；配置变更用 `build.configRev`；无 build 才走 `builtAt` 时间戳 |
+| 严格未知 | `strictBuild`（项目 `settings.features.canvasV2 === true`）下，无 build/builtAt 的媒体节点 → `unknown`；`counts` 增加 `unknown` |
+| 软边路由 | `POST /api/canvas/node/:id/deps`（只改 `dependsOn`；自依赖 / 不存在 → 400） |
+| UI | 详情关系条标「硬/软」、显示构建记录（role / ref / sha / 配方指纹）；卡片 `unknown` 角标；「只看失效」计数含 unknown |
+| 测试 | 新增 `smoke-build-inputs`（38 项）；`smoke-canvas-graph-route` 扩到 20 项；`smoke-graph` 的 counts 断言随 `unknown` 更新；`npm run smoke` 全绿 |
+
+**P1 剩余（并入 P1.5 收尾）**：skill `seed` 写 provenance、`canvas_apply` 支持 plan 声明的 `inputs`、硬边「改配方 → recipeDirty」的 UI、迁移脚本与开关默认打开。

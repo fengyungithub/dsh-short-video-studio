@@ -2935,7 +2935,8 @@ import { markdownToHtml } from './markdown.js'
     if (node.params && node.params.assetId) tags.push(['已入库', 'ok'])
     if (node.status && node.status !== 'ready') tags.push([node.status, 'warn'])
     if (gs && gs.status && gs.status !== 'ready') {
-      tags.push([gs.status === 'blocked' ? '↑ 上游待重建' : '✗ 已失效', 'warn'])
+      const label = gs.status === 'blocked' ? '↑ 上游待重建' : gs.status === 'unknown' ? '? 未知（无构建记录）' : '✗ 已失效'
+      tags.push([label, 'warn'])
     }
     if (node.params && node.params.width && node.params.height) {
       tags.push([node.params.width + '×' + node.params.height, ''])
@@ -3039,6 +3040,9 @@ import { markdownToHtml } from './markdown.js'
     head.textContent = `关系（${up.length} 输入 · ${down.length} 下游）`
     box.appendChild(head)
 
+    // 硬边 = 生成时实际消耗的输入（build/ref/frame/…）；软边 = dependsOn / sources。
+    const HARD_KINDS = new Set(['build', 'ref', 'frame', 'audio-ref', 'video-ref', 'continuity', 'prompt'])
+    const kindLabel = (k) => (HARD_KINDS.has(String(k)) ? '硬' : (String(k) === 'declared' ? '软' : ''))
     const row = (label, items) => {
       if (!items.length) return
       const el = document.createElement('div')
@@ -3049,8 +3053,9 @@ import { markdownToHtml } from './markdown.js'
       el.appendChild(l)
       for (const it of items) {
         const b = document.createElement('button')
-        b.className = 'btn detail-graph-chip'
-        b.textContent = it.title || it.id
+        const k = kindLabel(it.kind)
+        b.className = 'btn detail-graph-chip' + (k === '硬' ? ' hard' : '')
+        b.textContent = (k ? k + ' · ' : '') + (it.title || it.id)
         b.title = `${it.title || it.id}${it.kind ? ' · ' + it.kind : ''}${it.key ? ' · ' + it.key : ''}（点击在画布中定位）`
         b.onclick = () => locateNode(it.id)
         el.appendChild(b)
@@ -3059,6 +3064,24 @@ import { markdownToHtml } from './markdown.js'
     }
     row('上游', up.map((e) => ({ id: e.from, title: e.title || titleOf(e.from), kind: e.kind, key: e.key })))
     row('下游', down.map((id) => ({ id, title: titleOf(id) })))
+
+    // P1：把产物自己的构建记录摆出来（输入 role/ref/sha + 配方指纹）。没有 build 的老节点不显示。
+    const build = node.params?.build
+    if (build && Array.isArray(build.inputs) && build.inputs.length) {
+      const b = document.createElement('div')
+      b.className = 'detail-graph-build'
+      const t = document.createElement('div')
+      t.className = 'detail-graph-build-title'
+      t.textContent = `构建记录 · ${build.inputs.length} 个输入 · 配方 ${String(build.recipeHash || '').slice(0, 12)}${node.params?.recipeDirty ? ' · 配方已改（待重建）' : ''}`
+      b.appendChild(t)
+      for (const input of build.inputs) {
+        const line = document.createElement('div')
+        line.className = 'detail-graph-build-line'
+        line.textContent = `${input.role} · ${input.ref} · ${input.sha ? String(input.sha).slice(0, 16) : '未记录指纹'}`
+        b.appendChild(line)
+      }
+      box.appendChild(b)
+    }
 
     if (reasons.length) {
       const r = document.createElement('div')
@@ -3824,7 +3847,7 @@ import { markdownToHtml } from './markdown.js'
       const g = await api('/canvas/graph')
       graphByNode = new Map((Array.isArray(g?.nodes) ? g.nodes : []).map((n) => [n.id, n]))
       const c = g?.counts || {}
-      const bad = (Number(c.stale) || 0) + (Number(c.blocked) || 0)
+      const bad = (Number(c.stale) || 0) + (Number(c.blocked) || 0) + (Number(c.unknown) || 0)
       if (el.staleOnlyLabel) el.staleOnlyLabel.textContent = bad ? `只看失效 (${bad})` : '只看失效'
     } catch {
       graphByNode = new Map()

@@ -79,7 +79,7 @@ console.log('# 1 边全部从 params 派生')
 console.log('# 2 健康的图不误标')
 {
   const r = analyzeProject(project([img('card', 1), shot('v1', 10, { ref_nodes: ['card'] })]))
-  eq(r.counts, { ready: 2, stale: 0, blocked: 0 }, '全部 ready，一个都不误标')
+  eq(r.counts, { ready: 2, stale: 0, blocked: 0, unknown: 0 }, '全部 ready，一个都不误标')
 }
 
 // ---------------------------------------------------------------------------
@@ -145,7 +145,7 @@ console.log('# 5 失效是纯函数，不落盘')
   // 上游修好后（把它按当前配置重出 → configRev 追上），下游自动恢复
   p.nodes[0].params.configRev = 9
   const c = analyzeProject(p)
-  eq(c.counts, { ready: 2, stale: 0, blocked: 0 }, '上游修好 → 下游自动恢复（不需要人点"取消失效"）')
+  eq(c.counts, { ready: 2, stale: 0, blocked: 0, unknown: 0 }, '上游修好 → 下游自动恢复（不需要人点"取消失效"）')
 }
 
 // ---------------------------------------------------------------------------
@@ -175,7 +175,7 @@ console.log('# 7 环不栈溢出')
     shot('b', 2, { continuity_from: 'a' }),
   ])
   const r = analyzeProject(p)
-  eq(Object.keys(r.counts).length, 3, '成环也能算完（不抛）')
+  eq(Object.keys(r.counts).length, 4, '成环也能算完（不抛）')
 }
 
 console.log(`\n${passed} checks passed`)
