@@ -1,0 +1,323 @@
+# 画布 v2 架构升级 · 开发计划
+
+> 日期：2026-12-03 ｜ 分支：`feat/canvas-v2-architecture`
+> 设计依据：[`architecture-evolution-canvas-graph-2026-12.md`](../architecture-evolution-canvas-graph-2026-12.md)（三条不变量、build.inputs、§5.8–5.11 粒度/视图引用/边规则）
+> UI 基线：本地原型 `docs/prototypes/canvas-v3-realdata.html`（**不入库**；v4 不采纳）
+> 上下文装配：[`context-assembly-design.md`](../context-assembly-design.md)
+> 状态：**计划（待实施）**
+
+---
+
+## 0. 一句话
+
+把画布从「值的缓存 + 时间戳判失效」升级成 **「值为投影 + build.inputs 指纹 + 单一 commit」**：先修掉会丢改动的写路径并让图可见（P0），再让产物记录输入指纹（P1），把引用精确到视图（P1.5），把报告与详情页变成数据渲染（P2），最后收敛写入口与拆文件（P3）。
+
+---
+
+## 1. 现状与差距（实测）
+
+| # | 现状 | 证据 | 影响 |
+|---|---|---|---|
+| 1 | 真实画布上依赖边稀疏甚至为空 | `analyzeProject` 在 `session-97f8401a` 返回 0 边；`ada3f5ad` 记录边 31 条，但多数是 `dependsOn` 标题匹配 | 失效反馈不可用 |
+| 2 | 失效靠时间戳 | `lib/graph.js:172-184`；`CONTENT_KINDS` 只含 image/video（`101`） | 改回原值不恢复；entity 上游不传播 |
+| 3 | 写回 7 条通道 / 4 种基线，4 条无冲突检测 | `lib/index.js:12121/12161/12289/11854` 等 | 静默丢改动 |
+| 4 | 报告是 HTML 字符串 | 6 个 skill 的 `renderHtml()` 合计 2,898 行 | 数据不可引用、不能失效 |
+| 5 | 引用粒度是文件路径 | keyframe `ref_nodes` 存 `canvas/…/front-full.v9.png`；`ref_owners` 才是节点 id；视图只在 `meta.references.view` | 换视图/换版本无法判定 |
+| 6 | 一份产物多份表示 | 场景 S01 的图：`values.image` + `id=文件名` 节点 + `media-<entity>-image` 节点 | 改哪份、批准哪份说不清 |
+| 7 | 单文件宿主 | `lib/index.js` 13,979 行；`makeTools` 3,063 行（8640–11703）；`makeRoutes` 1,280 行（11905–13185） | 无法单测、改动风险高 |
+
+---
+
+## 2. 目标模型
+
+### 2.1 三条不变量
+
+- **I1 一个节点只有一个值来源**：`source`（dataset）/ `content`（画布正文）/ `media`（文件）三选一。
+- **I2 值不落画布**：`params.values` 最终降级为读取时投影（P3；之前保留缓存但不再作为第二真相）。
+- **I3 依赖 = 输入指纹**：`params.build.inputs = [{role, ref, sha}]`；失效 = 重算 sha 比对。
+
+### 2.2 节点粒度
+
+- **数据卡**（角色设定、场景卡、道具卡、场次卡、分镜段、集卡）：只描述，不持有媒体。
+- **产物卡**（参考图集、场景图、道具图、关键帧、片段）：持有字节与版本；一个数据卡拥有 0..N 个产物（判据是数据源，不要求 1:1）。
+- **参考图集是容器产物**：`layers`（可编辑渲染参数）+ `views`（mediaList：file/current/versions/confirmed）；视图不是节点。
+- 分组 = 审阅批次（`⑥ 分镜` 与 `⑦ 视频` 分开，但 owner 仍是分镜段）。
+
+### 2.3 视图引用
+
+```jsonc
+{ "role": "identity", "ref": "node:<gallery-id>#view:front-full", "sha": "sha1:9c4d21" }
+```
+
+- 失效粒度 = 视图：仅被引用视图的 `(version, sha)` 变化才失效。
+- 其他形式：`node:<id>`（整节点）、`node:<id>#field:<key>`、`dataset:<name>#<path>`、`asset:<id>`。
+- 旧文件路径读时归一；写入只写新形式。
+
+### 2.4 边与状态
+
+| 边 | 可新增 | 可删除 | 可替换 | 生效 |
+|---|---|---|---|---|
+| 硬边 `build.inputs` | 仅配方槽位 | 等于改配方 | ✅ | 重建后 |
+| 软边 `dependsOn` | ✅ | ✅ | ✅ | 立即 |
+| 建议边 | — | 忽略 | 采纳为软边 | 立即 |
+
+状态机：`ready | stale | blocked | unknown`
+- `stale`：自己有 input-changed / config-changed；
+- `blocked`：自己没变，但硬边上游 stale；
+- `unknown`：没有 `build` 的老节点（**不再报健康**）。
+
+---
+
+## 3. 阶段总览
+
+| 阶段 | 主题 | 预估 | 依赖 | 出口条件 |
+|---|---|---|---|---|
+| P0 | 修丢失 + 图可见 | 2–3 天 | — | 画布能看到失效与关系；P0 回归全绿 |
+| P1 | build.inputs + 失效 v2 | 1 周 | P0 | 新产物带指纹；改上游精确失效 |
+| P1.5 | 视图引用 + 产物收敛 | 1 周 | P1（可并行） | keyframe 引用图集视图；重复产物归零 |
+| P2 | render v2 + 详情页 | 1–2 周 | P0（可与 P1 并行） | 报告变视图；14 种详情页 |
+| P2.5 | 上下文装配 | 3–5 天 | P1 | `canvas_context` + ctxId 记账 |
+| P3 | commit 收敛 + 拆文件 | 2 周+ | P1.5/P2 | 写入口 1 个；`index.js` < 3k |
+
+---
+
+## 4. P0 · 修复与可见性（2–3 天）
+
+### 4.1 任务
+
+| # | 任务 | 位置 | 实现要点 | 验收 |
+|---|---|---|---|---|
+| P0-1 | `/canvas/node` 保留时间戳 | `lib/index.js` 节点字面量（现 12231–12246） | 加 `updatedAt: prev?.updatedAt \|\| Date.now()`；写路径统一 bump | 改标题后下游仍能判失效 |
+| P0-2 | 单字段回写优先新 `content` | `lib/index.js:12292–12294` | `next = contentChanged ? node.content : values[field]`；两者都变则 409 | 改正文 → JSON 变 |
+| P0-3 | `viewBase` 在 `unchanged` 前写入 | `lib/index.js` ~9470–9512 | 幂等比较包含 `viewBase`，或先写基线再 `continue` | 老画布拖站位判冲突 |
+| P0-4 | 注册 `canvas_graph` | `lib/index.js:11478`、返回列表 11703 | 注册；与 `canvas_get` 去重（`canvas_get` 保留节点查询，`canvas_graph` 返回全图） | 工具可调用 |
+| P0-5 | 清死代码 | `lib/index.js:43`、`lib/canvas-api.js:154` | 删 `applyEditsToJson/collectCanvasEdits/detectConflicts` 导入（保留 `dirtyFieldsOf`）、`edgesOfDependsOn` | 无未使用导入 |
+| P0-6 | `GET /api/canvas/graph` | `lib/index.js` `makeRoutes` | 薄壳调 `analyzeProject`，返回 `{counts, edges, nodes:[{id,title,status,reasons,downstream,upstream}]}` | 真实项目能取到失效清单 |
+| P0-7 | 画布角标 + 筛选 + 关系条 | `studio/app.js`（`nodeCard` 3011、`openNodeDetail` 2978） | `stale/blocked/unknown` 三色；「只看失效」；详情顶部只读关系条（可跳转，无编辑） | 片段失效可见 |
+| P0-8 | `dependsOn` 用 `entityId` | `skills/novel-staging/scripts/plan.mjs:208`、`skills/novel-storyboard/scripts/plan.mjs:168` | 标题 → `entityId`；解析失败要 warning 而不是静默丢 | 改标题边不断 |
+
+### 4.2 测试
+
+- 新增 `scripts/smoke-canvas-graph-route.mjs`：路由形状 + 状态传播 + 未知节点。
+- 扩展 `scripts/smoke-graph.mjs`：updatedAt 保留、软边不传播 blocked。
+- 扩展 `scripts/smoke-canvas-fields.mjs`：content 回写优先级。
+
+---
+
+## 5. P1 · build.inputs 与失效 v2（1 周）
+
+### 5.1 新模块 `lib/build.js`（纯函数，可单测）
+
+```js
+resolveRef(ref, { project, root })     // → {ok, kind, nodeId, field?, view?, sha}
+contentSha(ref)                        // 字段 → hashValueV2；媒体 → 文件 sha（缓存）
+inputsFromRecipe(recipe, ctx)          // recipe.ref_nodes/ref_owners/… → inputs[]
+stalenessV2(node, project)             // 纯函数，返回 reasons[]
+```
+
+### 5.2 写入
+
+- `commitRenderProject`（`lib/index.js:958`）为 owned 产物写：
+  ```jsonc
+  params.build = { v:1, at, recipeHash, inputs:[{role,ref,sha}], output:{sha,media} }
+  ```
+- `recipeFromNode`（`lib/index.js:4390`）把 refs 规范成 `node:<id>[#view|#field]`；文件路径作为兼容输入，解析后写规范形式。
+- `canvas_apply` 的 plan 节点支持 `inputs`（skill 声明型），与生成写入合并。
+
+### 5.3 读与判定
+
+- `lib/graph.js`：
+  - `deriveEdges` 优先 `build.inputs`（`REF_KEYS` 保留兼容）；
+  - `staleness` 增加 v2 分支：哈希比对 + `configHistory` 按 `build.at`；
+  - `blocked` 只沿硬边传播（`CONTENT_KINDS` 退役）。
+- `analyzeProject` 输出新增 `inputs`、`views`、`unknown` 计数。
+- 四个调用点（`lib/index.js:5402/10628/9771/11538`）统一走 `analyzeProject`，不各写一遍。
+
+### 5.4 API / UI
+
+- `POST /api/canvas/node/<id>/deps`：`{add?: string[], remove?: string[]}`，**只改 `dependsOn`**；硬边请求返回 400 并提示改配方。
+- 详情「构建说明」：硬边（锁 + sha + “改它=改配方”）、软边（可删）、下游。
+- 硬边删除 → `params.recipeDirty = true`，状态显示「配方已改」，重建后清。
+
+### 5.5 skill 侧
+
+- `seed` 输出 `provenance: {dataset: {sha, fields}}`；`plan.mjs` 透传 `inputs`。
+- 先做两条：`script → storyboard`、`art → staging`；其余沿用软边。
+
+### 5.6 测试
+
+- `scripts/smoke-build-inputs.mjs`：8 种 ref、字段/媒体 sha、可逆（改回原值恢复）、config-changed。
+- `scripts/smoke-graph-v2.mjs`：硬/软分离、blocked 只沿硬边、unknown。
+- 夹具：`scripts/fixtures/canvas-v2/`（6 节点最小项目 + 两个数据集）。
+
+---
+
+## 6. P1.5 · 视图引用与产物收敛（1 周，与 P1 并行）
+
+### 6.1 引用归一
+
+- `resolveRef` 支持 `#view:<id>[@v]`；读旧 `ref_nodes`（文件路径）时按图集 `views[].file` 反查 view。
+- 关键帧生成（`cut-image` 路由 / `comfy_generate_image`）写：
+  ```jsonc
+  { "role": "identity", "ref": "node:<gallery>#view:front-full", "sha": "<file sha>" }
+  ```
+- `ref_files` 保留派生（兼容上传），不再作为真相。
+
+### 6.2 数据卡去媒体字段
+
+| 卡 | 改法 |
+|---|---|
+| 角色设定 | 删除 `sheet: media` 字段；详情显示「设定图 = 引用 图集 · front-full」 |
+| 场景卡 | 删除 `values.image` 路径；详情引用场景图产物节点 |
+| 道具卡 | 同上 |
+| 分镜段 | `cuts[i].picture` 改 `keyframeId`（视图引用由关键帧节点承担） |
+
+### 6.3 重复产物收敛
+
+- `attach_to` 只保留一个 owner 记录（`auxiliary` 不上画布）；删除 `id=文件名` 与 `media-<entity>-image` 的散图路径。
+- 迁移脚本 `scripts/migrate-canvas-v2.mjs`：
+  - 默认 `--dry-run`：列出无 build 节点、可解析/不可解析的路径引用、重复产物组；
+  - `--apply`：规范引用、写 build（尽力）、重复产物归档（`params.deprecated`）不硬删；
+  - 幂等：重复执行结果一致。
+
+### 6.4 UI
+
+- 关系 chip：`硬 · 薛宝钗 参考图集 · front-full`；点击打开图集并选中该视图。
+- 图集详情反查：「front-full 被 N 个节点引用」。
+- 失效提示写明视图名：「front-full v9 变更」。
+
+### 6.5 测试
+
+- `scripts/smoke-view-refs.mjs`：4 种 ref 语法、视图级失效隔离（换大头照不影响 front-full 的消费者）、迁移幂等、重复产物收敛。
+- 真实会话 `ada3f5ad` 迁移 dry-run 报告：关键帧 2、图集视图 4×2、重复产物 7。
+
+---
+
+## 7. P2 · render v2 与详情页（1–2 周）
+
+### 7.1 报告变视图
+
+- `dataset.report = { version, title, blocks:[{type, ...}] }`；类型词表：`metrics | table | timeline | matrix | gallery | gates | doc`。
+- 插件实现两个渲染器：画布渲染器（`studio`）与导出渲染器（`lib/report-render.js`，生成自包含 HTML/PDF）。
+- 各 skill `plan.mjs` 产 `report.blocks`；`page` 节点只保留「导出物」用途。
+- 质量门独立成 `gates` 节点（健康分组）。
+
+### 7.2 详情页（以 v3 原型为基线）
+
+- `openNodeDetail` 改为按类型分发，新增 `studio/detail/`（无构建、普通 script 引入）：
+  `style/episode/character/gallery/scene/prop/script/staging/segment/keyframe/clip/report/doc/config/generic`。
+- 编辑模型沿用「两态 + 整批提交」；媒体节点加提示词编辑器与抽卡弹窗。
+- 抽卡复用 `POST /canvas/node/<id>/generate`（已有 recipe 重放）与 `/version`（已存在），补 `body.prompt` 覆盖。
+
+### 7.3 测试
+
+- `scripts/smoke-report-view.mjs`：blocks 校验、渲染器兜底、导出 HTML。
+- `scripts/preview-detail-pages.mjs`（puppeteer）：14 种详情页各打开一次、断言关键区块。
+
+---
+
+## 8. P2.5 · 上下文装配（3–5 天）
+
+- `needs` 声明（节点上）+ `canvas_context` 工具：按槽位解析、预算裁剪、`missing/dropped` 出声、`ctxId` 指纹。
+- 生成路径支持「只给 nodeId，服务端按 needs 拼提示词」。
+- 写字段时带 `ctxId` → `authoredWith`；上游变 → `prompt-review`（不阻塞）。
+- 测试：`scripts/smoke-context-packet.mjs`（预算、缺槽位、ctxId 绑定、verbatim 升级为硬失效）。
+
+---
+
+## 9. P3 · commit 收敛与拆文件（2 周+）
+
+- 拆 `lib/store.js`（project/dataset 事务 + per-node rev）、`lib/routes/*.js`、`lib/gates.js`（门执行器 fail-closed）。
+- `POST /api/canvas/commit` 唯一写入口；7 条通道变薄包装；写前 `expectedRev`，失败回滚。
+- `params.values` 改读时投影（GET /canvas 时从 dataset 填充），`canvas_pull` 退役。
+- 测试：`scripts/smoke-canvas-commit.mjs` + 并发/回滚；图谱与门可单测。
+
+---
+
+## 10. 数据模型与 API 变更汇总
+
+| 项 | 变更 | 阶段 |
+|---|---|---|
+| `params.build` | 新增（v/at/recipeHash/inputs/output） | P1 |
+| `params.recipeDirty` | 新增 | P1 |
+| `params.authoredWith` | 新增（ctxId/at/inputs） | P2.5 |
+| `params.values` | P3 读时投影（wire shape 不变） | P3 |
+| `ref_nodes/ref_owners/ref_files` | 派生兼容，写入只写 inputs | P1.5 |
+| `dataset.report` | 新增块规范 | P2 |
+| `GET /api/canvas/graph` | 新增 | P0 |
+| `POST /api/canvas/node/:id/deps` | 新增（仅软边） | P1 |
+| `POST /api/canvas/commit` | 新增（唯一写入口） | P3 |
+| 工具 | 注册 `canvas_graph`；新增 `canvas_context` | P0/P2.5 |
+
+---
+
+## 11. 迁移、兼容与回滚
+
+- 特性开关 `settings.features.canvasV2`（默认 `false`）：控制 P1/P1.5 的新判定与视图引用；关闭回旧路径。
+- 旧节点：无 `build` → `unknown`；迁移脚本尽力补 build（从 recipe/refs 推导），推不出的标 `legacy`。
+- 兼容期：旧 `ref_nodes` 文件路径与旧 `values` 继续可读；写入新格式。
+- 回滚：关开关；已写 `build` 的节点在旧路径下被忽略；迁移只标记不删除。
+
+---
+
+## 12. 测试计划
+
+| 文件 | 覆盖 | 阶段 |
+|---|---|---|
+| `scripts/smoke-canvas-graph-route.mjs` | 图接口形状、状态传播 | P0 |
+| `scripts/smoke-build-inputs.mjs` | ref 解析、sha、可逆、config | P1 |
+| `scripts/smoke-graph-v2.mjs` | 硬/软分离、blocked、unknown | P1 |
+| `scripts/smoke-view-refs.mjs` | 视图引用、隔离、迁移幂等 | P1.5 |
+| `scripts/smoke-report-view.mjs` | blocks、渲染器、导出 | P2 |
+| `scripts/preview-detail-pages.mjs` | 14 种详情页 DOM | P2 |
+| `scripts/smoke-context-packet.mjs` | 预算、ctxId | P2.5 |
+| `scripts/smoke-canvas-commit.mjs` | 单入口、并发、回滚 | P3 |
+
+- 夹具：`scripts/fixtures/canvas-v2/`（项目 + 两个数据集 + 期望状态快照）。
+- 全部注册进 `package.json` 的 `smoke` 链；`prepublishOnly` 保持全绿。
+
+---
+
+## 13. 风险登记
+
+| 风险 | 概率 | 影响 | 缓解 |
+|---|---|---|---|
+| 迁移残缺（老项目引用解析不出） | 中 | 失效误报 | dry-run 报告 + `legacy` 标记；旧字段保留一个 minor |
+| 误报/漏报 | 中 | 信任下降 | 视图粒度 + 可逆用例；灰度开关 |
+| 性能（每次 O(E)） | 低 | 大画布卡顿 | graph 接口按需；客户端缓存；P3 索引 |
+| 批准失效风暴 | 中 | 流程中断 | 批准指纹切换放 P2 末尾；先灰度 |
+| `index.js` 拆分引入回归 | 中 | 高风险 | P3 只搬迁不改行为，先跑全量 smoke |
+
+---
+
+## 14. 非目标
+
+- 不做全事件溯源 / 每字段 CRDT / `project.json` 分片 / studio 加构建步骤。
+- 不重做 manifest 契约层与生成执行器。
+- 不在本计划内重写 skill 的业务规则（只改投影/引用/契约声明）。
+
+---
+
+## 15. 验收指标（对应设计文档 §8）
+
+| 指标 | 现在 | 目标 |
+|---|---|---|
+| `ada3f5ad` 依赖边 | 31 条（多为标题软边） | 视图级输入齐全；硬/软可区分 |
+| 无 build 的节点报「健康」 | 78/79（假健康） | 0（标 `unknown`，迁移后归零） |
+| 改上游 → 下游失效 | 靠时间戳、不可靠 | < 1s，且只影响被引用的视图 |
+| 改回原值 → 自动恢复 | 不发生 | 100% |
+| 写回通道 / 基线 | 7 / 4 | 1 / 1（P3） |
+| 静默丢改动 | 6+ 条 | 0（每条有回归） |
+| 报告渲染代码 | 2,898 行 / 7 份 | 1 份渲染器 + JSON |
+| `lib/index.js` | 13,979 行 | < 3,000（P3） |
+
+---
+
+## 16. 参考
+
+- 设计：[`architecture-evolution-canvas-graph-2026-12.md`](../architecture-evolution-canvas-graph-2026-12.md)
+- 上下文：[`context-assembly-design.md`](../context-assembly-design.md)
+- 投影规范：[`canvas-projection-spec.md`](../canvas-projection-spec.md)、[`canvas-first-projection-design.md`](../canvas-first-projection-design.md)
+- 架构审查：[`architecture-review-2026-12.md`](../architecture-review-2026-12.md)
+- 管线依赖：[`skills-pipeline-artifact-graph.md`](../skills-pipeline-artifact-graph.md)
+- 原型（本地，不入库）：`docs/prototypes/canvas-v3-realdata.html`
