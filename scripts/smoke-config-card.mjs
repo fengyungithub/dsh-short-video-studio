@@ -41,9 +41,13 @@ console.log('# normalizeSettings / inferFlow')
   ok(s.flow === undefined, 'v1.21：settings 里不再有 flow 字段')
   // v1.22：shotGate 不再在 settings 里（门走 resolveGatePlan，基线是关）
   ok(s.shotGate === undefined, 'shotGate 不再是项目配置字段（门归 gates.json）')
-  ok(s.imageTier === 'balanced', 'imageTier 缺省 balanced')
-  const s2 = normalizeSettings({ mode: 'fast', characterCardVariant: 'three' })
-  ok(s2.characterCardVariant === 'three', 'fast + three 保留 three（旧收敛规则已下线）')
+  ok(s.image.tier === 'balanced', 'image.tier 缺省 balanced')
+  ok(s.video.tier === 'balanced', 'video.tier 缺省 balanced')
+  ok(s.schemaVersion === 3, 'schemaVersion=3')
+  const s2 = normalizeSettings({ mode: 'fast', characterCardVariant: 'three', maxSegmentSeconds: 30 })
+  ok(s2.video.tier === 'fast', '旧 mode 投影成 video.tier')
+  ok(s2.characterCardVariant === undefined, 'characterCardVariant 已删除（ref_variant 废弃的连带）')
+  ok(s2.maxSegmentSeconds === undefined, 'maxSegmentSeconds 已删除（死配置项）')
   // v1.21：inferFlow 已删除——不再按结构猜片型（那是最脏的一处推断）
   ok(typeof _internals.inferFlow === 'undefined', 'inferFlow 已删除（结构嗅探取消）')
   const md = renderConfigMarkdown(normalizeSettings({ aspectRatio: '9:16', configured: true, rev: 2 }))
@@ -53,7 +57,7 @@ console.log('# normalizeSettings / inferFlow')
 // ---- 1. 写入口：建卡 + rev ----
 console.log('# applyProjectConfig')
 {
-  const r = await applyProjectConfig(root, sid, { aspectRatio: '9:16', mode: 'balanced', subtitles: 'none' }, { source: 'agent' })
+  const r = await applyProjectConfig(root, sid, { aspectRatio: '9:16', video: { tier: 'balanced', subtitles: 'none' } }, { source: 'agent' })
   ok(r.ok && r.rev === 1, '首次写入 rev=1')
   ok(r.cardNodeId === configCardId(sid), '返回稳定配置卡 id')
   const p = readProject()
@@ -80,18 +84,29 @@ console.log('# 乐观并发 / rev')
   ok(p.settings.breakingRev === 2, '破坏性字段变更提升 breakingRev')
   let conflict = null
   try {
-    await applyProjectConfig(root, sid, { mode: 'fast' }, { source: 'user', expectedRev: 1 })
+    await applyProjectConfig(root, sid, { videoTier: 'fast' }, { source: 'user', expectedRev: 1 })
   } catch (e) { conflict = e }
   ok(conflict && conflict.code === 'CONFIG_REV_CONFLICT', 'expectedRev 不一致 → CONFIG_REV_CONFLICT')
 }
 
-// ---- 3. fast + three 不再收敛（2026-11 新策略）----
-console.log('# fast + three')
+// ---- 3. 旧平铺键迁移 / 嵌套合并（v1.23）----
+console.log('# 旧键迁移 + 嵌套合并')
 {
-  const r = await applyProjectConfig(root, sid, { mode: 'fast', characterCardVariant: 'three' }, { source: 'agent' })
+  const r = await applyProjectConfig(root, sid, { mode: 'fast' }, { source: 'agent' })
   const p = readProject()
-  ok(p.settings.mode === 'fast' && p.settings.characterCardVariant === 'three', 'fast 档保留 three')
-  ok(!(r.warnings || []).some((w) => w.includes('fast')), '不再给自动收敛 warning')
+  ok(p.settings.video.tier === 'fast', '旧 mode=fast 写进 video.tier')
+  ok(p.settings.video.subtitles === 'none', '嵌套合并保留之前的 subtitles')
+  ok(p.settings.video.delivery === 'native', '嵌套合并保留默认 delivery')
+  ok((r.warnings || []).some((w) => w.includes('已改名')), '旧键给出改名 warning')
+  // 嵌套写法优先级更高
+  await applyProjectConfig(root, sid, { video: { tier: 'quality' } }, { source: 'agent' })
+  ok(readProject().settings.video.tier === 'quality', 'video.tier 可写')
+  // 分镜模式写门域，不再写顶层
+  const sb = await applyProjectConfig(root, sid, { storyboardMode: 'pencil' }, { source: 'agent' })
+  ok(readProject().settings.gates.storyboard.mode === 'pencil', 'storyboardMode 写进 gates.storyboard')
+  ok(readProject().settings.gates.storyboard.manual === true, '用户分镜模式标 manual')
+  ok(readProject().settings.storyboardMode === undefined, '顶层 storyboardMode 已删除')
+  ok((sb.warnings || []).length === 0, '合法分镜模式不产生 warning')
 }
 
 // ---- 4. 工具面：canvas_set_state / canvas_get_state / 写保护 ----
@@ -115,12 +130,12 @@ console.log('# 工具面')
   const byName = Object.fromEntries(registered.map((t) => [t.name, t]))
   const exec = { agent: { id: sid } }
 
-  const st = await byName.canvas_set_state.execute({ sessionId: sid, imageTier: 'quality' }, exec)
+  const st = await byName.canvas_set_state.execute({ sessionId: sid, image: { tier: 'quality' } }, exec)
   ok(st.ok && st.rev >= 4, 'canvas_set_state 返回 rev')
   ok(st.cardNodeId === configCardId(sid), 'canvas_set_state 返回卡 id')
 
   const got = await byName.canvas_get_state.execute({ sessionId: sid }, exec)
-  ok(got.configured === true && got.settings.imageTier === 'quality', 'canvas_get_state 读回新字段')
+  ok(got.configured === true && got.settings.image.tier === 'quality', 'canvas_get_state 读回嵌套字段')
   ok(got.rev === st.rev && got.cardNodeId === configCardId(sid), 'canvas_get_state 返回 rev/卡 id')
 
   // v1.21：写入入口是 canvas_put。配置卡由系统维护，直接写必须被拒。
@@ -130,9 +145,9 @@ console.log('# 工具面')
 
 // v1.1：配置卡的「交付画质」必须带人类可读标签（含 keep/cover 与 regen1080），且集制作包 schema 同步
 {
-  const md = renderConfigMarkdown(normalizeSettings({ aspectRatio: '9:16', delivery: 'upscale1080' }))
+  const md = renderConfigMarkdown(normalizeSettings({ aspectRatio: '9:16', video: { delivery: 'upscale1080' } }))
   ok(/upscale1080 — 1080 精修/.test(md), '配置卡交付画质带人类可读标签（keep 1088 / cover 1080）')
-  const md2 = renderConfigMarkdown(normalizeSettings({ delivery: 'regen1080' }))
+  const md2 = renderConfigMarkdown(normalizeSettings({ video: { delivery: 'regen1080' } }))
   ok(/regen1080 — 1080 重生成/.test(md2), '配置卡含 regen1080 路线（会重画）')
   const schema = JSON.parse(readFileSync(new URL('../schemas/episode-package.schema.json', import.meta.url), 'utf8'))
   const en = schema.properties.params.properties.deliveryQuality.enum || []

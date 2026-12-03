@@ -246,104 +246,55 @@ eq('canvas_get_prompt 返回正文', readPrompt.prompt.trim(), 'SINGLE_PROMPT')
     title: 'S03 片段', group: 'shot clips', length: 124,
   }, exec)
   eq('旧分档格式仍可生成', lv.ok, true, lv.error)
-  eq('旧格式按 tier 取到 quality 段', requests.at(-1).text.includes('LEGACY_QUALITY'), true)
+  // v1.23：档位取项目配置（默认 balanced）→ 旧分档格式按最近较低档取 fast 段
+  eq('旧格式按项目档位（balanced）取最近段', requests.at(-1).text.includes('LEGACY_FAST'), true)
   eq('旧格式给出一次性提示', (lv.warnings || []).some((w) => w.includes('旧式分档')), true, JSON.stringify(lv.warnings))
 }
 
-console.log('== 2a) 角色卡双版本：按 STEP 0 选择显式传 ref_variant ==')
+console.log('== 2a) ref_variant 已废弃：原样使用传入的参考图 + 弃用 warning ==')
 {
   const cardSingle = await tools.comfy_generate_image.execute({
-    ...base, prompt: 'IMAGE_TEST ref single', tier: 'fast', title: 'Ref卡·单视图', group: 'character cards',
+    ...base, prompt: 'IMAGE_TEST ref single', title: 'Ref卡·单视图', group: 'character cards',
     character: 'Ref', card_variant: 'single', width: 672, height: 1024,
   }, exec)
   const cardThree = await tools.comfy_generate_image.execute({
-    ...base, prompt: 'IMAGE_TEST ref three', tier: 'fast', title: 'Ref卡·三视图', group: 'character cards',
+    ...base, prompt: 'IMAGE_TEST ref three', title: 'Ref卡·三视图', group: 'character cards',
     character: 'Ref', card_variant: 'three', paired_node_id: cardSingle.nodeId, width: 1024, height: 576,
   }, exec)
-  const singleName = cardSingle.media.split('/').pop()
   const threeName = cardThree.media.split('/').pop()
 
   uploads.length = 0
-  const pickFast = await tools.comfy_generate_video.execute({
-    ...base, type: 'r2v', tier: 'fast', prompt: 'REF_PICK_FAST', ref_nodes: [cardThree.nodeId], ref_variant: 'single',
+  const pick = await tools.comfy_generate_video.execute({
+    ...base, type: 'r2v', prompt: 'REF_PICK', ref_nodes: [cardThree.nodeId], ref_variant: 'single',
     title: 'R01 片段', group: 'shot clips', length: 124,
   }, exec)
-  eq('ref_variant=single + fast：生成成功', pickFast.ok, true, pickFast.error)
-  eq('ref_variant=single + fast：三视图被换成单视图', uploads[0], singleName)
+  eq('传 ref_variant 仍能生成', pick.ok, true, pick.error)
+  eq('参考图原样使用（不再按 ref_variant 换卡）', uploads[0], threeName)
+  ok('返回弃用 warning', (pick.warnings || []).some((w) => w.includes('ref_variant 已废弃')), JSON.stringify(pick.warnings))
   {
-    const n = project().nodes.find((x) => x.id === pickFast.nodeId)
-    eq('视频节点记录实际 ref', n.params.ref_nodes[0], cardSingle.nodeId)
-    eq('视频节点记录 ref_variant', n.params.ref_variant, 'single')
+    const n = project().nodes.find((x) => x.id === pick.nodeId)
+    eq('视频节点记录实际 ref', n.params.ref_nodes[0], cardThree.nodeId)
+    eq('视频节点不再记录 ref_variant', n.params.ref_variant === undefined, true)
   }
-
-  uploads.length = 0
-  const pickQuality = await tools.comfy_generate_video.execute({
-    ...base, type: 'r2v', tier: 'quality', prompt: 'REF_PICK_QUALITY', ref_nodes: [cardSingle.nodeId], ref_variant: 'three',
-    title: 'R02 片段', group: 'shot clips', length: 124,
-  }, exec)
-  eq('ref_variant=three + quality：生成成功', pickQuality.ok, true, pickQuality.error)
-  eq('ref_variant=three + quality：单视图被换成三视图', uploads[0], threeName)
-
-  const fastThreeOk = await tools.comfy_generate_video.execute({
-    ...base, type: 'r2v', tier: 'fast', prompt: 'REF_FAST_THREE', ref_nodes: [cardThree.nodeId], ref_variant: 'three',
-    title: 'R06 片段', group: 'shot clips', length: 124,
-  }, exec)
-  eq('fast + three：放行（2026-11 新策略）', fastThreeOk.ok, true, fastThreeOk.error)
-
-  // 跨会话资产：两版分别入库并带 character / cardVariant 元数据，资产 id 也能按显式 ref_variant 选版
-  {
-    const lib = loadLibrary(root)
-    registerAsset(root, lib, {
-      id: 'character:ref2', type: 'character', name: 'ref2',
-      srcAbsPath: join(root, ...cardSingle.media.split('/')),
-      meta: { character: 'Ref2', cardVariant: 'single' },
-    })
-    registerAsset(root, lib, {
-      id: 'character:ref2/three', type: 'character', name: 'ref2', state: 'three',
-      srcAbsPath: join(root, ...cardThree.media.split('/')),
-      meta: { character: 'Ref2', cardVariant: 'three' },
-    })
-    uploads.length = 0
-    const assetFast = await tools.comfy_generate_video.execute({
-      ...base, type: 'r2v', tier: 'fast', prompt: 'REF_ASSET_FAST', ref_nodes: ['character:ref2/three'], ref_variant: 'single',
-      title: 'R04 片段', group: 'shot clips', length: 124,
-    }, exec)
-    eq('资产 id + ref_variant=single + fast：生成成功', assetFast.ok, true, assetFast.error)
-    ok('资产 id + ref_variant=single + fast：换成同角色单视图资产', uploads[0] === 'character-ref2.png', uploads.join(','))
-
-    const mSingle = await tools.asset_to_canvas.execute({ ...base, id: 'character:ref2', group: 'character cards' }, exec)
-    const mThree = await tools.asset_to_canvas.execute({ ...base, id: 'character:ref2/three', group: 'character cards' }, exec)
-    eq('物化单视图带 cardVariant', project().nodes.find((n) => n.id === mSingle.nodeId)?.params?.cardVariant, 'single')
-    eq('物化三视图带 cardVariant', project().nodes.find((n) => n.id === mThree.nodeId)?.params?.cardVariant, 'three')
-    uploads.length = 0
-    const materializedFast = await tools.comfy_generate_video.execute({
-      ...base, type: 'r2v', tier: 'fast', prompt: 'REF_MATERIALIZED_FAST', ref_nodes: [mThree.nodeId], ref_variant: 'single',
-      title: 'R05 片段', group: 'shot clips', length: 124,
-    }, exec)
-    eq('物化节点 + ref_variant=single + fast：生成成功', materializedFast.ok, true, materializedFast.error)
-    ok('物化节点 + ref_variant=single + fast：按 character 找到单视图', uploads[0] === 'asset-character-ref2.png', uploads.join(','))
-  }
-
-  uploads.length = 0
-  const forcedSingle = await tools.comfy_generate_video.execute({
-    ...base, type: 'r2v', tier: 'quality', prompt: 'REF_FORCE_SINGLE', ref_nodes: [cardThree.nodeId], ref_variant: 'single',
-    title: 'R03 片段', group: 'shot clips', length: 124,
-  }, exec)
-  eq('ref_variant=single 强制单视图：生成成功', forcedSingle.ok, true, forcedSingle.error)
-  eq('ref_variant=single 强制单视图：上传的是单视图', uploads[0], singleName)
 }
 
-console.log('== 2c) 画布 state：characterCardVariant + fast 约束 ==')
+console.log('== 2c) 画布 state：档位进视频域，分镜模式进门域 ==')
 {
-  const setFast = await tools.canvas_set_state.execute({ ...base, mode: 'fast', characterCardVariant: 'three' }, exec)
+  const setFast = await tools.canvas_set_state.execute({ ...base, mode: 'fast' }, exec)
   eq('state 写入成功', setFast.ok, true, setFast.error)
-  ok('fast + three 不再降级告警', !(setFast.warnings || []).some((w) => w.includes('fast')), JSON.stringify(setFast.warnings))
+  ok('旧 mode 给出改名 warning', (setFast.warnings || []).some((w) => w.includes('已改名')), JSON.stringify(setFast.warnings))
   const gotFast = await tools.canvas_get_state.execute({ ...base }, exec)
-  eq('fast 档 state 保留 three', gotFast.settings.characterCardVariant, 'three')
-  const setQuality = await tools.canvas_set_state.execute({ ...base, mode: 'quality', characterCardVariant: 'three' }, exec)
-  eq('quality 档可写 three', setQuality.ok, true, setQuality.error)
+  eq('fast 写进 video.tier', gotFast.settings.video.tier, 'fast')
+  eq('characterCardVariant 已删除', gotFast.settings.characterCardVariant, undefined)
+  const setQuality = await tools.canvas_set_state.execute({ ...base, video: { tier: 'quality' } }, exec)
+  eq('quality 档可写', setQuality.ok, true, setQuality.error)
   const gotQuality = await tools.canvas_get_state.execute({ ...base }, exec)
-  eq('quality 档 state 保留 three', gotQuality.settings.characterCardVariant, 'three')
+  eq('quality 写进 video.tier', gotQuality.settings.video.tier, 'quality')
+  const sb = await tools.canvas_set_state.execute({ ...base, storyboardMode: 'pencil' }, exec)
+  eq('分镜模式写入成功', sb.ok, true, sb.error)
+  const gotSb = await tools.canvas_get_state.execute({ ...base }, exec)
+  eq('分镜模式在门域', gotSb.gates.storyboard.mode, 'pencil')
+  eq('顶层 storyboardMode 已删除', gotSb.settings.storyboardMode, undefined)
 }
 
 console.log('== 2b) H3 质检门从 prompt_node 取段校验 ==')

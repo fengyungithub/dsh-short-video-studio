@@ -241,7 +241,7 @@ console.log('\n[6] 注册表/工具集成')
   const tool = I.makeTools().find((t) => t.name === 'video_regenerate')
   ok('工具 video_regenerate 已注册', Boolean(tool))
   ok('工具必填 video_node', JSON.stringify(tool?.parameters?.required) === '["video_node"]')
-  for (const p of ['prompt', 'target', 'start_sigma', 'steps', 'tier', 'seed']) {
+  for (const p of ['prompt', 'target', 'start_sigma', 'steps', 'seed']) {
     ok(`工具参数 ${p}`, Boolean(tool?.parameters?.properties?.[p]))
   }
   ok('工具 output 有 render（缺了整插件不加载）', typeof tool?.output?.render === 'function')

@@ -1,4 +1,7 @@
 # 画布项目配置卡 + 配置硬门（设计方案 v0.2，待审核）
+> **v1.23 更新（2026-12-02）**：项目配置已收敛为 `aspectRatio` + `image:{tier,canvas}` + `video:{tier,delivery,subtitles,promptContract}` + `gates`（含 `storyboard.mode`）；能力面不再接受 `tier`，`ref_variant` / `characterCardVariant` / `maxSegmentSeconds` 已删除。本文档的字段清单与 R2–R5 规则属于历史设计，现行契约见 [`docs/plans/project-config-convergence.md`](plans/project-config-convergence.md)。
+
+
 
 > 目标：把 STEP 0 的选择从「对话里的口头约定 / 项目简报里的散文」提升为**画布上的结构化配置**——用户看得见、改得动；Agent 每次生成 / 后处理 / 写画布前，程序都从画布读配置，缺省值按配置注入、矛盾直接 deny、配置变更后的旧产物也 deny。
 >

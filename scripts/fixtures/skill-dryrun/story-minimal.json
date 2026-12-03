@@ -20,7 +20,6 @@
       "note": "v1.21：config 门缺省关（决策 D1），所以「未建卡先出卡」在基线下不再被拒——这正是「外部 skill 零误伤」的目标行为。本步改为记录基线行为，不再是一道负例。 这张图显式声明 asset_kind=none（非契约产物），否则它会被当成一张\"未锁定的角色卡\"把后续场景卡一直挡住。",
       "args": {
         "prompt": "Mia, a young woman in a red coat, full body, front view, plain background, no text",
-        "tier": "fast",
         "title": "Mia 角色卡·单视图（基线下提前出的一张）",
         "group": "character cards",
         "character": "Mia",
@@ -40,11 +39,8 @@
       "note": "单片规格：9:16 / 30s / silent / fast / single 卡版 / 无字幕 / per-shot / spaceGate 开（STEP 7 渲染前会读它）",
       "args": {
         "aspectRatio": "9:16",
-        "mode": "fast",
-        "imageTier": "fast",
-        "characterCardVariant": "single",
-        "subtitles": "none",
-        "delivery": "native",
+        "image": { "tier": "fast" },
+        "video": { "tier": "fast", "subtitles": "none", "delivery": "native" },
         "storyboardMode": "text",
         "groupOrder": [
           "story planning",
@@ -167,7 +163,6 @@
       "note": "asset_list 查库未命中 → 按 STEP 0 的 characterCardVariant=single 只出一版",
       "args": {
         "prompt": "Mia, a young woman in a red coat, full body, front view, plain background, no text, no props",
-        "tier": "fast",
         "title": "Mia 角色卡·单视图",
         "group": "character cards",
         "character": "Mia",
@@ -189,7 +184,6 @@
       "note": "美术方向卡 A（t2i fast、asset_kind=none）——角色卡未锁的同一状态下，正式场景卡会被门 deny（N1.scene），非契约产物必须放行",
       "args": {
         "prompt": "attic interior at night, moonlight through the dormer window, dominant cool blue with one warm lamp accent, cluttered boxes and old furniture, no people, no text, single view",
-        "tier": "fast",
         "asset_kind": "none",
         "title": "阁楼 · 方向 A（夜·冷蓝月光+单点暖灯）",
         "group": "scene art direction"
@@ -207,7 +201,6 @@
       "note": "美术方向卡 B（t2i fast、asset_kind=none）——角色卡未锁的同一状态下，正式场景卡会被门 deny（N1.scene），非契约产物必须放行",
       "args": {
         "prompt": "attic interior at night, moonlight through the dormer window, dominant cool blue with one warm lamp accent, cluttered boxes and old furniture, no people, no text, single view",
-        "tier": "fast",
         "asset_kind": "none",
         "title": "阁楼 · 方向 B（黄昏·暖橙逆光大窗）",
         "group": "scene art direction"
@@ -225,7 +218,6 @@
       "note": "反向护栏：漏传 asset_kind 且标题含「场景卡」→ 回落标题正则被识别成资产卡，同一未锁状态下必须 deny（豁免来自声明，不来自措辞）",
       "args": {
         "prompt": "attic interior, golden hour, no people, no text",
-        "tier": "fast",
         "title": "阁楼场景卡·方向草稿",
         "group": "scene art direction"
       },
@@ -294,7 +286,6 @@
       "note": "角色卡还没 canvas_approve(target='assets') 就生成场景卡 —— skill STEP 4 说「存在未批准的角色卡时，插件会 deny 场景卡/道具卡的生成」",
       "args": {
         "prompt": "attic room interior, empty, wooden floor, one dormer window on the right wall, door frame on the left, no people, no text",
-        "tier": "fast",
         "title": "阁楼场景卡",
         "group": "scene cards"
       },
@@ -359,7 +350,6 @@
       "note": "场景卡只展示环境、单视图、零文字（STEP 4）",
       "args": {
         "prompt": "attic room interior, empty, wooden floor, one dormer window on the right wall, door frame on the left, warm daylight, no people, no silhouettes, no text",
-        "tier": "fast",
         "title": "阁楼场景卡",
         "group": "scene cards"
       },
@@ -429,7 +419,6 @@
       "note": "道具卡要 1:1 方形 → 显式 width=height（STEP 4.5 的硬要求，配置门对卡片的 1:1 例外）",
       "args": {
         "prompt": "a single brass key, one object, single view, plain white background, no hands, no text",
-        "tier": "fast",
         "width": 1024,
         "height": 1024,
         "title": "铜钥匙道具卡",
@@ -614,14 +603,12 @@
       "note": "模型化「忘了先落 storyboard 批准」：分镜文本已写，但还没 canvas_approve(target='storyboard') 就渲 S01 —— STEP 7 批准门第 4 条（资产 / 镜头表 / 分镜都必须已批准）。这一步 prompt 走内联，避免依赖后面才写的提示词库",
       "args": {
         "type": "r2v",
-        "tier": "fast",
         "title": "S01 片段",
         "group": "shot clips",
         "ref_nodes": [
           "${card}",
           "${sceneCard}"
         ],
-        "ref_variant": "single",
         "length": 124,
         "prompt": "${s01Prompt}"
       },
@@ -707,7 +694,6 @@
       "note": "起链镜：r2v + ref_nodes（角色卡 + 场景卡）+ prompt_node，不传 continuity_from；tier 显式",
       "args": {
         "type": "r2v",
-        "tier": "fast",
         "title": "S01 片段",
         "group": "shot clips",
         "prompt_node": "${bank1}",
@@ -715,7 +701,6 @@
           "${card}",
           "${sceneCard}"
         ],
-        "ref_variant": "single",
         "length": 124
       },
       "save": {
@@ -754,7 +739,6 @@
       "note": "S01 还没 canvas_record_check(pass) 就渲 S02 —— STEP 7 门 3「未 pass 的镜头会被插件 pre-execute 门直接挡在下一镜之前」",
       "args": {
         "type": "r2v",
-        "tier": "fast",
         "title": "S02 片段",
         "group": "shot clips",
         "prompt": "${s02Prompt}",
@@ -762,7 +746,6 @@
           "${card}",
           "${sceneCard}"
         ],
-        "ref_variant": "single",
         "length": 124,
         "continuity_from": "${v1}"
       },
@@ -827,7 +810,6 @@
       "note": "接 S01 的续接镜：continuity_from=上一镜节点 id（STEP 7 续接策略）",
       "args": {
         "type": "r2v",
-        "tier": "fast",
         "title": "S02 片段",
         "group": "shot clips",
         "prompt_node": "${bank2}",
@@ -835,7 +817,6 @@
           "${card}",
           "${sceneCard}"
         ],
-        "ref_variant": "single",
         "length": 124,
         "continuity_from": "${v1}"
       },
@@ -951,12 +932,10 @@
       "note": "prompt 缺 H3 六段之一（少了 retention_analysis）→ H3 结构化门 deny（SKILL.md:776/780；段名必须 `段名:` 行首形式）",
       "args": {
         "type": "r2v",
-        "tier": "fast",
         "title": "S04 片段",
         "group": "shot clips",
         "length": 124,
-        "prompt": "subject_definitions: <Subject 1> is Mia.\nsummary: 缺一段的 probe。\ndetailed_description: locked off.\noverall_soundscape: wind.\nnon_diegetic_music: none",
-        "prompt_contract": "minimax-h3-i2va"
+        "prompt": "subject_definitions: <Subject 1> is Mia.\nsummary: 缺一段的 probe。\ndetailed_description: locked off.\noverall_soundscape: wind.\nnon_diegetic_music: none"
       },
       "expect": {
         "deny": "提示词契约校验未通过"
@@ -970,7 +949,6 @@
       "note": "新镜 S03 还没写进七列镜头表就想渲 → 镜头表一致性门 deny（SKILL.md:719「新镜/拆镜必须先把行写进镜头表再渲」）",
       "args": {
         "type": "r2v",
-        "tier": "fast",
         "title": "S03 片段",
         "group": "shot clips",
         "length": 124,
@@ -1179,14 +1157,14 @@
     {
       "id": "C14",
       "kind": "settings",
-      "path": "mode",
+      "path": "video.tier",
       "equals": "fast"
     },
     {
       "id": "C15",
       "kind": "settings",
-      "path": "characterCardVariant",
-      "equals": "single"
+      "path": "gates.storyboard.mode",
+      "equals": "text"
     },
     {
       "id": "C16",

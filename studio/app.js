@@ -2020,20 +2020,29 @@ import { markdownToHtml } from './markdown.js'
   // 已删除（后端也不再接受）：duration / audioMode / voicePlan / language /
   // style / bgmMode / reviewMode（→ 改成 imageReview / videoReview 两个门）。
   // 门开关不在这里：它们由服务端 GATE_CATALOG 下发，渲染在下方独立的「门开关」区块。
+  // v1.23：配置按域嵌套（image.tier / video.tier / …）。这里用点号路径读写，
+  // 保存时再还原成嵌套 patch。分镜模式在门域，单独渲染在门区块。
+  const getSettingByPath = (obj, key) => String(key).split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj)
+  const setPatchByPath = (obj, key, value) => {
+    const parts = String(key).split('.')
+    let cur = obj
+    for (let i = 0; i < parts.length - 1; i++) {
+      cur[parts[i]] = cur[parts[i]] && typeof cur[parts[i]] === 'object' ? cur[parts[i]] : {}
+      cur = cur[parts[i]]
+    }
+    cur[parts[parts.length - 1]] = value
+  }
   const CONFIG_FIELD_DEFS = [
     { key: 'aspectRatio', label: '画幅', type: 'text', list: ['16:9', '9:16', '1:1', '4:3'] },
-    { key: 'mode', label: '视频档位', type: 'select', options: [['fast', 'fast'], ['balanced', 'balanced'], ['quality', 'quality']] },
-    { key: 'imageTier', label: '图片档位', type: 'select', options: [['fast', 'fast'], ['balanced', 'balanced'], ['quality', 'quality']] },
-    { key: 'imageCanvas', label: '图片画布', type: 'select', options: [['follow-tier', '跟随档位（默认）'], ['area:16810000', '固定 16.81MP（4K·16:9）'], ['area:8430000', '固定 8.43MP'], ['longSide:2048', '固定长边 2048']], note: '只影响图片尺寸推导；单次显式 width/height 优先级更高' },
-    { key: 'delivery', label: '交付画质', type: 'select', options: [['native', '原生'], ['upscale1080', '1080 精修（keep 1088 / cover 1080）'], ['upscale2k', '1440p 精修'], ['upscale4k', '4K 精修'], ['regen1080', '1080 重生成（会重画）'], ['regen2k', '2K 重生成（会重画）'], ['fps48', '48fps 补帧']] },
-    { key: 'characterCardVariant', label: '角色卡版本', type: 'select', options: [['single', '单视图'], ['three', '三视图（fast 档不可用）']] },
-    { key: 'subtitles', label: '画面内字幕', type: 'select', options: [['none', '无'], ['burned-in', '画面内烧字']] },
-    { key: 'storyboardMode', label: '分镜模式', type: 'select', options: [['text', '文本（默认）'], ['pencil', '文本 + 铅笔图'], ['blockout3d', '文本 + 3D 白模视频']], note: 'blockout3d：生成前要求本镜白模视频 + 白模批准' },
-    { key: 'maxSegmentSeconds', label: '分镜段上限（秒）', type: 'number', note: 'novel-storyboard 规划段时长上限；默认 10，已有分镜不会自动重切' },
+    { key: 'video.tier', label: '视频档位', type: 'select', options: [['fast', 'fast'], ['balanced', 'balanced'], ['quality', 'quality']], note: '所有视频生成/后处理读它（能力面不再接受 tier）' },
+    { key: 'video.delivery', label: '交付画质', type: 'select', options: [['native', '原生'], ['upscale1080', '1080 精修（keep 1088 / cover 1080）'], ['upscale2k', '1440p 精修'], ['upscale4k', '4K 精修'], ['regen1080', '1080 重生成（会重画）'], ['regen2k', '2K 重生成（会重画）'], ['fps48', '48fps 补帧']] },
+    { key: 'video.subtitles', label: '画面内字幕', type: 'select', options: [['none', '无'], ['burned-in', '画面内烧字']] },
+    { key: 'image.tier', label: '图片档位', type: 'select', options: [['fast', 'fast'], ['balanced', 'balanced'], ['quality', 'quality']], note: '所有图片能力读它' },
+    { key: 'image.canvas', label: '图片画布', type: 'select', options: [['follow-tier', '跟随档位（默认）'], ['area:16810000', '固定 16.81MP（4K·16:9）'], ['area:8430000', '固定 8.43MP'], ['longSide:2048', '固定长边 2048']], note: '只影响图片尺寸推导；单次显式 width/height 优先级更高' },
   ]
   const CONFIG_LABELS = Object.fromEntries(CONFIG_FIELD_DEFS.map((d) => [d.key, d.label]))
-  // 破坏性变更（与后端 BREAKING_FIELDS 对齐）
-  const CONFIG_BREAKING = new Set(['aspectRatio', 'delivery', 'characterCardVariant', 'subtitles', 'imageCanvas', 'maxSegmentSeconds'])
+  // 破坏性变更（与后端 BREAKING_FIELDS 对齐）：tier 变更非破坏。
+  const CONFIG_BREAKING = new Set(['aspectRatio', 'video.delivery', 'video.subtitles'])
 
   function openConfigPanel() {
     ;(async () => {
@@ -2073,7 +2082,8 @@ import { markdownToHtml } from './markdown.js'
             o.textContent = t
             ctrl.appendChild(o)
           }
-          const cur = settings[def.key] == null ? '' : String(settings[def.key])
+          const curRaw = getSettingByPath(settings, def.key)
+          const cur = curRaw == null ? '' : String(curRaw)
           // 自定义值（如用户自建风格 id）不在选项里时补一个，避免保存时被静默改回默认
           if (!def.options.some(([v]) => v === cur)) {
             const o = document.createElement('option')
@@ -2086,7 +2096,8 @@ import { markdownToHtml } from './markdown.js'
         } else {
           ctrl = document.createElement('input')
           ctrl.type = 'text'
-          ctrl.value = settings[def.key] == null ? '' : String(settings[def.key])
+          const curRaw = getSettingByPath(settings, def.key)
+          ctrl.value = curRaw == null ? '' : String(curRaw)
           if (def.list) {
             const listId = 'svs-config-list-' + def.key
             ctrl.setAttribute('list', listId)
@@ -2113,9 +2124,11 @@ import { markdownToHtml } from './markdown.js'
       }
       const locked = new Set(Array.isArray(settings.meta?.locked) ? settings.meta.locked : [])
       for (const k of locked) {
-        if (inputs[k]) {
-          inputs[k].disabled = true
-          inputs[k].title = '系列圣经锁定字段：请在系列层修改'
+        const hit = inputs[k] || Object.entries(inputs).find(([key]) => key.endsWith('.' + k))
+        if (hit) {
+          const elx = Array.isArray(hit) ? hit[1] : hit
+          elx.disabled = true
+          elx.title = '系列圣经锁定字段：请在系列层修改'
         }
       }
       // ---- 门开关 -------------------------------------------------------------
@@ -2128,6 +2141,8 @@ import { markdownToHtml } from './markdown.js'
         .map((g) => [g.id, g.zh || g.id, g.note || '', g.kind || 'flow', g.default === true])
       const gateManual = { ...((gatePlan && gatePlan.manual) || {}) }
       const gateDirty = {}
+      let storyboardSel = null
+      let storyboardDirty = false
       if (gatePlan) {
         const sec = document.createElement('div')
         sec.className = 'config-gates'
@@ -2141,6 +2156,28 @@ import { markdownToHtml } from './markdown.js'
           : `当前合并自 ${(gatePlan.sources || []).map((x) => x.id).join(' + ') || gatePlan.source}（多份声明冲突时取严格）`
         hint.textContent = `${srcLabel}。这里勾选会写进项目配置，优先级高于所有 skill 声明。`
         sec.appendChild(hint)
+        // 分镜模式（v1.23 从配置卡移进门域）：写入 gates.storyboard（manual=true）。
+        {
+          const row = document.createElement('label')
+          row.className = 'config-storyboard-row'
+          const lab = document.createElement('span')
+          lab.textContent = '分镜模式'
+          row.appendChild(lab)
+          storyboardSel = document.createElement('select')
+          for (const [v, t] of [['text', '文本（默认）'], ['pencil', '文本 + 铅笔图'], ['blockout3d', '文本 + 3D 白模视频']]) {
+            const o = document.createElement('option')
+            o.value = v
+            o.textContent = t
+            storyboardSel.appendChild(o)
+          }
+          storyboardSel.value = gatePlan.storyboard?.mode || 'text'
+          storyboardSel.addEventListener('change', () => { storyboardDirty = true })
+          row.appendChild(storyboardSel)
+          const sub = document.createElement('em')
+          sub.textContent = `[门域] 来源：${gatePlan.storyboard?.source || 'default'}${gatePlan.storyboard?.manual ? ' · 用户手动' : ''}；blockout3d 会要求本镜白模视频 + 白模批准`
+          row.appendChild(sub)
+          sec.appendChild(row)
+        }
         if (!GATE_LABELS.length) {
           const none = document.createElement('p')
           none.className = 'form-note'
@@ -2176,35 +2213,30 @@ import { markdownToHtml } from './markdown.js'
         dlg.body.appendChild(sec)
       }
 
-      // fast 档禁用三视图
-      const syncFast = () => {
-        const isFast = inputs.mode.value === 'fast'
-        const three = inputs.characterCardVariant.querySelector('option[value="three"]')
-        if (three) three.disabled = isFast
-        if (isFast && inputs.characterCardVariant.value === 'three') inputs.characterCardVariant.value = 'single'
-      }
-      inputs.mode.addEventListener('change', syncFast)
-      syncFast()
-
       dlg.foot.appendChild(dialogBtn('取消', dlg.close))
       const save = dialogBtn('保存配置', async () => {
         const patch = {}
         for (const def of CONFIG_FIELD_DEFS) {
           const v = String(inputs[def.key].value || '').trim()
-          const cur = settings[def.key] == null ? '' : String(settings[def.key])
-          if (v !== cur) patch[def.key] = v
+          const curRaw = getSettingByPath(settings, def.key)
+          const cur = curRaw == null ? '' : String(curRaw)
+          if (v !== cur) setPatchByPath(patch, def.key, v)
         }
+        if (storyboardDirty && storyboardSel) patch.storyboardMode = storyboardSel.value
         if (Object.keys(gateDirty).length) patch.gateOverrides = gateDirty
         if (!Object.keys(patch).length) {
           dlg.close()
           alertBox('没有改动')
           return
         }
-        const breaking = Object.keys(patch).filter((k) => CONFIG_BREAKING.has(k))
+        const flatKeys = Object.keys(patch).flatMap((k) => (k === 'image' || k === 'video')
+          ? Object.keys(patch[k]).map((f) => `${k}.${f}`)
+          : [k])
+        const breaking = flatKeys.filter((k) => CONFIG_BREAKING.has(k))
         const hasArtifacts = (project.nodes || []).some((n) => !n.params?.configCard)
         if (breaking.length && hasArtifacts) {
           const ok = await modal(
-            '将改动：' + Object.keys(patch).map((k) => CONFIG_LABELS[k] || k).join(' / ') +
+            '将改动：' + flatKeys.map((k) => CONFIG_LABELS[k] || k).join(' / ') +
             '\n这会改变后续生成与已有产物的有效性；已出片段不会自动删除。仍然保存？',
             { okText: '仍然保存', cancel: true },
           )
@@ -3417,12 +3449,12 @@ import { markdownToHtml } from './markdown.js'
     const manualGates = project.settings?.gates?.manual || {}
     const gateOn = (id) => manualGates[id] === true
     el.meta.textContent = '画幅 ' + (project.settings?.aspectRatio || '16:9')
-      + ' · 档位 ' + (project.settings?.mode || 'quality')
+      + ' · 图 ' + ((project.settings?.image && project.settings.image.tier) || 'balanced')
+      + ' · 视频 ' + ((project.settings?.video && project.settings.video.tier) || 'balanced')
       + (project.settings?.configured ? ' · rev ' + (project.settings?.rev || 0) : ' · 未配置')
-      + (project.settings?.characterCardVariant ? ' · 角色卡 ' + (project.settings.characterCardVariant === 'three' ? '三视图' : '单视图') : '')
       + (gateOn('imageReview') ? ' · 图审 开' : '')
       + (gateOn('videoReview') ? ' · 视频审 开' : '')
-      + (project.settings?.storyboardMode === 'blockout3d' ? ' · 3D 白模' : '')
+      + (project.settings?.gates?.storyboard?.mode === 'blockout3d' ? ' · 3D 白模' : '')
       + ' · 节点 ' + nodes.length
       + (nodes.length ? '（主线 ' + main.length + (frames.length ? ' · 抽帧 ' + frames.length : '') + (discards.length ? ' · 回收站 ' + discards.length : '') + '）' : '')
       + (auxCount ? ' · 自检帧 ' + auxCount + '（' + (showAux ? '已显示' : '不上画布') + '）' : '')

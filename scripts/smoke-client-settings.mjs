@@ -115,7 +115,7 @@ console.log('\n[1] 设置页渲染（真实 /api/workflows 形状数据）')
   ok('摘要里能读到各档实际实现 id', ['minimax-h3-ref2v-fast', 'minimax-h3-ref2v-ctx-quality-solattn'].some((id) => text.includes(id)))
 }
 
-console.log('\n[2] 工具条命令行拼装（tier= 与尺寸随档位）')
+console.log('\n[2] 工具条命令行拼装（不带 tier=；尺寸随清单长边）')
 {
   const T = moduleExports.__test
   ok('__test 暴露工具条函数', Boolean(T && T.svsVideoHeader && T.tierPick))
@@ -124,14 +124,14 @@ console.log('\n[2] 工具条命令行拼装（tier= 与尺寸随档位）')
   const hf = T.svsVideoHeader({ ...base, videoTier: 'fast' }, { longSide: 832 })
   const hb = T.svsVideoHeader({ ...base, videoTier: 'balanced' }, { longSide: 1344 })
   const hq = T.svsVideoHeader({ ...base, videoTier: 'quality' }, { longSide: 1344 })
-  ok('fast 档命令行（长边来自清单）', hf.includes('tier=fast') && hf.includes('size=832x480'), hf)
-  ok('balanced 档命令行', hb.includes('tier=balanced') && hb.includes('size=1344x768'), hb)
-  ok('quality 档命令行', hq.includes('tier=quality') && hq.includes('size=1344x768'), hq)
+  ok('fast 档命令行（长边来自清单，不传 tier）', !hf.includes('tier=') && hf.includes('size=832x480'), hf)
+  ok('balanced 档命令行（不传 tier）', !hb.includes('tier=') && hb.includes('size=1344x768'), hb)
+  ok('quality 档命令行（不传 tier）', !hq.includes('tier=') && hq.includes('size=1344x768'), hq)
   ok('未传长边 → 兜底 1344（不按档位名猜）', T.svsVideoHeader({ ...base, videoTier: 'fast' }).includes('size=1344x768'))
-  ok('档位未知 → 不拼 tier=（交给服务端按清单解析）', !T.svsVideoHeader({ ...base, videoTier: '' }).includes('tier='))
+  ok('任何档位都不拼 tier=（档位属于项目配置）', !T.svsVideoHeader({ ...base, videoTier: 'balanced' }).includes('tier='))
   ok('带 refs 节点', hf.includes('refs=n1'), hf)
   const hi2v = T.svsVideoHeader({ pipeline: 'i2v', videoTier: 'quality', ratio: '9:16', seconds: 124, first: { nodeId: 'f1' }, last: null }, { longSide: 1344 })
-  ok('i2v 命令行（首帧 + 竖版）', hi2v.includes('tier=quality') && hi2v.includes('size=768x1344') && hi2v.includes('first=f1'), hi2v)
+  ok('i2v 命令行（首帧 + 竖版，不传 tier）', !hi2v.includes('tier=') && hi2v.includes('size=768x1344') && hi2v.includes('first=f1'), hi2v)
   ok('9:16 尺寸推导与后端一致', T.svsDims('9:16', 1344).width === 768 && T.svsDims('9:16', 1344).height === 1344)
 
   // UI 不得预设档位：列表/默认值都来自矩阵（能力有几个档由注册表决定）

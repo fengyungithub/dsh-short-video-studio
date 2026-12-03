@@ -91,10 +91,16 @@ ok('工具名唯一', new Set(names).size === names.length, `重复：${names.fi
         `schema 里仍有可用的 workflow 参数：${JSON.stringify(props.workflow).slice(0, 90)}…`)
     }
   }
-  for (const n of ['comfy_generate_image', 'comfy_generate_video', 'comfy_render']) {
+  // v1.23：档位是项目属性，能力面一律不再暴露 tier / mode / ref_variant / prompt_contract。
+  for (const n of [
+    'comfy_generate_image', 'comfy_generate_image_request', 'comfy_generate_video', 'comfy_render',
+    'video_upscale', 'video_regenerate', 'video_refine', 'video_interpolate', 'check_shot_plan',
+  ]) {
     const props = tools.find((x) => x.name === n)?.parameters?.properties || {}
-    ok(`${n} · 暴露 tier（档位是唯一的成本/质量轴）`, Boolean(props.tier), Object.keys(props).join(', '))
+    ok(`${n} · 不再暴露 tier（档位归项目配置）`, props.tier === undefined, Object.keys(props).join(', '))
     ok(`${n} · 不再暴露 mode`, props.mode === undefined, JSON.stringify(props.mode))
+    ok(`${n} · 不再暴露 ref_variant`, props.ref_variant === undefined, JSON.stringify(props.ref_variant))
+    ok(`${n} · 不再暴露 prompt_contract`, props.prompt_contract === undefined, JSON.stringify(props.prompt_contract))
   }
   for (const t of tools) {
     const tier = t?.parameters?.properties?.tier

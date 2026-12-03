@@ -55,6 +55,10 @@ exit 0
   const lib = readFileSync(join(root, 'lib/index.js'), 'utf8')
   ok(/ffmpegConcat\([^\n]*ffmpegBin\)/.test(lib), 'runConcat 把 ffmpegBin 传给 ffmpegConcat')
   ok(/export async function ffmpegConcat\(absPaths, outAbsPath, binArg\)/.test(readFileSync(join(root, 'lib/concat.js'), 'utf8')), 'ffmpegConcat 接受外部 bin')
+  // v1.23：拼接前的项目配置门（R15 混档 / R16 交付路线未落实）
+  ok(/concat-mixed-tier/.test(lib), 'runConcat 有混档门（R15）')
+  ok(/concat-delivery-unmet/.test(lib), 'runConcat 有交付路线门（R16）')
+  ok(/allowMixed/.test(lib) && /allowUnrefined/.test(lib), 'video_concat 暴露 allowMixed / allowUnrefined')
 } finally {
   rmSync(dir, { recursive: true, force: true })
 }

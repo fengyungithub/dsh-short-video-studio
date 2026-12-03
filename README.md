@@ -194,7 +194,7 @@ Agent 会按 skill 定义的流程推进：项目简报 → 故事大纲 → 角
 |---|---|---|---|---|
 | `flux-text2image-*` / `flux2-img2img-*` | 文生图 / 参考图改绘 | fast / balanced / quality | **面积 0.59 / 1.03 / 2.36 MP**（16:9 → 1024×576 / 1344×768 / 2048×1152，32 对齐）；i2i `follow-input`（跟随参考图） | FLUX 2，默认图片实现 |
 | `qwen-image-21-t2i-*` / `-i2i-*` | 文生图 / 改绘（可选） | fast / balanced / quality | 面积同左；i2i `follow-input`（跟随参考图） | 需 ComfyUI ≥ 0.37 + 三件权重 |
-| `minimax-h3-image-{t2i,i2i}-quality` | 文生图 / 参考图改绘（可选） | **quality 单清单（默认 8.4MP，分辨率走面积轴）**（默认 8mp） | **面积 4.2 / 8.4 / 16.8 MP**（16:9 → 2688×1504 / 3872×2176 / 5472×3072，32 对齐）；i2i 输出画幅 = 画布比例 × 目标面积 | 需 **ComfyUI ≥ 0.45.0**（`MiniMaxH3ImageConditioning`，旧版如实标「缺节点」）；**6 步蒸馏固定、无负向提示词**；i2i 参考图 **≤16**（`<Picture 1>…<Picture 16>`，`image_1` 是被编辑图）；文本编码器复用 H3 视频的 Qwen3-VL-32B；尺寸用 `area`/`long_side`/`imageCanvas` 覆盖，超 20MP 或低于 4MP 自动夹取 |
+| `minimax-h3-image-{t2i,i2i}-quality` | 文生图 / 参考图改绘（可选） | **quality 单清单（默认 8.4MP，分辨率走面积轴）**（默认 8mp） | **面积 4.2 / 8.4 / 16.8 MP**（16:9 → 2688×1504 / 3872×2176 / 5472×3072，32 对齐）；i2i 输出画幅 = 画布比例 × 目标面积 | 需 **ComfyUI ≥ 0.45.0**（`MiniMaxH3ImageConditioning`，旧版如实标「缺节点」）；**6 步蒸馏固定、无负向提示词**；i2i 参考图 **≤16**（`<Picture 1>…<Picture 16>`，`image_1` 是被编辑图）；文本编码器复用 H3 视频的 Qwen3-VL-32B；尺寸用 `area`/`long_side`/`image.canvas` 覆盖（旧 `imageCanvas` 兼容），超 20MP 或低于 4MP 自动夹取 |
 | `minimax-h3-ref2v-*` / `minimax-h3-i2v-*` | 视频参考绑定 / 首末帧 | fast / balanced / quality | 832×480 / 1344×768 | H3 AV 模型（带声音、原生字幕） |
 | `minimax-h3-{ref2v,i2v}-ctx-*` | 链式续接 | 同左（`priority -100`） | 同左 | 传 `continuity_from` 时选用 |
 | `minimax-h3-*-2k` / `-hires` | 生成内放大 | quality（+ fast/pdd 变体） | 2688×1536 / 1344×768 | 学习式 latent ×2 或两阶段 |
@@ -206,15 +206,15 @@ Agent 会按 skill 定义的流程推进：项目简报 → 故事大纲 → 角
 
 > 档位契约与加速策略见下节；逐份清单的注入点、资产槽与 `priority` 见目录文档。
 >
-> **图片的「分辨率」不是档位属性**（契约 v2）：档位只给默认目标面积，实际尺寸由 `area`（MP）/ `long_side`（px）/ 项目 `imageCanvas` / 显式 `width`+`height` 决定，见下节第 2 条。
+> **图片的「分辨率」不是档位属性**（契约 v2）：档位只给默认目标面积，实际尺寸由 `area`（MP）/ `long_side`（px）/ 项目 `image.canvas`（旧 `imageCanvas` 兼容）/ 显式 `width`+`height` 决定，见下节第 2 条。
 
 
 
 ### 档位（tier）与加速策略
 
 - **视频形状 `type` 必填**：`comfy_generate_video(type='r2v', …)`（参考绑定，配 `ref_nodes`）或 `type='i2v'`（首末帧串联，配 `first_frame_node`）。r2v 另可传 `audio_ref_nodes`（≤3 段 2–15s 人声）作 H3 的参考音色（`<Audio N>`），必须同时有 `ref_nodes`。形状与参数冲突**直接报错并给修法**（此前是静默丢弃参数）；形状与续接（`continuity_from`）正交，详见 `docs/video-shape-contract.md`。
-- **产品层档位是受控三档 `fast` / `balanced` / `quality`，图片与视频同一套**。呼叫 `comfy_generate_image(tier=…)` / `comfy_generate_video(tier=…)` / `comfy_render(tier=…)`。缺省是 `quality` —— **成本最高，抽卡迭代建议显式传 `tier=fast`（~4s）或 `balanced`**。**视频档位含分辨率**（长边 832 / 1344 / 1344，是模型网格属性；链式续接还要求同链采样尺寸一致）。
-- **图片分辨率是独立轴（契约 v2 · 面积语义）**：尺寸 = **目标面积**按画布比例反解（`长边 = snap32(√(面积 × 画幅比))`、另一边同步 32 对齐 ⇒ 16:9 / 9:16 / 1:1 都成立），档位只决定**采样预算 + 默认目标面积**。qwen·flux（t2i）0.59 / 1.03 / 2.36 MP；MiniMax-H3-Image 是 `quality` 单清单（默认 8.43 MP，可用 `area` 覆盖到 4.04–16.81 MP）。单次用 `area`（MP）/ `long_side`（px）覆盖，项目级用 `canvas_set_state(imageCanvas='follow-tier'|'area:<像素>'|'longSide:<像素>')` 固定。**优先级**：显式 `width`/`height` > `area` > `long_side` > 项目 `imageCanvas` > 档位默认；**三类互斥**（同时给会报 `size-args-conflict`）。**推导尺寸**超出实现原生区间会被 **32 步夹取并 warning**（qwen·flux 0.59–4.19 MP），**显式 `width`/`height` 不夹取**、超区间只 warning。`policy=follow-input` 的 i2i（qwen·flux）输出跟随参考图，收到 `area`/`long_side` **warning 并忽略**；`aspect-ratio`（H3-Image）才按目标面积出。
+- **档位是项目属性，不是能力参数（v1.23）**：受控三档 `fast` / `balanced` / `quality`，图片与视频各自一项（`image.tier` / `video.tier`，**默认都是 `balanced`**）。生成工具**不接受 `tier`**——配一次，之后所有生成/后处理都读它；要换档用 `canvas_set_state(videoTier=… / image={tier:…})`（非破坏，不失效已有批准，但混档拼接会被 R15 拦）。**视频档位含分辨率**（长边 832 / 1344 / 1344，是模型网格属性；链式续接还要求同链采样尺寸一致）。
+- **图片分辨率是独立轴（契约 v2 · 面积语义）**：尺寸 = **目标面积**按画布比例反解（`长边 = snap32(√(面积 × 画幅比))`、另一边同步 32 对齐 ⇒ 16:9 / 9:16 / 1:1 都成立），档位只决定**采样预算 + 默认目标面积**。qwen·flux（t2i）0.59 / 1.03 / 2.36 MP；MiniMax-H3-Image 是 `quality` 单清单（默认 8.43 MP，可用 `area` 覆盖到 4.04–16.81 MP）。单次用 `area`（MP）/ `long_side`（px）覆盖，项目级用 `canvas_set_state(image={canvas:'follow-tier'|'area:<像素>'|'longSide:<像素>'})` 固定（旧 `imageCanvas=` 仍兼容）。**优先级**：显式 `width`/`height` > `area` > `long_side` > 项目 `image.canvas` > 档位默认；**三类互斥**（同时给会报 `size-args-conflict`）。**推导尺寸**超出实现原生区间会被 **32 步夹取并 warning**（qwen·flux 0.59–4.19 MP），**显式 `width`/`height` 不夹取**、超区间只 warning。`policy=follow-input` 的 i2i（qwen·flux）输出跟随参考图，收到 `area`/`long_side` **warning 并忽略**；`aspect-ratio`（H3-Image）才按目标面积出。
 - **MiniMax-H3-Image 家族的三条硬规则**（换档只改面积，不改配方）：① **步数固定 6**——6 步是权重里烘死的蒸馏网格，抬降步数只会偏离配方；② **没有负向提示词**（`cfg=1` 时负向分支不进前向），所有「不要…」必须正向写进 prompt；③ **i2i 参考图 ≤16**，prompt 用 `<Picture 1>…<Picture 16>` 指代（`image_1` 是被编辑图，其余作身份/道具/材质/构图参考），**输出画幅 = 画布比例 × 目标面积**（`policy=aspect-ratio`；可用 `area`/`long_side` 覆盖）——官方模板跟随 `image_1` 时面积上限只有 ≈5.6MP，够不到 8/16MP 档，所以清单强制注入尺寸。改图入口：`comfy_generate_image(ref_nodes=[…])`（传了参考图就走 `image.image2image`）或 `comfy_render(capability='image.image2image', ref_nodes=…)`。
 - **工具面不接受 `workflow=`**：实现由**配置**决定（`preferred` 家族序 / `tiers` 档位选择 / `pins` 钉实现，设置页可改）；传 `workflow=` 会**报错并指路**。`comfy_list_workflows` 主输出只给「能力 → 档位（可用性 / 交付尺寸 / 耗时）」，实现 id 收在诊断字段里。
 - **请求了不存在的档位不会静默换档**：如 i2v 请求 `tier=balanced` → 工具**显式报错并列出可用档位**，改请求可用档位即可（不要原样重试）。
@@ -283,9 +283,9 @@ whenToUse: 适用于……不适用于……
 ---
 
 ## 生产流程
-1. 开场：用 canvas_set_state 声明画幅/时长/音频模式/角色卡引用版本（`characterCardVariant` = `single` / `three`；决定生成/引用哪一版）/片段审查节奏（`reviewMode` = `per-shot` 逐镜确认 / `batch` 全部渲完一次确认）与分组展示顺序
+1. 开场：用 canvas_set_state 声明画幅与生成口径（v1.23：`image:{tier,canvas}` / `video:{tier,delivery,subtitles}`；默认都是 `balanced`）与分组展示顺序；分镜模式在门域（`storyboardMode`）
 2. 用 comfy_generate_image 建卡片（**每个角色按 STEP 0 选择只出一版**：单视图或三视图；场景卡与道具卡单视图；全部零文字）
-3. 用 canvas_write_prompt_bank 落每镜提示词库（三档同文，共用 quality 提示词），再 comfy_generate_video(type=…, tier=…, ref_variant=…, prompt_node=…) 逐镜生成（fast 调试 → quality 成片，换档只变采样、不换 prompt）
+3. 用 comfy_generate_video(type=…, prompt / prompt_node, ref_nodes=…) 逐镜生成——**档位取项目 `video.tier`，调用里不传 tier**；要换档就 `canvas_set_state(videoTier=…)`（非破坏），换档只变采样、不换提示词
 4. 用 video_concat 拼接，交付前把文本要点写进回复（飞书自动送达产物）
 ```
 
@@ -544,7 +544,7 @@ MiniMax 官方为 H3-Image 提供了写作指南（`t2i` / `edit` 两份）。�
 > 五项都已落地待发版，细节见 [`CHANGELOG.md`](https://github.com/fengyungithub/dsh-short-video-studio/blob/main/CHANGELOG.md)。
 >
 > ① **`camera-direction` 运镜 skill**（`story-short-generator` 3.11.0）：按 beat + 情绪四轴推出景别 / 焦段 / 机位 / 运动 / 幅度 / 速度，写回镜头表 `CAM:` 行；默认开启、不加列不加门、可整片关闭。11 镜实测 CAM 臂运动全部被执行、散文臂机位基本静止。
-> ② **图片「档位 × 分辨率」契约 v2**：分辨率成为独立轴（`area`(MP) / `long_side`(px) / 项目 `imageCanvas` / 显式 w/h，互斥 + native 区间夹取 + warning）；输入框出图条新增分辨率下拉；H3-Image 收敛为 `quality` 单清单（默认 8.4MP，分辨率走面积轴）。**视频本期不动**。
+> ② **图片「档位 × 分辨率」契约 v2**：分辨率成为独立轴（`area`(MP) / `long_side`(px) / 项目 `image.canvas`（旧 `imageCanvas` 兼容）/ 显式 w/h，互斥 + native 区间夹取 + warning）；输入框出图条新增分辨率下拉；H3-Image 收敛为 `quality` 单清单（默认 8.4MP，分辨率走面积轴）。**视频本期不动**。
 > ③ **MiniMax-H3-Image 图片家族** + `h3-image-prompt-writing` skill：33.1B DiT、6 步蒸馏、CFG=1（无负向提示词），`comfy_generate_image(ref_nodes=…)` 传参考图即走 i2i。
 > ④ **统一精修契约 v1.1**：`video_refine`（`target` + `fit` keep/cover + `strategy` preserve/regenerate）收敛超分与重生成，清单声明 `sizing` / `redraw` / `chunking` 三轴；`settings.delivery` 第一次有代码消费；`video_concat(conform=…)` 成片统一尺寸。
 > ⑤ **场景卡创作空间松绑**（`blockout3d` 场景"死板"的根治）：取证发现几何权威本就不在场景卡（白模 `<Video 1>` + 地理卡蓝图 + geographyGate/spaceGate 三重锁定），卡却被要求 retexture——**新增 STEP 3.9 美术方向前置**（每场 4 张 fast t2i 方向卡 4 选 1，选完整进定稿卡；成本 ~24s/场，对照改卡连锁重渲 ~166s/镜）+ `blockout-3d` §7 **配方 v2**（HARD LOCK 正面清单只锁建筑构件，材质 ≥3 / 光源 ≥3 / 陈设 ≥4 写成必交付任务）+ 自检新增「美术交付完整度」。配套**新工具参数 `asset_kind`**：`none` = 非契约产物（方向卡/色彩脚本等），不进批准账本、不受逐张批准门约束、不入库；声明优先于标题正则、重出同节点自动继承。顺带修一处钳制：`image.image2image` 跟随参考图，**代表帧现在按 STEP 0 图片档位面积渲**（否则 quality 图片档对场景卡完全不生效）。设计稿 `docs/scene-card-creative-freedom-plan.md`。

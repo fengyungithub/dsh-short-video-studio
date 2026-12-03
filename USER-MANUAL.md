@@ -257,12 +257,10 @@ dsh web        # 重启后：会话出现「画布」tab，设置页多出 Comfy
 
 | 参数 | 含义 |
 |---|---|
-| 画幅 | `settings.aspectRatio`（16:9 / 9:16 / 1:1…），**决定所有生成的宽高比** |
-| 时长 | `settings.duration`（仅非空时显示） |
-| 音频 | `settings.audioMode`：`silent` / `dialogue-led` / `narration-led`（显示原始英文枚举） |
-| 档位 | `settings.mode`：`fast` / `balanced` / `quality`（项目默认档位） |
-| 角色卡 | `settings.characterCardVariant`：`single` 显示「单视图」、`three` 显示「三视图」 |
-| 审查 | `settings.reviewMode`：`per-shot` 显示「**逐镜**」、`batch` 显示「**批量**」 |
+| 画幅 | `settings.aspectRatio`（16:9 / 9:16 / 1:1…），**图片与视频共用** |
+| 图片档位 | `settings.image.tier`：`fast` / `balanced`（默认）/ `quality` |
+| 视频档位 | `settings.video.tier`：`fast` / `balanced`（默认）/ `quality` |
+| 交付画质 | `settings.video.delivery`（native / upscale* / regen* / fps48） |
 | 节点 | 总数，括号内为主线 / 抽帧 / 作废三类的计数 |
 
 > 顶栏**没有告警角标**。异常显示在节点卡片上（状态 chip、卡片内红字错误）。
@@ -550,7 +548,7 @@ DSH **设置 → ComfyUI**，六个分区（顺序固定）：
 图片的**档位只决定实现取舍**（步数/加速件），**尺寸由分辨率轴决定**：
 
 - 单次：`comfy_generate_image(..., area=8.43)`（单位 MP）或 `long_side=3872`（px）；与 `width/height` **互斥**（同时给多类会报 `size-args-conflict`）。
-- 项目：`canvas_set_state(imageCanvas='follow-tier' | 'area:<像素>' | 'longSide:<像素>')`，默认 `follow-tier`（= 各档默认面积）。
+- 项目：`canvas_set_state(image={canvas:'follow-tier'|'area:<像素>'|'longSide:<像素>'})`，默认 `follow-tier`（= 各档默认面积）；旧 `imageCanvas=` 仍兼容。
 - 夹取：推导尺寸超出实现 `native.minArea/maxArea` 时按 32 步夹取并给 warning（H3 上限 20MP、下限 4MP；qwen/flux 上限约 4.19MP）。
 - i2i 两种 policy：`follow-input`（qwen/flux，尺寸跟随参考图，area/long_side 被忽略并 warning）与 `aspect-ratio`（H3，尺寸=画布比例×面积）。
 - 别名（按 16:9 高度）：1080p·2.1MP / 1440p·3.7MP / 4K·8.4MP / 5.5K·16.8MP；**契约以面积为准**，别名只做 UI 显示。
@@ -625,6 +623,8 @@ DSH **设置 → ComfyUI**，六个分区（顺序固定）：
 
 ### 5.2 开场：9 项生产规格 + 1 项审查节奏
 
+> **v1.23 口径**：下表属于已下线的 `story-short-generator` 旧流程。当前配置只写 `aspectRatio` / `image:{tier,canvas}` / `video:{tier,delivery,subtitles,promptContract}` / `gates`（含 `storyboard.mode`）；风格/时长/声线/语言归各 skill 的 JSON，`characterCardVariant` / `ref_variant` / `maxSegmentSeconds` / `reviewMode` 已删除。
+
 Skill 会**先用选项卡问清规格**，然后才动第一张图。每一项都会写进画布上的「项目简报」。
 
 | # | 选项卡 | 选项（推荐项在前） | 影响 |
@@ -643,10 +643,10 @@ Skill 会**先用选项卡问清规格**，然后才动第一张图。每一项�
 | 11 | **逐镜自检门** | 开启（`verdict`，**默认推荐**）/ 只要求抽帧（`frames`）/ 关闭（`off`） | 是否强制每镜自检留痕；关闭 = 不做逐镜 AI 自检（人工确认照旧）。走 state 字段 `shotGate` |
 | 12 | **空间对账门** | 关闭（**默认**，老项目零影响）/ 开启 | 开启后，同场景 `接 S0x` / `硬切` 镜必须做「上一镜末帧 ↔ 本镜首帧」的跨镜空间对账；防「上一镜在台阶上、下一镜在台阶下」。走 state 字段 `spaceGate` |
 
-确认后 Agent 会把**画布比例 / 总时长 / 音频模式 / 视频档位（`mode`）/ 图片档位（`imageTier`）/ 交付画质（`delivery`）/ 角色卡引用版本（`characterCardVariant`）/ 声线方案（`voicePlan`）/ 字幕（`subtitles`）/ 语言（`language`）/ 视觉风格（`style`）/ BGM（`bgmMode`）/ 片段审查节奏（`reviewMode`）/ 逐镜自检门（`shotGate`）/ 空间对账门（`spaceGate`，默认关）/ 分组顺序（`groupOrder`）**一次写进画布设置，插件自动在画布顶部生成**「项目配置（STEP 0）」卡**。卡上的参数就是之后每次生成的真相源：
+确认后 Agent 会把**画幅（`aspectRatio`）/ 图片档位与尺寸口径（`image:{tier,canvas}`）/ 视频档位、交付画质与字幕（`video:{tier,delivery,subtitles}`）/ 门声明与分镜模式（`gates`）/ 分组顺序（`groupOrder`）**一次写进画布设置，插件自动在画布顶部生成**「项目配置（STEP 0）」卡**（v1.23 结构；时长/声线/语言/风格/BGM 等内容参数归 skill 的 JSON，不再进项目配置）。卡上的参数就是之后每次生成的真相源：
 
 - 画布顶栏「⚙ 配置」可直接改（下拉/输入），保存时会提示哪些已有产物会受影响；
-- 每次生成前有**配置门**：未建卡时首次生成会被拒一次（先让 Agent 建卡）、显式宽高与画幅不一致、`fast` 档用三视图、配置=单视图却引用三视图都会被拒绝；**卡片类图片是例外**（角色卡三视图固定 16:9、道具 / LOGO 板 1:1，带 `card_variant` / `character` 或 1:1 方形时放行，见 ISSUE-004）；
+- 每次生成前有**配置门**：未建卡时首次生成会被拒一次（先让 Agent 建卡）、显式宽高与画幅不一致、blockout3d 下先写镜头表会被拒绝；**卡片类图片是例外**（角色卡三视图固定 16:9、道具 / LOGO 板 1:1，带 `card_variant` / `character` 或 1:1 方形时放行，见 ISSUE-004）；
 - 改「画幅 / 风格 / 角色卡版本 / 字幕 / 音频」等破坏性参数后，旧卡片/镜头表/片段需要重建（插件会在保存时提示，最终一致性仍由流程检查）。
 
 项目简报里仍会写一份参数记录给人看，但**生成以配置卡为准**。
@@ -716,7 +716,7 @@ Skill 会**先用选项卡问清规格**，然后才动第一张图。每一项�
 
 ### 5.6 逐镜生成与「门 3」
 
-**正片镜头一律 `r2v` + 参考绑定**：`ref_nodes=[本镜全部在屏角色卡, 场景卡]`；角色卡版本按 STEP 0 选择显式传 `ref_variant=single|three`（三档都可用，fast 限 Pika 系），工具不按档位自动选。连续性只由 `continuity_from` 表达。
+**正片镜头一律 `r2v` + 参考绑定**：`ref_nodes=[本镜全部在屏角色卡, 场景卡]`；**参考图原样使用**（`ref_variant` 已废弃，v1.23），角色卡形态由出卡流程决定。连续性只由 `continuity_from` 表达。
 
 | 镜头 | 调用形态 |
 |---|---|
@@ -1120,7 +1120,7 @@ STEP 8 会：**拼接全片**（`video_concat`，含音轨）→（按开场选�
 
 ### 11.4 复用纪律（很重要）
 
-- **复用前先核版本与形态**：角色卡可能只有一版（`cardVariant=single|three`）；视频引用版本按 STEP 0 选择，每镜显式传 `ref_variant`（版本缺失时按现有卡回退 + warning）。出现多角色副本 / 版面污染时传 `ref_variant=single` 重渲。
+- **复用前先核版本与形态**：角色卡可能只有一版（`cardVariant=single|three`），形态由出卡流程决定；`ref_variant` 已废弃（v1.23），参考图原样使用。出现多角色副本 / 版面污染时把 `ref_nodes` 换成单视图卡或单分镜帧后重渲。
 - 角色卡入库会保存 `character` / `cardVariant`：两版都在库里时可按 `ref_variant` 换版；只有一版时按现有卡使用。
 - 物化复用的卡是**历史已锁定版本**，不再重跑 AI 自检。
 - **入库 / 重命名 / 删除都是人工动作**，画布与对话保持一致：库里有、画布上也要有。
@@ -1329,7 +1329,7 @@ whenToUse: 适用于……不适用于……
 
 ## 生产流程
 1. 开场：用 canvas_set_state 声明画幅/时长/音频模式/审查节奏（reviewMode）与分组展示顺序（groupOrder）
-2. 用 comfy_generate_image 建卡片（每个角色按 STEP 0 只出一版：单视图或三视图；场景卡与道具卡单视图；全部零文字）
+2. 用 comfy_generate_image 建卡片（每个角色按 STEP 0 只出一版：单视图或三视图；场景卡与道具卡单视图；全部零文字；档位取项目 `image.tier`，不传 tier）
 3. 用 canvas_write_prompt_bank 落每镜提示词库（三档同文，共用 quality 提示词），再 comfy_generate_video(type=…, tier=…, prompt_node=…) 逐镜生成（fast 调试 → quality 成片，换档只变采样、不换 prompt）
 4. 用 video_concat 拼接；交付前把文本要点写进回复（飞书会自动送达产物）
 ```
@@ -1386,8 +1386,8 @@ node scripts/skill-dryrun.mjs --skill my-niche-skill --scenario my-scenario.json
 
 | 工具 | 关键参数 | 说明 |
 |---|---|---|
-| `comfy_generate_image` | `prompt`（必填）、`tier`（缺省 quality）、`ref_nodes[]`（**传了就走图生图**）、`width` / `height`、`seed`、`steps`、`guidance`、`count`（1–4）、`character` / `card_variant` / `paired_node_id`（角色卡双版本）、`title` / `group` / `nodeId` | 出图：无参考图 = 文生图，有参考图 = 图生图 |
-| `comfy_generate_video` | `prompt` 或 `prompt_node`、**`type`（必填 r2v\|i2v）**、`tier`、`persist_prompt`、`ref_nodes[]`、`ref_variant`、`first_frame_node`、`last_frame_node`、`continuity_from`、`width` / `height`、`length`（默认 124）、`seed` / `steps` | 单镜头视频；三档同文时换档只变采样；按显式 ref_variant 选角色卡版本，生成后自动回写 |
+| `comfy_generate_image` | `prompt`（必填）、`ref_nodes[]`（**传了就走图生图**）、`width` / `height`、`seed`、`steps`、`guidance`、`count`（1–4）、`character` / `card_variant` / `paired_node_id`（角色卡元数据）、`title` / `group` / `nodeId` | 出图：无参考图 = 文生图，有参考图 = 图生图；**档位取项目 `image.tier`，不传 tier** |
+| `comfy_generate_video` | `prompt` 或 `prompt_node`、**`type`（必填 r2v\|i2v）**、`persist_prompt`、`ref_nodes[]`、`first_frame_node`、`last_frame_node`、`continuity_from`、`width` / `height`、`length`（默认 124）、`seed` / `steps` | 单镜头视频；**档位取项目 `video.tier`**；参考图原样使用（`ref_variant` 已废弃） |
 | `comfy_render` | `capability`（必填）、`prompt` 或 `prompt_node`，其余同上；`type` 可选但必须与 capability 一致 | 通用入口；**不接受 `workflow=`** |
 | `comfy_list_workflows` | — | 列出能力 → 档位（可用性 / 交付尺寸 / 实测耗时），实现 id 收在诊断字段 |
 | `extract_frame` | `video_node`（必填）、`frame_index`（默认 `-1` 末帧） | 抽帧 |
@@ -1398,7 +1398,7 @@ node scripts/skill-dryrun.mjs --skill my-niche-skill --scenario my-scenario.json
 | `canvas_write_node` | `kind`（text\|table）、`title`、`content` | 写文本 / 表格（同时导出 .html 供飞书送达） |
 | `canvas_write_prompt_bank` / `canvas_get_prompt` | `prompts{fast,balanced,quality}` / `nodeId`+`tier` | 提示词库：每镜三段落画布；当前策略三段同文 |
 | `canvas_group_nodes` / `canvas_reorder` | `nodeIds[]`、`group` | 归组 / 排序 |
-| `canvas_get_state` / `canvas_set_state` | `flow` / `aspectRatio` / `duration` / `audioMode` / `mode` / `imageTier` / `delivery` / `characterCardVariant` / `voicePlan` / `subtitles` / `language` / `style` / `bgmMode` / `reviewMode` / `shotGate` / `spaceGate` / `groupOrder` | 读写项目设置；写入会同步「项目配置」卡（rev +1） |
+| `canvas_get_state` / `canvas_set_state` | `aspectRatio` / `image:{tier,canvas}` / `video:{tier,delivery,subtitles,promptContract}` / `gates`（含 `storyboard.mode`）/ `groupOrder`；旧平铺键 `videoTier` / `imageTier` / `imageCanvas` / `delivery` / `subtitles` / `promptContract` / `storyboardMode` / `mode` 仍兼容并给 warning | 读写项目设置；写入会同步「项目配置」卡（rev +1） |
 | `asset_list` | `type`、`query` | 查资产库 |
 | `asset_to_canvas` | `id`、`title` / `group` / `nodeId` | 物化回画布 |
 | `asset_ingest` | `approvalNodeId`、`items[]`（nodeId/srcPath/type/name/state/character/cardVariant/source）、`allowOverwrite` | 系列模式下，用户批准清单后由 AI 入库；默认不覆盖同名 |
@@ -1421,7 +1421,7 @@ node scripts/skill-dryrun.mjs --skill my-niche-skill --scenario my-scenario.json
 | `参数冲突：type=<t> 与 capability=<cap> 不一致` | `comfy_render` 的 type 与 capability 不匹配 |
 | `上一镜没有链式序号（params.clipIndex）：它必须也是链式实现渲染的。…` | 上一镜不支持续接（换链式实现重渲上一镜，或本镜起链） |
 | `链式续接要求首遍尺寸一致：上一镜首遍 w×h，本镜 W×H。…` | 同一条链里混了不同档 / 不同采样尺寸 |
-| `未指定档位，按默认 quality 档解析`（warning） | 没传 tier，走了最贵的缺省 |
+| `档位属于项目配置…传入的 tier=… 未生效`（warning） | 能力面不接受 tier；改 `canvas_set_state(videoTier=… / image={tier:…})` |
 | `r2v 未传 ref_nodes：本次按「只有文本提示词」生成…`（warning） | 身份一致性无从保证 |
 | `档位 <t> 的实现 "<id>" 不可用：ComfyUI 未注册节点 …` | 缺第三方节点；装了再试或换实现 |
 | `不再接受 workflow=（实现由配置决定…）` | 工具面不接受 `workflow=` |

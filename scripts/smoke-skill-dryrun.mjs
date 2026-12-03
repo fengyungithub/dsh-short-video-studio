@@ -173,7 +173,6 @@ const H3_R2V_PROMPT = [
 
 const videoArgs = (extra = {}) => ({
   type: 'r2v',
-  tier: 'fast',
   title: '单镜头',
   length: 124,
   prompt: H3_R2V_PROMPT,
@@ -200,7 +199,7 @@ function scenarioHappy({ withDeny = true } = {}) {
   if (withDeny) {
     steps.push({
       id: 'N1', kind: 'tool', source: 'SKILL.md#流程', tool: 'comfy_generate_image',
-      args: { prompt: 'a plain warm background, no text', tier: 'fast', title: '背景图' },
+      args: { prompt: 'a plain warm background, no text', title: '背景图' },
       note: '还没建配置卡就出图 → 应被配置门拒一次',
       expect: { deny: '配置门' },
     })
@@ -208,12 +207,12 @@ function scenarioHappy({ withDeny = true } = {}) {
   steps.push(
     {
       id: 'S1', kind: 'tool', source: 'SKILL.md#流程', tool: 'canvas_set_state',
-      args: withConfigGate({ aspectRatio: '16:9', mode: 'fast', imageTier: 'fast' }),
+      args: withConfigGate({ aspectRatio: '16:9', image: { tier: 'fast' }, video: { tier: 'fast' } }),
       expect: { ok: true },
     },
     {
       id: 'S2', kind: 'tool', source: 'SKILL.md#流程', tool: 'comfy_generate_image',
-      args: { prompt: 'single full-body character, plain background, zero text', tier: 'fast', title: '角色卡' },
+      args: { prompt: 'single full-body character, plain background, zero text', title: '角色卡' },
       save: { card: 'nodeId' },
       expect: { ok: true, mediaKind: 'images' },
     },
@@ -318,7 +317,7 @@ async function main() {
     steps: [
       {
         id: 'S1', kind: 'tool', source: 'SKILL.md#流程', tool: 'canvas_set_state',
-        args: withConfigGate({ aspectRatio: '16:9', mode: 'fast' }), expect: { ok: true },
+        args: withConfigGate({ aspectRatio: '16:9', videoTier: 'fast' }), expect: { ok: true },
       },
       {
         id: 'S2', kind: 'tool', source: 'SKILL.md#流程', tool: 'comfy_generate_video',
@@ -341,12 +340,12 @@ async function main() {
       },
       {
         id: 'A2', kind: 'tool', source: 'SKILL.md#流程', tool: 'comfy_generate_video',
-        args: videoArgs({ tier: 'turbo' }), // 枚举外
+        args: videoArgs({ type: 'r9v' }), // 形状枚举外（tier 已从能力面删除）
         expect: { ok: true },
       },
       {
         id: 'A3', kind: 'tool', source: 'SKILL.md#流程', tool: 'comfy_generate_image',
-        args: { title: '缺少 prompt 的图', tier: 'fast' }, // 缺必填 prompt
+        args: { title: '缺少 prompt 的图', asset_kind: 'bogus' }, // 缺必填 prompt + 枚举外
         expect: { ok: true },
       },
     ],
@@ -455,11 +454,11 @@ async function main() {
     steps: [
       {
         id: 'S1', kind: 'tool', source: 'SKILL.md#流程', tool: 'canvas_set_state',
-        args: { aspectRatio: '1:1', mode: 'fast', gatePlan: CONFIG_GATE_PLAN, gatesConfirmed: true }, expect: { ok: true },
+        args: { aspectRatio: '1:1', videoTier: 'fast', gatePlan: CONFIG_GATE_PLAN, gatesConfirmed: true }, expect: { ok: true },
       },
       {
         id: 'S2', kind: 'tool', source: 'SKILL.md#流程', tool: 'comfy_generate_image',
-        args: { prompt: 'a plain square swatch, no text', tier: 'fast', title: '并发样张' },
+        args: { prompt: 'a plain square swatch, no text', title: '并发样张' },
         expect: { ok: true, mediaKind: 'images' },
       },
     ],
@@ -486,8 +485,8 @@ async function main() {
     name: 'ask-ledger',
     description: 'user 步骤带 ask（模拟用户答选项卡）→ canvas_approve 能绑上人工凭据',
     steps: [
-      { id: 'S1', kind: 'tool', source: 'SKILL.md#ask', tool: 'canvas_set_state', args: { aspectRatio: '9:16', mode: 'fast', gatePlan: { schemaVersion: 1, reason: '本场景显式声明 approval 门', gates: { approval: { on: true }, config: { on: true } } }, gatesConfirmed: true }, expect: { ok: true } },
-      { id: 'S2', kind: 'tool', source: 'SKILL.md#ask', tool: 'comfy_generate_image', args: { prompt: 'a girl portrait', title: 'Mia 角色卡·三视图', character: 'Mia', card_variant: 'three', tier: 'fast' }, expect: { ok: true, mediaKind: 'images' } },
+      { id: 'S1', kind: 'tool', source: 'SKILL.md#ask', tool: 'canvas_set_state', args: { aspectRatio: '9:16', videoTier: 'fast', gatePlan: { schemaVersion: 1, reason: '本场景显式声明 approval 门', gates: { approval: { on: true }, config: { on: true } } }, gatesConfirmed: true }, expect: { ok: true } },
+      { id: 'S2', kind: 'tool', source: 'SKILL.md#ask', tool: 'comfy_generate_image', args: { prompt: 'a girl portrait', title: 'Mia 角色卡·三视图', character: 'Mia', card_variant: 'three' }, expect: { ok: true, mediaKind: 'images' } },
       { id: 'U1', kind: 'user', source: 'SKILL.md#ask', note: '用户选「锁定角色设计」', ask: { questions: [{ id: 'lock', question: 'Mia 的角色设计可以锁定吗？', options: [{ label: '锁定并继续' }, { label: '重出角色卡' }] }], answers: [{ id: 'lock', selected: ['锁定并继续'] }] } },
       { id: 'S3', kind: 'tool', source: 'SKILL.md#ask', tool: 'canvas_approve', args: { target: 'assets' }, expect: { ok: true } },
     ],
@@ -619,7 +618,7 @@ async function main() {
   ok(invalid.res.code === 1, '退出码 1')
   ok(invalidFindings.length === 2, `恰好两条 invalid-args finding（实际 ${invalidFindings.length}）`)
   ok(invalidFindings.every((f) => f.severity === 'blocker'), '两条都是 blocker')
-  ok(invalidFindings.some((f) => /turbo/.test(f.title + f.actual)), '一条报枚举越界（tier=turbo）')
+  ok(invalidFindings.some((f) => /r9v|bogus/.test(f.title + f.actual)), '一条报枚举越界（type=r9v / asset_kind=bogus）')
   ok(invalidFindings.some((f) => /prompt/.test(f.title + f.actual)), '一条报缺少必填 prompt')
   ok(iaRep?.counts?.blocker === 2, `counts.blocker = 2（实际 ${iaRep?.counts?.blocker}）`)
   ok(stepOf(iaRep, 'A2')?.status === 'error' && stepOf(iaRep, 'A3')?.status === 'error', '两条调用都没进入执行（status=error）')

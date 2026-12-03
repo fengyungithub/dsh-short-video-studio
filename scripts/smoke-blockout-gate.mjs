@@ -33,9 +33,12 @@ function ok(cond, name, detail = '') {
 
 // ---------- 1. 设置 ----------
 console.log('# 设置')
-ok(normalizeSettings({}).storyboardMode === 'text', '缺省 text')
-ok(normalizeSettings({ storyboardMode: 'blockout3d' }).storyboardMode === 'blockout3d', 'blockout3d 保留')
-ok(normalizeSettings({ storyboardMode: 'nonsense' }).storyboardMode === 'text', '非法值回落 text')
+// v1.23：分镜模式在门域（gates.storyboard），不再写 settings 顶层。
+ok(normalizeSettings({}).gates.storyboard.mode === 'text', '缺省 text（门域）')
+ok(normalizeSettings({ storyboardMode: 'blockout3d' }).gates.storyboard.mode === 'blockout3d', 'blockout3d 保留')
+ok(normalizeSettings({ storyboardMode: 'blockout3d' }).gates.storyboard.manual === true, '旧顶层字段迁移为用户覆盖')
+ok(normalizeSettings({ storyboardMode: 'nonsense' }).gates.storyboard.mode === 'text', '非法值回落 text')
+ok(normalizeSettings({ storyboardMode: 'blockout3d' }).storyboardMode === undefined, '顶层 storyboardMode 已删除')
 
 // ---------- 1b. blockout3d 顺序门 ----------
 console.log('# blockout3d 顺序门')
@@ -112,6 +115,13 @@ apply(mockCtx)
 const tools = Object.fromEntries(makeTools().map((t) => [t.name, t]))
 const approve = tools.canvas_approve
 const agent = { id: sid, session: { id: sid, meta: { cwd: root } } }
+
+// canvas_set_state(storyboardMode=…) 写门域（用户覆盖），不再写顶层
+const stWrite = await tools.canvas_set_state.execute({ sessionId: sid, storyboardMode: 'pencil' }, { agent })
+ok(stWrite.ok === true, 'canvas_set_state(storyboardMode=pencil) 成功', stWrite.error)
+ok(readProject().settings.gates.storyboard.mode === 'pencil', '落盘到 gates.storyboard.mode')
+ok(readProject().settings.gates.storyboard.manual === true, '落盘带 manual=true')
+ok(readProject().settings.storyboardMode === undefined, '不再写顶层 storyboardMode')
 
 writeProject([])
 let r = await approve.execute({ sessionId: sid, target: 'blockout', askId: 'ask-blockout' }, { agent })

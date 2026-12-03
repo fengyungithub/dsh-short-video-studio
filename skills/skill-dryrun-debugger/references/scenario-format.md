@@ -99,11 +99,11 @@
   "description": "只验证最简链路：建配置卡 → 出一段单镜头视频（H3 六段 prompt 齐全）。",
   "steps": [
     { "id": "S1", "kind": "tool", "source": "SKILL.md#流程", "tool": "canvas_set_state",
-      "args": { "flow": "free", "aspectRatio": "16:9", "mode": "fast" },
+      "args": { "aspectRatio": "16:9", "video": { "tier": "fast" } },
       "expect": { "ok": true } },
     { "id": "S2", "kind": "tool", "source": "SKILL.md#流程", "tool": "comfy_generate_video",
       "args": {
-        "type": "r2v", "tier": "fast", "title": "单镜头", "length": 120,
+        "type": "r2v", "title": "单镜头", "length": 120,
         "prompt": "subject_definitions: no subject reference, text-only generation.\nsummary: an orange cat stretches on a sunset rooftop.\nretention_analysis: nothing to retain; no reference inputs.\ndetailed_description: slow push-in; warm backlight; fur rim light.\noverall_soundscape: distant traffic, soft wind.\nnon_diegetic_music: none."
       },
       "save": { "clip": "nodeId" },
@@ -133,10 +133,10 @@
       "note": "还没建配置卡就想出图 → 应被配置门拒一次",
       "expect": { "deny": "配置门" } },
     { "id": "S0.2", "kind": "tool", "source": "STEP 0", "tool": "canvas_set_state",
-      "args": { "flow": "story", "aspectRatio": "9:16", "mode": "fast", "imageTier": "balanced", "style": "pixar-3d", "characterCardVariant": "single", "reviewMode": "per-shot" },
+      "args": { "aspectRatio": "9:16", "image": { "tier": "balanced" }, "video": { "tier": "fast" } },
       "expect": { "ok": true } },
     { "id": "S3.1", "kind": "tool", "source": "STEP 3", "tool": "comfy_generate_image",
-      "args": { "prompt": "single full-body character sheet, plain background, no text", "tier": "balanced",
+      "args": { "prompt": "single full-body character sheet, plain background, no text",
                 "title": "Mia 角色卡·单视图", "character": "Mia", "card_variant": "single", "group": "character cards" },
       "save": { "miaCard": "nodeId" },
       "expect": { "ok": true, "mediaKind": "images" } },

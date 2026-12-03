@@ -5,6 +5,21 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 项目级硬配置 v1.23（档位收归项目，能力面不再暴露 tier）
+
+> 一句话：**档位不是能力的参数，是项目的属性**。项目配置一次定好 `image.tier` / `video.tier`（默认都是 `balanced`），之后所有生成 / 后处理 / 预检都读它；工具面不再有 `tier` / `mode` / `ref_variant` / `prompt_contract`。方案与拍板记录：[`docs/plans/project-config-convergence.md`](docs/plans/project-config-convergence.md)。
+
+- **settings v3**：`{ schemaVersion:3, aspectRatio, image:{tier,canvas}, video:{tier,delivery,subtitles,promptContract}, gates }`；旧平铺键（`mode` / `imageTier` / `imageCanvas` / `delivery` / `subtitles` / `promptContract` / `storyboardMode`）读取时投影并删除，写入时仍兼容且给改名 warning。
+- **唯一读入口**：新增 `generationProfileOf()` / `promptContractOf()` / `storyboardModeOf()`；`runRender`、三个后处理 runner、`check_shot_plan` 全部改读它们。
+- **能力面收口**：9 个工具删除 `tier`；视频/渲染工具删除 `ref_variant` / `prompt_contract`；`canvas_set_state` 改为 `image:{…}` / `video:{…}`，删除 `characterCardVariant` / `maxSegmentSeconds`。旧调用传 `tier` 会被**忽略并 warning**（Phase B 的 schema 删除已同步完成）。
+- **重放语义**：`recipe` 不再记 `tier` / `ref_variant` / `prompt_contract`；重放按当前项目配置解析，与节点上的产物戳不同时给 warning（产物 `params.tier` 只作诊断）。
+- **分镜模式移进门域**：`storyboardMode` 不再写 `settings` 顶层，改存 `gates.storyboard`（skill 声明 + 用户手动覆盖）；4 处顺序/白模门与配置卡/面板改读 `storyboardModeOf()`；`gates.json` 新增可选 `storyboard:{mode}` 声明。
+- **提示词契约**：项目声明优先，缺省按视频形状兜底（r2v → 六段式 / i2v → 三段式），不再一律 `free`；逐次覆盖删除。
+- **门**：`video_concat` 新增 R15 混档（默认 deny，`allowMixed` 逃生）与 R16 交付路线未落实（默认 deny，`allowUnrefined` 逃生）；`image.canvas` 统一为非破坏（修正说明与 `BREAKING_FIELDS` 不一致）。
+- **兼容**：`characterCardVariant` / `ref_variant` / `maxSegmentSeconds` 删除；`mode` 只在 HTTP / 直接 execute 层保留别名映射（schema 不再声明）。
+- **插件 systemPrompt**：GUIDANCE 全面改为「项目档位」口径（工具签名、失败梯度、参考图规则、配置卡说明）。
+- **测试**：新增 `scripts/smoke-config-convergence.mjs`（99 断言：v3 形状 / 迁移 / 嵌套合并 / 破坏性语义 / 工具 schema / 单一读入口 / gates.json storyboard）；更新 config-card / prompt-bank / skill-dryrun / capability-contract / blockout-gate / client-settings / panel / toolbar / tools 等既有断言；`npm run smoke` 全绿。
+
 ### Unreleased — 分镜帧独立成节点（C 方案：一切一 image 节点）
 
 > 来源：本项目画布上 5 次真实抽卡只留下 2 张、2 张成了无人引用的孤儿、且段卡 `values.cuts` 与 `data.cuts` 长期分叉——因为「帧」只是 `cuts[i].picture` 一个路径字符串，没有版本、没有配方、生成完还要把节点删掉。方案见 [`docs/plans/storyboard-keyframe-shape-plan.md`](docs/plans/storyboard-keyframe-shape-plan.md)（2026-12-02 拍板：B1=C / B2=保留指针 / B3=24 版 / B4=全做）。

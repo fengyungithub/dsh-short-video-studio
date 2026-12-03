@@ -46,12 +46,12 @@ console.log('[1] 契约解析优先级')
 const ref2v = loadManifest('minimax-h3-ref2v-balanced')
 const i2v = loadManifest('minimax-h3-i2v-balanced')
 
-// v1.21（决策 D1 推论 3'）：形状兜底一律 free —— 插件不再猜提示词结构。
-// 猜错的代价已在 V1 实证里记录（shuohao 的 I2VA 三段式被 ref2va 六段式全部拒绝）。
-eq('无声明 → 不猜结构（r2v 兜底 free）',
-  resolvePromptContract({ capability: 'video.reference2video', manifest: null }).id, 'free')
-eq('无声明 → 不猜结构（i2v 兜底 free）',
-  resolvePromptContract({ capability: 'video.image2video', manifest: null }).id, 'free')
+// v1.23（Q5 拍板）：形状兜底 = 该形状的官方结构（r2v 六段式 / i2v 三段式）。
+// 旧行为（free）会漏检结构漂移；外部 skill 有自己的规范时在 gates.json 里声明 h3.contract。
+eq('无声明 → r2v 兜底六段式',
+  resolvePromptContract({ capability: 'video.reference2video', manifest: null }).id, 'minimax-h3-ref2va')
+eq('无声明 → i2v 兜底三段式',
+  resolvePromptContract({ capability: 'video.image2video', manifest: null }).id, 'minimax-h3-i2va')
 eq('形状兜底的 source 标记', resolvePromptContract({ capability: 'video.reference2video' }).source, 'shape-default')
 
 // 项目声明覆盖形状兜底
@@ -85,8 +85,8 @@ console.log('[2] 非法契约不静默')
 const typo = resolvePromptContract({ capability: 'video.reference2video', override: 'minimax-h3-ref2vaa' })
 ok('拼错的 id 标记 unknown', typo.unknown === true)
 ok('拼错的 id 不当作 free 放行', typo.requiredSections.length === 0 && typo.unknown === true)
-eq('空字符串不覆盖（回落形状 → free）',
-  resolvePromptContract({ capability: 'video.reference2video', override: '' }).id, 'free')
+eq('空字符串不覆盖（回落形状 → 六段式）',
+  resolvePromptContract({ capability: 'video.reference2video', override: '' }).id, 'minimax-h3-ref2va')
 
 // 内联 requiredSections
 const inline = resolvePromptContract({ capability: 'video.reference2video', override: { requiredSections: ['a_sec', 'b_sec'] } })
@@ -146,11 +146,10 @@ console.log('[6] 形状 × 契约解耦')
 // shuohao-skills 的真实形态：参考图绑定（r2v 形状）+ 三段式提示词（i2va 契约）
 const shuohaoPrompt = 'integrated_multimodal_description: a\noverall_soundscape: b\nnon_diegetic_music: c'
 const asR2vDefault = resolvePromptContract({ capability: 'video.reference2video', manifest: ref2v })
-// 这条记录「修复前的失败形态」：届时默认契约是 ref2va，会拒绝三段式。
-// v1.21 起默认契约是 free → 不再拒绝。所以这里改成记录**新行为**：
-ok('v1.21：r2v 形状 + 默认契约（free）不再拒绝三段式',
-  missingSections(shuohaoPrompt, asR2vDefault).length === 0,
-  '形状兜底已改为 free，插件不猜结构')
+// v1.23：r2v 默认契约回到六段式——三段式会被拒；要支持就得在 gates.json 里声明 i2va。
+ok('v1.23：r2v 形状 + 默认六段式会拒绝三段式（回归到可检出的状态）',
+  missingSections(shuohaoPrompt, asR2vDefault).length > 0,
+  '形状兜底是 ref2va；外部 skill 应声明 h3.contract')
 const asR2vDeclared = resolvePromptContract({
   capability: 'video.reference2video',
   manifest: ref2v,
@@ -164,7 +163,7 @@ eq('该组合的契约 id', asR2vDeclared.id, 'minimax-h3-i2va')
 // 清单自己声明契约时仍按清单走（能力形状不参与猜测）
 eq('i2v 清单声明了契约就按清单',
   resolvePromptContract({ capability: 'video.image2video', manifest: i2v }).id,
-  (i2v && i2v.promptContract && (i2v.promptContract.id || i2v.promptContract)) || 'free')
+  (i2v && i2v.promptContract && (i2v.promptContract.id || i2v.promptContract)) || 'minimax-h3-i2va')
 
 // ---------------------------------------------------------------------------
 // [7] 与插件 snapLengthToGrid 交叉验证（防本模块与真实实现漂移）
@@ -235,8 +234,9 @@ console.log('[9] check_shot_plan 工具')
   const t = tools.find((x) => x.name === 'check_shot_plan')
   ok('工具已注册', Boolean(t))
   ok('schema 里 shots 必填', JSON.stringify(t?.parameters?.required || []) === '["shots"]')
-  ok('暴露 capability/tier/promptContract',
-    ['capability', 'tier', 'promptContract'].every((k) => t?.parameters?.properties?.[k]))
+  ok('暴露 capability/promptContract，不再暴露 tier',
+    ['capability', 'promptContract'].every((k) => t?.parameters?.properties?.[k])
+    && !t?.parameters?.properties?.tier)
   ok('有 output.render', typeof t?.output?.render === 'function')
 
   // 直接驱动 execute：不渲染、不写画布、不碰 ComfyUI
@@ -254,8 +254,8 @@ console.log('[9] check_shot_plan 工具')
   ok('B 报 off-grid', r1.issues.some((i) => i.shotId === 'B' && i.code === 'duration-off-grid'))
   ok('C 报 over-max', r1.issues.some((i) => i.shotId === 'C' && i.code === 'duration-over-max'))
   ok('timing 来自清单', r1.timing && r1.timing.frameStep === 17 && r1.timing.minFrames === 5)
-  // v1.21：形状兜底是 free
-  ok('契约来自形状兜底（free）', r1.promptContract === 'free')
+  // v1.23：形状兜底是六段式
+  ok('契约来自形状兜底（ref2va）', r1.promptContract === 'minimax-h3-ref2va')
   eq('契约来源标记', r1.contractSource, 'shape-default')
 
   // promptContract 覆盖

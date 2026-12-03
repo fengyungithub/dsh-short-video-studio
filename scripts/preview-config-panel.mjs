@@ -26,13 +26,13 @@ const PROJECT = {
   schemaVersion: 1,
   sessionId: 's-preview',
   settings: {
-    aspectRatio: '16:9', duration: '90 秒', audioMode: 'dialogue-led',
-    mode: 'balanced', imageTier: 'balanced', delivery: 'native',
-    characterCardVariant: 'single', voicePlan: 'existing', subtitles: 'none',
-    language: 'zh', style: 'cinematic-live-action', bgmMode: 'none',
-    reviewMode: 'batch', shotGate: 'verdict', spaceGate: false, geographyGate: false, storyboardMode: 'text', flow: 'story',
+    schemaVersion: 3,
+    aspectRatio: '16:9',
+    image: { tier: 'balanced', canvas: 'follow-tier' },
+    video: { tier: 'balanced', delivery: 'native', subtitles: 'none', promptContract: '' },
+    gates: { storyboard: { mode: 'text', manual: false, source: 'default' } },
     rev: 4, breakingRev: 4, configured: true,
-    meta: { updatedBy: 'agent', sources: { flow: 'agent', aspectRatio: 'agent' } },
+    meta: { updatedBy: 'agent', sources: { aspectRatio: 'agent' } },
     groupOrder: ['项目配置', 'story planning'],
   },
   nodes: [
@@ -65,6 +65,7 @@ const server = createServer((req, res) => {
         reason: '', params: {},
         resolved: { h3: true, capacity: true, shotTable: true, plan: true, shot: false, config: false, approval: false, production: false, geography: false, space: false, imageReview: false, videoReview: false },
         sources: [], manual: {},
+        storyboard: { mode: 'text', source: 'default', manual: false },
         // 门的人读清单由后端下发（前端只渲染）——这里模拟后端 GATE_CATALOG
         catalog: [
           { id: 'h3', zh: 'H3 提示词契约', kind: 'contract', note: '校验视频提示词的分段结构', default: true },
@@ -163,7 +164,7 @@ try {
   const rows = await page.$$eval('.config-row', (els) => els.length)
   // v1.21：删掉「片型 flow」一行 → 17 → 16（另有一行是「BGM」等，按实现实数校）
   // v1.22：项目配置只剩「怎么交付」8 项；门开关移到独立区块（见下方 .config-gate-row 断言）
-  ok('面板字段数 = 9（含分镜段上限）', rows === 9, `实际 ${rows}`)
+  ok('面板字段数 = 6（v1.23：画幅 + video×3 + image×2）', rows === 6, `实际 ${rows}`)
   ok('不再有「总时长」（信息在 skill JSON）', await page.evaluate(() => ![...document.querySelectorAll('.config-row')].some((r) => r.querySelector('.config-label')?.textContent === '总时长')))
   ok('不再有「视觉风格」（信息在 art/cast 的 image.tags）', await page.evaluate(() => ![...document.querySelectorAll('.config-row')].some((r) => r.querySelector('.config-label')?.textContent === '视觉风格')))
   ok('有「图片画布」（后端有效配置，之前 UI 缺失）', await page.evaluate(() => [...document.querySelectorAll('.config-row')].some((r) => r.querySelector('.config-label')?.textContent === '图片画布')))
@@ -171,7 +172,7 @@ try {
     const gateRows = [...document.querySelectorAll('.config-gate-row')].map((r) => r.textContent).join('|')
     return gateRows.includes('空间对账') && gateRows.includes('空间地理')
   }))
-  ok('面板有分镜模式', await page.evaluate(() => [...document.querySelectorAll('.config-row')].some((r) => r.querySelector('.config-label')?.textContent === '分镜模式')))
+  ok('面板有分镜模式（门域区块）', await page.evaluate(() => [...document.querySelectorAll('.config-storyboard-row')].some((r) => r.textContent.includes('分镜模式'))))
   // 门开关区块：服务端解析结果投影到面板上，每道门一行
   const gateRows = await page.$$eval('.config-gate-row', (els) => els.length)
   // v1.21：门清单从后端下发（10 道，含 capacity / shotTable），前端不再硬编码

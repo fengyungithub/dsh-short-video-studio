@@ -107,7 +107,7 @@ console.log('[3] 采纳 → 未确认被拒 → 确认后放行')
   eq('source 记成 skill:demo-skill', st.gates.source, 'skill:demo-skill')
   eq('默认未确认', st.gates.confirmed, false)
   eq('解析结果与声明一致', [st.gates.resolved.h3, st.gates.resolved.capacity, st.gates.resolved.plan, st.gates.resolved.config], [true, false, false, false])
-  eq('h3.contract 合并进 promptContract', st.settings.promptContract, 'minimax-h3-i2va')
+  eq('h3.contract 合并进 video.promptContract', st.settings.video.promptContract, 'minimax-h3-i2va')
 
   const g1 = await runGates('comfy_generate_video', genArgs())
   ok('未确认时首个生成被拒', g1.kind === 'deny', g1.kind)
@@ -368,8 +368,9 @@ console.log('[9] 插件到底会不会「自动」读 skill 的门设定？（�
     prompt: 'For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n\nintegrated_multimodal_description:\nx\noverall_soundscape: y\nnon_diegetic_music: z',
   })
   // v1.21：config 门在基线里是关的 → 无配置卡也不拦（这正是决策 D1 想要的）
-  ok('未采纳时不再被配置门拦（v1.21：config 基线关）', deniedNoAdopt.kind !== 'deny',
-    String(deniedNoAdopt.reason || '').slice(0, 100))
+  ok('未采纳时不再被**配置门**拦（config 基线关；h3 形状兜底可能另行拦提示词）',
+    deniedNoAdopt.kind !== 'deny' || !/配置卡|配置门/.test(String(deniedNoAdopt.reason || '')),
+    String(deniedNoAdopt.reason || '').slice(0, 120))
 
   // (b) 显式采纳 → 声明生效
   const adopt = await c3('canvas_set_state', { gatesFromSkill: 'demo-x' })
@@ -378,7 +379,7 @@ console.log('[9] 插件到底会不会「自动」读 skill 的门设定？（�
   eq('采纳后 source 记成 skill:demo-x', after.gates.source, 'skill:demo-x')
   eq('采纳后 config 被声明关掉', after.gates.resolved.config, false)
   eq('采纳后 plan 被声明关掉', after.gates.resolved.plan, false)
-  eq('采纳后 h3 契约来自声明', after.settings.promptContract, 'minimax-h3-i2va')
+  eq('采纳后 h3 契约来自声明', after.settings.video.promptContract, 'minimax-h3-i2va')
 
   // (c) 确认后放行
   await c3('canvas_set_state', { gatesConfirmed: true })

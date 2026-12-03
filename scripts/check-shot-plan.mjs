@@ -214,11 +214,11 @@ function runSelftest() {
   const miss = missing.issues.find((i) => i.code === 'prompt-sections-missing')
   ok('缺 4 段被点名', miss && /subject_definitions/.test(miss.message) && /retention_analysis/.test(miss.message))
 
-  // 不声明契约时不该猜结构（v1.21）
+  // v1.23：不声明契约时按形状兜底（r2v → 六段式），不再一律 free
   const freeProbe = buildProbe('video.reference2video', 'balanced')
-  eq('不声明契约时默认 free', freeProbe.promptContract.id, 'free')
+  eq('不声明契约时按形状兜底（r2v 六段式）', freeProbe.promptContract.id, 'minimax-h3-ref2va')
   const freePlan = checkPlan({ shots: [{ id: 'X', durationSec: 15, prompt: 'whatever text' }] }, freeProbe)
-  ok('free 下不点名缺段', !freePlan.issues.some((i) => i.code === 'prompt-sections-missing'))
+  ok('形状兜底会点名缺段', freePlan.issues.some((i) => i.code === 'prompt-sections-missing'))
 
   // --- 超上限 ---
   const big = checkPlan({ shots: [{ id: 'BIG', durationSec: 20, prompt: 'subject_definitions: x' }] }, probe)

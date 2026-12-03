@@ -57,8 +57,8 @@ node scripts/plan.mjs <storyboard.json> \
 ## 档位
 
 - 项目配置 `mode` 优先；
-- 未配置默认 `balanced`；
-- 单次 `--tier` 可覆盖。
+- **生成档位由项目配置决定**（`video.tier`，默认 `balanced`），`--tier` 只是这个脚本做帧网格规划时的本地参数，**不会传给生成工具**；
+- 它与项目 `video.tier` 不一致时，以项目配置为准（脚本算多了/算少了帧数会被工具侧容量门拦）。
 
 maxFrames：
 
@@ -77,7 +77,6 @@ maxFrames：
 ```js
 comfy_generate_video({
   type: 'r2v',
-  tier,
   prompt: chunk.prompt,
   ref_nodes: chunk.refs,
   length: chunk.length,
