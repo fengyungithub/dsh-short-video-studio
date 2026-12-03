@@ -163,9 +163,9 @@ export function buildPlan(board, opts = {}) {
         fields,
         values,
         derived: { duration: segSeconds(seg) },
-        // 依赖边：段卡 → 本场站位卡（标题形如「EP01-S1 站位」，是两边唯一共享的坐标）。
-        // 站位改了（谁在哪、第几拍进）→ 段卡标 stale。
-        ...(Number.isInteger(seg?.sceneIndex) ? { dependsOn: [`EP${String(epNumber).padStart(2, '0')}-S${seg.sceneIndex} 站位`] } : {}),
+        // 依赖边：段卡 → 本场站位卡。用 staging 的稳定 entityId（`staging:ep<集>:S<场号>`），
+        // 不再用标题——标题改名后边会静默消失。站位改了（谁在哪、第几拍进）→ 段卡标 stale。
+        ...(Number.isInteger(seg?.sceneIndex) ? { dependsOn: [`staging:ep${epNumber}:S${seg.sceneIndex}`] } : {}),
         meta: { episode: epNumber, segment: segId, sceneIndex: seg?.sceneIndex },
       });
     }

@@ -4,7 +4,7 @@
 > 设计依据：[`architecture-evolution-canvas-graph-2026-12.md`](../architecture-evolution-canvas-graph-2026-12.md)（三条不变量、build.inputs、§5.8–5.11 粒度/视图引用/边规则）
 > UI 基线：本地原型 `docs/prototypes/canvas-v3-realdata.html`（**不入库**；v4 不采纳）
 > 上下文装配：[`context-assembly-design.md`](../context-assembly-design.md)
-> 状态：**计划（待实施）**
+> 状态：**P0 已实施（2026-12-03）**；P1 起待实施（见 §17 实施记录）
 
 ---
 
@@ -321,3 +321,22 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 - 架构审查：[`architecture-review-2026-12.md`](../architecture-review-2026-12.md)
 - 管线依赖：[`skills-pipeline-artifact-graph.md`](../skills-pipeline-artifact-graph.md)
 - 原型（本地，不入库）：`docs/prototypes/canvas-v3-realdata.html`
+
+---
+
+## 17. 实施记录
+
+### P0 · 2026-12-03（已完成）
+
+| 项 | 落地 |
+|---|---|
+| P0-1 `/canvas/node` 保留时间戳 | `lib/index.js` 节点字面量加 `updatedAt: Date.now()`；`createdAt` 沿用旧值 |
+| P0-2 单字段回写优先新 `content` | `lib/index.js` 单字段分支加 `contentProvided` 判定 |
+| P0-3 `viewBase` 在 `unchanged` 前补写 | `lib/index.js` 幂等分支补基线（`view()` 比较不含 viewBase，不影响幂等） |
+| P0-4 注册 `canvas_graph` | 已加入 `makeTools` 返回列表；render 加 `Array.isArray` 防御（深 Proxy 契约） |
+| P0-5 清死代码 | 删 `dataset.js` 的 `collectCanvasEdits/applyEditsToJson/detectConflicts/toContent`、`canvas-api.js` 的 `edgesOfDependsOn`、`index.js` 死导入 |
+| P0-6 `GET /api/canvas/graph` | 新路由：counts / edges（带标题）/ nodes（status/reasons/upstream/downstream） |
+| P0-7 画布可见性 | `studio/app.js`：拉图、`gs-*` 卡片类、stale/blocked 角标、「只看失效 (N)」筛选、详情只读关系条（点条目定位）；`studio/app.css` 样式 |
+| P0-8 `dependsOn` 换 entityId | staging → `scene:<id>`；storyboard → `staging:ep<集>:S<场号>`；staging 的 entityId 同步改为场号（不再用 occurrence）；`canvas_apply` 对解析不到的依赖给 warning |
+
+**测试**：新增 `scripts/smoke-canvas-graph-route.mjs`（14 项）；扩 `smoke-render-contract`（canvas_graph 防穿透）；`npm run smoke` 全绿（exit 0）。技能自测：staging 171 项 / storyboard 409 项通过。

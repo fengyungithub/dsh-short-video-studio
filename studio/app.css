@@ -1230,3 +1230,14 @@ table.node-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .refs-pick:hover { border-color: var(--accent); }
 .refs-pick-kind { flex: 0 0 72px; font-size: 11px; color: var(--muted); }
 .refs-pick-name { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------------------------------------------------------------------------
+   P0 依赖图：只看失效 + 详情关系条（数据来自 GET /canvas/graph）
+   --------------------------------------------------------------------------- */
+.canvas.stale-only .node-thumb.gs-ready { display: none; }
+.detail-graph { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 10px; }
+.detail-graph-title { font-size: 11px; letter-spacing: .12em; color: var(--muted); text-transform: uppercase; margin-bottom: 6px; }
+.detail-graph-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0; }
+.detail-graph-label { font-size: 11px; color: var(--muted); width: 44px; flex: none; }
+.detail-graph-chip { padding: 3px 8px !important; font-size: 11.5px !important; }
+.detail-graph-reasons { margin-top: 6px; font-size: 11.5px; color: var(--warn); line-height: 1.6; }

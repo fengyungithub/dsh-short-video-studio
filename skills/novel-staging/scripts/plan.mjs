@@ -185,27 +185,24 @@ export function buildPlan(staging, opts = {}) {
   if (!dsPath) throw new Error('缺 dataset.path（staging.json 的路径）');
 
   const numbers = sceneNumbers(staging.scenes);
-  // 同一取景地会在多场出现（sceneId 是地点）→ 用「集号 + 地点 + 该集内第几次」做稳定 ID。
-  const seenInEp = new Map();
+  // 同一取景地会在多场出现（sceneId 是地点）→ 场号（sceneNo）才是「这一场」的稳定坐标。
+  // 用 `staging:ep<集>:S<场号>`，上游 storyboard 才能不依赖标题、也不用知道 occurrence 就引用到它。
   const nodes = staging.scenes.map((scene, i) => {
     const { ep, scene: sceneNo } = numbers[i];
     const sceneId = str(scene?.sceneId).trim();
-    const occKey = `${ep}:${sceneId || 'scene'}`;
-    const occurrence = (seenInEp.get(occKey) || 0) + 1;
-    seenInEp.set(occKey, occurrence);
     const items = itemsFor(staging, sceneId);
     return {
       key: `staging:scenes[${i}]`,
       // 稳定业务 ID（带 skill 前缀，避免与 art 的 scene: 撞车）。
-      entityId: `staging:ep${ep}:${sceneId || 'scene'}#${occurrence}`,
+      entityId: `staging:ep${ep}:S${sceneNo}`,
       kind: 'entity',
       layout: 'default',
       title: stagingTitle(ep, sceneNo),
       group: GROUP_SECTION,
       source: { path: `scenes[${i}]`, ...(sceneId ? { expectedId: sceneId, expectedIdField: 'sceneId' } : {}) },
-      // 依赖边：站位卡 → 它的场景卡。用「标题」而不是 entityId：art 卡标题就是 `${id} ${name}`，
-      // 两边同一份数据推导，且不依赖插件版本（entityId 解析是后来加的）。
-      ...(sceneId ? { dependsOn: [`${sceneId} ${str(staging.locations?.find((l) => l.sceneId === sceneId)?.name)}`.trim()] } : {}),
+      // 依赖边：站位卡 → 它的场景卡。用 art 的稳定 entityId（`scene:<场景 id>`），
+      // 不再用标题——标题改名后边会静默消失（插件以前还会把它悄悄丢掉）。
+      ...(sceneId ? { dependsOn: [`scene:${sceneId}`] } : {}),
       view: {
         theme: 'novel-staging/stage',
         version: '1.0.0',

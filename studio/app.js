@@ -65,6 +65,8 @@ import { markdownToHtml } from './markdown.js'
     followToggle: document.getElementById('follow-toggle'),
     showAux: document.getElementById('show-aux'),
     showAuxToggle: document.getElementById('show-aux-toggle'),
+    staleOnly: document.getElementById('stale-only'),
+    staleOnlyLabel: document.getElementById('stale-only-label'),
     arrGrid: document.getElementById('arr-grid'),
     arrRow: document.getElementById('arr-row'),
     addUpload: document.getElementById('add-upload'),
@@ -73,6 +75,8 @@ import { markdownToHtml } from './markdown.js'
 
   // 当前项目快照（配置面板 / 影响预览用）
   let currentProject = null
+  // P0：依赖图快照（GET /canvas/graph）。宿主没有这条路由时保持空 Map，不影响旧行为。
+  let graphByNode = new Map()
 
   // 最新主线节点 id（渲染时记录，供空白点击 / 顶部按钮 / 跟随模式定位）
   let latestMainNodeId = null
@@ -2841,6 +2845,9 @@ import { markdownToHtml } from './markdown.js'
     card.className = 'node-thumb'
     card.dataset.nodeId = node.id
     const lane = nodeLane(node)
+    // P0：依赖图状态（stale/blocked）落到卡片 class，供角标与「只看失效」筛选用。
+    const gs = graphByNode.get(node.id)
+    card.classList.add('gs-' + (gs?.status || 'ready'))
     if (lane === 'discard') card.classList.add('deprecated')
     if (node.params && node.params.configCard) card.classList.add('config')
 
@@ -2927,6 +2934,9 @@ import { markdownToHtml } from './markdown.js'
     if (lane === 'discard') tags.push(['回收站', 'warn'])
     if (node.params && node.params.assetId) tags.push(['已入库', 'ok'])
     if (node.status && node.status !== 'ready') tags.push([node.status, 'warn'])
+    if (gs && gs.status && gs.status !== 'ready') {
+      tags.push([gs.status === 'blocked' ? '↑ 上游待重建' : '✗ 已失效', 'warn'])
+    }
     if (node.params && node.params.width && node.params.height) {
       tags.push([node.params.width + '×' + node.params.height, ''])
     }
@@ -3001,11 +3011,66 @@ import { markdownToHtml } from './markdown.js'
       box.appendChild(document.createTextNode(prompt))
       scroll.appendChild(box)
     }
+    appendGraphRelations(scroll, node)
     dlg.body.appendChild(scroll)
     const actionsHost = document.createElement('div')
     actionsHost.className = 'detail-actions'
     dlg.foot.appendChild(actionsHost)
     syncDetailActions(card)
+  }
+
+  /**
+   * P0：详情里的只读关系条（上游 / 下游 / 失效原因）。
+   * 数据来自 GET /canvas/graph；点条目在画布中定位（编辑留到 P1：硬边改配方、软边可增删）。
+   */
+  function appendGraphRelations(host, node) {
+    const g = graphByNode.get(node.id)
+    if (!g) return
+    const up = Array.isArray(g.upstream) ? g.upstream : []
+    const down = Array.isArray(g.downstream) ? g.downstream : []
+    const reasons = Array.isArray(g.reasons) ? g.reasons : []
+    if (!up.length && !down.length && !reasons.length) return
+    const titleOf = (id) => (currentProject?.nodes || []).find((n) => n.id === id)?.title || id
+
+    const box = document.createElement('div')
+    box.className = 'detail-graph'
+    const head = document.createElement('div')
+    head.className = 'detail-graph-title'
+    head.textContent = `关系（${up.length} 输入 · ${down.length} 下游）`
+    box.appendChild(head)
+
+    const row = (label, items) => {
+      if (!items.length) return
+      const el = document.createElement('div')
+      el.className = 'detail-graph-row'
+      const l = document.createElement('span')
+      l.className = 'detail-graph-label'
+      l.textContent = label
+      el.appendChild(l)
+      for (const it of items) {
+        const b = document.createElement('button')
+        b.className = 'btn detail-graph-chip'
+        b.textContent = it.title || it.id
+        b.title = `${it.title || it.id}${it.kind ? ' · ' + it.kind : ''}${it.key ? ' · ' + it.key : ''}（点击在画布中定位）`
+        b.onclick = () => locateNode(it.id)
+        el.appendChild(b)
+      }
+      box.appendChild(el)
+    }
+    row('上游', up.map((e) => ({ id: e.from, title: e.title || titleOf(e.from), kind: e.kind, key: e.key })))
+    row('下游', down.map((id) => ({ id, title: titleOf(id) })))
+
+    if (reasons.length) {
+      const r = document.createElement('div')
+      r.className = 'detail-graph-reasons'
+      for (const why of reasons) {
+        const d = document.createElement('div')
+        d.textContent = `${why.code}：${why.detail || ''}`
+        r.appendChild(d)
+      }
+      box.appendChild(r)
+    }
+    host.appendChild(box)
   }
 
   function nodeCard(node) {
@@ -3663,6 +3728,13 @@ import { markdownToHtml } from './markdown.js'
       })
     }
 
+    // P0：只看失效 —— 依赖图状态为 ready 的卡片隐藏；状态来自 GET /canvas/graph。
+    if (el.staleOnly) {
+      el.staleOnly.addEventListener('change', () => {
+        el.canvas.classList.toggle('stale-only', el.staleOnly.checked)
+      })
+    }
+
     if (el.autofollow) {
       el.autofollow.checked = followEnabled
       el.autofollow.addEventListener('change', () => {
@@ -3746,6 +3818,19 @@ import { markdownToHtml } from './markdown.js'
     } catch { /* 单轮轮询失败静默，下轮重试 */ }
   }
 
+  // P0：拉一次依赖图（节点状态 / 失效原因 / 边）。失败不影响画布加载（老宿主没有该路由）。
+  async function loadGraph() {
+    try {
+      const g = await api('/canvas/graph')
+      graphByNode = new Map((Array.isArray(g?.nodes) ? g.nodes : []).map((n) => [n.id, n]))
+      const c = g?.counts || {}
+      const bad = (Number(c.stale) || 0) + (Number(c.blocked) || 0)
+      if (el.staleOnlyLabel) el.staleOnlyLabel.textContent = bad ? `只看失效 (${bad})` : '只看失效'
+    } catch {
+      graphByNode = new Map()
+    }
+  }
+
   async function load() {
     el.refresh.disabled = true
     let lastErr = null
@@ -3754,6 +3839,7 @@ import { markdownToHtml } from './markdown.js'
         try {
           const project = await api('/canvas')
           currentProject = project
+          await loadGraph()
           render(project)
           initAutoFollow()
           return true

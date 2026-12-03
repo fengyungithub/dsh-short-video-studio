@@ -45,6 +45,10 @@
         <input type="checkbox" id="show-aux">
         <span>显示自检帧</span>
       </label>
+      <label class="follow" id="stale-toggle" title="只看失效 / 上游待重建的节点（P0 依赖图：状态来自 GET /canvas/graph）">
+        <input type="checkbox" id="stale-only">
+        <span id="stale-only-label">只看失效</span>
+      </label>
       <button class="btn" id="locate" type="button" title="定位到最新主线节点（主线资产优先展示）">📍 最新主线</button>
       <button class="btn" id="refresh" type="button">刷新</button>
     </div>
