@@ -528,5 +528,11 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 
 **未修（已知问题）**：
 
-1. P3 最后的大项：`values` 读时投影（`canvas_pull` 退役）与 `lib/index.js` 拆 routes/store/gates——风险最高，尚未开始。
-2. 真实会话迁移 `--apply` 未执行（等用户确认）。
+| values 读时投影 | 新增 `lib/projection.js` + `GET /canvas?values=project`：非 dirty 字段按 `source.dataset/path` 从 JSON 重算，dirty 字段保留画布值；**只读、不落盘**，默认读路径不变 |
+| 测试 | 新增 `smoke-values-projection`（11 项：重算/dirty/无 source/路由/不落盘） |
+
+**未修（已知问题）**：
+
+1. 投影还只是只读通道，默认读仍用存量 `values`；`canvas_pull` 未退役。
+2. `lib/index.js` 拆 routes/store/gates 未开始（风险最高）。
+3. 真实会话迁移 `--apply` 未执行（等用户确认）。
