@@ -150,12 +150,20 @@ console.log('# 3 canvas_context + fields(ctxId)')
   const wrong = await post('/canvas/node/other/fields', { changes: { hook: '盗用上下文' }, ctxId: out.ctxId })
   ok(wrong.status === 400, 'ctxId 属于别的节点 → 400', String(wrong.status))
 
+
   const good = await post('/canvas/node/cast/fields', { changes: { hook: '新钩子' }, ctxId: out.ctxId })
   const gb = await good.json()
   ok(good.status === 200 && gb.ok !== false, '带 ctxId 写字段成功', JSON.stringify(gb).slice(0, 200))
   const after = JSON.parse(readFileSync(join(ws, 'canvas', 'c1', 'project.json'), 'utf8')).nodes.find((n) => n.id === 'cast')
   eq(after.params.authoredWith?.ctxId, out.ctxId, 'authoredWith 记下 ctxId')
   ok(Array.isArray(after.params.authoredWith?.inputs) && after.params.authoredWith.inputs[0].ref === 'dataset:outline#episodes[0].hook', 'authoredWith 带输入指纹')
+
+  // 不带 ctxId 的人工编辑：authoredWith 保留（软提示还能比较），只标 promptEdited
+  const manual = await post('/canvas/node/cast/fields', { changes: { hook: '人工改' } })
+  ok(manual.status === 200, '人工编辑成功', String(manual.status))
+  const manualNode = JSON.parse(readFileSync(join(ws, 'canvas', 'c1', 'project.json'), 'utf8')).nodes.find((n) => n.id === 'cast')
+  ok(Boolean(manualNode.params?.authoredWith?.ctxId), 'authoredWith 不被清空', JSON.stringify(manualNode.params?.authoredWith))
+  eq(manualNode.params?.promptEdited, true, 'promptEdited 标记人工编辑')
 
   console.log('# 4 authoredWith 软失效：prompt-review（不阻塞）')
   {

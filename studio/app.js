@@ -3528,6 +3528,22 @@ import { markdownToHtml } from './markdown.js'
           a.textContent = '打开导出的 HTML'
           body.appendChild(a)
         }
+        const expBtn = document.createElement('button')
+        expBtn.className = 'btn report-export'
+        expBtn.type = 'button'
+        expBtn.textContent = embed?.file ? '重新导出 HTML' : '导出 HTML'
+        expBtn.onclick = async () => {
+          expBtn.disabled = true
+          try {
+            await api('/canvas/node/' + encodeURIComponent(node.id) + '/export-report', { method: 'POST' })
+            await load()
+            closeNodeDetail()
+          } catch (e) {
+            expBtn.disabled = false
+            alertBox('导出失败：' + (e.message || String(e)))
+          }
+        }
+        body.appendChild(expBtn)
       } else {
         const wrap = document.createElement('div')
         wrap.className = 'report-embed'

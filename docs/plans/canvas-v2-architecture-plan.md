@@ -520,7 +520,9 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 | deps 成环 | `applyNodeDeps` 加边前 DFS 检测，命中环 → 400 + 环路径；no-op 语义保留 |
 | matrix 对齐 | 画布渲染补齐 `tier`/`note` 列，与导出一致（preview 断言列数=4） |
 
-**未修（已知问题，按优先级）**：
+| 导出入口 | `lib/report-export.js` 抽出渲染+落盘；工具与 `POST /canvas/node/:id/export-report` 共用；报告详情加「导出/重新导出 HTML」按钮 |
+| 手工编辑软提示 | 无 ctxId 写字段不再清 `authoredWith`，改为标 `promptEdited`——prompt-review 仍可比较（硬失效仍由 build.inputs 兜底） |
+
+**未修（已知问题）**：
 
 1. `/canvas/node` 通用写路径仍未走 commit（P3 完整收敛未做完；其它 40+ 写路径已随 `saveProject` 参与 rev）。
-2. 无 ctxId 写字段仍会把 `authoredWith` 置 null（硬失效由 `build.inputs` 兜底，但软提示会消失）。
