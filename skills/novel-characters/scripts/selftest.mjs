@@ -937,7 +937,7 @@ ok(/blob\.type !== 'image\/png'/.test(sheetHtml), '非 PNG 先转码——Safari
   eq(first.fields.find((f) => f.key === 'persona.appearance').rows, 6, '画像 6 行');
   eq(first.fields.find((f) => f.key === 'image.prompt').rows, 8, '形象提示词 8 行');
   eq(first.fields.find((f) => f.key === 'image.sheet').rows, 8, '设定图提示词 8 行');
-  eq(first.fields.find((f) => f.key === 'sheet').type, 'media', '设定图是 media 字段');
+  eq(first.fields.find((f) => f.key === 'sheet').type, 'refMedia', '设定图是 refMedia 字段（卡片只存产物引用）');
   eq(first.fields.find((f) => f.key === 'oneLiner').type, 'text', '一句话是 text');
 
   // 性格关键词：只读列表，行模板固定（不展开成节点）

@@ -386,7 +386,11 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 | 图集反查 | 图集详情新增「视图引用」：扫全画布 `node:<gallery>#view:<view>`，逐个视图显示「N 个节点引用 / 未被引用」，换版本前能看见影响面 |
 | 测试 | `smoke-canvas-refmedia` 12 项；`smoke-report-art` 19 项；`smoke-migrate-canvas-v2` 23 项；`preview-canvas` 170 项（图集反查 3 项断言）；`npm run smoke` 全绿 |
 
-**P1.5 剩余**：`cast.sheet` 迁 `refMedia`（需要 `key:` 引用解析：plan 自动内嵌的 `images/<slug>-sheet.png` 要先落成产物节点）；真实会话需先重跑 art plan 再 `--apply` 迁移。
+| key: 引用 | `canvas_apply` 在节点建好后解析 refMedia 里的 `key:<planKey>` → 真实节点 id，并补 owner/mediaRecords；解析不到 → warning 且保留原值 |
+| cast 迁移 | `novel-characters` 的 `sheet` 改 `refMedia`；自动内嵌 `images/<slug>-sheet.png` 时 plan 生成独立产物节点、卡片写 `key:cast:sheet:<i>`；卡片 `mediaCover` 跟随 refMedia 解析到产物媒体 |
+| 测试 | 新增 `smoke-refmedia-key`（12 项：解析/未解析 warning/cast plan 产物节点）；`smoke-canvas-projections` 37、`preview-canvas` 170；characters 自测 429；`npm run smoke` 全绿 |
+
+**P1.5 剩余**：真实会话需要「先重跑各 skill 的 plan（把字段类型换成 refMedia）→ 再 `--apply` 迁移」；这步写用户数据，等你确认后执行（会先备份 project.json）。
 
 ### P2 · 2026-12-03（第一块：报告数据化）
 

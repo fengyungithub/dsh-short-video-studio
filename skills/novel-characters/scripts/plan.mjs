@@ -62,7 +62,7 @@ export function characterFields() {
     { key: 'voice.prompt', label: '音色提示词（英文）', type: 'markdown', path: 'voice.prompt', editable: true, rows: 4 },
     { key: 'image.prompt', label: '单张形象提示词（英文）', type: 'markdown', path: 'image.prompt', editable: true, rows: 8 },
     { key: 'image.sheet', label: '设定图提示词（英文，16:9）', type: 'markdown', path: 'image.sheet', editable: true, rows: 8 },
-    { key: 'sheet', label: '设定图', type: 'media', editable: false, path: null },
+    { key: 'sheet', label: '设定图', type: 'refMedia', editable: false, path: null },
     {
       key: 'persona.personality',
       label: '性格关键词（只读）',
@@ -127,7 +127,7 @@ function fieldsFor(character) {
   const c = character && typeof character === 'object' ? character : {};
   return characterFields().filter((f) => {
     if (f.type === 'derived') return hasPath(c, 'importance');
-    if (f.type === 'media' || f.type === 'mediaList') return true;
+    if (f.type === 'media' || f.type === 'mediaList' || f.type === 'refMedia') return true;
     if (!hasPath(c, f.path)) return false;
     if (f.type === 'list') return Array.isArray(readPath(c, f.path));
     return true;
@@ -176,8 +176,18 @@ export function buildPlan(cast, opts = {}) {
     // 设定图内嵌：同目录 images/<slug>-sheet.png 存在就把路径写进 media 字段（提示词与图同卡）
     const sheetAbs = resolve(dirname(resolve(dsPath)), 'images', slug(name) + '-sheet.png');
     if (existsSync(sheetAbs)) {
-      values.sheet = relToCwd(sheetAbs);
-      sheetImages.set(i, values.sheet);
+      const sheetKey = `cast:sheet:${i}`;
+      // 设定图是独立产物：卡片只存引用（`key:` 由 canvas_apply 在节点创建后解析成真实 id）。
+      nodes.push({
+        key: sheetKey,
+        kind: 'image',
+        title: `${name} 设定图`,
+        group: GROUP_CARD,
+        path: relToCwd(sheetAbs),
+        meta: { character: name, role: 'character-sheet' },
+      });
+      values.sheet = `key:${sheetKey}`;
+      sheetImages.set(i, relToCwd(sheetAbs));
     }
     const derived = {};
     if (fields.some((f) => f.key === 'importance')) derived.importance = str(c.importance);
@@ -327,7 +337,7 @@ export function validatePlan(plan) {
       if (!n.values || typeof n.values !== 'object' || Array.isArray(n.values)) {
         errors.push(`${at}（${key}）缺 values 对象`);
       } else {
-        const mediaKeys = new Set((n.fields || []).filter((f) => f.type === 'media' || f.type === 'mediaList').map((f) => f.key));
+        const mediaKeys = new Set((n.fields || []).filter((f) => f.type === 'media' || f.type === 'mediaList' || f.type === 'refMedia').map((f) => f.key));
         const allowed = new Set([...editableKeys, ...mediaKeys]);
         const unexpected = Object.keys(n.values).filter((k) => !allowed.has(k));
         const missing = [...editableKeys].filter((k) => !(k in n.values));
@@ -341,6 +351,8 @@ export function validatePlan(plan) {
         }
       }
       if (!str(n.meta?.character).trim()) errors.push(`${at}（${key}）meta.character 缺失`);
+    } else if (n.kind === 'image') {
+      if (!str(n.path).trim()) errors.push(`${at}（${key}）image 节点缺 path`);
     } else if (n.kind === 'page') {
       pages += 1;
       const hasFile = !!str(n.page?.file).trim();
@@ -350,7 +362,7 @@ export function validatePlan(plan) {
         errors.push(`${at}（${key}）page 需要 page.file / page.globs / page.report`);
       }
     } else {
-      errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 entity / page）`);
+      errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 entity / image / page）`);
     }
   }
   if (!forms) errors.push('没有任何 record 节点（角色设定）');
@@ -378,7 +390,7 @@ export function validatePlanAgainst(cast, plan) {
     const fields = Array.isArray(n.fields) ? n.fields : [];
     for (const f of fields) {
       if (f.type === 'derived') continue;
-      if (f.type === 'media' || f.type === 'mediaList') continue;
+      if (f.type === 'media' || f.type === 'mediaList' || f.type === 'refMedia') continue;
       if (!hasPath(c, f.path)) {
         errors.push(`${n.key} 字段 ${f.key} 的 path「${f.path}」在数据里取不到（canvas_apply 会失败）`);
       }
@@ -392,7 +404,7 @@ export function validatePlanAgainst(cast, plan) {
     if (str(n.meta?.character) !== displayNameOf(c, Number(m[1]))) errors.push(`${n.key} meta.character 与角色名不一致`);
     for (const f of fields) {
       if (f.editable !== true) continue;
-      if (f.type === 'media' || f.type === 'mediaList') continue;
+      if (f.type === 'media' || f.type === 'mediaList' || f.type === 'refMedia') continue;
       if (n.values?.[f.key] !== str(readPath(c, f.path))) errors.push(`${n.key} values.${f.key} 与数据不一致`);
     }
     const impField = fields.find((f) => f.key === 'importance');

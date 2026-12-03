@@ -3037,7 +3037,16 @@ import { markdownToHtml } from './markdown.js'
     thumb.className = 'thumb'
     let cardSubtitle = ''
     const cardCfg = nodeCardOf(node)
-    const rawCover = cardCfg && cardCfg.type === 'mediaCover' ? fieldRawValue(node, cardCfg.field) : undefined
+    let rawCover = cardCfg && cardCfg.type === 'mediaCover' ? fieldRawValue(node, cardCfg.field) : undefined
+    // refMedia：封面字段存的是产物节点 id —— 缩略图要跟随到产物节点自己的媒体。
+    if (cardCfg?.type === 'mediaCover' && typeof rawCover === 'string' && rawCover.trim()) {
+      const coverField = (node.params?.fields || []).find((f) => f.key === cardCfg.field)
+      if (coverField && String(coverField.type) === 'refMedia') {
+        const target = (currentProject?.nodes || []).find((n) => n.id === rawCover.trim())
+          || (currentProject?.nodes || []).find((n) => n.media && n.media === rawCover.trim())
+        rawCover = target?.media ? { file: target.media } : undefined
+      }
+    }
     const coverItems = Array.isArray(rawCover)
       ? rawCover
       : (rawCover === undefined || rawCover === null || rawCover === ''
