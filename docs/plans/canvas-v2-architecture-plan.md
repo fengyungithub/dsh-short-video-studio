@@ -523,6 +523,10 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 | 导出入口 | `lib/report-export.js` 抽出渲染+落盘；工具与 `POST /canvas/node/:id/export-report` 共用；报告详情加「导出/重新导出 HTML」按钮 |
 | 手工编辑软提示 | 无 ctxId 写字段不再清 `authoredWith`，改为标 `promptEdited`——prompt-review 仍可比较（硬失效仍由 build.inputs 兜底） |
 
+| 简单 patch 收敛 | `/canvas/node` 只改 `title/group/status/media` 的请求转 `commit(op='patch')`（同锁、同 rev）；带 `params/content/data` 的复杂写入保留老逻辑（含数据集回写）。老响应形状 `{node,wroteBack,rev}` 保留 |
+| 测试 | `smoke-canvas-commit` 扩到 48 项（老 expectedRev 失效、复杂写入仍走老逻辑） |
+
 **未修（已知问题）**：
 
-1. `/canvas/node` 通用写路径仍未走 commit（P3 完整收敛未做完；其它 40+ 写路径已随 `saveProject` 参与 rev）。
+1. P3 最后的大项：`values` 读时投影（`canvas_pull` 退役）与 `lib/index.js` 拆 routes/store/gates——风险最高，尚未开始。
+2. 真实会话迁移 `--apply` 未执行（等用户确认）。

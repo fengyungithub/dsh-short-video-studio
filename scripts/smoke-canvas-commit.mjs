@@ -210,6 +210,18 @@ console.log('# 11 deps 成环被拒')
   eq(readProject().nodes.find((n) => n.id === 'a').params?.dependsOn ?? [], [], '被拒后未写入')
 }
 
+console.log('# 12 /canvas/node 简单 patch 走 commit（老响应形状保留）')
+{
+  const r = await post('/canvas/node', { id: 'b', title: '走 commit 的标题' })
+  const body = await r.json()
+  ok(r.status === 200 && body.node?.title === '走 commit 的标题', '200 且 node 形状保留', JSON.stringify(body).slice(0, 160))
+  eq(body.rev, 9, 'rev = 9（走 commit 落盘 +1）')
+  const stale = await post('/canvas/commit', { op: 'patch', nodeId: 'b', changes: { title: 'x' }, expectedRev: 8 })
+  ok(stale.status === 409, '老 expectedRev 失效 → 409（证明 rev 已 bump）', String(stale.status))
+  const complex = await post('/canvas/node', { id: 'b', params: { prompt: 'params 路径' } })
+  ok(complex.status === 200, '带 params 的复杂写入仍走老逻辑', String(complex.status))
+}
+
 } finally {
   await new Promise((r) => server.close(r))
 }
