@@ -603,3 +603,13 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 - 角色卡 `sheet` 仍为空——cast.json 没有 `images/<slug>-sheet.png`，不是迁移遗漏
 
 **未对真实会话执行 plan 重跑**：这会改字段类型/新建/认领产物节点，属于用户数据变更，等确认。
+
+### 真实会话 refMedia 补迁移 · 2026-12-04（用户确认「继续」）
+
+- 备份：`project.json.bak-refmedia-20261204-075345`（537,047 字节）
+- 重跑 art / cast 的 `plan` 并 apply：art 7 个节点、cast 5 个节点更新（字段类型换 `refMedia`；节点总数仍 79）
+- `migrate --apply`：`refMedia 转换 4 个字段`（S01/S02/S03/P01 旧路径 → 产物节点 id），0 不可解析；第二次 0（幂等）
+- 审计不变：边 39（declared 23 + build 8 + ref 8）、全 ready、unknown 0
+- 投影对账：241 字段 0 差异
+- 仍为空的 6 张 refMedia 卡（4 角色 sheet + S04/P02）是因为没有对应图片文件，不是迁移遗漏
+- 视觉抽查建议：画布打开这 4 个场景/道具卡，确认缩略图跟随产物节点
