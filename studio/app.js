@@ -3178,6 +3178,69 @@ import { markdownToHtml } from './markdown.js'
     if (actions) host.appendChild(actions)
   }
 
+  /** 详情页的类型分发（P2）：report / segment / gallery / media / text / entity。 */
+  function detailKindOf(node) {
+    const embed = node.params?.page || node.params?.report
+    if (Array.isArray(embed?.report?.blocks) && embed.report.blocks.length) return 'report'
+    if (node.params?.layout === 'segment' || Array.isArray(node.params?.data?.cuts) || Array.isArray(node.params?.values?.cuts)) return 'segment'
+    if (Array.isArray(node.params?.values?.views) && node.params.values.views.length) return 'gallery'
+    if (node.kind === 'image' || node.kind === 'video' || node.kind === 'audio') return 'media'
+    if (node.kind === 'text' || node.kind === 'table') return 'text'
+    return 'entity'
+  }
+
+  /** 类型概览条：打开详情先看到「这是什么、多少、有没有问题」，再决定看不看正文。 */
+  function appendDetailOverview(host, node) {
+    const kind = detailKindOf(node)
+    const chips = []
+    if (kind === 'report') {
+      const embed = node.params?.page || node.params?.report || {}
+      const blocks = Array.isArray(embed.report?.blocks) ? embed.report.blocks : []
+      const gates = blocks.find((b) => b.type === 'gates')
+      chips.push(`${blocks.length} 区块`)
+      if (gates) {
+        const failed = (gates.items || []).filter((g) => !g.ok).length
+        chips.push(`${(gates.items || []).length} 个门${failed ? ` · ${failed} 未过` : ''}`)
+      }
+      chips.push(embed.file ? '有导出 HTML' : '无导出 HTML')
+    } else if (kind === 'segment') {
+      const cuts = Array.isArray(node.params?.data?.cuts) ? node.params.data.cuts : (Array.isArray(node.params?.values?.cuts) ? node.params.values.cuts : [])
+      const dur = node.params?.derived?.duration ?? cuts.reduce((n, c) => n + (Number(c?.seconds) || 0), 0)
+      const durText = typeof dur === 'string' ? dur : `${dur}s`
+      chips.push(`${cuts.length} 切`, durText)
+      if (node.params?.data?.id) chips.push(String(node.params.data.id))
+    } else if (kind === 'gallery') {
+      const views = node.params.values.views
+      const confirmed = views.filter((v) => v?.confirmed).length
+      const idx = viewRefIndex()
+      let refs = 0
+      for (const v of views) refs += (idx.get(node.id + '\u0000' + String(v?.view || ''))?.size || 0)
+      chips.push(`${views.length} 视图`, `${confirmed} 已确认`, `${refs} 处引用`)
+    } else if (kind === 'media') {
+      const versions = Array.isArray(node.params?.versions) ? node.params.versions : []
+      if (versions.length) chips.push(`${versions.length} 版本`)
+      const inputs = Array.isArray(node.params?.build?.inputs) ? node.params.build.inputs : []
+      if (inputs.length) chips.push(`${inputs.length} 个输入`)
+      if (node.params?.promptSource === 'needs') chips.push('提示词由 needs 解析')
+      if (node.params?.recipeDirty) chips.push('配方已改')
+    } else if (kind === 'text') {
+      chips.push(`${String(node.content || '').length} 字`)
+    } else {
+      const fields = Array.isArray(node.params?.fields) ? node.params.fields : []
+      if (fields.length) chips.push(`${fields.length} 字段`)
+    }
+    if (!chips.length) return
+    const box = document.createElement('div')
+    box.className = 'detail-overview'
+    for (const text of chips) {
+      const s = document.createElement('span')
+      s.className = 'detail-overview-chip'
+      s.textContent = text
+      box.appendChild(s)
+    }
+    host.appendChild(box)
+  }
+
   function openNodeDetail(node, promptIndex) {
     const prompt = promptForNode(node, promptIndex)
     const dlg = openDialog(node.title || '(无标题)')
@@ -3192,6 +3255,7 @@ import { markdownToHtml } from './markdown.js'
 
     const scroll = document.createElement('div')
     scroll.className = 'detail-scroll'
+    appendDetailOverview(scroll, node)
     const card = nodeCard(node)
     scroll.appendChild(card)
     if (prompt) {

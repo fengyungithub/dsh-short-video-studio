@@ -416,7 +416,10 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 | 词表结论 | 六个 skill 全部只用 metrics/table/gates/doc，**整个过程没有新增 block 类型** |
 | 测试 | 新增 `smoke-report-characters/staging/storyboard`（各 25 项）；相关 skill 自测 429/205/409 项；`npm run smoke` 全绿 |
 
-**P2 剩余**：详情页 14 种按类型分发；`page` 节点全面降级为导出物。
+| 详情分发 | `openNodeDetail` 增加类型分发（report / segment / gallery / media / text / entity）与**概览条**：报告显示区块数/门/导出、分镜段显示切数/时长/段号、图集显示视图数/已确认/被引用数、媒体显示版本/输入/提示词来源 |
+| 测试 | `preview-canvas` 173 项（报告/分镜段/图集各一条概览断言） |
+
+**P2 剩余**：把详情正文按类型拆成独立函数（当前是分发 + 概览，正文仍共用卡片）；`page` 节点全面降级为导出物。
 
 ### P2.5 · 2026-12-03（上下文装配第一块：作者路径）
 

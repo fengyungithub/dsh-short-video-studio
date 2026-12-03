@@ -837,10 +837,12 @@ try {
       num: (r.querySelector('.view-ref-num') || {}).textContent || '',
       none: r.classList.contains('none'),
     })))
+    const galleryOverview = await p.evaluate(() => [...document.querySelectorAll('.detail-dialog .detail-overview-chip')].map((x) => x.textContent))
     await closeDetail(p)
     ok('图集详情列出每个视图的引用数', viewRefs.length === 2, JSON.stringify(viewRefs))
     ok('被引用的视图显示 1 个节点', viewRefs.some((v) => v.name === 'front-full' && v.num.includes('1 个节点')), JSON.stringify(viewRefs))
     ok('没人用的视图显示「未被引用」', viewRefs.some((v) => v.name === 'face-front' && v.none), JSON.stringify(viewRefs))
+    ok('图集概览显示视图数/引用数', galleryOverview.some((x) => x.includes('2 视图')) && galleryOverview.some((x) => x.includes('1 处引用')), JSON.stringify(galleryOverview))
 
     // P2：报告节点 —— 画布消费 report.blocks（不是 iframe）
     await openDetail(p, 'n-report')
@@ -858,6 +860,7 @@ try {
         badGates: byType('.report-gate .bad'),
         docParas: byType('.report-doc p'),
         iframe: byType('.report-embed iframe'),
+        overview: [...(card ? card.closest('.detail-scroll') : document).querySelectorAll('.detail-overview-chip')].map((x) => x.textContent),
       }
     })
     await closeDetail(p)
@@ -867,6 +870,7 @@ try {
     ok('报告时间轴画出 2 个 mark', reportInfo.timelineMarks === 2, `实际 ${reportInfo.timelineMarks}`)
     ok('报告门渲染 2 条（含 1 条失败）', reportInfo.gates === 2 && reportInfo.badGates === 1, JSON.stringify(reportInfo))
     ok('报告正文段落来自数据', reportInfo.docParas === 1, JSON.stringify(reportInfo))
+    ok('报告概览条显示区块/门/导出', reportInfo.overview.some((x) => x.includes('5 区块')) && reportInfo.overview.some((x) => x.includes('2 个门') && x.includes('1 未过')), JSON.stringify(reportInfo.overview))
 
     // 记录卡（kind=record，form 是编辑态）：默认预览；点编辑才出控件；保存批量提交
     const fieldPosts = []
@@ -889,11 +893,13 @@ try {
         preview: (card.querySelector('.form-preview-markdown') || {}).textContent || '',
         refMedia: card.querySelectorAll('.field-refmedia').length,
         refMediaText: (card.querySelector('.field-refmedia') || {}).textContent || '',
+        overview: [...document.querySelectorAll('.detail-dialog .detail-overview-chip')].map((x) => x.textContent),
       }
     })
     ok('记录卡默认是预览态（没有输入框）', !formInfo.missing && formInfo.textareas === 0, JSON.stringify(formInfo))
     ok('记录卡预览有「编辑」按钮', formInfo.buttons.includes('编辑'), JSON.stringify(formInfo.buttons))
     ok('refMedia 字段渲染成产物引用', formInfo.refMedia === 1 && formInfo.refMediaText.includes('S01 检查帧'), JSON.stringify(formInfo).slice(0, 300))
+    ok('分镜段概览显示切数与时长', formInfo.overview.some((x) => x.includes('2 切')) && formInfo.overview.some((x) => x === '15s'), JSON.stringify(formInfo.overview))
     ok('记录卡模式栏在弹窗底部悬浮区', formInfo.modeInFooter && !formInfo.modeInNode, JSON.stringify({ footer: formInfo.modeInFooter, node: formInfo.modeInNode }))
     ok('详情底部没有「关闭」按钮，靠右上角 X / Esc', await p.evaluate(() => {
       const btns = [...document.querySelectorAll('.detail-dialog .dialog-actions button')].map((b) => b.textContent.trim())
@@ -975,6 +981,7 @@ try {
         preview: (card.querySelector('.form-preview-markdown') || {}).textContent || '',
         refMedia: card.querySelectorAll('.field-refmedia').length,
         refMediaText: (card.querySelector('.field-refmedia') || {}).textContent || '',
+        overview: [...document.querySelectorAll('.detail-dialog .detail-overview-chip')].map((x) => x.textContent),
       }
     })
     await closeDetail(p)
