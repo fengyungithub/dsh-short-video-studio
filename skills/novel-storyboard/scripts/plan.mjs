@@ -10,14 +10,14 @@
 //   - 每个「段」（一次视频生成）一个 record 节点，layout=segment，key 用数组下标；
 //   - 段内的切（cuts）**不拆节点**——它是段的只读列表字段；
 //   - 字段只声明该段数据里**真实存在**的路径（`music` 可选：没有配乐就不出这一栏）；
-//   - 报告一个 page 节点（找不到 HTML 时保留 globs，由 canvas_apply 自己解析）。
+//   - 报告一个 page 节点（带 report 数据 blocks；找不到 HTML 时保留 globs，由 canvas_apply 自己解析）。
 //
 // 零依赖（Node 18+，只用标准库）。派生逻辑复用同目录 novel-storyboard.mjs。
 
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { segSeconds } from './novel-storyboard.mjs';
+import { buildReport, segSeconds } from './novel-storyboard.mjs';
 
 /* ------------------------------------------------------------------ */
 /* 常量（与 skills/novel-storyboard/canvas.json 的声明一一对应）        */
@@ -177,9 +177,13 @@ export function buildPlan(board, opts = {}) {
   //   · Step 2（还没 render）：只给 globs + optional —— 报告不存在时 canvas_apply 记一条
   //     warning 并跳过该节点，**其余段卡照常投影**（否则整次 apply 会被一份还没生成的报告搞失败）；
   //   · Step 4（render 完）：给 --html 写 page.file，**不设 optional** —— 文件缺失就是硬错误。
+  //
+  // P2：报告节点同时带**数据**（report.blocks）与可选的导出 HTML。
+  // 画布优先渲染 blocks；HTML 只是导出物（旧调用方仍可传 --html）。
+  const report = buildReport(board);
   const page = htmlPath
-    ? { file: relToCwd(htmlPath), height: PAGE_HEIGHT }
-    : { globs: [...PAGE_GLOBS], height: PAGE_HEIGHT, optional: true };
+    ? { file: relToCwd(htmlPath), report, height: PAGE_HEIGHT }
+    : { globs: [...PAGE_GLOBS], report, height: PAGE_HEIGHT, optional: true };
   nodes.push({
     key: 'storyboard:page',
     kind: 'page',
@@ -271,7 +275,8 @@ export function validatePlan(plan) {
       pages += 1;
       const hasFile = !!str(n.page?.file).trim();
       const hasGlobs = Array.isArray(n.page?.globs) && n.page.globs.some((g) => str(g).trim());
-      if (!hasFile && !hasGlobs) errors.push(`${at}（${key}）page 需要 page.file 或 page.globs`);
+      const hasReport = Array.isArray(n.page?.report?.blocks) && n.page.report.blocks.length > 0;
+      if (!hasFile && !hasGlobs && !hasReport) errors.push(`${at}（${key}）page 需要 page.file / page.globs / page.report`);
     } else {
       errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 entity / page）`);
     }

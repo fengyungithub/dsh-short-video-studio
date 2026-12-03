@@ -1477,6 +1477,136 @@ const PORTRAIT_FRAME_CSS = `
 .frame,.subf{aspect-ratio:9/16}
 img.frame{width:min(100%,300px);margin:0 auto}`;
 
+/* ------------------------------------------------------------------ */
+/* render — report（P2：报告 = 可校验的 block 数据 + 两个渲染器）        */
+/* ------------------------------------------------------------------ */
+/*
+ * 一份数据两个渲染器：画布渲染器与导出渲染器（lib/report-render.js）消费同一份
+ * blocks；renderHtml 暂时保留给旧调用方。报告里的每个数字都来自 computeStats /
+ * gateReport 或数据本身的真实字段——这里不引入新口径，免得报告与门各说各话。
+ */
+
+/** 切点表的行数上限：全片切点动辄上百，报告里只列开头这批。 */
+const CUT_TABLE_CAP = 40;
+
+const sizeZh = (size) => SHOT_SIZES[size]?.zh ?? String(size ?? '');
+
+/**
+ * 产出 report 数据（P2）：与 renderHtml 同源、但不拼 HTML。
+ * @param {object} board storyboard.json 解析后的对象
+ * @param {object} ctx 与 gateReport 同一套上下文（script / outline / cast / staging / recipes …）
+ */
+export function buildReport(board, ctx = {}) {
+  const stats = computeStats(board, ctx.script);
+  const gates = gateReport(board, ctx);
+  const totals = stats.totals;
+  const params = stats.params;
+  const eps = Array.isArray(board?.episodes) ? board.episodes : [];
+
+  // 段表与切点表一次遍历：两边的行都直接取数据字段，不在这里派生新东西
+  const segRows = [];
+  const cutRows = [];
+  let frameCount = 0;
+  for (const ep of eps) {
+    const epLabel = `E${String(ep?.ep).padStart(2, '0')}`;
+    for (const seg of ep?.segments ?? []) {
+      const cuts = Array.isArray(seg?.cuts) ? seg.cuts : [];
+      const first = cuts[0] ?? {};
+      segRows.push({
+        id: seg?.id ?? '',
+        ep: epLabel,
+        seconds: segSeconds(seg),
+        cuts: cuts.length,
+        firstSize: sizeZh(first.size),
+        // 关键词取首切的人物／道具 id：数据里真实存在的字段，没有就留空，不编
+        keywords: [...(first.characters ?? []), ...(first.props ?? [])].join('、'),
+      });
+      const starts = cutStarts(cuts);
+      cuts.forEach((cut, ci) => {
+        if (String(cut?.frame ?? '').trim()) frameCount += 1;
+        cutRows.push({
+          id: `${seg?.id ?? '?'}#${ci + 1}`,
+          ep: epLabel,
+          start: starts[ci],
+          seconds: cut?.seconds ?? 0,
+          size: sizeZh(cut?.size),
+          camera: String(cut?.camera ?? ''),
+          characters: (cut?.characters ?? []).join('、'),
+        });
+      });
+    }
+  }
+  const frameMissing = totals.cuts - frameCount;
+
+  const blocks = [
+    {
+      type: 'metrics',
+      title: '关键指标',
+      items: [
+        { label: '集数', value: eps.length, unit: '集', note: `画幅 ${boardAspect(board)}`, accent: true },
+        { label: '段数', value: totals.segments, unit: '段', note: `每段 ≤ ${params.maxSegmentSeconds} 秒（一次生成）` },
+        { label: '切数', value: totals.cuts, unit: '切', note: `平均每切 ${totals.avgCutSeconds} 秒` },
+        { label: '总时长', value: totals.seconds, unit: '秒', note: totals.targetSeconds ? `剧本目标 ${totals.targetSeconds} 秒` : '未给 script，无目标时长' },
+        { label: '平均段长', value: totals.segments ? r1(totals.seconds / totals.segments) : 0, unit: '秒', note: `${totals.segments} 段总时长均分` },
+        { label: '平均切长', value: totals.avgCutSeconds, unit: '秒', note: `每切 ${params.minCutSeconds}–${params.maxCutSeconds} 秒` },
+        { label: '分镜图', value: frameCount, unit: '张', note: frameMissing ? `缺 ${frameMissing} 条的 frame 提示词` : '每切一张关键帧，提示词齐全' },
+        { label: '生成批次', value: stats.batches.length, unit: '批', note: '同场景同光照合并成一批' },
+        {
+          label: '有台词段',
+          value: totals.withLines,
+          unit: '段',
+          note: ctx.script ? `本批共 ${stats.dialogue.length} 句台词` : '未给 script，只能按分镜结构统计',
+        },
+      ],
+    },
+    {
+      type: 'table',
+      title: '分镜段表',
+      columns: [
+        { key: 'id', label: '段号' }, { key: 'ep', label: '集' }, { key: 'seconds', label: '时长(s)' },
+        { key: 'cuts', label: '切数' }, { key: 'firstSize', label: '首切景别' }, { key: 'keywords', label: '关键词' },
+      ],
+      rows: segRows,
+    },
+    {
+      type: 'table',
+      title: '切点表',
+      columns: [
+        { key: 'id', label: '段号#切' }, { key: 'ep', label: '集' }, { key: 'start', label: '起始(s)' },
+        { key: 'seconds', label: '时长(s)' }, { key: 'size', label: '景别' }, { key: 'camera', label: '运镜' },
+        { key: 'characters', label: '人物' },
+      ],
+      rows: cutRows.slice(0, CUT_TABLE_CAP),
+    },
+    {
+      type: 'gates',
+      title: '质量门',
+      items: gates.map((g) => ({ id: g.id, label: g.label, ok: Boolean(g.ok), detail: g.detail || '' })),
+    },
+  ];
+  if (cutRows.length > CUT_TABLE_CAP) {
+    blocks.push({
+      type: 'doc',
+      title: '切点表说明',
+      paragraphs: [`切点表只列了前 ${CUT_TABLE_CAP} 切（全片共 ${cutRows.length} 切），完整清单以 storyboard.json 为准。`],
+    });
+  }
+
+  return {
+    version: 1,
+    title: `${board?.source || '分镜'} · 分镜`,
+    blocks,
+    source: {
+      kind: 'storyboard',
+      episodes: eps.length,
+      segments: totals.segments,
+      cuts: totals.cuts,
+      seconds: totals.seconds,
+      aspectRatio: boardAspect(board),
+    },
+  };
+}
+
 export function renderHtml(board, ctx = {}) {
   const lang = ctx.lang ?? board?.lang ?? 'zh';
   const t = tOf(lang);
@@ -2016,6 +2146,9 @@ const USAGE = `novel-storyboard.mjs — novel-storyboard skill 的确定性工�
          [--lang zh|en]                       报告界面语言（默认 zh；未指定时读取 JSON 顶层 lang 字段）
          [--shots <卡片目录>]                  报告的「配方」列显示卡名并标注建议景别／运镜的偏离
          [--constraints <file>]               Seedance 全局约束，一行一条（程序补上无字幕、多人禁双胞胎）
+  report <sb.json> [--out blocks.json]        产出 report 数据（blocks，不拼 HTML）：画布与导出
+         [--script] [--outline] [--cast]      两个渲染器消费同一份；--out 落盘，不给就打到 stdout
+         [--staging] [--shots <卡片目录>]     上下文与 validate/render 一致（门与指标都读它）
   export <sb.json> --script <script.json>     导出投产包，每段一个文件夹
          [--protocol h3|seedance]             h3（默认）：<段号>/prompt.md + f1..fN.png，根部 manifest.json
                                               seedance：<段号>/seedance.md + 附件，根部 seedance-manifest.json
@@ -2170,6 +2303,19 @@ function main(argv) {
       return existsSync(abs) ? relative(process.cwd(), abs).split(sep).join('/') : null;
     };
     process.stdout.write((rest.includes('--html') ? renderHtml(board, ctx) : renderMarkdown(board, ctx)) + '\n');
+    return;
+  }
+
+  if (cmd === 'report') {
+    const [path] = rest;
+    if (!path) throw new Error('用法：report <storyboard.json> [--out blocks.json] [--script <script.json>]');
+    const report = buildReport(readJson(path), loadCtx(rest));
+    const out = flag(rest, '--out');
+    const text = JSON.stringify(report, null, 2) + '\n';
+    if (out) {
+      writeFileSync(resolve(out), text, 'utf8');
+      console.log(`✓ ${resolve(out)}（${report.blocks.length} 个区块）`);
+    } else process.stdout.write(text);
     return;
   }
 

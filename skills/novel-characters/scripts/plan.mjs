@@ -10,14 +10,15 @@
 //   - 每个角色一个 record 节点，key 用数组下标 `cast:characters[i]`；
 //   - 字段只声明**该角色数据里真实存在**的路径（取不到路径 canvas_apply 会直接失败）；
 //   - 角色图不是这里产的（那是 character-refs / 生成工具的活），所以本 plan **不产媒体节点**；
-//   - 报告一个 page 节点（找不到 HTML 时保留 globs，由 canvas_apply 自己解析）。
+//   - 报告一个 page 节点（找不到 HTML 时保留 globs，由 canvas_apply 自己解析）；
+//     P2 起 page 同时带 report 数据（blocks），HTML 只是导出物。
 //
 // 零依赖（Node 18+，只用标准库）。文件名 slug 复用同目录 novel-characters.mjs。
 
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { slug } from './novel-characters.mjs';
+import { buildReport, slug } from './novel-characters.mjs';
 
 /* ------------------------------------------------------------------ */
 /* 常量（与 skills/novel-characters/canvas.json 的声明一一对应）        */
@@ -162,6 +163,8 @@ export function buildPlan(cast, opts = {}) {
   if (!dsPath) throw new Error('缺 dataset.path（cast.json 的路径）');
 
   const nodes = [];
+  /** characters[i] 的设定图（相对 cwd）——报告里的「有设定图」要和卡上的图对得上。 */
+  const sheetImages = new Map();
   for (const [i, c] of cast.characters.entries()) {
     if (!c || typeof c !== 'object' || Array.isArray(c)) {
       throw new Error(`characters[${i}] 不是对象（角色设定缺失，先修 cast.json 再投影）`);
@@ -172,7 +175,10 @@ export function buildPlan(cast, opts = {}) {
     for (const f of fields) if (f.editable) values[f.key] = str(readPath(c, f.path));
     // 设定图内嵌：同目录 images/<slug>-sheet.png 存在就把路径写进 media 字段（提示词与图同卡）
     const sheetAbs = resolve(dirname(resolve(dsPath)), 'images', slug(name) + '-sheet.png');
-    if (existsSync(sheetAbs)) values.sheet = relToCwd(sheetAbs);
+    if (existsSync(sheetAbs)) {
+      values.sheet = relToCwd(sheetAbs);
+      sheetImages.set(i, values.sheet);
+    }
     const derived = {};
     if (fields.some((f) => f.key === 'importance')) derived.importance = str(c.importance);
     const charId = str(c?.id).trim();
@@ -220,9 +226,21 @@ export function buildPlan(cast, opts = {}) {
   //   · Step 6（还没 render）：只给 globs + optional —— 报告不存在时 canvas_apply 记一条
   //     warning 并跳过该节点，**角色设定照常投影**（否则整次 apply 会被一份还没生成的报告搞失败）；
   //   · Step 8（render 完）：给 --html 写 page.file，**不设 optional** —— 文件缺失就是硬错误。
-  const page = htmlPath
-    ? { file: relToCwd(htmlPath), height: PAGE_HEIGHT }
-    : { globs: [...PAGE_GLOBS], height: PAGE_HEIGHT, optional: true };
+  // P2：报告节点带数据（report.blocks）；HTML 只是导出物。
+  const report = buildReport(
+    cast.characters.map((c, i) => (sheetImages.has(i) ? { ...c, sheetImage: sheetImages.get(i) } : c)),
+    cast.source,
+    cast.summary,
+    cast.lang,
+    cast.ui,
+  );
+  const page = {
+    ...(htmlPath
+      ? { file: relToCwd(htmlPath) }
+      : { globs: [...PAGE_GLOBS], optional: true }),
+    report,
+    height: PAGE_HEIGHT,
+  };
   nodes.push({
     key: 'cast:page',
     kind: 'page',
@@ -326,7 +344,10 @@ export function validatePlan(plan) {
       pages += 1;
       const hasFile = !!str(n.page?.file).trim();
       const hasGlobs = Array.isArray(n.page?.globs) && n.page.globs.some((g) => str(g).trim());
-      if (!hasFile && !hasGlobs) errors.push(`${at}（${key}）page 需要 page.file 或 page.globs`);
+      const hasReport = Array.isArray(n.page?.report?.blocks) && n.page.report.blocks.length > 0;
+      if (!hasFile && !hasGlobs && !hasReport) {
+        errors.push(`${at}（${key}）page 需要 page.file / page.globs / page.report`);
+      }
     } else {
       errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 entity / page）`);
     }
@@ -396,6 +417,8 @@ const USAGE = `用法：
   --html              报告 HTML 的相对路径；给了就写 page.file（文件缺失＝硬错误）。
                       不给则 page.globs + optional（*cast*-report.html /
                       reports/cast.html）——Step 6 报告还没生成，apply 会跳过该节点
+
+  报告页同时带 report 数据（buildReport 产出的 blocks），HTML 只是导出物。
 `;
 
 function parseArgs(argv) {

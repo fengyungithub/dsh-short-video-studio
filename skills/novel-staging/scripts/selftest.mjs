@@ -13,6 +13,7 @@ import {
   ITEM_RANGE,
   MIN_APART,
   blockingLines,
+  buildReport,
   defaultFacing,
   firstBeatOfScene,
   gateReport,
@@ -35,6 +36,7 @@ import {
   buildPlan,
   deepEqual,
   sceneNumbers,
+  PAGE_KEY,
   stagingTitle,
   validatePlan,
   validatePlanAgainst,
@@ -373,6 +375,59 @@ const ROUND = { name: '红木圆桌', alt: 'round table', plan: [0.3, 0.3, 0.7, 
   eq(slug('  '), 'scene', '空名字有兜底');
 }
 
+/* ---------------- report 数据（P2） ---------------- */
+{
+  const report = buildReport(FIXTURE);
+  const scenes = FIXTURE.scenes;
+  const locations = FIXTURE.locations;
+  const metrics = report.blocks.find((b) => b.type === 'metrics');
+  const table = report.blocks.find((b) => b.type === 'table');
+  const gates = report.blocks.find((b) => b.type === 'gates');
+  const distinctItems = new Set(locations.flatMap((l) => (l.items ?? []).map((i) => i.name))).size;
+  const castIds = new Set(scenes.flatMap((s) => (s.places ?? []).map((p) => p.id)).filter(Boolean));
+  const extrasScenes = scenes.filter((s) => Number.isInteger(s.extras) && s.extras > 0).length;
+
+  eq(report.version, 1, 'report version = 1');
+  ok(report.title.includes(FIXTURE.source) && report.title.includes('开场站位'), '报告标题带项目名');
+  eq(report.blocks.map((b) => b.type), ['metrics', 'table', 'gates', 'doc'], '区块类型全在词表内');
+  eq(metrics.items[0].value, scenes.length, 'KPI 场次 = scenes');
+  eq(metrics.items[1].value, distinctItems, 'KPI 认图物件 = distinct items');
+  eq(metrics.items[2].value, castIds.size, 'KPI 出场人物 = places 里的 distinct id');
+  eq(metrics.items[3].value, extrasScenes, 'KPI 群演场次 = extras > 0 的场数');
+  eq(metrics.items[4].value, `${gateReport(FIXTURE).filter((g) => g.ok).length}/${gateReport(FIXTURE).length}`, 'KPI 质量门 = gateReport 的通过数');
+  eq(table.rows.length, scenes.length, '站位表行数 = 场次数');
+  eq(table.columns.length, 7, '站位表 7 列（集/场/场景/光照/在场人物/群演/认图件数）');
+  eq(table.rows[0].ep, 'EP01', '集号格式 EP01');
+  eq(table.rows[0].items, String((locations.find((l) => l.sceneId === scenes[0].sceneId)?.items ?? []).length), '首行认图件数按 sceneId 匹配');
+  eq(table.rows[0].present, '沈知微 / 老周', '在场人物只列 present=true 的人');
+  eq(gates.items.length, gateReport(FIXTURE).length, '门数 = gateReport');
+  eq(gates.items.map((g) => g.id), gateReport(FIXTURE).map((g) => g.id), '门的 id/顺序与源一致');
+  eq(new Set(report.blocks.map((b) => b.title)).size, report.blocks.length, '区块标题不重复（导出渲染器不会撞 id）');
+  eq(buildReport(FIXTURE), report, '同输入同输出（确定性）');
+  eq(report.source.scenes, scenes.length, 'source 记场次数');
+  eq(report.source.items, distinctItems, 'source 记 distinct 认图件数');
+
+  // 群演场次：改数据，报告跟着变（不是另编的）
+  const d = clone();
+  d.scenes[0].extras = 3;
+  d.scenes[0].extrasWhere = '岸边围观';
+  const r2 = buildReport(d);
+  eq(r2.blocks[0].items[3].value, 1, '加一场群演 → KPI 群演场次 = 1');
+  ok(r2.blocks[1].rows[0].extras.includes('3') && r2.blocks[1].rows[0].extras.includes('岸边围观'), '站位表写明群演人数与位置');
+
+  // CLI：report --out 落 blocks.json
+  const cli = join(here, 'novel-staging.mjs');
+  const fixture = join(here, '..', 'examples', '渡口-staging.json');
+  const outFile = join(mkdtempSync(join(tmpdir(), 'stg-report-')), 'blocks.json');
+  const run = spawnSync(process.execPath, [cli, 'report', fixture, '--out', outFile], { encoding: 'utf8' });
+  eq(run.status, 0, 'report CLI 跑通样例');
+  const blocks = JSON.parse(readFileSync(outFile, 'utf8'));
+  eq(blocks.version, 1, 'CLI 产物 version = 1');
+  eq(blocks.blocks.length, report.blocks.length, 'CLI 产物与 buildReport 区块数一致');
+  const piped = spawnSync(process.execPath, [cli, 'report', fixture], { encoding: 'utf8' });
+  ok(piped.status === 0 && JSON.parse(piped.stdout).title === report.title, '不给 --out 时打印到 stdout');
+}
+
 /* ---------------- CLI 默认交付格式 ---------------- */
 {
   const cli = join(here, 'novel-staging.mjs');
@@ -403,13 +458,20 @@ const ROUND = { name: '红木圆桌', alt: 'round table', plan: [0.3, 0.3, 0.7, 
   eq(plan.skill, 'novel-staging', 'plan 声明 skill 名');
   eq(plan.dataset.name, 'staging', 'plan 数据集名是 staging');
   eq(plan.dataset.path, 'work/渡口-staging.json', 'plan 数据集路径原样透传（正斜杠）');
-  eq(plan.groupOrder.join(','), '⑤ 站位', '分组顺序只有 ⑤ 站位');
-  eq(plan.nodes.length, FIXTURE.scenes.length, '一场一个节点（样例 9 场 = 9 个）');
-  ok(plan.nodes.every((n) => n.kind === 'entity'), '只产 entity 站位卡');
+  eq(plan.groupOrder.join(','), '⑤ 站位,⑤ 站位报告', '分组顺序：站位卡 + 报告页');
+  eq(plan.nodes.length, FIXTURE.scenes.length + 1, '一场一个节点 + 1 个报告页（样例 9 场 = 10 个）');
+  eq(plan.nodes.filter((n) => n.kind === 'entity').length, FIXTURE.scenes.length, '一场一张 entity 站位卡');
+  const reportPage = plan.nodes.find((n) => n.kind === 'page');
+  eq(reportPage?.key, PAGE_KEY, '报告页 key 稳定（staging:page）');
+  eq(reportPage?.group, '⑤ 站位报告', '报告页单独分组');
+  eq(reportPage?.meta?.readonly, true, '报告页只读');
+  ok(Array.isArray(reportPage?.page?.report?.blocks) && reportPage.page.report.blocks.length >= 3, '报告页带 page.report.blocks');
+  eq(reportPage?.page?.report?.blocks?.[0]?.items?.[0]?.value, FIXTURE.scenes.length, '报告页 KPI 场次来自数据');
+  ok(reportPage?.page?.optional === true && !reportPage?.page?.file, '报告页允许 HTML 还没生成（globs + optional）');
   // 站位视图由 theme 提供（entity.default + novel-staging/stage），plan 只声明 view。
-  ok(plan.nodes.every((n) => n.view?.theme === 'novel-staging/stage'), 'view.theme 指向 stage 主题');
-  ok(plan.nodes.every((n) => (n.view?.writeback || []).length === 4), 'view.writeback 声明四个回写键');
-  ok(!plan.nodes.some((n) => n.kind === 'page'), '不出报告 page 节点（站位卡即报告）');
+  const stageNodes = plan.nodes.filter((n) => n.kind === 'entity');
+  ok(stageNodes.every((n) => n.view?.theme === 'novel-staging/stage'), 'view.theme 指向 stage 主题');
+  ok(stageNodes.every((n) => (n.view?.writeback || []).length === 4), 'view.writeback 声明四个回写键');
   eq(new Set(plan.nodes.map((n) => n.key)).size, plan.nodes.length, 'plan 的 key 全唯一');
 
   const first = plan.nodes[0];
@@ -438,7 +500,7 @@ const ROUND = { name: '红木圆桌', alt: 'round table', plan: [0.3, 0.3, 0.7, 
 
   // 场号兜底按「集内下标 + 1」算，不是全局下标
   const sparse = buildPlan({ locations: [], scenes: [{ ep: 1 }, { ep: 1 }, { ep: 2 }] }, { datasetPath: 'x.json' });
-  eq(sparse.nodes.map((n) => n.title).join(','), 'EP01-S1 站位,EP01-S2 站位,EP02-S1 站位', '没有 scene 字段时场号按集内下标 + 1');
+  eq(sparse.nodes.filter((n) => n.kind === 'entity').map((n) => n.title).join(','), 'EP01-S1 站位,EP01-S2 站位,EP02-S1 站位', '没有 scene 字段时场号按集内下标 + 1');
   eq(sceneNumbers([{ ep: 5, scene: 2 }, { ep: 6 }]).map((n) => `${n.ep}-${n.scene}`).join(','), '5-2,6-1', 'sceneNumbers 按集分别计数');
   eq(stagingTitle(3, 4), 'EP03-S4 站位', 'sceneId 不进标题');
 
@@ -475,9 +537,19 @@ const ROUND = { name: '红木圆桌', alt: 'round table', plan: [0.3, 0.3, 0.7, 
   const badWhy = JSON.parse(JSON.stringify(plan));
   badWhy.nodes[0].data.why = null;
   ok(validatePlan(badWhy).some((e) => e.includes('data.why')), 'data.why 非字符串 → 校验器拦');
-  const pageLeak = JSON.parse(JSON.stringify(plan));
-  pageLeak.nodes.push({ key: 'staging:page', kind: 'page', title: '⑤ 站位报告', group: '⑤ 站位', source: { path: 'scenes[0]' }, page: { globs: ['*.html'] } });
-  ok(validatePlan(pageLeak).some((e) => e.includes('不出报告 page 节点')), '不允许报告 page 节点');
+  // 报告页：数据是产物，所以缺 report / 多一个 / file 与 optional 并存都要拦
+  const noReportPage = JSON.parse(JSON.stringify(plan));
+  delete noReportPage.nodes.at(-1).page.report;
+  ok(validatePlan(noReportPage).some((e) => e.includes('page.report')), '报告页没数据 → 校验器拦');
+  const twoPages = JSON.parse(JSON.stringify(plan));
+  twoPages.nodes.push({ ...twoPages.nodes.at(-1), key: 'staging:page2' });
+  ok(validatePlan(twoPages).some((e) => e.includes('报告 page 节点必须恰好 1 个')), '两个报告页 → 校验器拦');
+  const fileOptional = JSON.parse(JSON.stringify(plan));
+  fileOptional.nodes.at(-1).page.file = 'x.html';
+  ok(validatePlan(fileOptional).some((e) => e.includes('optional')), 'page.file 与 optional 互斥 → 校验器拦');
+  const staleReport = JSON.parse(JSON.stringify(plan));
+  staleReport.nodes.at(-1).page.report.blocks[0].items[0].value = 99;
+  ok(validatePlanAgainst(FIXTURE, staleReport).some((e) => e.includes('不同源')), 'report 与 buildReport 不同源 → 对账拦');
   const dupKey = JSON.parse(JSON.stringify(plan));
   dupKey.nodes[1].key = dupKey.nodes[0].key;
   ok(validatePlan(dupKey).some((e) => e.includes('key 重复')), '校验器拦重复 key');
@@ -491,7 +563,7 @@ const ROUND = { name: '红木圆桌', alt: 'round table', plan: [0.3, 0.3, 0.7, 
   tamperedTitle.nodes[1].title = 'EP01-S9 S01 站位';
   ok(validatePlanAgainst(FIXTURE, tamperedTitle).some((e) => e.includes('标题应为')), '标题与场次对不上 → 对账拦');
   const shortPlan = JSON.parse(JSON.stringify(plan));
-  shortPlan.nodes.pop();
+  shortPlan.nodes.splice(1, 1);
   ok(validatePlanAgainst(FIXTURE, shortPlan).some((e) => e.includes('站位卡数')), '少一张站位卡 → 对账拦');
 
   // 纯结构
@@ -516,12 +588,13 @@ const ROUND = { name: '红木圆桌', alt: 'round table', plan: [0.3, 0.3, 0.7, 
   ok(/9 张站位卡/.test(run.stdout), 'CLI 汇报 9 张站位卡');
   const written = JSON.parse(readFileSync(out, 'utf8'));
   eq(written.dataset.path, 'work/staging.json', '--dataset 写进 plan.dataset.path');
-  eq(written.nodes.length, 9, 'CLI 产物 9 个节点');
+  eq(written.nodes.length, 10, 'CLI 产物 10 个节点（9 张站位卡 + 报告页）');
+  ok(written.nodes.some((n) => n.kind === 'page' && n.key === PAGE_KEY), 'CLI 产物带报告页');
 
   const noOut = spawnSync(process.execPath, [cli, fixture], { encoding: 'utf8' });
   ok(noOut.status !== 0 && /--out/.test(noOut.stderr), '缺 --out 时退出码非 0 并说明用法');
   const badFlag = spawnSync(process.execPath, [cli, fixture, '--out', out, '--html', 'x.html'], { encoding: 'utf8' });
-  ok(badFlag.status !== 0 && /未知参数/.test(badFlag.stderr), '没有 --html：本 skill 不出报告 page 节点');
+  ok(badFlag.status !== 0 && /未知参数/.test(badFlag.stderr), 'plan 不接 --html：HTML 是 render 的导出物，报告页靠 report 数据');
 }
 
 console.log(`✓ ${passed} 项自测全部通过`);

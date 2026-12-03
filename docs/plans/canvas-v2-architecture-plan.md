@@ -390,4 +390,8 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 | 词表验证 | 资产型报告（清单 + 计数 + 门）同样只用 metrics/table/gates，词表继续够用 |
 | 测试 | 新增 `smoke-report-art`（17 项）；`novel-art` 自测 166 项 |
 
-**P2 剩余**：其余 3 个 skill 产 `report.blocks`；详情页 14 种按类型分发；`page` 节点全面降级为导出物。
+| 其余 3 个 skill | `novel-characters`（角色表/分档/设定图/关系）、`novel-staging`（每场站位表 + 门）、`novel-storyboard`（段表/切点表 + 门）均新增 `buildReport` + CLI + plan `page.report`；staging 首次有报告页（节点总数 48→49，相关 smoke/doc 已同步） |
+| 词表结论 | 六个 skill 全部只用 metrics/table/gates/doc，**整个过程没有新增 block 类型** |
+| 测试 | 新增 `smoke-report-characters/staging/storyboard`（各 25 项）；相关 skill 自测 429/205/409 项；`npm run smoke` 全绿 |
+
+**P2 剩余**：详情页 14 种按类型分发；`page` 节点全面降级为导出物。

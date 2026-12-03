@@ -8,8 +8,8 @@
 //
 // 契约（与同目录 canvas.json 一一对应）：
 //   - 每一场（scenes[i]）一个 `stage` 复合节点，key 用数组下标，一个不多一个不少；
-//   - **不产报告 page 节点**：站位卡上半是平面图（可拖）、下半是站位文本（可改），
-//     它本身就是画布上的报告（spec ⑤）；HTML 报告仍可生成，但不上画布；
+//   - 外加一个报告 page 节点（key=staging:page）：P2 起报告是**数据**（page.report.blocks），
+//     画布渲染器与导出渲染器消费同一份数据；HTML 只是导出物；
 //   - `data.items` 从 `locations[]` 按 `sceneId` 匹配，只留 `{name, plan, on}`
 //     （`alt` / `box` / `round` / `readFrom` 都是认图过程字段，画布不用）；
 //   - `data.places` / `extras` / `extrasWhere` / `why` **原样**搬——插件
@@ -21,6 +21,7 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildReport } from './novel-staging.mjs';
 
 /* ------------------------------------------------------------------ */
 /* 常量（与 skills/novel-staging/canvas.json 的声明一一对应）           */
@@ -30,7 +31,15 @@ export const PLAN_SCHEMA_VERSION = 1;
 export const SKILL_NAME = 'novel-staging';
 
 export const GROUP_SECTION = '⑤ 站位';
-export const GROUP_ORDER = [GROUP_SECTION];
+export const GROUP_PAGE = '⑤ 站位报告';
+export const GROUP_ORDER = [GROUP_SECTION, GROUP_PAGE];
+
+/** 报告页节点：数据（page.report）是真相源，HTML 只是可选的导出物。 */
+export const PAGE_KEY = 'staging:page';
+export const PAGE_TITLE = GROUP_PAGE;
+/** 报告 HTML 的查找 globs（相对 staging.json 所在目录 / 其 reports/ 子目录）。 */
+export const PAGE_GLOBS = ['*staging*-report.html', 'reports/staging.html'];
+export const PAGE_HEIGHT = 1000;
 
 /**
  * 站位卡里由人在画布上改、并由插件回写 staging.json 的键。
@@ -231,6 +240,23 @@ export function buildPlan(staging, opts = {}) {
     };
   });
 
+  // 报告节点永远在：P2 起报告是数据（page.report.blocks），画布按数据渲染，HTML 只作导出物。
+  // 找不到 HTML 时保留 globs + optional——canvas_apply 记一条 warning 跳过 HTML，
+  // 但 page.report 仍会被写进节点（数据不依赖 HTML 文件存在）。
+  nodes.push({
+    key: PAGE_KEY,
+    kind: 'page',
+    title: PAGE_TITLE,
+    group: GROUP_PAGE,
+    page: {
+      globs: [...PAGE_GLOBS],
+      optional: true,
+      report: buildReport(staging),
+      height: PAGE_HEIGHT,
+    },
+    meta: { readonly: true },
+  });
+
   return {
     schemaVersion: PLAN_SCHEMA_VERSION,
     skill: SKILL_NAME,
@@ -259,6 +285,7 @@ export function validatePlan(plan) {
   if (!Array.isArray(plan.nodes) || !plan.nodes.length) return errors.concat('nodes 必须是非空数组');
 
   const seen = new Set();
+  let pages = 0;
   for (const [i, n] of plan.nodes.entries()) {
     const at = `nodes[${i}]`;
     if (!n || typeof n !== 'object') { errors.push(`${at} 必须是对象`); continue; }
@@ -269,8 +296,19 @@ export function validatePlan(plan) {
     if (!str(n.title).trim()) errors.push(`${at} 缺 title`);
     if (!str(n.group).trim()) errors.push(`${at}（${key}）缺 group`);
 
+    if (n.kind === 'page') {
+      pages += 1;
+      const hasFile = !!str(n.page?.file).trim();
+      const hasGlobs = Array.isArray(n.page?.globs) && n.page.globs.some((g) => str(g).trim());
+      const hasReport = Array.isArray(n.page?.report?.blocks) && n.page.report.blocks.length > 0;
+      // P2：报告的数据才是产物；HTML 只是可选的导出物，所以 page.report 必须有。
+      if (!hasReport) errors.push(`${at}（${key}）page 缺 page.report.blocks（报告节点必须带数据）`);
+      if (!hasFile && !hasGlobs && !hasReport) errors.push(`${at}（${key}）page 需要 page.file / page.globs / page.report`);
+      if (hasFile && n.page?.optional === true) errors.push(`${at}（${key}）给了 page.file 就不该再标 optional`);
+      continue;
+    }
     if (n.kind !== 'entity') {
-      errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 entity 站位卡，不出报告 page 节点）`);
+      errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 entity 站位卡 + 1 个报告 page）`);
       continue;
     }
     // stage 节点必须能对准数据（插件靠它算失效与回写锚点）
@@ -317,6 +355,7 @@ export function validatePlan(plan) {
     }
     if (typeof d.why !== 'string') errors.push(`${at}（${key}）data.why 必须是字符串`);
   }
+  if (pages !== 1) errors.push(`报告 page 节点必须恰好 1 个（当前 ${pages}）`);
   return errors;
 }
 
@@ -392,6 +431,17 @@ export function validatePlanAgainst(staging, plan) {
   }
   const stages = (plan?.nodes || []).filter((n) => n.kind === 'entity' && n.view?.theme === 'novel-staging/stage').length;
   if (stages !== scenes.length) errors.push(`站位卡数 ${stages} 与场数 ${scenes.length} 不一致`);
+
+  // 报告页：key 稳定、数据与 buildReport 同源（否则画布上的报告会和导出 HTML 对不上）
+  const pages = (plan?.nodes || []).filter((n) => n.kind === 'page');
+  if (pages.length !== 1) errors.push(`报告 page 节点必须恰好 1 个（当前 ${pages.length}）`);
+  else {
+    const page = pages[0];
+    if (str(page.key).trim() !== PAGE_KEY) errors.push(`报告 page 的 key 应为 ${PAGE_KEY}，实际「${page.key}」`);
+    if (!deepEqual(page.page?.report, buildReport(staging))) {
+      errors.push('报告 page 的 page.report 与 buildReport(staging) 不同源（重跑 plan.mjs 生成，不要手改）');
+    }
+  }
   return errors;
 }
 
@@ -408,8 +458,9 @@ const USAGE = `用法：
                     canvas_apply 按**工作区根**解析这个路径：输出目录不是工作区根时，
                     用 --dataset <相对工作区根>/staging.json 显式给对。
 
-产物：每场一个 stage 站位卡（kind=stage，key staging:scenes[i]），**不出报告 page 节点**
-（站位卡本身就是画布上的报告：上半平面图可拖、下半站位文本可改）。
+产物：每场一个 stage 站位卡（kind=stage，key staging:scenes[i]）**+ 1 个报告 page 节点**
+（key=staging:page；page.report 是报告数据，画布按数据渲染，HTML 只是可选导出物）。
+站位卡上半平面图可拖、下半站位文本可改；报告页只读。
 `;
 
 function parseArgs(argv) {
@@ -461,7 +512,7 @@ function main(argv) {
   const counts = stages.map((n) => n.data.items.length);
   const locations = new Set(stages.map((n) => n.data.scene.sceneId).filter(Boolean));
   const lines = [
-    `✓ ${plan.nodes.length} 个节点（${stages.length} 张站位卡，不出报告节点）→ ${args.out}`,
+    `✓ ${plan.nodes.length} 个节点（${stages.length} 张站位卡 + 1 个报告页）→ ${args.out}`,
     `  dataset：${plan.dataset.name} → ${plan.dataset.path}`,
     `  站位卡标题：${stages[0]?.title || '—'}${stages.length > 1 ? ` … ${stages[stages.length - 1].title}` : ''}`,
     `  items：${stages.length} 场匹配到 ${locations.size} 个地点（${Math.min(...counts)}–${Math.max(...counts)} 件/场）`,

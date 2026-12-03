@@ -103,11 +103,11 @@ canvas_apply({ planPath: '<输出目录>/canvas-plan.json' })                // 
 canvas_get({})   // 断言：⑤ 站位 分组里的 record 站位卡数 == 场数，标题 EP01-S1 站位 …
 ```
 
-**不要手写 `canvas_put`**：节点由 `plan.mjs` 确定性产出（一场一个 `stage` 复合节点，key `staging:scenes[i]`）。节点数对不上（≠ 场数）就修 staging.json 重跑 plan，别手工补节点。
+**不要手写 `canvas_put`**：节点由 `plan.mjs` 确定性产出（一场一个 `stage` 复合节点，key `staging:scenes[i]`，外加 1 个报告 page 节点 `staging:page`）。节点数对不上（≠ 场数 + 1）就修 staging.json 重跑 plan，别手工补节点。
 
 重跑 plan 前确认 `staging.json` 已经是回写后的版本：`plan.mjs` 每次重读文件，但**拿改动前的旧 `canvas-plan.json` 重投会把画布上的拖动改回旧值**（plan 里的 `data` 是整张卡的真相）。
 
-**这里没有报告 page 节点**：站位卡上半是平面图（可拖）、下半是站位文本（可改），它就是画布上的报告；plan 只为每场出一张卡，`canvas_apply` 的节点数应**等于场数**。
+**报告是一个 page 节点**（key `staging:page`，分组 `⑤ 站位报告`）：P2 起报告是**数据**——`page.report.blocks`（KPI / 每场站位表 / 质量门 / 用法说明），画布渲染器与导出渲染器消费同一份数据；`staging-report.html` 只是导出物。所以 `canvas_apply` 的节点数应**等于场数 + 1**。
 
 `data.items` 是 plan 按 `sceneId` 从 `locations[]` 取出来的（只保留 `name` / `plan` / `on`）。某个地点还没认图、items 是空的，`plan.mjs` 会直接报「还没认图」而不是投影一张空平面给你拖——先回 Step 2 认图。
 
@@ -147,7 +147,7 @@ node {baseDir}/scripts/novel-staging.mjs render staging.json > staging-report.ht
 
 把导出的文件覆盖回 `staging.json`，**再跑一次 Step 4**。报告界面默认中文，`--lang en` 出英文界面（走位句改用认图时写的另一种语言名字）。图在别处就用 `--images <目录>` 指过去。
 
-**报告不进画布**：同一个 skill 在画布上已经有每场的站位卡（平面图可拖 + 站位文本可改），再嵌一份 `staging-report.html` 就是同一份数据画两遍，所以 plan 里没有 page 节点。`staging-report.html` 仍是给人看的默认可视交付，只是**不作为画布节点**；反过来，如果人在画布上拖过站位，这份 HTML 就是旧快照——以回写后的 `staging.json` 为准，需要最新报告就重跑 `render`（要投影到画布就跑 `plan.mjs`，重跑幂等，不会多出节点）。
+**报告页带数据**：plan 里的 page 节点固定带 `page.report`（与 `render` 同源），画布按数据渲染；把 `staging-report.html` 放在 `staging.json` 旁边，重跑 plan 时 page 的 globs 会自动认领它，没有 HTML 也照样渲染数据。反过来，如果人在画布上拖过站位，这份 HTML 就是旧快照——以回写后的 `staging.json` 为准，需要最新报告就重跑 `render` 与 `plan.mjs`。
 
 用户也可以用一句话要求调整（「把胡二爷挪到船头」）：照 `staging-pass.md`「按一句话调整」改，只动说到的人，再校验。
 
@@ -168,7 +168,7 @@ node {baseDir}/scripts/novel-staging.mjs blocking staging.json --lang en  # 英�
 <输出目录>/
 ├── staging-report.html            ← 默认主交付，双击打开，拖动调整并导出 JSON
 ├── staging.json                   ← 工作数据，供校验、渲染、画布回写和后续交接
-├── canvas-plan.json               ← plan.mjs 产，喂 canvas_apply 投影到画布（不上画布的报告不进 plan）
+├── canvas-plan.json               ← plan.mjs 产，喂 canvas_apply 投影到画布（9 张站位卡 + 1 个报告页）
 └── images/                        ← 本 skill 不写这个目录
     └── <地点名>-sheet.png          ← novel-art 的场景设定图放这儿，认图和报告都使用它
 ```
@@ -199,8 +199,8 @@ seed 吃 script.json，`--art` 给地点名字，`--outline` 给人物名字。n
 - 粒度：**一场 = 一个 `stage` 复合节点**（key `staging:scenes[i]`，标题 `EP01-S1 站位`，分组 `⑤ 站位`）。
   数据在 `node.params.data`：`scene`（`ep` / `scene` / `sceneId` / `lighting`）、`items`（从 `locations[]` 按 `sceneId` 匹配的 `{name, plan, on}`）、
   `places`、`extras`、`extrasWhere`、`why`。
-- **没有报告 page 节点**：站位卡上半平面图（可拖）、下半站位文本（可改），它本身就是画布上的报告；
-  `staging-report.html` 仍然生成，但不上画布——同一份数据不画两遍（spec ⑤ 的节点总数是 9 = 场数）。
+- **报告 page 节点**：`staging:page`（分组 `⑤ 站位报告`，只读），`page.report.blocks` 是报告数据；
+  `staging-report.html` 仍生成，有它就顺带挂进 page.file，没有也不影响数据渲染（optional 只跳过 HTML）。
 - 双向同步：画布上拖动 / 点选改坐站朝向 / 改站位文本 → 插件 `POST /canvas/node` 的 stage 回写把
   `places` / `extras` / `extrasWhere` / `why` 同步回 staging.json 的 `scenes[i]`（锚点就是节点的 `source`）。
   Step 4 前照调 `canvas_pull({apply:true})`：对 stage 目前没有可拉字段（编辑走 `data`，不走 `fields`），不报错。
@@ -211,7 +211,7 @@ seed 吃 script.json，`--art` 给地点名字，`--outline` 给人物名字。n
 **为什么不是最后一次性导出**：用户在这一步就要逐条审读、改词；等全部做完再看已经晚了。
 
 **验收**：`canvas_get({})` 里 **⑤ 站位** 分组的 `stage` 节点数 **== staging.json 的场数**（样例《渡口》= 9），
-标题形如 `EP01-S1 站位`；**没有 page 节点**。对不上就修 staging.json 重跑 plan，不要手工补/删节点。
+标题形如 `EP01-S1 站位`；**⑤ 站位报告** 分组里恰好 1 个 page 节点且带 `report.blocks`。对不上就修 staging.json 重跑 plan，不要手工补/删节点。
 
 ## 边界
 
@@ -225,7 +225,7 @@ seed 吃 script.json，`--art` 给地点名字，`--outline` 给人物名字。n
 node {baseDir}/scripts/selftest.mjs
 ```
 
-157 项断言，不调模型、不花额度。8 道质量门每一道都有击穿用例；平面几何、拖动落点、走位句、seed、报告（中英界面、转义、嵌图）都覆盖；还会单独拿嵌进页面的那份算法的源码重建一份，核对跟命令行算的一样。`plan.mjs` 的节点粒度 / 标题与 key / items 按 `sceneId` 匹配 / 四个回写键的原样透传 / 两道校验器（含「不出 page 节点」）/ CLI 也有击穿用例。改完脚本先跑这个。
+205 项断言，不调模型、不花额度。8 道质量门每一道都有击穿用例；平面几何、拖动落点、走位句、seed、报告（中英界面、转义、嵌图、report blocks）都覆盖；还会单独拿嵌进页面的那份算法的源码重建一份，核对跟命令行算的一样。`plan.mjs` 的节点粒度 / 标题与 key / items 按 `sceneId` 匹配 / 四个回写键的原样透传 / 报告页 report 同源对账 / 两道校验器 / CLI 也有击穿用例。改完脚本先跑这个。
 
 ## 自带样例
 

@@ -1,5 +1,5 @@
 /**
- * 冒烟：六个自带 skill 的 plan 全部能被 canvas_apply 投影（总数 = 48 节点）
+ * 冒烟：六个自带 skill 的 plan 全部能被 canvas_apply 投影（总数 = 49 节点）
  *
  * 每个 skill 独立会话；覆盖：
  *   ① 节点数 / kind / page；② 重跑幂等；③ 可编辑字段 pull 回写 JSON；④ staging 无 page。
@@ -53,7 +53,7 @@ const SRC = {
   storyboard: 'skills/novel-storyboard/examples/渡口-storyboard.json',
 }
 const builders = { outline: outlinePlan, art: artPlan, cast: castPlan, script: scriptPlan, staging: stagingPlan, storyboard: storyboardPlan }
-const EXPECT = { outline: { form: 6, page: 1 }, art: { form: 5, page: 1 }, cast: { form: 4, page: 1 }, script: { form: 9, page: 1 }, staging: { form: 9, page: 0 }, storyboard: { form: 10, page: 1 } }
+const EXPECT = { outline: { form: 6, page: 1 }, art: { form: 5, page: 1 }, cast: { form: 4, page: 1 }, script: { form: 9, page: 1 }, staging: { form: 9, page: 1 }, storyboard: { form: 10, page: 1 } }
 const HTML = { outline: 'outline', art: 'art', cast: 'cast', script: 'script', storyboard: 'storyboard' }
 
 let total = 0
@@ -94,7 +94,7 @@ for (const name of Object.keys(SRC)) {
     ok(got.ok && got.value === `画布改-${name}`, `${name} JSON 字段已更新（${field.path}）`, JSON.stringify(got))
   }
 }
-ok(total === 48, `六 skill 节点总数 = 48（实际 ${total}）`)
+ok(total === 49, `六 skill 节点总数 = 49（实际 ${total}）`)
 
 console.log(`\n${passed} 通过 / ${failed} 失败`)
 if (failed) process.exit(1)

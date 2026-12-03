@@ -122,7 +122,7 @@ render 进画布、双向可编辑、上下游图谱、节点上可见可编辑�
 |---|---|---|
 | A 只挂 iframe | 有 `page` 节点，报告逻辑 100% 仍在 `.mjs` 模板字符串里 | outline / characters / art / script / storyboard |
 | B 画布原生渲染 + 仍留 HTML | `theme.json` + `view/*.js` 重画一份，HTML 单独存在 | storyboard（段卡）、staging |
-| C 报告不上画布 | 明确拒绝 page 节点（理由都是「同一份数据画两遍」） | staging（`SKILL.md:150`）、character-refs（`SKILL.md:254`） |
+| C 报告不上画布 | 明确拒绝 page 节点（理由都是「同一份数据画两遍」） | character-refs（`SKILL.md:254`）；**staging 已在 P2 改为「报告=数据 + 可选 HTML」并上画布** |
 | D 无节点 | 视频节点由生成工具建 | novel-video |
 
 > staging 同时属于 B 和 C：它把报告降级成「给人看的默认可视交付」，画布上只保留可拖的站位卡。**这是全仓唯一想清楚的例子**——报告不是产物，视图才是。

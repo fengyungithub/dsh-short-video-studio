@@ -3,7 +3,7 @@
 // Zero dependencies on purpose: the skill must work in any directory
 // without an npm install. Node 18+ (stdlib only).
 
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -743,6 +743,133 @@ function embed(value) {
   return JSON.stringify(value).replace(/</g, '\\u003c');
 }
 
+/**
+ * 产出 report 数据（P2）：与 renderHtml 同源、但不拼 HTML。
+ * 只用 metrics / table / gates / doc 四种区块；画布渲染器与导出渲染器消费同一份数据。
+ * 不读文件、不依赖 images（场景图只影响 renderHtml 的嵌图，不影响这里的数字）。
+ */
+export function buildReport(doc, opts = {}) {
+  const stages = Array.isArray(doc?.scenes) ? doc.scenes : [];
+  const locations = Array.isArray(doc?.locations) ? doc.locations : [];
+  const gates = gateReport(doc, opts);
+  const pad2 = (n) => String(n).padStart(2, '0');
+
+  // 场次维度
+  const eps = new Set(stages.map((s) => Number(s?.ep)).filter((n) => Number.isInteger(n) && n > 0));
+  const presentN = stages.reduce((n, s) => n + (Array.isArray(s?.places) ? s.places.filter((p) => p?.present === true).length : 0), 0);
+  const withAbsent = stages.filter((s) => Array.isArray(s?.places) && s.places.some((p) => p?.present === false)).length;
+  const extrasScenes = stages.filter((s) => Number.isInteger(s?.extras) && s.extras > 0).length;
+  const extrasN = stages.reduce((n, s) => n + (Number.isInteger(s?.extras) ? s.extras : 0), 0);
+
+  // 人物维度：cast 与 places 都算（places 是排完站位后的权威清单）
+  const castIds = new Set();
+  for (const s of stages) {
+    for (const c of Array.isArray(s?.cast) ? s.cast : []) {
+      const id = String(c?.id ?? c?.name ?? '').trim();
+      if (id) castIds.add(id);
+    }
+    for (const p of Array.isArray(s?.places) ? s.places : []) {
+      const id = String(p?.id ?? p?.name ?? '').trim();
+      if (id) castIds.add(id);
+    }
+  }
+
+  // 地点维度：认图件数（distinct 名字）与总条目数分开数
+  const itemNames = new Set();
+  let itemRefs = 0;
+  for (const loc of locations) {
+    for (const it of Array.isArray(loc?.items) ? loc.items : []) {
+      itemRefs += 1;
+      const name = String(it?.name ?? '').trim();
+      if (name) itemNames.add(name);
+    }
+  }
+  const fromPicture = locations.filter((l) => l?.readFrom === 'picture').length;
+  const fromPrompt = locations.filter((l) => l?.readFrom === 'prompt').length;
+  const okN = gates.filter((g) => g.ok).length;
+  const failed = gates.filter((g) => !g.ok);
+
+  const presentOf = (scene) => {
+    const here = (Array.isArray(scene?.places) ? scene.places : []).filter((p) => p?.present === true);
+    if (!here.length) return '—';
+    return here.map((p) => {
+      const at = Number.isInteger(p?.enterAt) && p.enterAt > 1 ? `（第 ${p.enterAt} 拍进）` : '';
+      return `${String(p?.name ?? p?.id ?? '')}${at}`;
+    }).join(' / ');
+  };
+
+  const blocks = [
+    {
+      type: 'metrics',
+      title: '关键指标',
+      items: [
+        { label: '场次', value: stages.length, unit: '场', note: `${eps.size} 集 · 地点 ${locations.length} 个`, accent: true },
+        { label: '认图物件', value: itemNames.size, unit: '件', note: `合计 ${itemRefs} 处 · 按图认的 ${fromPicture}/${locations.length} 个地点` },
+        { label: '出场人物', value: castIds.size, unit: '人', note: `开场在场 ${presentN} 人次 · ${withAbsent} 场有人开场不在` },
+        { label: '群演', value: extrasScenes, unit: '场', note: `合计 ${extrasN} 人` },
+        { label: '质量门', value: `${okN}/${gates.length}`, note: failed.length ? `未过：${failed.map((g) => g.id).join('、')}` : '全部通过' },
+      ],
+    },
+    {
+      type: 'table',
+      title: '每场站位',
+      columns: [
+        { key: 'ep', label: '集' },
+        { key: 'scene', label: '场' },
+        { key: 'place', label: '场景' },
+        { key: 'lighting', label: '光照' },
+        { key: 'present', label: '在场人物' },
+        { key: 'extras', label: '群演' },
+        { key: 'items', label: '认图件数' },
+      ],
+      rows: stages.map((s) => {
+        const loc = locations.find((l) => l?.sceneId === s?.sceneId);
+        const extras = Number.isInteger(s?.extras)
+          ? `${s.extras}${String(s?.extrasWhere ?? '').trim() ? `（${String(s.extrasWhere).trim()}）` : ''}`
+          : '';
+        return {
+          ep: `EP${pad2(Number.isInteger(Number(s?.ep)) ? Number(s.ep) : 1)}`,
+          scene: `S${Number.isInteger(Number(s?.scene)) ? Number(s.scene) : ''}`,
+          place: String(loc?.name ?? s?.sceneId ?? ''),
+          lighting: String(s?.lighting ?? ''),
+          present: presentOf(s),
+          extras,
+          items: String(Array.isArray(loc?.items) ? loc.items.length : 0),
+        };
+      }),
+    },
+    {
+      type: 'gates',
+      title: '质量门',
+      items: gates.map((g) => ({ id: g.id, label: g.label, ok: Boolean(g.ok), detail: g.detail || '' })),
+    },
+    {
+      type: 'doc',
+      title: '怎么用这份报告',
+      paragraphs: [
+        '每场第一段分镜照抄该场的开场走位句（与画布站位卡、blocking 命令同源）。',
+        `地点认图：按图 ${fromPicture} 个、按提示词推算 ${fromPrompt} 个；数字与数据完全同源，场景图只影响 HTML 导出里的嵌图。`,
+        '质量门没过时先改 staging.json 再重跑，不要只改报告。',
+      ],
+    },
+  ];
+
+  return {
+    version: 1,
+    title: `${doc?.source || '站位'} · 开场站位`,
+    blocks,
+    source: {
+      kind: 'staging',
+      scenes: stages.length,
+      locations: locations.length,
+      characters: castIds.size,
+      items: itemNames.size,
+      extras: extrasN,
+      gates: okN,
+    },
+  };
+}
+
 /** `images` 是 sceneId → 报告里引用的图片路径（render 时按文件找到的才有）。 */
 export function renderHtml(doc, lang = null, images = {}) {
   const code = langOf(doc, lang);
@@ -1301,6 +1428,8 @@ const USAGE = `novel-staging.mjs — novel-staging skill 的确定性工具（�
   checkup <staging.json> [--script s.json] [--art a.json]
                                          只打印质量门 ✓/✗，有未过项 exit 1
   blocking <staging.json> [--lang zh|en] 打印每一场的开场走位句（分镜这一场第一段照抄它）
+  report <staging.json> [--out blocks.json] [--script s.json] [--art a.json]
+                                         产出 report 数据（画布/导出共用；不给 --out 打印到 stdout）
   render <staging.json> [--html|--md]    渲染报告到 stdout（默认 HTML 工具报告）；--md 按需导出 Markdown
         [--lang zh|en]                   界面语言优先级：--lang > staging.json 顶层 lang 字段 > 中文
         [--images <dir>]                 场景图所在目录，默认 staging.json 同级的 images/；
@@ -1376,6 +1505,25 @@ function main(argv) {
     const doc = readJson(path);
     const code = langOf(doc, flag(rest, '--lang'));
     for (const { label, blocking } of blockingLines(doc, code)) console.log(`${label}\t${blocking ?? I18N[code].nobody}`);
+    return;
+  }
+
+  if (cmd === 'report') {
+    const [path] = rest;
+    if (!path) throw new Error('用法：report <staging.json> [--out blocks.json] [--script s.json] [--art a.json]');
+    const doc = readJson(path);
+    const scriptPath = flag(rest, '--script');
+    const artPath = flag(rest, '--art');
+    const report = buildReport(doc, {
+      script: scriptPath ? readJson(scriptPath) : null,
+      art: artPath ? readJson(artPath) : null,
+    });
+    const out = flag(rest, '--out', null);
+    const text = JSON.stringify(report, null, 2) + '\n';
+    if (out) {
+      writeFileSync(resolve(out), text, 'utf8');
+      console.log(`✓ ${resolve(out)}（${report.blocks.length} 个区块）`);
+    } else process.stdout.write(text);
     return;
   }
 

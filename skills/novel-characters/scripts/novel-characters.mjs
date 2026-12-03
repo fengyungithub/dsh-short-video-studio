@@ -1067,6 +1067,100 @@ function embedCast(characters, source, summary, lang, ui) {
   return JSON.stringify(data).replace(/</g, '\\u003c');
 }
 
+/* ------------------------------------------------------------------ */
+/* report — 画布/导出共用的数据（P2）                                    */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 报告专属的少量标签。人物画像的分区名、分档名、标题尾巴都在 strings() 里，
+ * 这里只补 report 词表里多出来的那几列——不新造统计口径，只定显示文字。
+ */
+const REPORT_LABELS = {
+  zh: {
+    cast: '角色', sheet: '设定图', relations: '关系', prompts: '设定图提示词',
+    dangling: '条关系指向未画像角色', table: '角色表', name: '名字', tier: '层级',
+    oneLiner: '一句话', aliases: '别名', links: '关系数', yes: '有', no: '—',
+  },
+  en: {
+    cast: 'Cast', sheet: 'Model sheets', relations: 'Links', prompts: 'sheet prompts',
+    dangling: 'links point at unprofiled characters', table: 'Cast', name: 'Name', tier: 'Tier',
+    oneLiner: 'One-liner', aliases: 'Also known as', links: 'Links', yes: 'yes', no: '—',
+  },
+  ja: {
+    cast: '登場人物', sheet: '設定画', relations: '関係', prompts: '設定画プロンプト',
+    dangling: '件、設定のない人物への関係', table: '登場人物', name: '名前', tier: '区分',
+    oneLiner: 'ひとこと', aliases: '別名', links: '関係数', yes: 'あり', no: 'なし',
+  },
+};
+
+/**
+ * 产出 report 数据（P2）：分档人数 / 角色表 / 关系数 / 故事摘要。
+ * 与 renderHtml 同源——同一个 characters 数组、同一个 buildGraph、同一份 strings。
+ * 不新增 block 类型（metrics/table/doc 够用）；本 skill 没有 gateReport 那样的
+ * 结构化门清单，所以不编 gates 块，摘要放 doc。
+ *
+ * @param characters 角色卡数组（与 renderHtml 同参）
+ * @param source     书名/来源，缺省用界面文案的 kicker
+ * @param summary    故事摘要
+ * @param lang       报告语言
+ * @param ui         非内置语言的界面文案覆盖
+ */
+export function buildReport(characters, source = null, summary = '', lang = DEFAULT_LANG, ui = null) {
+  const t = strings(lang, ui);
+  const L = REPORT_LABELS[lang] ?? REPORT_LABELS.en;
+  const cast = Array.isArray(characters) ? characters : [];
+  const shots = cast.filter((c) => c?.sheetImage).length;
+  const sheetPromptN = cast.filter((c) => typeof c?.image?.sheet === 'string' && c.image.sheet.trim()).length;
+  const byTier = Object.fromEntries(IMPORTANCE.map((k) => [k, cast.filter((c) => c?.importance === k).length]));
+  const { edges, dangling } = buildGraph(cast);
+
+  const blocks = [
+    {
+      type: 'metrics',
+      title: lang === 'zh' ? '关键指标' : lang === 'ja' ? '主要指標' : 'Key metrics',
+      items: [
+        { label: L.cast, value: cast.length, note: t.counts(cast.length, shots), accent: true },
+        ...IMPORTANCE.map((k) => ({ label: t.importance[k], value: byTier[k] })),
+        { label: L.sheet, value: shots, note: `${L.prompts} ${sheetPromptN}` },
+        { label: L.relations, value: edges.length, note: dangling ? `${L.dangling} ${dangling}` : '' },
+      ],
+    },
+    {
+      type: 'table',
+      title: L.table,
+      columns: [
+        { key: 'name', label: L.name },
+        { key: 'tier', label: L.tier },
+        { key: 'identity', label: t.persona.identity },
+        { key: 'oneLiner', label: L.oneLiner },
+        { key: 'aliases', label: L.aliases },
+        { key: 'links', label: L.links },
+        { key: 'sheet', label: L.sheet },
+      ],
+      rows: cast.map((c) => ({
+        name: String(c?.name ?? ''),
+        tier: t.importance[c?.importance] ?? String(c?.importance ?? ''),
+        identity: String(c?.persona?.identity ?? ''),
+        oneLiner: String(c?.oneLiner ?? ''),
+        aliases: (Array.isArray(c?.aliases) ? c.aliases : []).join(' / '),
+        links: String(Array.isArray(c?.persona?.relationships) ? c.persona.relationships.length : 0),
+        sheet: c?.sheetImage ? L.yes : L.no,
+      })),
+    },
+  ];
+
+  if (typeof summary === 'string' && summary.trim()) {
+    blocks.push({ type: 'doc', title: t.synopsis, paragraphs: [summary.trim()] });
+  }
+
+  return {
+    version: 1,
+    title: `${source || t.kicker}${t.titleTail}`,
+    blocks,
+    source: { kind: 'characters', characters: cast.length, sheets: shots, relations: edges.length },
+  };
+}
+
 export function renderHtml(
   characters,
   source,
@@ -1607,6 +1701,8 @@ const USAGE = `novel-characters.mjs — novel-characters skill 的确定性工�
         [--order merged.json]      同档角色的戏份顺序（默认自动找 <workdir>/merged.json）
   validate <cast.json> <book.txt>  校验；有违规逐条打印并 exit 1
   render <cast.json> [--html|--md] 渲染报告到 stdout（默认 --md）
+  report <cast.json> [--out blocks.json]  产出 report 数据（画布/导出共用）
+        [--lang] [--images <dir>]        语言与设定图目录同 render
   slug <name>                      角色名转安全文件名
   ui-template [lang]               打印界面文案骨架，供翻译成内置表没有的语言
 
@@ -1833,6 +1929,31 @@ function main(argv) {
         ? renderHtml(characters, title, summary, lang, ui)
         : renderMarkdown(characters, title, summary, lang, ui)) + '\n',
     );
+    return;
+  }
+
+  if (cmd === 'report') {
+    const [castPath] = rest;
+    if (!castPath) throw new Error('用法：report <cast.json> [--out blocks.json]');
+    const { characters, source, summary, lang: castLang, ui } = loadCast(castPath);
+    const lang = flag(rest, '--lang', castLang);
+    // 报告标题与 render 同源：--source > cast.json 的 source；都没有时 buildReport 用界面文案兜底
+    // 设定图与 render 用同一套查找（--images > cast.json 同级 images/）：
+    // 报告里的「有设定图」不能和 render 出来的报告对不上
+    const outDir = resolve(castPath, '..');
+    const imagesFlag = flag(rest, '--images');
+    const imagesDir = imagesFlag ? resolve(imagesFlag) : join(outDir, 'images');
+    for (const c of characters) {
+      const abs = join(imagesDir, `${slug(c.name)}-sheet.png`);
+      if (existsSync(abs)) c.sheetImage = relative(outDir, abs).split(sep).join('/');
+    }
+    const report = buildReport(characters, flag(rest, '--source', source), summary, lang, ui);
+    const out = flag(rest, '--out', null);
+    const text = JSON.stringify(report, null, 2) + '\n';
+    if (out) {
+      writeFileSync(resolve(out), text, 'utf8');
+      console.log(`✓ ${resolve(out)}（${report.blocks.length} 个区块）`);
+    } else process.stdout.write(text);
     return;
   }
 

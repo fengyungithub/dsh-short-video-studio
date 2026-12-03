@@ -4,7 +4,7 @@
 >
 > **v1.24**：下表的「报告节点」统一改用 `kind: page`（`report` 保留为旧别名，旧节点照常渲染）；
 > 结构化产物（分集梗概 / 场次卡 / 段卡）用 `kind: entity`（`form` 是编辑态）（字段级可编辑 + `source` 坐标）。
-> 六个 skill 已全部按新机制落地（各自 `scripts/plan.mjs` + `canvas_apply`；当前合计 48 节点，不含 character-refs 参考图集）；`novel-staging` 用 `entity + view.theme=novel-staging/stage`，其余用 `entity` + `page`。
+> 六个 skill 已全部按新机制落地（各自 `scripts/plan.mjs` + `canvas_apply`；当前合计 49 节点，不含 character-refs 参考图集）；`novel-staging` 用 `entity + view.theme=novel-staging/stage`，并且从 P2 起也带一个报告页（`page.report` 数据 + 可选 HTML）；其余用 `entity` + `page`。
 
 ## ① novel-outline（改编大纲）
 | 节点 | 数量 | 内容 | 可改 |
@@ -63,7 +63,7 @@
 | ② 角色设定（cast） | 4 + 1 = **5**（参考图集另 4 个，待落地） |
 | ③ art | 3 + 2 + 1 = **6** |
 | ④ script | 9 + 1 = **10** |
-| ⑤ staging | 9 = **9** |
+| ⑤ staging | 9 + 1 = **10** |
 | ⑥ storyboard | 10 + 1 = **11** |
-| **合计（当前六 skill）** | **48** |
-| **合计（含参考图集节点）** | **52** |
+| **合计（当前六 skill）** | **49** |
+| **合计（含参考图集节点）** | **53** |

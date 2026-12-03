@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "skill": "novel-staging",
   "dataset": "staging",
-  "note": "站位 → 画布**「站位」entity 节点**（kind=entity + view.theme=novel-staging/stage）。**运行时执行者只有一个：scripts/plan.mjs 产 canvas-plan.json，插件 canvas_apply 投影**；本文件是人读契约 + lint 输入，插件不执行这里的模板，AI 也不手写节点。粒度：**每场一个 entity 站位卡**，上半是平面图（items 画矩形 + places 画小人，可拖），下半是站位文本（可改）。数据全部来自 staging.json —— items 从 locations[] 按 sceneId 匹配取矩形坐标，places 给人落在哪件东西上。**不出报告 page 节点**：站位卡本身就是画布上的报告；HTML 报告仍可按需生成，但不上画布（spec ⑤ 的节点数就是场数，样例《渡口》9 场 = 9 个节点）。",
+  "note": "站位 → 画布**「站位」entity 节点**（kind=entity + view.theme=novel-staging/stage）。**运行时执行者只有一个：scripts/plan.mjs 产 canvas-plan.json，插件 canvas_apply 投影**；本文件是人读契约 + lint 输入，插件不执行这里的模板，AI 也不手写节点。粒度：**每场一个 entity 站位卡**，上半是平面图（items 画矩形 + places 画小人，可拖），下半是站位文本（可改）。数据全部来自 staging.json —— items 从 locations[] 按 sceneId 匹配取矩形坐标，places 给人落在哪件东西上。**外加一个报告 page 节点**（key=staging:page）：P2 起报告是数据（page.report.blocks，画布渲染器按数据渲染），HTML 只是导出物（样例《渡口》9 场 = 10 个节点）。",
   "plan": {
     "generator": "{baseDir}/scripts/plan.mjs",
     "cli": "node {baseDir}/scripts/plan.mjs <staging.json> --out <输出目录>/canvas-plan.json [--dataset <相对路径>]",
@@ -11,10 +11,11 @@
     "pullStep": "Step 4",
     "pull": "canvas_pull({ apply: true })"
   },
-  "groupOrder": ["⑤ 站位"],
+  "groupOrder": ["⑤ 站位", "⑤ 站位报告"],
   "report": {
-    "onCanvas": false,
-    "note": "站位报告不上画布：站位卡自己渲染平面图与站位文本，再嵌一份 report.html 就是两份同一数据。HTML 报告（Step 5）仍是给人看的默认可视交付，只是不作为画布节点。"
+    "onCanvas": true,
+    "node": "staging:page",
+    "note": "报告页带 report 数据（metrics / table / gates / doc），画布与导出渲染器消费同一份 blocks。HTML（Step 5 的 staging-report.html）仍可生成：放在 staging.json 旁边时 plan 的 page.globs 会自动认领它；没有 HTML 时 report 数据照样渲染（optional 只跳过 HTML，不跳过数据）。"
   },
   "nodes": [
     {
@@ -49,6 +50,22 @@
       },
       "writeback": ["places", "extras", "extrasWhere", "why"],
       "note": "标题里 ep 补零、场号用 scene 字段（缺了用集内下标 + 1）、sceneId 缺省就省略那一段（`EP01-S1 站位`）；key 用全局数组下标。画布上拖动 / 点选改坐站朝向 / 改站位文本，都只改 data.places，由插件 POST /canvas/node 的 record 回写把 places / extras / extrasWhere / why 同步回 staging.json（`source.dataset + source.path` 就是回写锚点，所以 source 必须有）。items 是脚本从场景图认出来的，人不该手改——改了拖动就失准，所以 item 变更只在认图（Step 2）里做，不在画布上做。"
+    },
+    {
+      "id": "page",
+      "step": "Step 4",
+      "kind": "page",
+      "key": "staging:page",
+      "title": "⑤ 站位报告",
+      "group": "⑤ 站位报告",
+      "page": {
+        "globs": ["*staging*-report.html", "reports/staging.html"],
+        "height": 1000
+      },
+      "meta": {
+        "readonly": true
+      },
+      "note": "P2：报告 = 数据（page.report.blocks）+ 渲染器，HTML 只是导出物。plan.mjs 固定给 report；没有 HTML 时保留 globs + optional（canvas_apply 记一条 warning 跳过 HTML，page.report 仍会写进节点）。数据与 buildReport(staging) 逐格一致，对账不过会拦。"
     }
   ]
 }
