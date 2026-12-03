@@ -9,11 +9,18 @@
  *
  * 用法：node scripts/smoke-report-blocks.mjs
  */
-import { readFileSync } from 'node:fs'
-import { resolve, dirname } from 'node:path'
+import { readFileSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { resolve, dirname, join } from 'node:path'
+import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
+
+process.env.DSH_SVS_SKILL_INSTALL = 'off'
+process.env.DSH_SVS_SKILL_REFRESH = 'off'
+const { apply } = await import('../lib/index.js')
 import { buildReport, gateReport } from '../skills/novel-outline/scripts/novel-outline.mjs'
 import { validateReport, renderReportHtml, normalizeReport } from '../lib/report-render.js'
+import { buildPlan } from '../skills/novel-outline/scripts/plan.mjs'
+import { validatePlan } from '../lib/canvas-plan.js'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 let passed = 0
@@ -89,6 +96,49 @@ console.log('# 5 校验能挡住错误形态')
   eq(validateReport({ version: 1, title: '', blocks: [] }).errors.length >= 2, true, '空 title / 空 blocks 报错')
   const e = validateReport({ version: 1, title: 't', blocks: [{ type: 'table', title: 't' }] })
   ok(e.errors.some((x) => x.includes('columns')), 'table 缺 columns 报错')
+}
+
+console.log('# 6 plan 把 report 数据带进画布节点')
+{
+  const plan = buildPlan(outline, { datasetPath: 'outline.json' })
+  const page = plan.nodes.find((n) => n.kind === 'page')
+  ok(Boolean(page), 'plan 有 page 节点')
+  ok(Array.isArray(page.page.report?.blocks) && page.page.report.blocks.length >= 5, 'page 带 report.blocks', String(page.page.report?.blocks?.length))
+  eq(page.page.report.blocks[0].type, 'metrics', '第一个区块是 KPI')
+  eq(page.page.report.blocks[0].items[0].value, Number(outline.params.episodes) || outline.episodes.length, 'page.report 与 buildReport 同源')
+  const v = validatePlan(plan)
+  eq(v.errors, [], 'validatePlan 接受 report-only page')
+}
+
+console.log('# 7 canvas_apply 把 report-only page 写进画布')
+{
+  const ws = mkdtempSync(join(tmpdir(), 'smoke-report-'))
+  writeFileSync(join(ws, 'outline.json'), JSON.stringify(outline, null, 2))
+  const prev = process.cwd()
+  process.chdir(ws)
+  try {
+    const plan = buildPlan(outline, { datasetPath: 'outline.json' })
+    const reg = []
+    apply({
+      webServer: { register: () => () => {} },
+      tools: { register: (t) => { reg.push(t); return () => {} } },
+      systemPrompt: { section: () => () => {} },
+      workspaceRegistry: { get: () => ({ id: 'w', path: ws, sessionIds: ['s1'] }), list: () => [{ id: 'w', path: ws, sessionIds: ['s1'] }] },
+      on: () => () => {},
+      effect: (fn) => { const d = fn(); return typeof d === 'function' ? d : () => {} },
+    })
+    const T = Object.fromEntries(reg.map((t) => [t.name, t]))
+    const exec = { agent: { id: 's1', session: { id: 's1', meta: { cwd: ws } } } }
+    const r = await T.canvas_apply.execute({ sessionId: 's1', workspaceId: 'w', plan }, exec)
+    ok(r?.ok !== false, 'canvas_apply 成功', JSON.stringify(r).slice(0, 200))
+    const proj = JSON.parse(readFileSync(join(ws, 'canvas', 's1', 'project.json'), 'utf8'))
+    const page = proj.nodes.find((n) => n.kind === 'page')
+    ok(Boolean(page), '画布上有 page 节点')
+    ok(Array.isArray(page?.params?.page?.report?.blocks) && page.params.page.report.blocks.length >= 5, '节点 params.page.report 落盘', JSON.stringify(page?.params?.page && Object.keys(page.params.page)))
+    eq(page.params.page.report.blocks[0].type, 'metrics', '落盘的是同一份 blocks')
+  } finally {
+    process.chdir(prev)
+  }
 }
 
 console.log(`\n${failed ? '✗ 失败 ' + failed + ' 项' : '全部通过'}：${passed} 项`)

@@ -378,4 +378,8 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 | skill 产数据 | `novel-outline` 新增 `buildReport()` + CLI `report <outline.json> [--out blocks.json]`：KPI / 爽点时间轴 / 分集表 / 角色表 / 质量门 / 改编核心，数字与 `gateReport` / `computeAssets` 同源 |
 | 测试 | 新增 `smoke-report-blocks`（27 项：结构校验、数字对账、导出渲染、未知降级、坏形态拦截） |
 
-**P2 剩余**：其余 5 个 skill 产 `report.blocks`；studio 画布渲染器（按 blocks 渲染 + 详情页 14 种）；`page` 节点降级为导出物。
+| 画布渲染器 | `studio/app.js` 新增 `renderReportBlock` / `appendReportBlocks`：详情优先渲染 blocks（metrics/table/timeline/matrix/gallery/gates/doc），HTML 降级为「打开导出的 HTML」；卡片缩略图显示 KPI 摘要 |
+| plan 落数据 | `novel-outline` 的 `plan.mjs` 把 `buildReport(outline)` 写进 page 节点；`canvas_apply` 允许 **report-only page**（无 HTML 也能投影），有 HTML 时两者并存 |
+| 测试 | `preview-canvas` 扩到 166 项（报告节点 6 项 DOM 断言：blocks/KPI/表格/时间轴/门/正文）；`smoke-report-blocks` 扩到 36 项（含 canvas_apply 落盘） |
+
+**P2 剩余**：其余 5 个 skill 产 `report.blocks`；详情页 14 种按类型分发；`page` 节点全面降级为导出物。

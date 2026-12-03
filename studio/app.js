@@ -1160,6 +1160,145 @@ import { markdownToHtml } from './markdown.js'
   }
 
   /** 文本/表格节点：预览 → 编辑 → 保存（与 record 的模式栏一致）。 */
+  /**
+   * 报告块渲染器（P2）：画布侧消费 report.blocks，与 lib/report-render.js 的导出渲染器
+   * 吃同一份数据。未知类型降级成段落，不中断整张报告。
+   */
+  function renderReportBlock(block) {
+    const wrap = document.createElement('section')
+    wrap.className = 'report-block'
+    const type = String(block?.type || 'doc')
+    if (block?.title) {
+      const h = document.createElement('h3')
+      h.className = 'report-block-title'
+      h.textContent = block.title
+      wrap.appendChild(h)
+    }
+    if (type === 'metrics') {
+      const grid = document.createElement('div')
+      grid.className = 'report-metrics'
+      for (const it of block.items || []) {
+        const c = document.createElement('div')
+        c.className = 'report-metric' + (it.accent ? ' accent' : '')
+        const l = document.createElement('div'); l.className = 'l'; l.textContent = it.label || ''
+        const v = document.createElement('div'); v.className = 'v'; v.textContent = String(it.value ?? '') + (it.unit ? ` ${it.unit}` : '')
+        const d = document.createElement('div'); d.className = 'd'; d.textContent = it.note || ''
+        c.append(l, v, d)
+        grid.appendChild(c)
+      }
+      wrap.appendChild(grid)
+    } else if (type === 'table') {
+      const table = document.createElement('table')
+      table.className = 'report-table'
+      const thead = document.createElement('thead')
+      const tr = document.createElement('tr')
+      for (const col of block.columns || []) {
+        const th = document.createElement('th')
+        th.textContent = col.label ?? col.key ?? ''
+        tr.appendChild(th)
+      }
+      thead.appendChild(tr)
+      table.appendChild(thead)
+      const tbody = document.createElement('tbody')
+      for (const row of block.rows || []) {
+        const r = document.createElement('tr')
+        for (const col of block.columns || []) {
+          const td = document.createElement('td')
+          td.textContent = String(row?.[col.key] ?? '')
+          r.appendChild(td)
+        }
+        tbody.appendChild(r)
+      }
+      table.appendChild(tbody)
+      wrap.appendChild(table)
+    } else if (type === 'timeline') {
+      const axis = block.axis || {}
+      const min = Number.isFinite(Number(axis.min)) ? Number(axis.min) : 0
+      const max = Number.isFinite(Number(axis.max)) ? Number(axis.max) : 1
+      const span = Math.max(1e-6, max - min)
+      const tl = document.createElement('div')
+      tl.className = 'report-timeline'
+      const track = document.createElement('span'); track.className = 'track'; tl.appendChild(track)
+      for (const m of block.marks || []) {
+        const p = Math.max(0, Math.min(100, ((Number(m.at) - min) / span) * 100))
+        const el = document.createElement('span')
+        el.className = 'mark' + (m.weight === 'major' ? ' major' : '')
+        el.style.left = p + '%'
+        const i = document.createElement('i')
+        el.appendChild(i)
+        el.appendChild(document.createTextNode(m.label || ''))
+        tl.appendChild(el)
+      }
+      wrap.appendChild(tl)
+    } else if (type === 'gates') {
+      const list = document.createElement('div')
+      list.className = 'report-gates'
+      for (const g of block.items || []) {
+        const row = document.createElement('div')
+        row.className = 'report-gate'
+        const id = document.createElement('span'); id.className = 'id'; id.textContent = g.id || ''
+        const st = document.createElement('span'); st.className = g.ok ? 'ok' : 'bad'; st.textContent = g.ok ? '✓' : '✗'
+        const lb = document.createElement('b'); lb.textContent = g.label || ''
+        const de = document.createElement('span'); de.textContent = g.detail || ''
+        row.append(id, st, lb, de)
+        list.appendChild(row)
+      }
+      wrap.appendChild(list)
+    } else if (type === 'matrix') {
+      const table = document.createElement('table')
+      table.className = 'report-table report-matrix'
+      const thead = document.createElement('thead')
+      const tr = document.createElement('tr')
+      tr.appendChild(document.createElement('th'))
+      for (const c of block.columns || []) {
+        const th = document.createElement('th')
+        th.textContent = typeof c === 'object' ? (c.label ?? '') : String(c)
+        tr.appendChild(th)
+      }
+      thead.appendChild(tr); table.appendChild(thead)
+      const tbody = document.createElement('tbody')
+      for (const row of block.rows || []) {
+        const r = document.createElement('tr')
+        const n = document.createElement('td'); n.className = 'name'; n.textContent = row.label || ''
+        r.appendChild(n)
+        for (const v of row.cells || []) {
+          const td = document.createElement('td'); td.className = v ? 'on' : ''
+          r.appendChild(td)
+        }
+        tbody.appendChild(r)
+      }
+      table.appendChild(tbody); wrap.appendChild(table)
+    } else if (type === 'gallery') {
+      const grid = document.createElement('div')
+      grid.className = 'report-gallery'
+      for (const it of block.items || []) {
+        const fig = document.createElement('figure')
+        const img = document.createElement('img'); img.src = mediaUrl(it.src); img.alt = it.label || ''; img.loading = 'lazy'
+        const cap = document.createElement('figcaption'); cap.textContent = (it.label || '') + (it.note ? ' · ' + it.note : '')
+        fig.append(img, cap); grid.appendChild(fig)
+      }
+      wrap.appendChild(grid)
+    } else {
+      const doc = document.createElement('div')
+      doc.className = 'report-doc'
+      const paras = Array.isArray(block.paragraphs) ? block.paragraphs : [block.text || '']
+      for (const p of paras) {
+        const el = document.createElement('p')
+        el.textContent = p
+        doc.appendChild(el)
+      }
+      wrap.appendChild(doc)
+    }
+    return wrap
+  }
+
+  function appendReportBlocks(host, report) {
+    const wrap = document.createElement('div')
+    wrap.className = 'report-blocks'
+    for (const b of Array.isArray(report?.blocks) ? report.blocks : []) wrap.appendChild(renderReportBlock(b))
+    host.appendChild(wrap)
+  }
+
   function appendTextCard(body, node) {
     const card = document.createElement('div')
     card.className = 'text-card'
@@ -2803,6 +2942,17 @@ import { markdownToHtml } from './markdown.js'
       return wrap
     }
     if (node.kind === 'page' || (node.params && (node.params.page || node.params.report))) {
+      const rep = (node.params?.page || node.params?.report)?.report
+      if (Array.isArray(rep?.blocks) && rep.blocks.length) {
+        // P2：报告节点显示数据摘要（KPI 前 3 项），不再只显示文件名。
+        const pre = document.createElement('div')
+        pre.className = 'text-preview report-preview'
+        const metrics = rep.blocks.find((b) => b.type === 'metrics')
+        pre.textContent = metrics
+          ? metrics.items.slice(0, 3).map((i) => `${i.label} ${i.value}`).join(' · ')
+          : String(rep.title || '报告（视图）')
+        return pre
+      }
       // 嵌入页：缩略图不塞 iframe（小格里没法看），给文件名
       const pre = document.createElement('div')
       pre.className = 'text-preview'
@@ -3146,19 +3296,34 @@ import { markdownToHtml } from './markdown.js'
     // 嵌入页面（kind=page，新；kind=report 为旧名）：HTML 直接 iframe 进画布。
     // 报告里的交互（staging 的拖拽）照常可用；导出通过 postMessage 回父窗，由画布侧接收并回写。
     const embed = node.params?.page || node.params?.report
-    const isPage = !isForm && !isText && Boolean(embed?.file)
+    const hasReport = Array.isArray(embed?.report?.blocks) && embed.report.blocks.length > 0
+    const isPage = !isForm && !isText && Boolean(embed?.file || hasReport)
     if (isPage) {
-      const wrap = document.createElement('div')
-      wrap.className = 'report-embed'
-      const f = document.createElement('iframe')
-      f.src = mediaUrl(embed.file)
-      f.style.width = '100%'
-      f.style.height = `${Number(embed.height) || 900}px`
-      f.style.border = '0'
-      f.style.borderRadius = '8px'
-      f.setAttribute('loading', 'lazy')
-      wrap.appendChild(f)
-      body.appendChild(wrap)
+      if (hasReport) {
+        // P2：报告是数据 → 画布直接渲染；HTML 降级成「导出物」，不再占主视图。
+        appendReportBlocks(body, embed.report)
+        if (embed?.file) {
+          const a = document.createElement('a')
+          a.className = 'btn report-export'
+          a.href = mediaUrl(embed.file)
+          a.target = '_blank'
+          a.rel = 'noreferrer'
+          a.textContent = '打开导出的 HTML'
+          body.appendChild(a)
+        }
+      } else {
+        const wrap = document.createElement('div')
+        wrap.className = 'report-embed'
+        const f = document.createElement('iframe')
+        f.src = mediaUrl(embed.file)
+        f.style.width = '100%'
+        f.style.height = `${Number(embed.height) || 900}px`
+        f.style.border = '0'
+        f.style.borderRadius = '8px'
+        f.setAttribute('loading', 'lazy')
+        wrap.appendChild(f)
+        body.appendChild(wrap)
+      }
     }
 
     const bodyCustom = isForm || isText || isPage
@@ -3288,7 +3453,7 @@ import { markdownToHtml } from './markdown.js'
       return
     }
 
-    const isPage = Boolean((node.params?.page || node.params?.report)?.file)
+    const isPage = Boolean((node.params?.page || node.params?.report)?.file || ((node.params?.page || node.params?.report)?.report?.blocks || []).length)
     const isMedia = node.kind === 'image' || node.kind === 'video' || node.kind === 'audio'
 
     // ① record 的生成 / 重生成（写回 media 字段）

@@ -103,6 +103,28 @@ const PROJECT = {
         dirty: ['h3Prompt'], derived: { duration: '15s' },
       },
     },
+    {
+      // P2 样例：报告节点带**数据**（report.blocks）——画布直接渲染，不再只塞 iframe。
+      id: 'n-report', kind: 'page', title: '① 改编大纲报告', group: '大纲', status: 'ready', order: 11,
+      params: { page: { height: 700, report: {
+        version: 1, title: '渡口 · 大纲',
+        blocks: [
+          { type: 'metrics', title: '关键指标', items: [
+            { label: '集数', value: 6, unit: '集', note: '每集 2 分钟', accent: true },
+            { label: '爽点', value: 4, note: '大 1 个' },
+            { label: '角色', value: 5, note: '主 2 · 配 2 · 功能 1' },
+          ] },
+          { type: 'table', title: '分集梗概', columns: [{ key: 'ep', label: '集' }, { key: 'hook', label: '钩子' }],
+            rows: [{ ep: 'EP01', hook: '雨夜渡口' }, { ep: 'EP02', hook: '退婚书' }] },
+          { type: 'timeline', title: '爽点时间轴', axis: { min: 1, max: 6 }, marks: [{ at: 1, label: '越界', weight: 'major' }, { at: 4, label: '误会' }] },
+          { type: 'gates', title: '质量门', items: [
+            { id: 'beat-cover', label: '爽点覆盖', ok: true, detail: '4/4' },
+            { id: 'scene-cap', label: '主场景上限', ok: false, detail: '4 个' },
+          ] },
+          { type: 'doc', title: '改编核心', paragraphs: ['一只想当宇航员的小狐狸。'] },
+        ],
+      } } },
+    },
     { id: 'n-frame', kind: 'image', title: 'S01 检查帧', group: 'ungrouped', status: 'ready', order: 6, media: 'demo/frame.png', params: { capability: 'image.from_video' } },
     {
       // D9/D10 样例：视频节点带 recipe + 两版抽卡 + 参考（图片 x2 + 音频 x1）+ recipeDirty
@@ -794,6 +816,32 @@ try {
     ok('点选后出现「坐着/站着」两档', ctlDetail.postureBtns.length === 2, JSON.stringify(ctlDetail.postureBtns))
     ok('点选后出现 8 向朝向按钮', ctlDetail.facingBtns === 8, `实际 ${ctlDetail.facingBtns}`)
     ok('点选后可「移出：开场不在」', ctlDetail.hasOut, JSON.stringify(ctlDetail))
+
+    // P2：报告节点 —— 画布消费 report.blocks（不是 iframe）
+    await openDetail(p, 'n-report')
+    await p.waitForSelector('.detail-dialog .report-blocks', { timeout: 5000 }).catch(() => {})
+    const reportInfo = await p.evaluate(() => {
+      const card = document.querySelector('.detail-dialog .node')
+      const byType = (sel) => (card ? card.querySelectorAll(sel).length : 0)
+      return {
+        blocks: byType('.report-block'),
+        metrics: byType('.report-metric'),
+        tables: byType('.report-table'),
+        rows: byType('.report-table tbody tr'),
+        timelineMarks: byType('.report-timeline .mark'),
+        gates: byType('.report-gate'),
+        badGates: byType('.report-gate .bad'),
+        docParas: byType('.report-doc p'),
+        iframe: byType('.report-embed iframe'),
+      }
+    })
+    await closeDetail(p)
+    ok('报告节点渲染 report 区块（不是 iframe）', reportInfo.blocks === 5 && reportInfo.iframe === 0, JSON.stringify(reportInfo))
+    ok('报告 KPI 渲染 3 张卡', reportInfo.metrics === 3, `实际 ${reportInfo.metrics}`)
+    ok('报告表格有 2 行数据', reportInfo.rows === 2, JSON.stringify(reportInfo))
+    ok('报告时间轴画出 2 个 mark', reportInfo.timelineMarks === 2, `实际 ${reportInfo.timelineMarks}`)
+    ok('报告门渲染 2 条（含 1 条失败）', reportInfo.gates === 2 && reportInfo.badGates === 1, JSON.stringify(reportInfo))
+    ok('报告正文段落来自数据', reportInfo.docParas === 1, JSON.stringify(reportInfo))
 
     // 记录卡（kind=record，form 是编辑态）：默认预览；点编辑才出控件；保存批量提交
     const fieldPosts = []
