@@ -529,13 +529,14 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 **未修（已知问题）**：
 
 | values 读时投影 | 新增 `lib/projection.js` + `GET /canvas?values=project`：非 dirty 字段按 `source.dataset/path` 从 JSON 重算，dirty 字段保留画布值；**只读、不落盘** |
-| 项目开关 | `settings.features.valuesProjection`（默认关）打开后默认读走投影；`?values=stored` 可强制读存量 |
+| 默认读投影 | **默认读已切到投影**（`values` 不再是第二真相源）；回退口：`settings.features.valuesProjection=false` 或 `?values=stored` |
+| pull 语义 | 投影模式下 `canvas_pull(apply:true)` 无 dirty 时 no-op；**只读 pull（skill 读取人改值）不受影响** |
 | 真实数据对账 | `session-ada3f5ad` 副本：53 个有 source 的节点 / 241 个字段，投影与存量 **0 差异**、0 dirty、0 错误——切默认读在它身上是 no-op |
-| pull 收敛 | 投影模式下若没有 dirty 字段，`canvas_pull(apply:true)` 直接 no-op（不重写投影、不动 rev）；有 dirty 仍走原回写 |
+| pull 收敛 | 投影模式下若没有 dirty 字段，`canvas_pull(apply:true)` 直接 no-op（不重写投影、不动 rev）；**只读 pull 仍返回人改值**（skill 读取路径不受影响） |
 | 测试 | `smoke-values-projection` 扩到 15 项（开关/强制存量/pull no-op 不改 rev） |
 
 **未修（已知问题）**：
 
-1. 投影还只是只读通道，默认读仍用存量 `values`；`canvas_pull` 未退役。
+1. `canvas_pull` 的 apply 路径在投影模式下已 no-op，但工具本身未标记 deprecated；存量项目若缓存本来不一致，默认读会显示 JSON 真值（预期行为）。
 2. `lib/index.js` 拆 routes/store/gates 未开始（风险最高）。
 3. 真实会话迁移 `--apply` 未执行（等用户确认）。

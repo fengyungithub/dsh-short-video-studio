@@ -82,25 +82,26 @@ console.log('# 2 路由：默认不变，?values=project 返回投影')
   const token = (html.match(/__DSH_SVS_TOKEN__ = "([^"]+)"/) || [])[1]
   const headers = { 'x-dsh-svs-token': token }
   const raw = await (await fetch(`${base}/api/canvas?sessionId=${SID}&workspaceId=w`, { headers })).json()
-  eq(raw.nodes.find((n) => n.id === 'd').params.values.hook, '旧钩子', '默认读仍是存量 values')
+  eq(raw.nodes.find((n) => n.id === 'd').params.values.hook, '新钩子', '默认读已走投影（JSON 值）')
+  eq(raw.nodes.find((n) => n.id === 'd').params.values.beat, '旧节拍', '默认读保留 dirty')
+  eq(raw.projection?.dirtyKept, 1, '响应带投影统计')
   const projected = await (await fetch(`${base}/api/canvas?values=project&sessionId=${SID}&workspaceId=w`, { headers })).json()
-  eq(projected.nodes.find((n) => n.id === 'd').params.values.hook, '新钩子', '投影读 = JSON 值')
-  eq(projected.nodes.find((n) => n.id === 'd').params.values.beat, '旧节拍', '投影读保留 dirty')
-  eq(projected.projection?.dirtyKept, 1, '响应带投影统计')
+  eq(projected.nodes.find((n) => n.id === 'd').params.values.hook, '新钩子', '显式 ?values=project 同样投影')
   eq(JSON.parse(readFileSync(join(ws, 'canvas', SID, 'project.json'), 'utf8')).nodes.find((n) => n.id === 'd').params.values.hook, '旧钩子', '投影不落盘')
 
-  // 项目开关：打开后默认读走投影；?values=stored 可强制存量
+  // 回退口：?values=stored 或项目开关 false
   const file = join(ws, 'canvas', SID, 'project.json')
-  const p0 = JSON.parse(readFileSync(file, 'utf8'))
-  p0.settings = { ...(p0.settings || {}), features: { ...(p0.settings?.features || {}), valuesProjection: true } }
-  writeFileSync(file, JSON.stringify(p0, null, 2))
-  const flagged = await (await fetch(`${base}/api/canvas?sessionId=${SID}&workspaceId=w`, { headers })).json()
-  eq(flagged.nodes.find((n) => n.id === 'd').params.values.hook, '新钩子', '开关打开 → 默认读走投影')
   const stored = await (await fetch(`${base}/api/canvas?values=stored&sessionId=${SID}&workspaceId=w`, { headers })).json()
   eq(stored.nodes.find((n) => n.id === 'd').params.values.hook, '旧钩子', '?values=stored 强制读存量')
+  const p0 = JSON.parse(readFileSync(file, 'utf8'))
+  p0.settings = { ...(p0.settings || {}), features: { ...(p0.settings?.features || {}), valuesProjection: false } }
+  writeFileSync(file, JSON.stringify(p0, null, 2))
+  const optedOut = await (await fetch(`${base}/api/canvas?sessionId=${SID}&workspaceId=w`, { headers })).json()
+  eq(optedOut.nodes.find((n) => n.id === 'd').params.values.hook, '旧钩子', '项目开关 false → 读存量')
 
   // 投影模式下没有 dirty：canvas_pull(apply) 必须是 no-op
   const p1 = JSON.parse(readFileSync(file, 'utf8'))
+  p1.settings = { ...(p1.settings || {}), features: { ...(p1.settings?.features || {}), valuesProjection: true } }
   p1.nodes.find((n) => n.id === 'd').params.dirty = []
   writeFileSync(file, JSON.stringify(p1, null, 2))
   const T = Object.fromEntries(tools.map((t) => [t.name, t]))
