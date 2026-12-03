@@ -3088,6 +3088,7 @@ import { markdownToHtml } from './markdown.js'
       const label = gs.status === 'blocked' ? '↑ 上游待重建' : gs.status === 'unknown' ? '? 未知（无构建记录）' : '✗ 已失效'
       tags.push([label, 'warn'])
     }
+    if (gs?.promptReview) tags.push(['⚠ 上游已变', 'warn'])
     if (node.params && node.params.width && node.params.height) {
       tags.push([node.params.width + '×' + node.params.height, ''])
     }
@@ -3241,6 +3242,12 @@ import { markdownToHtml } from './markdown.js'
         d.textContent = `${why.code}：${why.detail || ''}`
         r.appendChild(d)
       }
+      box.appendChild(r)
+    }
+    if (g.promptReview && Array.isArray(g.reviews) && g.reviews.length) {
+      const r = document.createElement('div')
+      r.className = 'detail-graph-reviews'
+      r.textContent = `提示词参考已变：${g.reviews.map((x) => x.role || x.ref).join('、')}（不阻塞生成，建议按新上游重写）`
       box.appendChild(r)
     }
     host.appendChild(box)

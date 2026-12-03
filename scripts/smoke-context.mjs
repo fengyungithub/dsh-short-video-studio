@@ -12,6 +12,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { resolveNeeds } from '../lib/context.js'
+import { analyzeProject } from '../lib/graph.js'
+import { inputSha } from '../lib/build.js'
 
 process.env.DSH_SVS_SKILL_INSTALL = 'off'
 process.env.DSH_SVS_SKILL_REFRESH = 'off'
@@ -141,6 +143,28 @@ console.log('# 3 canvas_context + fields(ctxId)')
   const after = JSON.parse(readFileSync(join(ws, 'canvas', 'c1', 'project.json'), 'utf8')).nodes.find((n) => n.id === 'cast')
   eq(after.params.authoredWith?.ctxId, out.ctxId, 'authoredWith 记下 ctxId')
   ok(Array.isArray(after.params.authoredWith?.inputs) && after.params.authoredWith.inputs[0].ref === 'dataset:outline#episodes[0].hook', 'authoredWith 带输入指纹')
+
+  console.log('# 4 authoredWith 软失效：prompt-review（不阻塞）')
+  {
+    // fields 路由已把 hook 改成「新钩子」；authoredWith 记的是「雨夜渡口」的 sha
+    const projNow = JSON.parse(readFileSync(join(ws, 'canvas', 'c1', 'project.json'), 'utf8'))
+    const shaOf = (ref) => inputSha(ref, { project: projNow, root: ws })
+    const g = analyzeProject(projNow, { shaOf })
+    const info = g.nodes.get('cast')
+    ok(info.status === 'ready', '软失效不阻塞：status 仍 ready', info.status)
+    ok(info.promptReview === true, 'promptReview = true')
+    eq(info.reviews?.[0]?.role, 'look', 'review 指出是哪个槽变了')
+
+    const resp = await fetch(`${base}/api/canvas/graph?sessionId=c1&workspaceId=w`, { headers })
+    const body = await resp.json()
+    const routed = body.nodes.find((n) => n.id === 'cast')
+    ok(routed?.promptReview === true && Array.isArray(routed.reviews), '图接口带出 promptReview/reviews', JSON.stringify(routed).slice(0, 200))
+
+    // 上游改回原值 → 软失效消失
+    writeFileSync(join(ws, 'ds.json'), JSON.stringify({ episodes: [{ hook: '雨夜渡口' }] }, null, 2))
+    const g2 = analyzeProject(projNow, { shaOf: (ref) => inputSha(ref, { project: projNow, root: ws }) })
+    ok(g2.nodes.get('cast').promptReview === false, '上游改回 → 软失效消失')
+  }
   await new Promise((r) => server.close(r))
 }
 

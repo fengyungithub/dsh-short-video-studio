@@ -414,6 +414,7 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 | 解析器 | 新增 `lib/context.js`：`normalizeNeeds` / `resolveNeeds`（文本槽 / 媒体 attach / 预算 / 截断 head·tail / 去重 / missing·dropped 出声 / template 与 `[role @sha]` 渲染 / ctxId） |
 | 工具 | 新增 `canvas_context({nodeId|needs, purpose, budget})`：返回 packet/attach/missing/dropped/render 与 `ctxId`；把 packet 记进 `project.ctxLedger`（最近 20 条） |
 | 记账 | `POST /canvas/node/:id/fields` 支持 `ctxId`：校验存在后盖 `params.authoredWith = {ctxId, at, inputs}`；未知/过期 → 400；没带 ctxId 且节点有 needs → `authoredWith:null` |
-| 测试 | 新增 `smoke-context`（19 项：解析/预算/去重/attach/missing/template/tail/ctxId 可复现/工具+路由记账）；工具契约 192 项、工具清单 332 项全绿 |
+| 软失效 | `analyzeProject` 对比 `authoredWith.inputs` 的 sha → `promptReview/reviews`（**不进 status**，不阻塞）；图接口、`canvas_graph` 工具、卡片「⚠ 上游已变」、详情提示都带上；上游改回自动消失 |
+| 测试 | `smoke-context` 扩到 24 项（软失效/接口/可逆）；`smoke-graph`、`smoke-graph-guards`、`preview-canvas` 全绿 |
 
-**P2.5 剩余**：生成路径按 `needs` 自动拼 prompt/ref_nodes（档 3，与服务端解析共用 `build.inputs`）、`authoredWith` 软失效（`prompt-review`）的图与 UI、`verbatim` 槽升硬失效。
+**P2.5 剩余**：生成路径按 `needs` 自动拼 prompt/ref_nodes（档 3，与服务端解析共用 `build.inputs`）、`verbatim` 槽升硬失效。
