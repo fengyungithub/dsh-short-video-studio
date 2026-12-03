@@ -102,6 +102,18 @@ try {
   const submitted = JSON.stringify(prompts[0] || {})
   ok(submitted.includes('雨夜渡口') || submitted.includes('鹅蛋脸'), '提交的 graph 里带解析后的提示词', submitted.slice(0, 200))
 
+  // 去掉 verbatim 后再渲：verbatimRefs 必须被清掉（不是只增不减）
+  {
+    const p2 = JSON.parse(readFileSync(join(ws, 'canvas', 'c1', 'project.json'), 'utf8'))
+    const kf = p2.nodes.find((n) => n.id === 'kf1')
+    kf.params.needs = { template: '{{look}}', slots: [{ role: 'look', ref: 'dataset:outline#episodes[0].hook' }] }
+    writeFileSync(join(ws, 'canvas', 'c1', 'project.json'), JSON.stringify(p2, null, 2))
+    const r2 = await call('comfy_generate_image', { nodeId: 'kf1', asset_kind: 'none' })
+    ok(r2.ok !== false, '去掉 verbatim 后重渲成功', JSON.stringify(r2).slice(0, 200))
+    const kf2 = JSON.parse(readFileSync(join(ws, 'canvas', 'c1', 'project.json'), 'utf8')).nodes.find((n) => n.id === 'kf1')
+    ok(!('verbatimRefs' in (kf2.params || {})), '去掉 verbatim 后 verbatimRefs 被清掉', JSON.stringify(kf2.params?.verbatimRefs))
+  }
+
   console.log('# 2 视频：只给 nodeId + needs 也能跑')
   const rv = await call('comfy_generate_video', { nodeId: 'v1', type: 'r2v', length: 124 })
   ok(rv.ok !== false, '视频生成成功（无 prompt）', JSON.stringify(rv).slice(0, 300))

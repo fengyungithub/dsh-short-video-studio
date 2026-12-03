@@ -40,12 +40,28 @@ export function planMigration(project, root) {
   const actions = []
   const ctx = { project, root }
 
+  const SLOTS = [
+    ['ref_nodes', 'ref', true],
+    ['first_frame_node', 'frame', false],
+    ['last_frame_node', 'frame', false],
+    ['audio_ref_nodes', 'audio_ref', true],
+    ['ref_video_nodes', 'video_ref', true],
+    ['continuity_from', 'continuity', false],
+    ['prompt_node', 'prompt', false],
+  ]
   const refsOf = (node) => {
     const p = node.params || {}
     const out = []
-    for (const raw of (Array.isArray(p.ref_nodes) ? p.ref_nodes : [])) out.push(String(raw))
+    for (const [slot, role, many] of SLOTS) {
+      const raw = p[slot]
+      if (raw === undefined || raw === null || raw === '') continue
+      for (const r of (many ? (Array.isArray(raw) ? raw : [raw]) : [raw])) {
+        if (r !== undefined && r !== null && String(r) !== '') out.push({ raw: String(r), role })
+      }
+    }
+    // ref_owners 只在没有 ref_nodes 时兜底（它与 ref_nodes 是同一批引用的两种表示）
     if (!out.length && Array.isArray(p.ref_owners)) {
-      for (const raw of p.ref_owners) if (byId.has(String(raw))) out.push(String(raw))
+      for (const raw of p.ref_owners) if (byId.has(String(raw))) out.push({ raw: String(raw), role: 'ref' })
     }
     return out
   }
@@ -83,14 +99,15 @@ export function planMigration(project, root) {
     const inputs = []
     const seen = new Set()
     let unresolved = 0
-    for (const raw of refs) {
+    for (const item of refs) {
+      const raw = item.raw
       const ref = normalizeRef(raw)
       if (!ref || seen.has(ref)) continue
       seen.add(ref)
       const got = inputSha(ref, ctx)
       if (!got.ok) unresolved++
       inputs.push({
-        role: 'ref',
+        role: item.role,
         ref,
         sha: got.ok ? got.sha : null,
         kind: got.kind,

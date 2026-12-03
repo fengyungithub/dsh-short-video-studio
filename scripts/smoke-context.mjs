@@ -51,12 +51,14 @@ console.log('# 1 解析与来源标记')
       { role: 'wardrobe', ref: 'node:cast#field:image.prompt', priority: 2 },
       { role: 'prevShot', ref: 'node:seg#field:h3Prompt', priority: 5, truncate: 'tail', maxChars: 5 },
       { role: 'ref', ref: 'asset:character:8f3a', mode: 'attach' },
+      { role: 'fileimg', ref: 'canvas/c1/ref.png', mode: 'attach' },
       { role: 'gone', ref: 'node:nope#field:x' },
     ],
   }
   const r = resolveNeeds(needs, ctx)
   eq(Object.keys(r.packet).sort(), ['face', 'look', 'prevShot', 'wardrobe'], '四个文本槽')
-  eq(r.attach.length, 1, '一个媒体槽（不进文本）')
+  eq(r.attach.length, 2, '两个媒体槽（asset + file，都不进文本）')
+  ok(!r.missing.some((m) => m.role === 'fileimg'), '文件 attach 槽不进 missing')
   eq(r.missing.length, 1, '缺失槽出声', JSON.stringify(r.missing))
   eq(r.render, '雨夜渡口 — 鹅蛋脸，眉尖', 'template 按槽填充（maxChars=6）')
   ok(r.packet.face.chars === 6 && r.packet.face.truncated, 'maxChars 截断并标记')

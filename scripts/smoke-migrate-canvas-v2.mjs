@@ -34,6 +34,7 @@ w('dup.png', '89504e470d0a1a0aCCCC')
 w('done.png', '89504e470d0a1a0aDDDD')
 w('art.png', '89504e470d0a1a0aEEEE')
 w('owner.png', '89504e470d0a1a0aFFFF')
+w('b.png', '89504e470d0a1a0a1111')
 
 const projectPath = join(ws, 'canvas', 's1', 'project.json')
 let planStats = null
@@ -45,7 +46,9 @@ const project = {
   nodes: [
     { id: 'g', kind: 'entity', title: '宝钗 参考图集', createdAt: 1, updatedAt: 1, params: { meta: { assetType: 'character-refs', character: '宝钗' }, values: { views: [{ view: 'front-full', file: 'media/front.png', current: 9 }] } } },
     { id: 'x', kind: 'image', title: '图 X', media: 'media/dup.png', createdAt: 2, updatedAt: 2, params: {} },
-    { id: 'kf', kind: 'image', title: '关键帧', media: 'media/kf.png', createdAt: 3, updatedAt: 3, params: { builtAt: 10, ref_nodes: ['media/front.png', 'x', 'character:luna'] } },
+    { id: 'kf', kind: 'image', title: '关键帧', media: 'media/kf.png', createdAt: 3, updatedAt: 3, params: { builtAt: 10, ref_nodes: ['media/front.png', 'x', 'character:luna'], first_frame_node: 'b', continuity_from: 'a' } },
+    { id: 'b', kind: 'image', title: '首帧图', media: 'media/b.png', createdAt: 2.5, updatedAt: 2.5, params: {} },
+    { id: 'a', kind: 'image', title: '上一镜', media: 'media/dup.png', createdAt: 2.2, updatedAt: 2.2, params: {} },
     { id: 'dup1', kind: 'image', title: '重复 1', media: 'media/dup.png', createdAt: 4, updatedAt: 4, params: {} },
     { id: 'dup2', kind: 'image', title: '重复 2（owner）', media: 'media/dup.png', createdAt: 5, updatedAt: 5, params: { auxiliary: true } },
     { id: 'done', kind: 'image', title: '已迁移', media: 'media/done.png', createdAt: 6, updatedAt: 6, params: { build: { v: 1, inputs: [{ role: 'ref', ref: 'node:x', sha: 'sha256:abc' }] } } },
@@ -79,6 +82,8 @@ console.log('# 2 dry-run：归一引用，不写盘')
   eq(inputs[1].ref, 'node:x', '裸节点 id → node:<id>')
   eq(inputs[2].ref, 'asset:character:luna', '资产 id 归一为 asset:')
   eq(inputs[2].sha, null, '资产指纹暂不可解析 → null（不假阳性）')
+  ok(inputs.some((i) => i.ref === 'node:b' && i.role === 'frame'), '首帧槽写成 frame 输入', JSON.stringify(inputs.map((i) => [i.role, i.ref])))
+  ok(inputs.some((i) => i.ref === 'node:a' && i.role === 'continuity'), '续接槽写成 continuity 输入', JSON.stringify(inputs.map((i) => [i.role, i.ref])))
   ok(stats.unresolved >= 1, '统计里记了不可解析数量', JSON.stringify(stats))
   const done = actions.find((a) => a.nodeId === 'done')
   eq(done.action, 'skip', '已有 build.inputs → 跳过')

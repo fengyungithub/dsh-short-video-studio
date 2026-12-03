@@ -509,15 +509,16 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 | `ctxId` 不绑定节点 | `writeNodeFields` 校验 `entry.nodeId`，不属于该节点直接 400；用例覆盖 |
 | 无变化的 deps/patch/fields 仍 bump rev / 刷新 `updatedAt` | 无变化返回 `changed:false`，不 bump、不写数据集、不追加 audit；用例覆盖 |
 | 一个坏 report block 把整个画布拖成「加载失败」 | studio 客户端归一 + 单块 try/catch；坏块/未知块 fixture 断言画布仍可用、未知块显示原始数据 |
+| `project.rev` 只有 commit/fields/deps 会 bump | bump 移进 `saveProject`（所有落盘 +1）；commit 不再手动 bump，no-op 不落盘；并发测试仍 200/409 |
+| dataset 已写、project 保存失败 → 半写 | `writeNodeFields` 返回 `rollback{abs,text}`；保存失败时回滚数据集字节并 500；`smoke-halfwrite` 用只读目录制造失败并断言回滚 |
+| 迁移只记 ref_nodes/ref_owners | 按 recipe 槽位（ref/frame/audio_ref/video_ref/continuity/prompt）全量写 inputs；用例覆盖首帧/续接角色 |
+| `mode:'attach'` + 文件路径进 missing | `readSlot` 对 file + attach 直接进 attach；用例覆盖 |
+| `verbatimRefs` 只增不减 | `recordNeedsBuild` 用本次 needs 全集覆盖（没有就删键）；e2e 用例：去掉 verbatim 重渲后键消失 |
 
 **未修（已知问题，按优先级）**：
 
-1. `project.rev` 仍只有 commit/fields/deps 会 bump；其余 40+ 写路径（`/canvas/node`、apply、生成提交等）不 bump → 对它们 `expectedRev` 是假保证。治本要把 bump 移进 `saveProject`。
-2. dataset 已写、`saveProject` 失败 → 半写（dataset 新、base 旧），下次写会跳过冲突检查。需要回滚或小事务。
-3. 迁移只记 `ref_nodes`/`ref_owners`，首末帧 / 续接 / 提示词节点的边在迁移后消失；应按 `RECIPE_SLOTS` 全量写。
-4. `mode:'attach'` + 文件路径仍进 `missing`（`readSlot` 先按文本读失败）。
-5. `verbatimRefs` 只增不减；无 ctxId 写字段会清空 `authoredWith`，逐字硬失效可能时有时无。
-6. 导出渲染器 `renderReportHtml` / `validateReport` 生产零调用，导出 HTML 仍由各 skill 自己拼。
-7. 详情提示词双真相源：显示走旧提示词库、编辑器写 `params.prompt`。
-8. deps 允许成环；graph 对环当健康、失效不传导。
-9. 画布/导出两渲染器的 matrix 列不一致（导出多 tier/note 列）。
+1. 导出渲染器 `renderReportHtml` / `validateReport` 生产零调用，导出 HTML 仍由各 skill 自己拼。
+2. 详情提示词双真相源：显示走旧提示词库、编辑器写 `params.prompt`。
+3. deps 允许成环；graph 对环当健康、失效不传导。
+4. 画布/导出两渲染器的 matrix 列不一致（导出多 tier/note 列）。
+5. 无 ctxId 写字段仍会把 `authoredWith` 置 null（硬失效由 build.inputs 兜底，但软提示会消失）。
