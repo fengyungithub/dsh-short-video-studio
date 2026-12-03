@@ -4,7 +4,7 @@
 > 设计依据：[`architecture-evolution-canvas-graph-2026-12.md`](../architecture-evolution-canvas-graph-2026-12.md)（三条不变量、build.inputs、§5.8–5.11 粒度/视图引用/边规则）
 > UI 基线：本地原型 `docs/prototypes/canvas-v3-realdata.html`（**不入库**；v4 不采纳）
 > 上下文装配：[`context-assembly-design.md`](../context-assembly-design.md)
-> 状态：**P0、P1（含收尾）、P1.5 核心、P2 报告数据化、P2.5 上下文装配第一块已实施（2026-12-03）**；P2 详情页 / P2.5 生成路径 / P3 待实施（见 §17 实施记录）
+> 状态：**P0、P1（含收尾）、P1.5 核心、P2 报告数据化、P2.5 上下文装配、P3 第一切片已实施（2026-12-03）**；P2 详情页 / P3 其余待实施（见 §17 实施记录）
 
 ---
 
@@ -420,3 +420,14 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 | 测试 | `smoke-context` 30 项；工具契约 192 项、工具清单 332 项、能力契约 69 项全绿 |
 
 **P2.5 剩余**：`verbatim` 槽升硬失效；attach 槽在 i2v 下的替代策略（当前出声忽略）。
+
+### P3 · 2026-12-03（第一切片：统一 commit + 乐观并发）
+
+| 项 | 落地 |
+|---|---|
+| store 语义 | 新增 `lib/store.js`：`projectRev/bumpRev/revConflict`、`applyNodePatch`（title/group/status/content/media）、`applyNodeDeps`（只改软边）、`commitInMemory`（op=patch/deps） |
+| 统一入口 | 新增 `POST /api/canvas/commit`：`expectedRev` 严格比对，冲突 409 且不落盘；成功 `rev+1`；返回 node/changed/dependsOn |
+| 老入口收敛 | `/canvas/node/:id/deps` 改为复用 `applyNodeDeps` 并 bump rev（响应仍带 `dependsOn`） |
+| 测试 | 新增 `smoke-canvas-commit`（21 项：patch/rev/409/不落盘/deps/错误输入/老入口/并发）；`npm run smoke` 全绿 |
+
+**P3 剩余**：`fields` / `prompt` / `generate` 等通道迁到 commit；`values` 读时投影（`canvas_pull` 退役）；`lib/index.js` 拆 routes/store/gates。

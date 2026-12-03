@@ -1,0 +1,130 @@
+/**
+ * 冒烟：POST /canvas/commit（P3 第一切片）
+ *
+ * 验证统一写入口的三条语义：
+ *   ① op=patch / op=deps 能写，且 rev 每次成功 +1；
+ *   ② expectedRev 不匹配 → 409，且不落盘；
+ *   ③ 老入口 /deps 仍可用（复用 store 逻辑）并 bump rev。
+ *
+ * 用法：node scripts/smoke-canvas-commit.mjs
+ */
+import { createServer } from 'node:http'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+process.env.DSH_SVS_SKILL_INSTALL = 'off'
+process.env.DSH_SVS_SKILL_REFRESH = 'off'
+const { apply } = await import('../lib/index.js')
+
+let passed = 0
+let failed = 0
+const ok = (cond, name, detail = '') => {
+  if (cond) { passed++; console.log('  ok -', name); return }
+  failed++
+  console.log(`  ✗ ${name}${detail ? `  ← ${detail}` : ''}`)
+}
+const eq = (a, b, name) => ok(JSON.stringify(a) === JSON.stringify(b), name, `期望 ${JSON.stringify(b)} / 实际 ${JSON.stringify(a)}`)
+
+const ws = mkdtempSync(join(tmpdir(), 'smoke-commit-'))
+const SID = 'k1'
+mkdirSync(join(ws, 'canvas', SID), { recursive: true })
+const project = {
+  schemaVersion: 1, sessionId: SID, settings: {}, approvals: {},
+  nodes: [
+    { id: 'a', kind: 'image', title: '图 A', group: 'g', status: 'ready', order: 1, createdAt: 1, updatedAt: 1, params: {} },
+    { id: 'b', kind: 'text', title: '文本 B', group: 'g', status: 'ready', content: '正文', order: 2, createdAt: 1, updatedAt: 1, params: {} },
+    { id: 'c', kind: 'text', title: '文本 C', group: 'g', status: 'ready', content: '', order: 3, createdAt: 1, updatedAt: 1, params: {} },
+  ],
+}
+writeFileSync(join(ws, 'canvas', SID, 'project.json'), JSON.stringify(project, null, 2))
+const projectPath = join(ws, 'canvas', SID, 'project.json')
+const readProject = () => JSON.parse(readFileSync(projectPath, 'utf8'))
+
+const routes = []
+apply({
+  webServer: { register: (spec) => { routes.push(spec); return () => {} } },
+  tools: { register: () => () => {} },
+  systemPrompt: { section: () => () => {} },
+  workspaceRegistry: { get: () => ({ id: 'w', path: ws, sessionIds: [SID] }), list: () => [{ id: 'w', path: ws, sessionIds: [SID] }] },
+  on: () => () => {},
+  effect: (fn) => { const d = fn(); return typeof d === 'function' ? d : () => {} },
+})
+const server = createServer((req, res) => routes[0].handler(req, res))
+await new Promise((r) => server.listen(0, '127.0.0.1', r))
+const base = `http://127.0.0.1:${server.address().port}/dsh-short-video-studio`
+const html = await (await fetch(base + '/')).text()
+const token = (html.match(/__DSH_SVS_TOKEN__ = "([^"]+)"/) || [])[1]
+const headers = { 'content-type': 'application/json', 'x-dsh-svs-token': token }
+const post = (path, body) => fetch(`${base}/api${path}?sessionId=${SID}&workspaceId=w`, { method: 'POST', headers, body: JSON.stringify(body) })
+
+try {
+  console.log('# 1 op=patch：成功 + rev 递增')
+  {
+    const r = await post('/canvas/commit', { op: 'patch', nodeId: 'b', changes: { title: '文本 B 改名' }, expectedRev: 0 })
+    const body = await r.json()
+    ok(r.status === 200 && body.ok === true, '200 ok', JSON.stringify(body))
+    eq(body.rev, 1, 'rev = 1')
+    const b = readProject().nodes.find((n) => n.id === 'b')
+    eq(b.title, '文本 B 改名', '标题已写盘')
+    ok(b.updatedAt > 1, 'updatedAt 已 bump')
+  }
+
+  console.log('# 2 expectedRev 不匹配 → 409，不落盘')
+  {
+    const before = readFileSync(projectPath, 'utf8')
+    const r = await post('/canvas/commit', { op: 'patch', nodeId: 'b', changes: { title: '不该写进去' }, expectedRev: 0 })
+    const body = await r.json()
+    ok(r.status === 409 && body.code === 'conflict', '409 conflict', JSON.stringify(body))
+    eq(readFileSync(projectPath, 'utf8'), before, '落盘文件未变')
+  }
+
+  console.log('# 3 op=deps：图上出现 declared 边')
+  {
+    const r = await post('/canvas/commit', { op: 'deps', nodeId: 'c', add: ['a'], expectedRev: 1 })
+    const body = await r.json()
+    ok(r.status === 200 && body.ok === true, '200 ok', JSON.stringify(body))
+    eq(body.rev, 2, 'rev = 2')
+    eq(body.dependsOn, ['a'], 'dependsOn 含 a')
+    const g = await (await fetch(`${base}/api/canvas/graph?sessionId=${SID}&workspaceId=w`, { headers })).json()
+    const e = g.edges.find((x) => x.from === 'a' && x.to === 'c')
+    ok(e?.kind === 'declared', '图上出现 declared 边', JSON.stringify(e))
+  }
+
+  console.log('# 4 错误输入被挡')
+  {
+    const badKey = await post('/canvas/commit', { op: 'patch', nodeId: 'b', changes: { nope: 'x' } })
+    ok(badKey.status === 400, 'patch 未知字段 → 400', String(badKey.status))
+    const self = await post('/canvas/commit', { op: 'deps', nodeId: 'c', add: ['c'] })
+    ok(self.status === 400, '自依赖 → 400', String(self.status))
+    const nope = await post('/canvas/commit', { op: 'deps', nodeId: 'c', add: ['nope'] })
+    ok(nope.status === 400, '不存在的依赖 → 400', String(nope.status))
+    const op = await post('/canvas/commit', { op: 'unknown' })
+    ok(op.status === 400, '未知 op → 400', String(op.status))
+    const missing = await post('/canvas/commit', { op: 'patch', nodeId: 'zzz', changes: { title: 'x' } })
+    ok(missing.status === 400, '节点不存在 → 400', String(missing.status))
+  }
+
+  console.log('# 5 老入口 /deps 仍可用且走同一套 store')
+  {
+    const r = await post('/canvas/node/c/deps', { add: ['b'] })
+    const body = await r.json()
+    ok(r.status === 200 && body.ok === true, '200 ok', JSON.stringify(body))
+    ok(body.dependsOn.includes('b') && body.dependsOn.includes('a'), '保留 a 且新增 b', JSON.stringify(body.dependsOn))
+    eq(body.rev, 3, 'rev = 3（/deps 也 bump）')
+  }
+
+  console.log('# 6 并发：同一 expectedRev 第二次 409')
+  {
+    const first = await post('/canvas/commit', { op: 'patch', nodeId: 'a', changes: { title: 'A1' }, expectedRev: 3 })
+    const second = await post('/canvas/commit', { op: 'patch', nodeId: 'a', changes: { title: 'A2' }, expectedRev: 3 })
+    eq((await first.json()).rev, 4, '第一个成功 rev=4')
+    ok(second.status === 409, '第二个 409', String(second.status))
+    eq(readProject().nodes.find((n) => n.id === 'a').title, 'A1', '最终是第一个的值')
+  }
+} finally {
+  await new Promise((r) => server.close(r))
+}
+
+console.log(`\n${failed ? '✗ 失败 ' + failed + ' 项' : '全部通过'}：${passed} 项`)
+process.exit(failed ? 1 : 0)
