@@ -558,4 +558,7 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 | 导出路径可由节点 id 越界 | `report-export` 用 `resolveInside` 约束在 `canvas/<sid>/` |
 | 死代码 `bumpRev` | 删除（rev 的唯一 bump 点在 `saveProject`） |
 
-**仍未覆盖**：`canvas_put` / `canvas_pull(apply)` / `canvas_export_report` 等工具写路径还没有统一加 `withProjectLock`（commit 类通道才保证 409 语义）；投影失败还只在响应/日志，UI 没有降级横幅；`source.fields` 节点的**写回**仍走 `values` 隐式取值。
+| 工具写路径加锁 | `canvas_put` / `canvas_apply` / `canvas_pull` / `canvas_export_report` 在注册时统一包 `withProjectLock`，与 commit 类通道路共用同一把 session 锁 |
+| 测试 | 新增 `smoke-tool-locks`（5 项：并发 put/put、put/pull 都不丢写） |
+
+**仍未覆盖**：投影失败还只在响应/日志，UI 没有降级横幅；`source.fields` 节点的**写回**仍走 `values` 隐式取值；`lib/index.js` 拆文件；真实会话迁移。
