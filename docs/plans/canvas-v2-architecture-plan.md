@@ -386,4 +386,8 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 | 词表验证 | 剧本只用 metrics/table/gates 就够，**不需要新增 block 类型**——说明词表对「表格型报告」是够的 |
 | 测试 | 新增 `smoke-report-script`（20 项：数字对账 / 导出渲染 / plan 落数据） |
 
-**P2 剩余**：其余 4 个 skill 产 `report.blocks`；详情页 14 种按类型分发；`page` 节点全面降级为导出物。
+| 第三个 skill | `novel-art` 新增 `buildReport()` + CLI `report`：场景/道具清单、锚点与光照统计、质量门；plan 写进 page 节点 |
+| 词表验证 | 资产型报告（清单 + 计数 + 门）同样只用 metrics/table/gates，词表继续够用 |
+| 测试 | 新增 `smoke-report-art`（17 项）；`novel-art` 自测 166 项 |
+
+**P2 剩余**：其余 3 个 skill 产 `report.blocks`；详情页 14 种按类型分发；`page` 节点全面降级为导出物。

@@ -18,6 +18,7 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildReport } from './novel-art.mjs';
 
 /* ------------------------------------------------------------------ */
 /* 常量（与 skills/novel-art/canvas.json 的声明一一对应）               */
@@ -234,9 +235,15 @@ export function buildPlan(art, opts = {}) {
   // 报告节点永远在：Step 2 还没有 HTML，所以先给 globs + optional（apply 记一条 warning 跳过，
   // 卡片照常投影）；Step 4 render 完用 --html 重跑，写 page.file 且**不设 optional**——
   // 报告已生成却投影不出来，就该是硬错误而不是一条被忽略的警告。
-  const page = htmlPath
-    ? { file: relToCwd(htmlPath), height: PAGE_HEIGHT }
-    : { globs: [...PAGE_GLOBS], height: PAGE_HEIGHT, optional: true };
+  // P2：报告节点带数据（report.blocks）；HTML 只是导出物。
+  const report = buildReport(art);
+  const page = {
+    ...(htmlPath
+      ? { file: relToCwd(htmlPath) }
+      : { globs: [...PAGE_GLOBS], optional: true }),
+    report,
+    height: PAGE_HEIGHT,
+  };
   nodes.push({
     key: PAGE_KEY,
     kind: 'page',
@@ -327,7 +334,8 @@ export function validatePlan(plan) {
       pages += 1;
       const hasFile = !!str(n.page?.file).trim();
       const hasGlobs = Array.isArray(n.page?.globs) && n.page.globs.some((g) => str(g).trim());
-      if (!hasFile && !hasGlobs) errors.push(`${at}（${key}）page 需要 page.file 或 page.globs`);
+      const hasReport = Array.isArray(n.page?.report?.blocks) && n.page.report.blocks.length > 0;
+      if (!hasFile && !hasGlobs && !hasReport) errors.push(`${at}（${key}）page 需要 page.file / page.globs / page.report`);
       if (hasFile && n.page?.optional === true) errors.push(`${at}（${key}）给了 page.file 就不该再标 optional`);
     } else {
       errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 entity / page）`);

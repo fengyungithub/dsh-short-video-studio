@@ -693,6 +693,79 @@ function embedDoc(doc) {
   return JSON.stringify(doc).replace(/</g, '\\u003c');
 }
 
+/**
+ * 产出 report 数据（P2）：场景/道具清单 + 一致性锚点 + 质量门。
+ * 与 renderHtml 同源，不新增 block 类型（metrics/table/gates 足够）。
+ */
+export function buildReport(doc, lang = null) {
+  const gates = gateReport(doc);
+  const scenes = Array.isArray(doc?.scenes) ? doc.scenes : [];
+  const props = Array.isArray(doc?.props) ? doc.props : [];
+  const primaryN = scenes.filter((s) => s?.primary).length;
+  const variantN = scenes.filter((s) => s?.variantOf).length;
+  const anchorN = [...scenes, ...props].reduce((n, s) => n + (Array.isArray(s?.anchors) ? s.anchors.length : 0), 0);
+  const lightN = scenes.reduce((n, s) => n + (Array.isArray(s?.lighting) ? s.lighting.length : 0), 0);
+  const stateN = props.reduce((n, pr) => n + (Array.isArray(pr?.states) ? pr.states.length : 0), 0);
+
+  const blocks = [
+    {
+      type: 'metrics',
+      title: '关键指标',
+      items: [
+        { label: '场景', value: scenes.length, note: `主场景 ${primaryN} · 变体 ${variantN}`, accent: true },
+        { label: '道具', value: props.length, note: `状态变体 ${stateN}` },
+        { label: '一致性锚点', value: anchorN, note: '场景 + 道具合计' },
+        { label: '光照变体', value: lightN, note: '按场景统计' },
+      ],
+    },
+    {
+      type: 'table',
+      title: '场景清单',
+      columns: [
+        { key: 'id', label: 'ID' }, { key: 'name', label: '场景' }, { key: 'kind', label: '类型' },
+        { key: 'episodes', label: '出现集' }, { key: 'anchors', label: '锚点' },
+        { key: 'lighting', label: '光照' }, { key: 'changes', label: '改动' },
+      ],
+      rows: scenes.map((s) => ({
+        id: s.id, name: s.name,
+        kind: s.variantOf ? `变体 ← ${s.variantOf}` : s.primary ? '主场景' : '一次性',
+        episodes: (s.usage?.episodes || []).join(' / '),
+        anchors: String((s.anchors || []).length),
+        lighting: (s.lighting || []).map((l) => l.state).join(' / '),
+        changes: s.changes || '',
+      })),
+    },
+    ...(props.length ? [{
+      type: 'table',
+      title: '道具清单',
+      columns: [
+        { key: 'id', label: 'ID' }, { key: 'name', label: '道具' }, { key: 'scale', label: '尺度' },
+        { key: 'states', label: '状态' }, { key: 'related', label: '关联场景' },
+        { key: 'episodes', label: '出现集' }, { key: 'anchors', label: '锚点' },
+      ],
+      rows: props.map((pr) => ({
+        id: pr.id, name: pr.name, scale: pr.scale,
+        states: (pr.states || []).map((st) => st.state).join(' / '),
+        related: (pr.relatedScenes || []).join(' / '),
+        episodes: (pr.usage?.episodes || []).join(' / '),
+        anchors: String((pr.anchors || []).length),
+      })),
+    }] : []),
+    {
+      type: 'gates',
+      title: '质量门',
+      items: gates.map((g) => ({ id: g.id, label: g.label, ok: Boolean(g.ok), detail: g.detail || '' })),
+    },
+  ];
+
+  return {
+    version: 1,
+    title: `${doc?.source || '美术设定'} · 美术`,
+    blocks,
+    source: { kind: 'art', scenes: scenes.length, props: props.length },
+  };
+}
+
 export function renderHtml(doc, lang = null) {
   const code = lang ?? doc?.lang ?? 'zh';
   const t = tOf(code);
@@ -1086,6 +1159,7 @@ const USAGE = `novel-art.mjs — novel-art skill 的确定性工具（场景 + �
         [--images <dir>]                 设定图所在目录，任意路径（相对当前目录解析）；
                                          默认 art.json 同级的 images/。找 <dir>/<slug>-sheet.png，
                                          找到就嵌进报告；图片路径按「报告写在 art.json 旁边」计算
+  report <art.json> [--out blocks.json]  产出 report 数据（画布/导出共用）
   slug <name>                            场景名转安全文件名`;
 
 function readJson(path) {
@@ -1168,6 +1242,21 @@ function main(argv) {
       if (existsSync(abs)) item.sheetImage = relative(outDir, abs).split(sep).join('/');
     }
     process.stdout.write((rest.includes('--html') ? renderHtml(doc, lang) : renderMarkdown(doc, lang)) + '\n');
+    return;
+  }
+
+  if (cmd === 'report') {
+    const [path] = rest;
+    if (!path) throw new Error('用法：report <art.json> [--out blocks.json]');
+    const doc = readJson(path);
+    const lang = flag(rest, '--lang', null);
+    const report = buildReport(doc, lang);
+    const out = flag(rest, '--out', null);
+    const text = JSON.stringify(report, null, 2) + '\n';
+    if (out) {
+      writeFileSync(resolve(out), text, 'utf8');
+      console.log(`✓ ${resolve(out)}（${report.blocks.length} 个区块）`);
+    } else process.stdout.write(text);
     return;
   }
 
