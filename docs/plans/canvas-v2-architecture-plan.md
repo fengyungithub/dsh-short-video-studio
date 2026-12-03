@@ -382,4 +382,8 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 | plan 落数据 | `novel-outline` 的 `plan.mjs` 把 `buildReport(outline)` 写进 page 节点；`canvas_apply` 允许 **report-only page**（无 HTML 也能投影），有 HTML 时两者并存 |
 | 测试 | `preview-canvas` 扩到 166 项（报告节点 6 项 DOM 断言：blocks/KPI/表格/时间轴/门/正文）；`smoke-report-blocks` 扩到 36 项（含 canvas_apply 落盘） |
 
-**P2 剩余**：其余 5 个 skill 产 `report.blocks`；详情页 14 种按类型分发；`page` 节点全面降级为导出物。
+| 第二个 skill | `novel-script` 新增 `buildReport()` + CLI `report`：时长带（分集目标/估算/台词/动作）、场次总表、角色台词量、质量门；plan 把数据写进 page 节点 |
+| 词表验证 | 剧本只用 metrics/table/gates 就够，**不需要新增 block 类型**——说明词表对「表格型报告」是够的 |
+| 测试 | 新增 `smoke-report-script`（20 项：数字对账 / 导出渲染 / plan 落数据） |
+
+**P2 剩余**：其余 4 个 skill 产 `report.blocks`；详情页 14 种按类型分发；`page` 节点全面降级为导出物。

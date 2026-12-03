@@ -19,6 +19,7 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildReport } from './novel-script.mjs';
 
 /* ------------------------------------------------------------------ */
 /* 常量（与 skills/novel-script/canvas.json 的声明一一对应）            */
@@ -219,9 +220,15 @@ export function buildPlan(script, opts = {}) {
   //   · Step 2（还没 render）：只给 globs + optional —— 报告不存在时 canvas_apply 记一条
   //     warning 并跳过该节点，**其余场次卡照常投影**（否则整次 apply 会被一份还没生成的报告搞失败）；
   //   · Step 4（render 完）：给 --html 写 page.file，**不设 optional** —— 文件缺失就是硬错误。
-  const page = htmlPath
-    ? { file: relToCwd(htmlPath), height: PAGE_HEIGHT }
-    : { globs: [...PAGE_GLOBS], height: PAGE_HEIGHT, optional: true };
+  // P2：报告节点带数据（report.blocks）；HTML 只是导出物。
+  const report = buildReport(script);
+  const page = {
+    ...(htmlPath
+      ? { file: relToCwd(htmlPath) }
+      : { globs: [...PAGE_GLOBS], optional: true }),
+    report,
+    height: PAGE_HEIGHT,
+  };
   nodes.push({
     key: 'script:page',
     kind: 'page',
@@ -314,7 +321,8 @@ export function validatePlan(plan) {
       pages += 1;
       const hasFile = !!str(n.page?.file).trim();
       const hasGlobs = Array.isArray(n.page?.globs) && n.page.globs.some((g) => str(g).trim());
-      if (!hasFile && !hasGlobs) errors.push(`${at}（${key}）page 需要 page.file 或 page.globs`);
+      const hasReport = Array.isArray(n.page?.report?.blocks) && n.page.report.blocks.length > 0;
+      if (!hasFile && !hasGlobs && !hasReport) errors.push(`${at}（${key}）page 需要 page.file / page.globs / page.report`);
     } else {
       errors.push(`${at}（${key}）kind 不支持：${n.kind}（本 plan 只产 entity / page）`);
     }

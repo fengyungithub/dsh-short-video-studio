@@ -575,6 +575,82 @@ function embedDoc(doc) {
   return JSON.stringify(doc).replace(/</g, '\\u003c');
 }
 
+/**
+ * 产出 report 数据（P2）：与 renderHtml 同源、不拼 HTML。
+ * 词表只用 messages/table/gates（时长带、场次表、台词量），不新增 block 类型。
+ */
+export function buildReport(doc, ctx = {}) {
+  const stats = computeStats(doc)
+  const gates = gateReport(doc, ctx)
+  const tol = Math.round((stats.params?.tolerance ?? 0) * 100)
+  const totals = stats.totals
+  const dlgPct = totals.estSeconds ? Math.round((totals.dialogueSeconds / totals.estSeconds) * 100) : 0
+  const avgScene = totals.scenes ? r1(totals.estSeconds / totals.scenes) : 0
+  const inBand = (e) => {
+    const lo = e.target * (1 - (stats.params?.tolerance ?? 0))
+    const hi = e.target * (1 + (stats.params?.tolerance ?? 0))
+    return e.est >= lo && e.est <= hi
+  }
+  const pad2 = (n) => String(n).padStart(2, '0')
+
+  const blocks = [
+    {
+      type: 'metrics',
+      title: '关键指标',
+      items: [
+        { label: '集数', value: totals.episodes, unit: '集', note: `目标总时长 ${totals.targetSeconds}s`, accent: true },
+        { label: '估算时长', value: totals.estSeconds, unit: '秒', note: `台词 ${totals.dialogueSeconds}s · 动作 ${r1(totals.estSeconds - totals.dialogueSeconds)}s` },
+        { label: '台词占比', value: dlgPct, unit: '%', note: `${totals.lines} 句` },
+        { label: '场次', value: totals.scenes, note: `平均 ${avgScene}s / 场` },
+        { label: '时长容差', value: tol, unit: '%', note: '每集允许 ±容差' },
+      ],
+    },
+    {
+      type: 'table',
+      title: '分集时长',
+      columns: [
+        { key: 'ep', label: '集' }, { key: 'target', label: '目标(s)' }, { key: 'est', label: '估算(s)' },
+        { key: 'dialogue', label: '台词(s)' }, { key: 'action', label: '动作(s)' }, { key: 'band', label: '是否在带内' },
+      ],
+      rows: stats.episodes.map((e) => ({
+        ep: `E${pad2(e.ep)}`, target: String(e.target), est: String(e.est),
+        dialogue: String(e.dialogueSeconds), action: String(e.actionSeconds), band: inBand(e) ? '✓' : '超出',
+      })),
+    },
+    {
+      type: 'table',
+      title: '场次总表',
+      columns: [
+        { key: 'ep', label: '集' }, { key: 'index', label: '场' }, { key: 'scene', label: '场景' },
+        { key: 'lighting', label: '光照' }, { key: 'characters', label: '人物' }, { key: 'lines', label: '台词数' }, { key: 'sec', label: '估算(s)' },
+      ],
+      rows: stats.sceneTable.map((row) => ({
+        ep: `E${pad2(row.ep)}`, index: String(row.index), scene: String(row.sceneId),
+        lighting: row.lighting || '', characters: (row.characters || []).join(' / '),
+        lines: String(row.lineCount), sec: String(row.estSeconds),
+      })),
+    },
+    {
+      type: 'table',
+      title: '角色台词量',
+      columns: [{ key: 'id', label: '角色' }, { key: 'lines', label: '句数' }, { key: 'chars', label: '字数' }],
+      rows: stats.castLines.map((c) => ({ id: c.id, lines: String(c.count), chars: String(c.chars) })),
+    },
+    {
+      type: 'gates',
+      title: '质量门',
+      items: gates.map((g) => ({ id: g.id, label: g.label, ok: Boolean(g.ok), detail: g.detail || '' })),
+    },
+  ]
+
+  return {
+    version: 1,
+    title: `${doc?.source || '剧本'} · 剧本`,
+    blocks,
+    source: { kind: 'script', episodes: totals.episodes, scenes: totals.scenes, lines: totals.lines, estSeconds: totals.estSeconds },
+  }
+}
+
 export function renderHtml(doc, ctx = {}) {
   const lang = langOf(doc, ctx);
   const t = tOf(lang);
@@ -977,6 +1053,7 @@ const USAGE = `novel-script.mjs — novel-script skill 的确定性工具（剧�
          [--lang zh|en]                     报告界面语言（默认中文，或跟 script.json 的 lang 字段）
          [--outline o.json] [--art a.json]  给了上游就把 ID 显示成名字
          [--cast cast.json]                 台词本带每个角色的音色提示词（对接 TTS）
+  report <script.json> [--out blocks.json]  产出 report 数据（画布/导出共用）
   slug <name>                               剧名转安全文件名`;
 
 function readJson(path) {
@@ -1054,6 +1131,20 @@ function main(argv) {
     const lang = flag(rest, '--lang');
     if (lang) ctx.lang = lang;
     process.stdout.write((rest.includes('--html') ? renderHtml(doc, ctx) : renderMarkdown(doc, ctx)) + '\n');
+    return;
+  }
+
+  if (cmd === 'report') {
+    const [path] = rest;
+    if (!path) throw new Error('用法：report <script.json> [--out blocks.json]');
+    const doc = readJson(path);
+    const report = buildReport(doc, loadCtx(rest));
+    const out = flag(rest, '--out', null);
+    const text = JSON.stringify(report, null, 2) + '\n';
+    if (out) {
+      writeFileSync(resolve(out), text, 'utf8');
+      console.log(`✓ ${resolve(out)}（${report.blocks.length} 个区块）`);
+    } else process.stdout.write(text);
     return;
   }
 
