@@ -415,7 +415,8 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 | 工具 | 新增 `canvas_context({nodeId|needs, purpose, budget})`：返回 packet/attach/missing/dropped/render 与 `ctxId`；把 packet 记进 `project.ctxLedger`（最近 20 条） |
 | 记账 | `POST /canvas/node/:id/fields` 支持 `ctxId`：校验存在后盖 `params.authoredWith = {ctxId, at, inputs}`；未知/过期 → 400；没带 ctxId 且节点有 needs → `authoredWith:null` |
 | 软失效 | `analyzeProject` 对比 `authoredWith.inputs` 的 sha → `promptReview/reviews`（**不进 status**，不阻塞）；图接口、`canvas_graph` 工具、卡片「⚠ 上游已变」、详情提示都带上；上游改回自动消失 |
-| 生成路径（图片） | `comfy_generate_image` 只给 nodeId 且节点有 `needs` 时：服务端用 `generationInput` 拼 prompt + attach 参考；生成后 `mergeInputs` 并进 `build.inputs`，记 `promptSource:'needs'` / `needsCtx`；`prompt` 从 required 移除（无 needs 时仍会报错） |
-| 测试 | `smoke-context` 扩到 30 项（软失效 + `generationInput`/`mergeInputs`）；工具契约 192 项、工具清单 332 项、能力契约 69 项全绿 |
+| 生成路径（图片/视频） | 两个生成工具在只给 nodeId 且节点有 `needs` 时：服务端用 `generationInput` 拼 prompt + attach 参考（视频 r2v 追加 ref_nodes，i2v 忽略并出声）；生成后 `mergeInputs` 并进 `build.inputs`，记 `promptSource:'needs'` / `needsCtx`；图片 `prompt` 从 required 移除 |
+| 端到端 | 新增 `smoke-needs-generate`（11 项，进程内假 ComfyUI）：只给 nodeId → 真提交 `/prompt` → 节点拿到媒体、`build.inputs` 含 needs 文本输入、`promptSource='needs'`；图片/视频各一遍 |
+| 测试 | `smoke-context` 30 项；工具契约 192 项、工具清单 332 项、能力契约 69 项全绿 |
 
-**P2.5 剩余**：视频生成路径按 `needs` 解析（复用同一 helper）、`verbatim` 槽升硬失效；生成路径的端到端 smoke 需要假 ComfyUI。
+**P2.5 剩余**：`verbatim` 槽升硬失效；attach 槽在 i2v 下的替代策略（当前出声忽略）。
