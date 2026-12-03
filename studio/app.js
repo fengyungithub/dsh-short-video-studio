@@ -3196,11 +3196,60 @@ import { markdownToHtml } from './markdown.js'
       scroll.appendChild(box)
     }
     appendGraphRelations(scroll, node)
+    appendViewRefCounts(scroll, node)
     dlg.body.appendChild(scroll)
     const actionsHost = document.createElement('div')
     actionsHost.className = 'detail-actions'
     dlg.foot.appendChild(actionsHost)
     syncDetailActions(card)
+  }
+
+  /** 扫描全画布的视图引用：`node:<gallery>#view:<view>` 被哪些节点用（P1.5 反查）。 */
+  function viewRefIndex() {
+    const map = new Map()
+    for (const n of currentProject?.nodes || []) {
+      const refs = []
+      for (const i of (Array.isArray(n.params?.build?.inputs) ? n.params.build.inputs : [])) if (i?.ref) refs.push(String(i.ref))
+      for (const r of (Array.isArray(n.params?.ref_nodes) ? n.params.ref_nodes : [])) if (typeof r === 'string') refs.push(r)
+      for (const r of refs) {
+        const m = /^node:(.+?)#view:(.+)$/.exec(r)
+        if (!m) continue
+        const key = m[1] + '\u0000' + m[2]
+        if (!map.has(key)) map.set(key, new Set())
+        map.get(key).add(n.id)
+      }
+    }
+    return map
+  }
+
+  /** 图集节点详情：每个视图被多少个节点引用（0 就是「没人用」，换版本前能看见影响面）。 */
+  function appendViewRefCounts(host, node) {
+    const views = Array.isArray(node.params?.values?.views) ? node.params.values.views : []
+    if (!views.length) return
+    const idx = viewRefIndex()
+    const box = document.createElement('div')
+    box.className = 'view-ref-counts'
+    const head = document.createElement('div')
+    head.className = 'view-ref-title'
+    head.textContent = '视图引用（谁在用这张图）'
+    box.appendChild(head)
+    for (const v of views) {
+      const id = String(v?.view || v?.key || '').trim()
+      if (!id) continue
+      const set = idx.get(node.id + '\u0000' + id)
+      const count = set ? set.size : 0
+      const row = document.createElement('div')
+      row.className = 'view-ref-row' + (count ? '' : ' none')
+      const name = document.createElement('span')
+      name.className = 'view-ref-name'
+      name.textContent = id
+      const num = document.createElement('span')
+      num.className = 'view-ref-num'
+      num.textContent = count ? `${count} 个节点引用` : '未被引用'
+      row.append(name, num)
+      box.appendChild(row)
+    }
+    host.appendChild(box)
   }
 
   /**

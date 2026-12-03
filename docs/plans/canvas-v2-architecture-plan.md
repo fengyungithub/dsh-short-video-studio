@@ -383,9 +383,10 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 | 场景/道具迁移 | `novel-art` 的 `scene/prop` 卡 `image` 字段改为 `refMedia`；关键帧解析 `cardMediaFile()` 同时接受「节点 id / 旧路径」；studio 对旧路径按 media 反查产物节点（过渡期不显示坏引用） |
 | 迁移 | `migrate-canvas-v2` 增加 refMedia 值转换：旧路径 → 产物节点 id；找不到保留原值并计数（`refMediaConverted/Unresolved`） |
 | 重投保护 | `mergePlanValues` 把 `refMedia` 视同 media：plan 没给值时保留画布上已生成的引用，重投不会把场景图/道具图抹掉 |
-| 测试 | `smoke-canvas-refmedia` 12 项（含 `cardMediaFile` 两种值）；`smoke-report-art` 19 项（字段类型断言）；`smoke-migrate-canvas-v2` 23 项（转换/保留/计数）；`preview-canvas` 167 项；`npm run smoke` 全绿 |
+| 图集反查 | 图集详情新增「视图引用」：扫全画布 `node:<gallery>#view:<view>`，逐个视图显示「N 个节点引用 / 未被引用」，换版本前能看见影响面 |
+| 测试 | `smoke-canvas-refmedia` 12 项；`smoke-report-art` 19 项；`smoke-migrate-canvas-v2` 23 项；`preview-canvas` 170 项（图集反查 3 项断言）；`npm run smoke` 全绿 |
 
-**P1.5 剩余**：`cast.sheet` 同样迁到 `refMedia`；图集反查「view 被 N 个节点引用」UI；真实会话需先重跑 art plan 再 `--apply` 迁移。
+**P1.5 剩余**：`cast.sheet` 迁 `refMedia`（需要 `key:` 引用解析：plan 自动内嵌的 `images/<slug>-sheet.png` 要先落成产物节点）；真实会话需先重跑 art plan 再 `--apply` 迁移。
 
 ### P2 · 2026-12-03（第一块：报告数据化）
 

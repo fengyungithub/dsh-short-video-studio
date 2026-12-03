@@ -128,6 +128,17 @@ const PROJECT = {
     },
     { id: 'n-frame', kind: 'image', title: 'S01 检查帧', group: 'ungrouped', status: 'ready', order: 6, media: 'demo/frame.png', params: { capability: 'image.from_video' } },
     {
+      id: 'n-gallery', kind: 'image', title: '角色参考图集', group: '角色', status: 'ready', order: 12, media: 'demo/scene.png',
+      params: { values: { views: [
+        { view: 'front-full', file: 'demo/scene.png', current: 3 },
+        { view: 'face-front', file: 'demo/scene.png', current: 1 },
+      ] } },
+    },
+    {
+      id: 'n-ref', kind: 'image', title: '引用图集的一帧', group: '角色', status: 'ready', order: 13, media: 'demo/scene.png',
+      params: { build: { v: 1, inputs: [{ role: 'identity', ref: 'node:n-gallery#view:front-full', sha: 'sha256:x' }] } },
+    },
+    {
       // D9/D10 样例：视频节点带 recipe + 两版抽卡 + 参考（图片 x2 + 音频 x1）+ recipeDirty
       id: 'n-clip', kind: 'video', title: 'S01 片段', group: '视频', status: 'ready', order: 10,
       media: 'demo/clip.mp4',
@@ -817,6 +828,19 @@ try {
     ok('点选后出现「坐着/站着」两档', ctlDetail.postureBtns.length === 2, JSON.stringify(ctlDetail.postureBtns))
     ok('点选后出现 8 向朝向按钮', ctlDetail.facingBtns === 8, `实际 ${ctlDetail.facingBtns}`)
     ok('点选后可「移出：开场不在」', ctlDetail.hasOut, JSON.stringify(ctlDetail))
+
+    // P1.5：图集反查 —— 每个视图被多少节点引用
+    await openDetail(p, 'n-gallery')
+    await p.waitForSelector('.detail-dialog .view-ref-counts', { timeout: 5000 }).catch(() => {})
+    const viewRefs = await p.evaluate(() => [...document.querySelectorAll('.detail-dialog .view-ref-row')].map((r) => ({
+      name: (r.querySelector('.view-ref-name') || {}).textContent || '',
+      num: (r.querySelector('.view-ref-num') || {}).textContent || '',
+      none: r.classList.contains('none'),
+    })))
+    await closeDetail(p)
+    ok('图集详情列出每个视图的引用数', viewRefs.length === 2, JSON.stringify(viewRefs))
+    ok('被引用的视图显示 1 个节点', viewRefs.some((v) => v.name === 'front-full' && v.num.includes('1 个节点')), JSON.stringify(viewRefs))
+    ok('没人用的视图显示「未被引用」', viewRefs.some((v) => v.name === 'face-front' && v.none), JSON.stringify(viewRefs))
 
     // P2：报告节点 —— 画布消费 report.blocks（不是 iframe）
     await openDetail(p, 'n-report')
