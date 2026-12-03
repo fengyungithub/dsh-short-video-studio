@@ -1,7 +1,7 @@
 # 下游生成的上下文装配（Context Assembly）设计
 
 > 日期：2026-12-03
-> 交互原型：[`prototypes/canvas-v2-prototype.html`](prototypes/canvas-v2-prototype.html)（点「取上下文包」看 packet 长什么样）
+> 交互原型（本地，不入库）：`docs/prototypes/canvas-v3-realdata.html`（点「取上下文包」看 packet 长什么样；v3 为 UI 基线）
 > 前置：本文是 [`architecture-evolution-canvas-graph-2026-12.md`](architecture-evolution-canvas-graph-2026-12.md)（画布架构 v2）的配套设计，专答一个问题：
 > **生成下游产物时，agent 怎么把它依赖的上游（角色设定、画风、场景锚点…）可靠地放进上下文？**
 > 结论先给：**大部分依赖根本不该进上下文——它们应该是声明式的数据流；只有「需要判断」的那一小片才进上下文，而且上下文本身要被算出来、被记账。**

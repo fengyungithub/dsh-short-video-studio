@@ -725,11 +725,7 @@ UI 落点（已核对现有实现）：
 - 投影规范：[`canvas-projection-spec.md`](canvas-projection-spec.md)、[`canvas-first-projection-design.md`](canvas-first-projection-design.md)
 - 架构审查（2026-12，宿主侧结构问题）：[`architecture-review-2026-12.md`](architecture-review-2026-12.md)
 - 上下文装配（下游怎么拿到上游内容）：[`context-assembly-design.md`](context-assembly-design.md)
-- **交互原型（双击即开）**：
-  - [`prototypes/canvas-v4-loop.html`](prototypes/canvas-v4-loop.html) — **闭环验证（当前版）**：`tmp/red-chamber` 真实产物，70 节点 / 88 硬边；编辑 → 精确影响面 → 指纹失效 → 拓扑重建 → 批准失效 → 重新批准；I1/I2/I3 实时自测
-  - [`prototypes/canvas-v3-realdata.html`](prototypes/canvas-v3-realdata.html) — 真实会话数据：硬/软边图谱、详情内可跳转关系条、媒体改词抽卡
-  - [`prototypes/canvas-v2-realdata.html`](prototypes/canvas-v2-realdata.html) — 真实数据版：14 种节点详情页、剧本行内编辑、可拖站位
-  - [`prototypes/canvas-v2-prototype.html`](prototypes/canvas-v2-prototype.html) — 虚构数据：失效级联 / 依赖面板 / 上下文包 / 图谱
+- **交互原型（本地，不入库）**：以 `docs/prototypes/canvas-v3-realdata.html` 为 UI 基线——真实会话数据，硬/软边图谱、详情内可跳转关系条、媒体改词抽卡。v2（14 种详情页）与 v1（虚构数据）仅作历史参考；v4 不采纳。
 - Claude Code 独立审查原文：[`analysis/claude-arch-raw.md`](analysis/claude-arch-raw.md)
 
 **复现本文的实测：**

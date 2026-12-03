@@ -21,7 +21,7 @@
 - [`architecture-capability-vs-skill.md`](architecture-capability-vs-skill.md) — 能力面与 skill 耦合体检：取证、归因、逐步解耦记录
 - [`architecture-review-2026-12.md`](architecture-review-2026-12.md) — **架构审查（当前）**：10 倍增长后的结构性缺口（策略层缺位、契约文本与运行态不一致、无测试缝、跨存储无事务、无迁移层），附旧审查 9 条复检与离线检查实测结果
 - [`architecture-evolution-canvas-graph-2026-12.md`](architecture-evolution-canvas-graph-2026-12.md) — **画布架构 v2 分析 + 重构方案（当前）**：四件事（render 进画布 / 可编辑回写 / 上下游图谱 / 节点上可见可编辑的依赖）实为同一缺口「只投影值、未投影值的来历」；提出三条不变量（一个值来源 / 值不落画布 / 依赖=输入指纹）+ build.inputs + 报告视图化 + 单一 commit，另含 **§5.8–5.11 节点粒度（数据卡/产物卡）、视图引用（`#view`）、硬/软边编辑规则** 与 P0–P3 迁移路线、可复现实测
-- [`prototypes/canvas-v3-realdata.html`](prototypes/canvas-v3-realdata.html) — **画布 v3 交互原型（真实数据，双击即开）**：79 个真实节点；**硬边/软边**分级图谱（实线/虚线、可筛选、自动定位失效片段）、详情页内**可跳转的关系条**与迷你关系图、媒体节点**可改提示词并抽卡**（关键帧 6 版 / 片段 3 版真实切换）；另附 v2（14 种详情页）与 v1（虚构数据）两版。说明见 [`prototypes/README.md`](prototypes/README.md)
+- 本地交互原型（**不入库**）：`docs/prototypes/canvas-v3-realdata.html` —— v3 是 UI 基线（硬/软边图谱、详情可跳转关系条、媒体改词抽卡）；v2/v1 作历史参考，v4 不采纳。说明见本地 `docs/prototypes/README.md`。
 - [`context-assembly-design.md`](context-assembly-design.md) — **下游生成的上下文装配**：上游依赖分三档（确定性映射 / 需判断的 packet / 服务端解析的最终串），`needs` 声明 + `canvas_context` 带指纹的上下文包 + `ctxId` 记账，解决「agent 写提示词时抄漏上游」与「每镜重复搬运」；以 character-refs 的 intake 60% 关键词对账为反例
 - [`canvas-card-view-design.md`](canvas-card-view-design.md) — 画布卡片视图方案（已实现）与实测数据
 

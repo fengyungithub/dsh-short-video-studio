@@ -45,4 +45,8 @@ deliverables/
 
 # 分析文档里的测试样图（体积大、可重新生成）
 docs/analysis/h3-image/samples/
+
+# 本地交互原型（含真实会话媒体与截图，体积大，不入库；以本地 v3 为 UI 基线）
+docs/prototypes/
+
 @/skills/character-refs/config.local.json
