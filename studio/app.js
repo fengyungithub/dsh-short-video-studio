@@ -3910,6 +3910,16 @@ import { markdownToHtml } from './markdown.js'
 
   function render(project) {
     el.canvas.innerHTML = ''
+    // 投影失败不能静默：顶部一条降级横幅（保留原值而不是显示错值）。
+    const projErrors = Number(project.projection?.errors) || 0
+    if (projErrors > 0) {
+      const failed = Array.isArray(project.projection?.failed) ? project.projection.failed : []
+      const titles = [...new Set(failed.slice(0, 5).map((f) => (project.nodes || []).find((n) => n.id === f.nodeId)?.title || f.nodeId))]
+      const bar = document.createElement('div')
+      bar.className = 'projection-banner'
+      bar.textContent = `⚠ ${projErrors} 个字段投影失败（已保留原值）：${titles.join('、') || '见日志'}`
+      el.canvas.appendChild(bar)
+    }
     const allNodes = [...(project.nodes || [])].sort((a, b) => (a.order || 0) - (b.order || 0))
     // 自检抽帧是辅助产物：默认不出现在画布上（勾选「显示自检帧」才展开到页尾折叠区）
     const auxNodes = allNodes.filter((n) => isAuxNode(n))

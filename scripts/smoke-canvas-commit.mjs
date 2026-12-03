@@ -253,6 +253,17 @@ console.log('# 14 同值字段写入：清 dirty、changed:false、rev 不再空
   eq(Number(after.rev), before + 1, '清 dirty 仍算一次真实落盘')
 }
 
+console.log('# 15 单字段 text 只认显式 content，不从 values 隐式回写')
+{
+  const before = JSON.parse(readFileSync(join(ws, 'ds.json'), 'utf8')).episodes[0].body
+  const r = await post('/canvas/node', { id: 't', title: '正文节点改名' })
+  ok(r.status === 200, '只改标题成功', String(r.status))
+  eq(JSON.parse(readFileSync(join(ws, 'ds.json'), 'utf8')).episodes[0].body, before, '只改标题不写 JSON')
+  const stale = await post('/canvas/node', { id: 't', params: { values: { body: '旧正文' }, source: { dataset: 'outline', path: 'episodes[0]', fields: ['body'] } } })
+  ok(stale.status === 200, '带 params 的请求成功', String(stale.status))
+  eq(JSON.parse(readFileSync(join(ws, 'ds.json'), 'utf8')).episodes[0].body, before, '过期 values 不写 JSON')
+}
+
 } finally {
   await new Promise((r) => server.close(r))
 }

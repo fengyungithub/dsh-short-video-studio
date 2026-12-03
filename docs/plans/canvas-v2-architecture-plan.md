@@ -561,4 +561,8 @@ stalenessV2(node, project)             // 纯函数，返回 reasons[]
 | 工具写路径加锁 | `canvas_put` / `canvas_apply` / `canvas_pull` / `canvas_export_report` 在注册时统一包 `withProjectLock`，与 commit 类通道路共用同一把 session 锁 |
 | 测试 | 新增 `smoke-tool-locks`（5 项：并发 put/put、put/pull 都不丢写） |
 
-**仍未覆盖**：投影失败还只在响应/日志，UI 没有降级横幅；`source.fields` 节点的**写回**仍走 `values` 隐式取值；`lib/index.js` 拆文件；真实会话迁移。
+| 投影失败 UI | 画布顶部新增降级横幅：`projection.errors > 0` 时显示「N 个字段投影失败（已保留原值）：节点…」 |
+| 老 text 写回收敛 | `/canvas/node` 的单字段 text 回写只认显式 `content`，不再从 `params.values` 隐式取值（避免用过期缓存写 JSON） |
+| 测试 | `preview-canvas` 179 项（横幅）；`smoke-canvas-commit` 59 项（只改标题/过期 values 都不写 JSON） |
+
+**仍未覆盖**：`lib/index.js` 拆文件；真实会话迁移；`/canvas/node` 复杂分支（params/data）仍是老逻辑。

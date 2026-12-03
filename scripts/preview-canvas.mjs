@@ -54,6 +54,7 @@ const eq = (name, got, want) => ok(name, got === want, `期望 ${want}，实际 
 // --- 样例工程：覆盖每种会用到主题色的节点面 ----------------------------------
 const PROJECT = {
   settings: { aspectRatio: '16:9', duration: '30 秒', audioMode: 'dialogue-led', mode: 'quality', groupOrder: ['角色', '场景'] },
+  projection: { errors: 2, failed: [{ nodeId: 'n-shot', reason: '模拟失败' }, { nodeId: 'n-report', reason: '模拟失败' }] },
   nodes: [
     {
       id: 'n-brief', kind: 'text', title: '项目简报', group: '角色', status: 'ready', order: 1,
@@ -352,6 +353,9 @@ try {
     await p.setViewport({ width: 1100, height: 2200, deviceScaleFactor: 1 })
     await p.goto(`${PAGE}&theme=${theme}`, { waitUntil: 'networkidle0' })
     await p.waitForSelector('.node-thumb', { timeout: 10000 })
+
+    const projBanner = await p.evaluate(() => (document.querySelector('.projection-banner') || {}).textContent || '')
+    ok('投影失败显示降级横幅', /2 个字段投影失败/.test(projBanner) && /S01 片段/.test(projBanner), projBanner)
 
     eq('首屏 <html data-theme> 就是宿主传的那个', await p.evaluate(() => document.documentElement.getAttribute('data-theme')), theme)
     ok('画布用的是本页自己的 color-scheme（原生控件跟着走）',
