@@ -4321,6 +4321,34 @@ import { markdownToHtml } from './markdown.js'
       a.className = 'btn'; a.href = mediaUrl(target.media); a.download = ''; a.textContent = '下载原图'
       bar.appendChild(a)
     }
+    if (target && Array.isArray(target.params?.versions) && target.params.versions.length > 1) {
+      const bar = document.createElement('div')
+      bar.className = 'version-bar'
+      const label = document.createElement('span')
+      label.className = 'version-label'; label.textContent = '版本'
+      const sel = document.createElement('select')
+      sel.className = 'version-select'
+      for (const v of target.params.versions) {
+        const o = document.createElement('option')
+        o.value = String(v.v)
+        o.textContent = 'v' + v.v + (Number(v.v) === Number(target.params?.currentVersion) ? '（当前）' : '')
+        if (Number(v.v) === Number(target.params?.currentVersion)) o.selected = true
+        sel.appendChild(o)
+      }
+      sel.onchange = async () => {
+        sel.disabled = true
+        try {
+          const r = await api('/canvas/node/' + encodeURIComponent(target.id) + '/version', { method: 'POST', body: JSON.stringify({ v: Number(sel.value) }) })
+          const img = body.querySelector('.dv-media img')
+          if (img && r?.node?.media) img.src = mediaUrl(r.node.media)
+        } catch (e) { alertBox('切换版本失败：' + (e.message || String(e))) } finally { sel.disabled = false }
+      }
+      bar.append(label, sel)
+      const tip = document.createElement('span'); tip.className = 'version-tip'; tip.textContent = '切版本只换画面，不重新生成'
+      bar.appendChild(tip)
+      const fig = body.querySelector('.dv-media')
+      if (fig) fig.after(bar); else body.prepend(bar)
+    }
     if (values.prompt) {
       const copy = document.createElement('button')
       copy.className = 'btn'; copy.type = 'button'; copy.textContent = '复制提示词'
