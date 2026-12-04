@@ -2703,7 +2703,15 @@ import { markdownToHtml } from './markdown.js'
 
   /** 辅助产物（自检抽帧）：是门的证据，不是画布内容——默认不进任何列表。 */
   function isAuxNode(node) {
-    return Boolean(node && node.params && node.params.auxiliary)
+    if (!node || !node.params) return false
+    if (node.params.auxiliary) return true
+    // 媒体节点复用/生成时可能丢掉 auxiliary；有 owner 写回关系的图仍是辅助产物。
+    if (node.kind === 'image' && node.params.owner?.nodeId && node.params.owner?.field) return true
+    // 最终兜底：被任意场景/道具卡的 image 字段引用的 image 节点，都不上画布。
+    return node.kind === 'image' && (currentProject?.nodes || []).some((card) =>
+      card.kind !== 'image' && card.params?.generate && ['scene', 'prop'].includes(card.params?.meta?.assetKind)
+      && String(card.params?.values?.image || '') === node.id
+      && (node.params?.owner?.nodeId === card.id || String(node.title || '').startsWith(String(card.title || '') + ' · ')))
   }
 
   function nodeLane(node) {
