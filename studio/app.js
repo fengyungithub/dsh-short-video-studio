@@ -3437,6 +3437,53 @@ import { markdownToHtml } from './markdown.js'
       pre.textContent = (file.split('/').pop() || '（页面）')
       return pre
     }
+    const thumbKind = viewKindOf(node)
+    if (thumbKind === 'segment') {
+      const cuts = Array.isArray(node.params?.data?.cuts) ? node.params.data.cuts
+        : (Array.isArray(node.params?.values?.cuts) ? node.params.values.cuts : [])
+      if (cuts.length) {
+        const total = cuts.reduce((n, c) => n + (Number(c.seconds) || 0), 0) || 1
+        const strip = document.createElement('div')
+        strip.className = 'mini-seg-strip'
+        for (const c of cuts.slice(0, 8)) {
+          const part = document.createElement('div')
+          part.style.flex = String((Number(c.seconds) || 1) / total)
+          if (c.picture) { const im = document.createElement('img'); im.loading = 'lazy'; im.src = mediaUrl(c.picture); im.alt = ''; part.appendChild(im) }
+          const lab = document.createElement('span'); lab.textContent = `${c.size || ''} ${c.seconds || 0}s`; part.appendChild(lab)
+          strip.appendChild(part)
+        }
+        return strip
+      }
+    }
+    if (thumbKind === 'staging') {
+      const places = Array.isArray(node.params?.data?.places) ? node.params.data.places : []
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+      svg.setAttribute('class', 'mini-stage')
+      svg.setAttribute('viewBox', '0 0 180 76')
+      const bg = document.createElementNS(svg.namespaceURI, 'rect')
+      bg.setAttribute('x', '6'); bg.setAttribute('y', '6'); bg.setAttribute('width', '168'); bg.setAttribute('height', '64'); bg.setAttribute('rx', '4')
+      bg.setAttribute('fill', 'var(--panel-2)'); bg.setAttribute('stroke', 'var(--border)'); svg.appendChild(bg)
+      places.filter((p) => p.present !== false).slice(0, 6).forEach((p, i) => {
+        const c = document.createElementNS(svg.namespaceURI, 'circle')
+        c.setAttribute('cx', String(28 + i * 24)); c.setAttribute('cy', String(38 - (i % 2) * 10)); c.setAttribute('r', '6')
+        c.setAttribute('fill', i === 0 ? 'var(--accent-ink)' : 'var(--accent)')
+        svg.appendChild(c)
+      })
+      return svg
+    }
+    if (thumbKind === 'script') {
+      const flow = Array.isArray(node.params?.values?.flow) ? node.params.values.flow : []
+      const pre = document.createElement('div')
+      pre.className = 'text-preview'
+      pre.textContent = flow.slice(0, 4).map((x) => x.line ? `【${x.speaker || ''}】${String(x.line).slice(0, 16)}` : `（${String(x.action || '').slice(0, 16)}）`).join('\n') || '（空场次）'
+      return pre
+    }
+    if (thumbKind === 'character') {
+      const pre = document.createElement('div')
+      pre.className = 'text-preview'
+      pre.textContent = String(node.params?.values?.oneLiner || node.params?.values?.['persona.appearance'] || '（空角色）').slice(0, 90)
+      return pre
+    }
     if (isEntityNode(node)) {
       // 字段卡：缩略图拿前几个字段的可读值，比一行「（空）」好认
       const pre = document.createElement('div')
@@ -3501,12 +3548,24 @@ import { markdownToHtml } from './markdown.js'
       ? (coverItems.find((item) => galleryWhenMatches(cardCfg.coverWhen, item)) || coverItems[0])
       : null
     if (cardCfg && cardCfg.type === 'mediaCover' && cover && cover.file) {
-      const img = document.createElement('img')
-      img.className = 'thumb-cover'
-      img.src = mediaUrl(cover.file)
-      img.alt = node.title || ''
-      img.loading = 'lazy'
-      thumb.appendChild(img)
+      if (viewKindOf(node) === 'gallery' && coverItems.length > 1) {
+        const mini = document.createElement('div')
+        mini.className = 'mini4'
+        for (const it of coverItems.slice(0, 4)) {
+          if (!it?.file) continue
+          const im = document.createElement('img')
+          im.loading = 'lazy'; im.src = mediaUrl(it.file); im.alt = it.label || ''
+          mini.appendChild(im)
+        }
+        thumb.appendChild(mini)
+      } else {
+        const img = document.createElement('img')
+        img.className = 'thumb-cover'
+        img.src = mediaUrl(cover.file)
+        img.alt = node.title || ''
+        img.loading = 'lazy'
+        thumb.appendChild(img)
+      }
       const vars = {
         ...cover,
         count: Array.isArray(coverItems) ? coverItems.length : 0,
@@ -3527,6 +3586,16 @@ import { markdownToHtml } from './markdown.js'
       thumb.appendChild(thumbContent(node, prompt))
     }
 
+    const vk = viewKindOf(node)
+    const typeBadge = document.createElement('span')
+    typeBadge.className = 'thumb-type'
+    typeBadge.textContent = VIEW_LABELS[vk] || node.kind || 'text'
+    thumb.appendChild(typeBadge)
+    const st = (graphByNode.get(node.id) || {}).status || (node.status === 'ready' ? 'ready' : 'stale')
+    const statusBadge = document.createElement('span')
+    statusBadge.className = 'thumb-status ' + (st === 'ready' ? 'ok' : 'warn')
+    statusBadge.textContent = st === 'ready' ? '就绪' : (st === 'blocked' ? '上游待重建' : '需处理')
+    thumb.appendChild(statusBadge)
     const kind = document.createElement('span')
     kind.className = 'kind-badge'
     kind.textContent = (KIND_ICON[node.kind] || '📄') + ' ' + (node.kind || 'text')
@@ -3592,6 +3661,14 @@ import { markdownToHtml } from './markdown.js'
     }
     card.appendChild(info)
 
+    const g = graphByNode.get(node.id) || {}
+    const foot = document.createElement('div')
+    foot.className = 'card-foot'
+    const up = Array.isArray(g.upstream) ? g.upstream.length : 0
+    const down = Array.isArray(g.downstream) ? g.downstream.length : 0
+    foot.innerHTML = `<span>输入 ${up}</span><span>下游 ${down}</span><span class="r">${escapeHtml(node.kind || 'text')}</span>`
+    card.appendChild(foot)
+
     if (prompt) {
       const strip = document.createElement('div')
       strip.className = 'prompt-strip'
@@ -3603,7 +3680,35 @@ import { markdownToHtml } from './markdown.js'
     }
 
     card.onclick = () => openNodeDetail(node, promptIndex)
+    // 原型卡片的键盘/悬停交互：整卡可聚焦，Enter/Space 打开；悬停高亮上下游。
+    card.tabIndex = 0
+    card.setAttribute('role', 'button')
+    card.setAttribute('aria-label', `${node.title || ''}，${VIEW_LABELS[vk] || node.kind || ''}`)
+    card.onkeydown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openNodeDetail(node, promptIndex) }
+    }
+    card.onmouseenter = () => cardFocusOn(node.id)
+    card.onmouseleave = () => cardFocusOff()
     return card
+  }
+
+  function cardFocusOff() {
+    for (const el of document.querySelectorAll('.node-thumb.focused, .node-thumb.rel-up, .node-thumb.rel-down')) {
+      el.classList.remove('focused', 'rel-up', 'rel-down')
+    }
+  }
+
+  function cardFocusOn(id) {
+    cardFocusOff()
+    const g = graphByNode.get(id) || {}
+    const up = new Set((Array.isArray(g.upstream) ? g.upstream : []).map((e) => e.from))
+    const down = new Set(Array.isArray(g.downstream) ? g.downstream : [])
+    for (const el of document.querySelectorAll('.node-thumb')) {
+      const nid = el.dataset.nodeId
+      if (nid === id) el.classList.add('focused')
+      else if (up.has(nid)) el.classList.add('rel-up')
+      else if (down.has(nid)) el.classList.add('rel-down')
+    }
   }
 
   /**

@@ -541,6 +541,19 @@ try {
     ok(`样例工程渲染完整（${counts.nodes} 卡片 / ${counts.lanes} 收纳区 / ${counts.tags} 角标 / ${counts.texts} 文本卡）`,
       counts.nodes === PROJECT.nodes.length - 1 && counts.lanes >= 2 && counts.tags >= 3 && counts.texts >= 3, JSON.stringify(counts))
 
+    // 卡片交互：可聚焦、Enter 打开、悬停高亮、底部输入/下游
+    ok('卡片是可聚焦按钮（role=button + tabindex）', await p.evaluate(() => {
+      const c = document.querySelector('.node-thumb')
+      return Boolean(c && c.getAttribute('role') === 'button' && c.tabIndex === 0)
+    }))
+    ok('卡片底部有输入/下游计数', await p.evaluate(() => /输入\s*\d+/.test(document.querySelector('.node-thumb .card-foot')?.textContent || '') && /下游\s*\d+/.test(document.querySelector('.node-thumb .card-foot')?.textContent || '')))
+    await p.evaluate(() => document.querySelector('.node-thumb').focus())
+    await p.keyboard.press('Enter')
+    await p.waitForSelector('.detail-dialog', { timeout: 3000 }).catch(() => {})
+    ok('Enter 能打开详情', await p.evaluate(() => Boolean(document.querySelector('.detail-dialog'))))
+    await p.keyboard.press('Escape')
+    await new Promise((r) => setTimeout(r, 200))
+
     await p.evaluate(PROBE_CONTRAST)
     const low = await p.evaluate(() => globalThis.__uiProbe.lowContrast(document.body))
     if (low.length) { console.log('  ⚠️ 对比度不足：'); for (const s of low.slice(0, 12)) console.log('    - ' + s) }
@@ -746,6 +759,19 @@ try {
     })
     await p.goto(`${PAGE}&theme=dark`, { waitUntil: 'networkidle0' })
     await p.waitForSelector('.node-thumb', { timeout: 10000 })
+    // 卡片交互：可聚焦、Enter 打开、悬停高亮、底部输入/下游
+    ok('卡片是可聚焦按钮（role=button + tabindex）', await p.evaluate(() => {
+      const c = document.querySelector('.node-thumb')
+      return Boolean(c && c.getAttribute('role') === 'button' && c.tabIndex === 0)
+    }))
+    ok('卡片底部有输入/下游计数', await p.evaluate(() => /输入\s*\d+/.test(document.querySelector('.node-thumb .card-foot')?.textContent || '') && /下游\s*\d+/.test(document.querySelector('.node-thumb .card-foot')?.textContent || '')))
+    await p.evaluate(() => document.querySelector('.node-thumb').focus())
+    await p.keyboard.press('Enter')
+    await p.waitForSelector('.detail-dialog', { timeout: 3000 }).catch(() => {})
+    ok('Enter 能打开详情', await p.evaluate(() => Boolean(document.querySelector('.detail-dialog'))))
+    await p.keyboard.press('Escape')
+    await new Promise((r) => setTimeout(r, 200))
+
     await p.evaluate(PROBE_CONTRAST)
     await p.click('#add-assets')
     await p.waitForSelector('.asset-card', { timeout: 5000 })
