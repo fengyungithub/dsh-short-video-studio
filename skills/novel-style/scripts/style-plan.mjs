@@ -146,7 +146,6 @@ export function styleSections(declaredKeys) {
   const identRows = [
     { key: 'label', label: '名称' },
     { key: 'medium', label: '介质' },
-    { key: 'palette', label: '色板' },
     { key: 'version', label: '版本' },
   ].filter((r) => declared.has(r.key));
   sections.push({ type: 'banner', tone: 'ok', text: '根节点：所有产物的画风输入。改这里会让下游全部过期——这是设计出来的。' });
