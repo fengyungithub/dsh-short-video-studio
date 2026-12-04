@@ -1388,3 +1388,6 @@ table.node-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .detail-node-menu .btn:hover { background: var(--panel-2); }
 .detail-node-menu .btn-danger { color: var(--danger); }
 .detail-node-menu-sep { height: 1px; background: var(--border); margin: 4px 2px; }
+.dv-chip.on { border-color: var(--accent); color: var(--text); }
+button.dv-chip { cursor: pointer; }
+.dv-doc-text { font-family: Georgia, 'Songti SC', serif; font-size: 12.5px; line-height: 1.8; color: var(--text); white-space: pre-wrap; max-height: 180px; overflow: auto; background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; }

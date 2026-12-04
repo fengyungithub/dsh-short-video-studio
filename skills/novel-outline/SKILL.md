@@ -112,7 +112,7 @@ node {baseDir}/scripts/novel-outline.mjs validate <workdir>/outline.json --stage
 
 ```bash
 cd <输出目录>
-node {baseDir}/scripts/plan.mjs <书名>-outline.json --out canvas-plan.json
+node {baseDir}/scripts/plan.mjs <书名>-outline.json --out canvas-plan.json [--source-text <原文.txt>]
 ```
 
 ```js

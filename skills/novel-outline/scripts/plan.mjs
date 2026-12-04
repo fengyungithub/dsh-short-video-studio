@@ -77,7 +77,7 @@ export function episodeFields(ep) {
 export const VIEW_KIND_EPISODE = 'episode';
 
 /** 插件认识的 section 原语（与 studio/app.js renderDvSections 一一对应）。 */
-export const SECTION_TYPES = ['fields', 'media', 'split', 'table', 'chips', 'kv', 'banner', 'gallery'];
+export const SECTION_TYPES = ['fields', 'media', 'split', 'table', 'chips', 'kv', 'banner', 'gallery', 'text'];
 
 /** 往 sections 里塞一个 fields 段：只保留节点上真实声明的 key，空了就不出这一段。 */
 function pushFieldSection(sections, keys, declared, extra = {}) {
@@ -95,18 +95,23 @@ function pushFieldSection(sections, keys, declared, extra = {}) {
 export function episodeSections(declaredKeys) {
   const declared = new Set(declaredKeys);
   const sections = [];
+  // 顶部标签（场次 / 角色 / 时长目标）——与原型一致，替代原来的「本集规模」kv。
+  sections.push({ type: 'chips', source: 'data.countTags' });
   pushFieldSection(sections, ['hook', 'synopsis', 'suspense'], declared);
-  sections.push({ type: 'chips', title: '本集场次', source: 'data.sceneLabels' });
-  sections.push({ type: 'chips', title: '本集角色', source: 'data.characterLabels' });
-  sections.push({ type: 'chips', title: '本集道具', source: 'data.propLabels' });
-  const kvRows = [{ key: 'sceneCount', label: '场次' }, { key: 'characterCount', label: '角色' }].filter((r) => declared.has(r.key));
-  if (kvRows.length) sections.push({ type: 'kv', title: '本集规模', rows: kvRows });
+  // 本集资产合并成一组：场景 chip 高亮，角色/道具普通 chip；剧本场次卡由画布异步替换。
+  sections.push({ type: 'chips', title: '本集资产', source: 'data.assetLabels', highlightScenes: true });
   sections.push({
     type: 'table',
     title: '本集节拍',
     source: 'data.beats',
-    columns: [{ key: 'id', label: 'ID' }, { key: 'type', label: '类型' }, { key: 'weight', label: '权重' }],
+    columns: [
+      { key: 'id', label: 'ID' },
+      { key: 'typeWeight', label: '类型 · 权重' },
+      { key: 'setup', label: '铺垫' },
+      { key: 'payoff', label: '兑现' },
+    ],
   });
+  sections.push({ type: 'text', title: '上游原文', source: 'data.sourceExcerpt' });
   return sections;
 }
 
@@ -117,9 +122,12 @@ export function episodeSections(declaredKeys) {
  * 若某份数据把 beats 挂在 episode 上，也认。这里只取表格要显示的三列（id / type / weight），
  * 不搬运 setup / payoff 正文——data 是给 UI 看的副本，不该变成第二份真相源，也不参与写回。
  */
-export function episodeDisplayData(outline, ep, epNumber) {
+export function episodeDisplayData(outline, ep, epNumber, sourceText = '') {
   const arr = (v) => (Array.isArray(v) ? v : []);
   const ids = (v) => arr(v).map((x) => str(x));
+  const sceneIds = ids(ep?.sceneIds);
+  const characterIds = ids(ep?.characterIds);
+  const propIds = ids(ep?.propIds);
   const own = arr(ep?.beats);
   const beats = own.length
     ? own
@@ -128,14 +136,26 @@ export function episodeDisplayData(outline, ep, epNumber) {
     const hit = arr(list).find((x) => str(x?.id) === id);
     return hit?.name ? `${id} ${str(hit.name)}` : id;
   };
+  const sceneLabels = sceneIds.map((id) => labelOf(outline?.scenes, id));
+  const characterLabels = characterIds.map((id) => labelOf(outline?.characters, id));
+  const propLabels = propIds.map((id) => labelOf(outline?.props, id));
+  const minutes = Number(outline?.params?.minutesPerEpisode);
+  const target = minutes > 0 ? `~${minutes} 分钟` : '~2 分钟';
   return {
-    sceneIds: ids(ep?.sceneIds),
-    characterIds: ids(ep?.characterIds),
-    propIds: ids(ep?.propIds),
-    sceneLabels: ids(ep?.sceneIds).map((id) => labelOf(outline?.scenes, id)),
-    characterLabels: ids(ep?.characterIds).map((id) => labelOf(outline?.characters, id)),
-    propLabels: ids(ep?.propIds).map((id) => labelOf(outline?.props, id)),
-    beats: beats.map((b) => ({ id: str(b?.id), type: str(b?.type), weight: str(b?.weight) })),
+    sceneIds,
+    characterIds,
+    propIds,
+    sceneLabels,
+    characterLabels,
+    propLabels,
+    countTags: [`场次 ${sceneIds.length}`, `角色 ${characterIds.length}`, `时长目标 ${target}`],
+    assetLabels: [...sceneLabels, ...characterLabels, ...propLabels],
+    beats: beats.map((b) => ({
+      id: str(b?.id), type: str(b?.type), weight: str(b?.weight),
+      typeWeight: `${str(b?.type)} · ${str(b?.weight)}`,
+      setup: str(b?.setup), payoff: str(b?.payoff),
+    })),
+    sourceExcerpt: String(sourceText || '').trim().slice(0, 320),
   };
 }
 
@@ -263,7 +283,7 @@ export function getPath(root, path) {
  * @returns {object} canvas-plan.json 的内容（schemaVersion 1）
  */
 export function buildPlan(outline, opts = {}) {
-  const { datasetPath, htmlPath, datasetName = 'outline' } = opts;
+  const { datasetPath, htmlPath, datasetName = 'outline', sourceText = '' } = opts;
   if (!outline || typeof outline !== 'object' || Array.isArray(outline)) {
     throw new Error('outline 必须是 JSON 对象');
   }
@@ -294,7 +314,7 @@ export function buildPlan(outline, opts = {}) {
       fields,
       values,
       derived,
-      data: episodeDisplayData(outline, ep, epNumber),
+      data: episodeDisplayData(outline, ep, epNumber, sourceText),
       meta: { episode: epNumber, episodeIndex: i },
     }, VIEW_KIND_EPISODE, episodeSections(fields.map((f) => f.key))));
   }
@@ -476,7 +496,7 @@ export function validatePlanAgainst(outline, plan) {
       errors.push(`${n.key} 没有 characterIds 却声明了 derived.characterCount`);
     }
     // 展示用 data 是从 outline 现算的副本：对不上说明 plan 与数据脱节（UI 会显示错场次/角色/节拍）。
-    const wantData = episodeDisplayData(outline, ep, wantEp);
+    const wantData = episodeDisplayData(outline, ep, wantEp, str(n.data?.sourceExcerpt));
     if (JSON.stringify(n.data) !== JSON.stringify(wantData)) {
       errors.push(`${n.key} data 与 outline 不一致（场次/角色/道具/节拍按 outline 重算）`);
     }
@@ -510,14 +530,15 @@ const USAGE = `用法：
   --html            报告 HTML 的相对路径；给了就写 page.file（文件缺失＝硬错误）。
                     不给则 page.globs + optional（*outline*-report.html /
                     reports/outline.html）——Step 5 报告还没生成，apply 会跳过该节点
+  --source-text     原文 .txt 路径；给了就把前 320 字投影进集卡「上游原文」块（可选）
 `;
 
 function parseArgs(argv) {
-  const args = { file: '', out: '', dataset: '', html: '' };
+  const args = { file: '', out: '', dataset: '', html: '', 'source-text': '' };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--help' || a === '-h') { args.help = true; continue; }
-    if (a === '--out' || a === '--dataset' || a === '--html') {
+    if (a === '--out' || a === '--dataset' || a === '--html' || a === '--source-text') {
       const v = argv[i + 1];
       if (v === undefined || v.startsWith('--')) throw new Error(`${a} 缺值`);
       args[a.slice(2)] = v;
@@ -546,9 +567,16 @@ function main(argv) {
     throw new Error(`outline 解析失败：${args.file} — ${error?.message || error}`);
   }
 
+  let sourceText = '';
+  if (args['source-text']) {
+    const sp = resolve(args['source-text']);
+    if (!existsSync(sp)) throw new Error(`原文不存在：${args['source-text']}`);
+    sourceText = readFileSync(sp, 'utf8');
+  }
   const plan = buildPlan(outline, {
     datasetPath: args.dataset || args.file,
     htmlPath: args.html || undefined,
+    sourceText,
   });
 
   const errors = validatePlan(plan);

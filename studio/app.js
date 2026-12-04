@@ -1058,6 +1058,8 @@ import { markdownToHtml } from './markdown.js'
     for (const it of items) {
       const t = document.createElement('span')
       t.className = 'dv-chip'
+      const labelText = it && typeof it === 'object' ? String(it[section.labelKey || 'label'] ?? it[section.valueKey || 'value'] ?? '') : String(it)
+      if (section.highlightScenes && /^S\d+/.test(labelText)) t.classList.add('on')
       if (it && typeof it === 'object') {
         const label = it[section.labelKey || 'label'] ?? it[section.valueKey || 'value'] ?? JSON.stringify(it)
         t.textContent = String(label)
@@ -1065,6 +1067,24 @@ import { markdownToHtml } from './markdown.js'
       wrap.appendChild(t)
     }
     box.appendChild(wrap)
+    host.appendChild(box)
+  }
+
+  function appendDvText(host, node, section) {
+    const val = dvSource(node, section.source)
+    if (val === undefined || val === null || String(val).trim() === '') return
+    const box = document.createElement('section')
+    box.className = 'dv-sec'
+    if (section.title) {
+      const h = document.createElement('div')
+      h.className = 'dv-sec-title'
+      h.textContent = section.title
+      box.appendChild(h)
+    }
+    const pre = document.createElement('div')
+    pre.className = 'dv-doc-text'
+    pre.textContent = String(val)
+    box.appendChild(pre)
     host.appendChild(box)
   }
 
@@ -1366,6 +1386,8 @@ import { markdownToHtml } from './markdown.js'
         appendDvKv(host, node, section); rendered += 1
       } else if (section.type === 'swatches') {
         appendDvSwatches(host, node, section); rendered += 1
+      } else if (section.type === 'text') {
+        appendDvText(host, node, section); rendered += 1
       } else if (section.type === 'banner') {
         appendDvBanner(host, section); rendered += 1
       } else if (section.type === 'actions') {
@@ -4112,16 +4134,33 @@ import { markdownToHtml } from './markdown.js'
     if (kind === 'episode') {
       // 不提供「重写本集」：它与通用「AI 修改」重叠，统一走 AI 修改。
       const ep = (String(node.title || '').match(/EP0?(\d+)/) || [])[1]
-      const script = (currentProject?.nodes || []).find((n) => String(n.params?.meta?.episode || '') === String(ep || '') && n.params?.view?.theme === 'novel-script/script')
-        || (currentProject?.nodes || []).find((n) => ep && String(n.title || '').startsWith('EP0' + ep) && n.params?.view?.theme === 'novel-script/script')
-      if (script) {
-        const bar = document.createElement('div')
-        bar.className = 'dv-actions'
-        const jump = document.createElement('button')
-        jump.className = 'btn'; jump.type = 'button'; jump.textContent = '跳到剧本'
-        jump.onclick = () => openOtherNode(script)
-        bar.appendChild(jump)
-        body.appendChild(bar)
+      const scripts = (currentProject?.nodes || []).filter((n) => n.params?.view?.theme === 'novel-script/script'
+        && (String(n.params?.meta?.episode || '') === String(ep || '')
+          || (ep && String(n.title || '').startsWith('EP0' + ep))))
+      if (scripts.length) {
+        // 有剧本场次卡：替换掉大纲回退的场次展示（本集资产仍保留）。
+        const sec = document.createElement('section')
+        sec.className = 'dv-sec'
+        const h = document.createElement('div')
+        h.className = 'dv-sec-title'
+        h.textContent = '本集场次'
+        const em = document.createElement('em')
+        em.className = 'dv-sec-hint'
+        em.textContent = '来自剧本场次卡，点击跳转'
+        h.appendChild(em)
+        sec.appendChild(h)
+        const wrap = document.createElement('div')
+        wrap.className = 'dv-chips'
+        for (const sc of scripts) {
+          const b = document.createElement('button')
+          b.className = 'dv-chip on'
+          b.type = 'button'
+          b.textContent = sc.title || '场次'
+          b.onclick = () => openOtherNode(sc)
+          wrap.appendChild(b)
+        }
+        sec.appendChild(wrap)
+        body.appendChild(sec)
       }
       return
     }
