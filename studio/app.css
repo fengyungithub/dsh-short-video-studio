@@ -1399,3 +1399,7 @@ button.dv-chip { cursor: pointer; }
 .dv-details-body { padding-top: 8px; }
 .dv-gallery-vers .sp { flex: 1; }
 .dv-gallery-vers .btn.sm { padding: 3px 8px; font-size: 11px; }
+.detail-graph-note { font-size: 11px; color: var(--muted); margin: 4px 0 6px; }
+.detail-graph-editor { display: flex; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.detail-graph-editor select { max-width: 220px; font-size: 11px; }
+.detail-graph-editor .muted { font-size: 10px; }

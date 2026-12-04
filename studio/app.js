@@ -4580,20 +4580,24 @@ import { markdownToHtml } from './markdown.js'
    * 数据来自 GET /canvas/graph；点条目在画布中定位（编辑留到 P1：硬边改配方、软边可增删）。
    */
   function appendGraphRelations(host, node) {
-    const g = graphByNode.get(node.id)
-    if (!g) return
+    const g = graphByNode.get(node.id) || { upstream: [], downstream: [], reasons: [] }
     const up = Array.isArray(g.upstream) ? g.upstream : []
     const down = Array.isArray(g.downstream) ? g.downstream : []
     const reasons = Array.isArray(g.reasons) ? g.reasons : []
-    if (!up.length && !down.length && !reasons.length) return
     const titleOf = (id) => (currentProject?.nodes || []).find((n) => n.id === id)?.title || id
 
     const box = document.createElement('div')
     box.className = 'detail-graph'
     const head = document.createElement('div')
     head.className = 'detail-graph-title'
-    head.textContent = `关系（${up.length} 输入 · ${down.length} 下游）`
+    head.textContent = (!up.length && !down.length) ? '关系（孤立节点）' : `关系（${up.length} 输入 · ${down.length} 下游）`
     box.appendChild(head)
+    if (!up.length && !down.length) {
+      const note = document.createElement('div')
+      note.className = 'detail-graph-note'
+      note.textContent = '没有上游也没有下游。硬边由生成时实际消耗决定；软边可在这里手动添加。'
+      box.appendChild(note)
+    }
     if (up.length || down.length) {
       const det = document.createElement('details')
       det.className = 'rel-graph-wrap'
@@ -4667,6 +4671,49 @@ import { markdownToHtml } from './markdown.js'
     row('上游', up.map((e) => ({ id: e.from, title: e.title || titleOf(e.from), kind: e.kind, key: e.key })))
     row('下游', down.map((id) => ({ id, title: titleOf(id) })))
 
+    // 软边（dependsOn）可增删；硬边只读（由 build.inputs 决定）。
+    const softUps = up.filter((e) => !['build', 'ref', 'frame', 'audio-ref', 'video-ref', 'continuity', 'prompt'].includes(String(e.kind)))
+    if (softUps.length) {
+      const soft = document.createElement('div')
+      soft.className = 'detail-graph-row'
+      const lab = document.createElement('span')
+      lab.className = 'detail-graph-label'
+      lab.textContent = '软边'
+      soft.appendChild(lab)
+      for (const e of softUps) {
+        const b = document.createElement('button')
+        b.className = 'btn detail-graph-chip'
+        b.textContent = (e.title || titleOf(e.from)) + ' ×'
+        b.title = '删除软边'
+        b.onclick = () => mutateSoftEdge(node, { remove: [e.from] }, '删除软边失败：')
+        soft.appendChild(b)
+      }
+      box.appendChild(soft)
+    }
+    const linked = new Set([...up.map((e) => e.from), ...down])
+    const candidates = (currentProject?.nodes || []).filter((n) => n.id !== node.id
+      && viewKindOf(n) !== 'config' && !linked.has(n.id))
+    if (candidates.length) {
+      const editor = document.createElement('div')
+      editor.className = 'detail-graph-editor'
+      const sel = document.createElement('select')
+      sel.className = 'btn'
+      for (const n of candidates.slice(0, 160)) {
+        const o = document.createElement('option')
+        o.value = n.id; o.textContent = n.title || n.id
+        sel.appendChild(o)
+      }
+      const add = document.createElement('button')
+      add.className = 'btn sm'
+      add.type = 'button'; add.textContent = '＋ 软边'
+      add.onclick = () => mutateSoftEdge(node, { add: [sel.value] }, '添加软边失败：')
+      const hint = document.createElement('span')
+      hint.className = 'muted'
+      hint.textContent = '软边可自由增删；硬边由生成消耗决定'
+      editor.append(sel, add, hint)
+      box.appendChild(editor)
+    }
+
     // P1：把产物自己的构建记录摆出来（输入 role/ref/sha + 配方指纹）。没有 build 的老节点不显示。
     const build = node.params?.build
     if (build && Array.isArray(build.inputs) && build.inputs.length) {
@@ -4702,6 +4749,17 @@ import { markdownToHtml } from './markdown.js'
       box.appendChild(r)
     }
     host.appendChild(box)
+  }
+
+  async function mutateSoftEdge(node, patch, errPrefix) {
+    try {
+      await api('/canvas/node/' + encodeURIComponent(node.id) + '/deps', { method: 'POST', body: JSON.stringify(patch) })
+      await load()
+      const fresh = (currentProject?.nodes || []).find((n) => n.id === node.id)
+      if (fresh) openNodeDetail(fresh)
+    } catch (e) {
+      alertBox(errPrefix + (e.message || String(e)))
+    }
   }
 
   function nodeCard(node, prompt) {
