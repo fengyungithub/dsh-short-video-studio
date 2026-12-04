@@ -1424,6 +1424,8 @@ console.log('\n[卡片视图]')
     ok('未知 section 不拖垮页面', await p.evaluate(() => Boolean(document.querySelector('.detail-dialog .dv-head'))))
 
     // 专属动作 / 附加块
+    await openDetail(p, 'd-episode')
+    ok('集卡不再有「重写本集」（与 AI 修改重叠）', await p.evaluate(() => ![...document.querySelectorAll('.detail-dialog .dv-actions .btn')].some((b) => b.textContent.includes('重写本集'))))
     await openDetail(p, 'd-scene')
     ok('场景卡有复制提示词/打开原图动作', await p.evaluate(() => {
       const t = [...document.querySelectorAll('.detail-dialog .dv-actions .btn')].map((b) => b.textContent)

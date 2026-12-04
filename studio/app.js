@@ -3780,22 +3780,19 @@ import { markdownToHtml } from './markdown.js'
       return
     }
     if (kind === 'episode') {
-      const bar = document.createElement('div')
-      bar.className = 'dv-actions'
-      const rewrite = document.createElement('button')
-      rewrite.className = 'btn'; rewrite.type = 'button'; rewrite.textContent = '重写本集'
-      rewrite.onclick = () => askAi(`请重写画布集卡「${node.title || ''}」的钩子/梗概/悬念：先读取本集场次与角色，保持原有事实，只改叙事节奏；给出改写前后对照，等我确认后再写画布。`)
-      bar.appendChild(rewrite)
+      // 不提供「重写本集」：它与通用「AI 修改」重叠，统一走 AI 修改。
       const ep = (String(node.title || '').match(/EP0?(\d+)/) || [])[1]
       const script = (currentProject?.nodes || []).find((n) => String(n.params?.meta?.episode || '') === String(ep || '') && n.params?.view?.theme === 'novel-script/script')
         || (currentProject?.nodes || []).find((n) => ep && String(n.title || '').startsWith('EP0' + ep) && n.params?.view?.theme === 'novel-script/script')
       if (script) {
+        const bar = document.createElement('div')
+        bar.className = 'dv-actions'
         const jump = document.createElement('button')
         jump.className = 'btn'; jump.type = 'button'; jump.textContent = '跳到剧本'
         jump.onclick = () => openOtherNode(script)
         bar.appendChild(jump)
+        body.appendChild(bar)
       }
-      body.appendChild(bar)
       return
     }
     if (kind === 'character') {
