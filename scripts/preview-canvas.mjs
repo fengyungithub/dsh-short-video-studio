@@ -183,8 +183,10 @@ const PROJECT = {
           { key: 'negScene', label: '场景词', type: 'markdown', editable: true },
           { key: 'version', label: '版本', type: 'number', editable: false },
         ],
-        values: { label: '清代园景写实', render: 'photographic, 35mm', personSkin: 'skin texture', placeWorld: 'Qing garden', negDefect: 'blur', negScene: 'person', version: 3 },
+        values: { label: '清代园景写实', render: 'photographic, 35mm', personSkin: 'skin texture', placeWorld: 'Qing garden', negDefect: 'blur', negScene: 'person', version: 3, paletteSwatches: ['#c8d3c9', '#d8c9d5', '#c9a98c', '#8d7b68', '#e6e2d8'] },
         template: { version: 1, sections: [
+          { type: 'banner', tone: 'ok', text: '根节点：所有产物的画风输入。改这里会让下游全部过期——这是设计出来的。' },
+          { type: 'swatches', title: '色板', source: 'values.paletteSwatches' },
           { type: 'kv', title: '身份', rows: [{ key: 'label', label: '名称' }, { key: 'version', label: '版本' }] },
           { type: 'fields', fields: ['render', 'personSkin', 'placeWorld'] },
           { type: 'fields', fields: ['negDefect', 'negScene'], columns: 2 },
@@ -1431,6 +1433,11 @@ console.log('\n[卡片视图]')
       ok(`${id} → ${label}`, got.kind === label && got.has && got.text, JSON.stringify(got))
     }
     await dv('d-style', '画风', '.dv-kv')
+    ok('画风有色板 swatches + ROOT 提示', await p.evaluate(() => document.querySelectorAll('.detail-dialog .dv-swatches i').length === 5 && /根节点/.test(document.querySelector('.detail-dialog .dv-banner')?.textContent || '')))
+    ok('画风底部有锁定/派生动作', await p.evaluate(() => {
+      const t = [...document.querySelectorAll('.detail-dialog .detail-actions .btn')].map((b) => b.textContent)
+      return t.some((x) => x.includes('锁定画风')) && t.some((x) => x.includes('派生新版本'))
+    }))
     await dv('d-episode', '集卡', '.dv-chips')
     await dv('d-character', '角色设定', '.dv-split')
     await dv('d-gallery', '参考图集', '.dv-gallery-big')

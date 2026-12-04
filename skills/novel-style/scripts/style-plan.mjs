@@ -123,7 +123,7 @@ export function propPrefixOf(doc) {
 export const VIEW_KIND_STYLE = 'style';
 
 /** 插件认识的 section 原语（与 studio/app.js renderDvSections 一一对应）。 */
-export const SECTION_TYPES = ['fields', 'media', 'split', 'table', 'chips', 'kv', 'banner', 'gallery'];
+export const SECTION_TYPES = ['fields', 'media', 'split', 'table', 'chips', 'kv', 'banner', 'gallery', 'swatches'];
 
 /** 往 sections 里塞一个 fields 段：只保留节点上真实声明的 key，空了就不出这一段。 */
 function pushFieldSection(sections, keys, declared, extra = {}) {
@@ -146,14 +146,18 @@ export function styleSections(declaredKeys) {
   const identRows = [
     { key: 'label', label: '名称' },
     { key: 'medium', label: '介质' },
+    { key: 'palette', label: '色板' },
     { key: 'version', label: '版本' },
   ].filter((r) => declared.has(r.key));
-  if (identRows.length) sections.push({ type: 'kv', title: '身份', rows: identRows });
-  if (declared.has('palette')) sections.push({ type: 'chips', title: '色板', source: 'values.palette' });
-  pushFieldSection(sections, ['render', 'personSkin', 'placeWorld'], declared, { mono: true });
-  pushFieldSection(sections, ['negDefect', 'negScene'], declared, { columns: 2 });
-  pushFieldSection(sections, ['negMedium', 'sceneUsesMediumNeg', 'notes'], declared, {
-    title: '更多字段（介质负面词 / 场景开关 / 使用说明）',
+  sections.push({ type: 'banner', tone: 'ok', text: '根节点：所有产物的画风输入。改这里会让下游全部过期——这是设计出来的。' });
+  if (identRows.length) sections.push({ type: 'kv', title: '身份', rows: [...identRows, { key: '__downstream', label: '下游' }] });
+  if (declared.has('paletteSwatches')) sections.push({ type: 'swatches', title: '色板', source: 'values.paletteSwatches' });
+  pushFieldSection(sections, ['render'], declared, { title: '画面介质 render', hint: '英文 · 会拼进每张图的提示词', mono: true });
+  pushFieldSection(sections, ['personSkin'], declared, { title: '人物皮肤 person.skin', hint: '只进人物图，绝不进场景', mono: true });
+  pushFieldSection(sections, ['placeWorld'], declared, { title: '世界 place.world', hint: '只进场景图，拼在 render 前', mono: true });
+  pushFieldSection(sections, ['negDefect', 'negScene'], declared, { title: '负面词', columns: 2, mono: true });
+  pushFieldSection(sections, ['palette', 'negMedium', 'sceneUsesMediumNeg', 'notes'], declared, {
+    title: '更多字段（色板文字 / 介质负面词 / 场景开关 / 使用说明）',
     collapsed: true,
   });
   return sections;
@@ -238,6 +242,7 @@ export function buildPlan(doc, datasetPath = 'style.json', groupOrder = null) {
     { key: 'personSkin', label: '人物质感（皮肤/脸/发，场景不用）', type: 'markdown', path: 'person.skin', editable: true, rows: 3 },
     { key: 'placeWorld', label: '世界与年代（场景用）', type: 'markdown', path: 'place.world', editable: true, rows: 4 },
     { key: 'palette', label: '色板（三端共用）', type: 'markdown', path: 'palette', editable: true, rows: 3 },
+    { key: 'paletteSwatches', label: '色板色值', type: 'json', path: 'paletteSwatches', editable: false },
     { key: 'negDefect', label: '负面词 · 画面缺陷（三端都用）', type: 'markdown', path: 'neg.defect', editable: true, rows: 3 },
     { key: 'negMedium', label: '负面词 · 介质（角色恒用；场景看开关）', type: 'markdown', path: 'neg.medium', editable: true, rows: 3 },
     { key: 'negScene', label: '负面词 · 场景/道具专用（禁人/禁手）', type: 'markdown', path: 'neg.scene', editable: true, rows: 2 },
@@ -251,6 +256,7 @@ export function buildPlan(doc, datasetPath = 'style.json', groupOrder = null) {
     personSkin: p?.person?.skin ?? '',
     placeWorld: p?.place?.world ?? '',
     palette: p.palette,
+    paletteSwatches: Array.isArray(p.paletteSwatches) ? p.paletteSwatches : [],
     negDefect: p?.neg?.defect ?? '',
     negMedium: p?.neg?.medium ?? '',
     negScene: p?.neg?.scene ?? '',

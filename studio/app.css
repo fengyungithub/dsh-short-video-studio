@@ -1364,3 +1364,10 @@ table.node-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .dv-gallery-vers { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
 .dv-gallery-ver { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--muted); cursor: pointer; }
 .dv-gallery-ver.on { border-color: var(--accent); color: var(--text); }
+.dv-sec-hint { margin-left:8px; font-size:10px; color:var(--muted); font-style:normal; letter-spacing:0; text-transform:none; }
+.dv-swatches { display:flex; gap:6px; flex-wrap:wrap; }
+.dv-swatches i { width:38px; height:24px; border-radius:4px; border:1px solid var(--border); display:block; }
+.dv-samples { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.dv-sample { margin:0; text-align:center; }
+.dv-sample img { width:100%; max-height:260px; object-fit:contain; border-radius:6px; background:var(--panel-2); cursor:zoom-in; }
+.dv-sample figcaption { font-size:11px; color:var(--muted); margin-top:4px; }

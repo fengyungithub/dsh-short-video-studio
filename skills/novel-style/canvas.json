@@ -76,6 +76,13 @@
           "rows": 3
         },
         {
+          "key": "paletteSwatches",
+          "label": "色板色值（swatches）",
+          "type": "json",
+          "path": "paletteSwatches",
+          "editable": false
+        },
+        {
           "key": "negDefect",
           "label": "负面词 · 画面缺陷（三端都用）",
           "type": "markdown",
@@ -135,7 +142,7 @@
         "version",
         "notes"
       ],
-      "note": "render 只讲质感（角色+场景共用），world 只讲这世界长什么样（只给场景）。render 里写墙/地面，角色头像会糊上环境——校验器会给警告。详情页按 `view.kind=style` + `template.sections` 排版（身份 kv → 渲染与材质 mono → 两段负面词并排 → 其余字段折叠区），版式定义在 `style-plan.mjs` 的 `styleSections()`。"
+      "note": "render 只讲质感（角色+场景共用），world 只讲这世界长什么样（只给场景）。render 里写墙/地面，角色头像会糊上环境——校验器会给警告。详情页按 `view.kind=style` + `template.sections` 排版（ROOT 提示 → 身份 kv → 色板 swatches → 渲染/皮肤/世界三段 → 负面词两列 → 其余折叠），版式定义在 `style-plan.mjs` 的 `styleSections()`。"
     }
   ]
 }

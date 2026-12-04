@@ -1058,10 +1058,42 @@ import { markdownToHtml } from './markdown.js'
     host.appendChild(box)
   }
 
+  function appendDvSwatches(host, node, section) {
+    const val = dvSource(node, section.source)
+    const items = Array.isArray(val) ? val : []
+    if (!items.length) return
+    const box = document.createElement('section')
+    box.className = 'dv-sec'
+    if (section.title) {
+      const h = document.createElement('div')
+      h.className = 'dv-sec-title'
+      h.textContent = section.title
+      box.appendChild(h)
+    }
+    const wrap = document.createElement('div')
+    wrap.className = 'dv-swatches'
+    for (const it of items) {
+      const color = typeof it === 'string' ? it : (it?.hex || it?.color || '')
+      if (!color) continue
+      const sw = document.createElement('i')
+      sw.style.background = color
+      sw.title = color
+      wrap.appendChild(sw)
+    }
+    box.appendChild(wrap)
+    host.appendChild(box)
+  }
+
   function appendDvKv(host, node, section) {
     const rows = Array.isArray(section.rows) ? section.rows : []
     const base = section.source ? dvSource(node, section.source) : (node.params?.values || {})
-    const data = rows.map((r) => ({ label: r.label || r.key, value: r.path ? pathValue(base, r.path) : (base && typeof base === 'object' ? base[r.key] : undefined) }))
+    const data = rows.map((r) => {
+      if (r.key === '__downstream') {
+        const g = graphByNode.get(node.id) || {}
+        return { label: r.label, value: `${(g.downstream || []).length} 个节点` }
+      }
+      return { label: r.label || r.key, value: r.path ? pathValue(base, r.path) : (base && typeof base === 'object' ? base[r.key] : undefined) }
+    })
     if (!data.length) return
     const box = document.createElement('section')
     box.className = 'dv-sec dv-kv-sec'
@@ -1251,6 +1283,12 @@ import { markdownToHtml } from './markdown.js'
           const h = document.createElement('div')
           h.className = 'dv-sec-title'
           h.textContent = section.title
+          if (section.hint) {
+            const em = document.createElement('em')
+            em.className = 'dv-sec-hint'
+            em.textContent = section.hint
+            h.appendChild(em)
+          }
           host.appendChild(h)
         }
         const box = document.createElement('div')
@@ -1288,6 +1326,8 @@ import { markdownToHtml } from './markdown.js'
         appendDvChips(host, node, section); rendered += 1
       } else if (section.type === 'kv') {
         appendDvKv(host, node, section); rendered += 1
+      } else if (section.type === 'swatches') {
+        appendDvSwatches(host, node, section); rendered += 1
       } else if (section.type === 'banner') {
         appendDvBanner(host, section); rendered += 1
       } else if (section.type === 'actions') {
@@ -3901,17 +3941,73 @@ import { markdownToHtml } from './markdown.js'
     if (bar.childNodes.length) body.appendChild(bar)
   }
 
+  /** 画风样片：找同项目的两张样片节点嵌进详情，并提供出样片入口。 */
+  function appendStyleSamples(body, node) {
+    const samples = (currentProject?.nodes || []).filter((n) => n.kind === 'image'
+      && (n.params?.meta?.styleSample || /^画风样片 · (场景|角色)$/.test(String(n.title || ''))))
+    const box = document.createElement('section')
+    box.className = 'dv-sec'
+    const h = document.createElement('div')
+    h.className = 'dv-sec-title'
+    h.textContent = '样片'
+    box.appendChild(h)
+    if (samples.length) {
+      const grid = document.createElement('div')
+      grid.className = 'dv-samples'
+      for (const sample of samples.slice(0, 2)) {
+        const fig = document.createElement('figure')
+        fig.className = 'dv-sample'
+        if (sample.media) {
+          const img = document.createElement('img')
+          img.src = mediaUrl(sample.media)
+          img.alt = sample.title || ''
+          img.loading = 'lazy'
+          img.onclick = () => openImageLightbox(img.src, img.alt)
+          fig.appendChild(img)
+        }
+        const cap = document.createElement('figcaption')
+        const kind = sample.params?.meta?.styleSample === 'character' ? '人物样片' : '场景样片'
+        cap.textContent = `${kind} · ${sample.title || ''}`
+        fig.appendChild(cap)
+        grid.appendChild(fig)
+      }
+      box.appendChild(grid)
+    } else {
+      const hint = document.createElement('div')
+      hint.className = 'dv-empty'
+      hint.textContent = '还没有样片。出两张，确认画风后再锁定。'
+      box.appendChild(hint)
+    }
+    const bar = document.createElement('div')
+    bar.className = 'dv-actions'
+    const btn = document.createElement('button')
+    btn.className = 'btn'; btn.type = 'button'; btn.textContent = '用这版画风出两张样片'
+    btn.onclick = () => askAi(`请用画布「${node.title || '项目画风'}」当前提示词出两张样片（一张场景、一张角色），先说明会落到哪个节点。`)
+    bar.appendChild(btn)
+    box.appendChild(bar)
+    body.appendChild(box)
+  }
+
+  function appendStyleFooter(dlg, node) {
+    if (viewKindOf(node) !== 'style') return
+    const host = dlg.foot.querySelector('.detail-actions') || dlg.foot
+    const v = node.params?.values?.version || 1
+    const add = (label, prompt, accent) => {
+      const b = document.createElement('button')
+      b.className = 'btn' + (accent ? ' btn-accent' : '')
+      b.type = 'button'; b.textContent = label
+      b.onclick = () => askAi(prompt)
+      host.appendChild(b)
+    }
+    add(`锁定画风 v${v}`, `请锁定画布「${node.title || '项目画风'}」当前版本（记录批准），并说明锁定后哪些下游会受影响。`, true)
+    add('派生新版本', `请基于画布「${node.title || '项目画风'}」当前内容派生一个新版本（version+1），不要改现有卡。`)
+  }
+
   /** 卡片类型的专属附加：角色→打开图集；场景→重复图告警/复制提示词/用于站位；道具→打开原图。 */
   function appendEntityExtras(body, node, kind) {
     const values = node.params?.values || {}
     if (kind === 'style') {
-      const bar = document.createElement('div')
-      bar.className = 'dv-actions'
-      const act = (label, prompt) => { const b = document.createElement('button'); b.className = 'btn'; b.type = 'button'; b.textContent = label; b.onclick = () => askAi(prompt); bar.appendChild(b) }
-      act('锁定画风', `请锁定画布「${node.title || '项目画风'}」当前版本（记录批准），并说明锁定后哪些下游会受影响。`)
-      act('派生新版本', `请基于画布「${node.title || '项目画风'}」当前内容派生一个新版本（version+1），不要改现有卡。`)
-      act('出两张样片', `请用画布「${node.title || '项目画风'}」当前提示词出两张样片（一张场景、一张角色），先说明会落到哪个节点。`)
-      body.appendChild(bar)
+      appendStyleSamples(body, node)
       return
     }
     if (kind === 'episode') {
@@ -4219,6 +4315,7 @@ import { markdownToHtml } from './markdown.js'
     actionsHost.className = 'detail-actions'
     dlg.foot.appendChild(actionsHost)
     syncDetailActions(card)
+    appendStyleFooter(dlg, node)
   }
 
   /** 扫描全画布的视图引用：`node:<gallery>#view:<view>` 被哪些节点用（P1.5 反查）。 */
