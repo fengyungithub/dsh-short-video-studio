@@ -25,6 +25,28 @@ export default function mount(host, ctx) {
   planeWrap.appendChild(plane)
   body.appendChild(planeWrap)
 
+  // 图例 + 地点物品（来自场景卡，只读）
+  const legend = document.createElement('div')
+  legend.className = 'stage-legend'
+  legend.innerHTML = '<span><i class="main"></i>主角</span><span><i class="side"></i>配角</span><span><i class="item"></i>可站物</span><span>拖动人：改站位</span>'
+  body.appendChild(legend)
+  if (items.length) {
+    const itemBar = document.createElement('div')
+    itemBar.className = 'stage-items'
+    const lab = document.createElement('span')
+    lab.className = 'stage-items-label'
+    lab.textContent = '地点物品（来自场景卡）'
+    itemBar.appendChild(lab)
+    for (const it of items) {
+      const chip = document.createElement('span')
+      chip.className = 'stage-item-chip' + (it.on === false ? ' off' : '')
+      chip.textContent = it.name
+      chip.title = it.alt || ''
+      itemBar.appendChild(chip)
+    }
+    body.appendChild(itemBar)
+  }
+
   const paint = () => {
     plane.innerHTML = ''
     for (const it of items) {

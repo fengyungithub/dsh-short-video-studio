@@ -149,3 +149,13 @@
 .stage-extras { display:flex; gap:6px; align-items:center; margin-top:8px; }
 .stage-extras-num { width:64px; }
 .stage-extras-where { flex:1; }
+.stage-legend { display:flex; gap:10px; flex-wrap:wrap; font-size:11px; color:var(--muted); margin:6px 0; }
+.stage-legend span { display:inline-flex; align-items:center; gap:4px; }
+.stage-legend i { width:9px; height:9px; border-radius:50%; display:inline-block; background:var(--muted); }
+.stage-legend i.main { background:var(--accent-ink); }
+.stage-legend i.side { background:var(--accent); }
+.stage-legend i.item { border-radius:3px; background:var(--border); }
+.stage-items { display:flex; gap:5px; flex-wrap:wrap; align-items:center; margin:2px 0 8px; }
+.stage-items-label { font-size:10.5px; letter-spacing:.1em; color:var(--muted); text-transform:uppercase; margin-right:4px; }
+.stage-item-chip { font-size:11px; padding:2px 7px; border-radius:999px; background:var(--panel-2); border:1px solid var(--border); color:var(--muted); }
+.stage-item-chip.off { opacity:.5; text-decoration:line-through; }

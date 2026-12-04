@@ -211,7 +211,8 @@ export function buildPlan(staging, opts = {}) {
       source: { path: `scenes[${i}]`, ...(sceneId ? { expectedId: sceneId, expectedIdField: 'sceneId' } : {}) },
       // 依赖边：站位卡 → 它的场景卡。用 art 的稳定 entityId（`scene:<场景 id>`），
       // 不再用标题——标题改名后边会静默消失（插件以前还会把它悄悄丢掉）。
-      dependsOn: [`EP${pad2(ep)}-S${sceneNo}`, ...(sceneId ? [`scene:${sceneId}`] : [])],
+      dependsOn: [`EP${pad2(ep)}-S${sceneNo}`],
+      ...(sceneId ? { inputs: [{ role: 'items', ref: `node:scene:${sceneId}#field:space` }] } : {}),
       view: {
         theme: 'novel-staging/stage',
         version: '1.0.0',
