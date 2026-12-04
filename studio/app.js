@@ -1365,7 +1365,14 @@ import { markdownToHtml } from './markdown.js'
       if (editAction) {
         const b = document.createElement('button')
         b.className = 'btn'; b.type = 'button'; b.textContent = '编辑'
+        b.title = '对这一视图提修改意见，交给 AI 改写提示词后出图'
         b.onclick = () => runGalleryAction(node, v0, editAction)
+        mainActions.appendChild(b)
+      }
+      {
+        const b = document.createElement('button')
+        b.className = 'btn'; b.type = 'button'; b.textContent = '下载全部'
+        b.onclick = () => downloadGalleryAll(node)
         mainActions.appendChild(b)
       }
       if (mainActions.childNodes.length) box.appendChild(mainActions)
@@ -3913,9 +3920,7 @@ import { markdownToHtml } from './markdown.js'
     const detailNode = (currentProject?.nodes || []).find((n) => n.id === card.dataset.nodeId)
     const isGallery = Boolean(detailNode && viewKindOf(detailNode) === 'gallery')
     if (isGallery) {
-      // 图集正文有 确定/重出/编辑；footer 只留 ⋯ 节点菜单（删除/入库等）。
-      const mode = card.querySelector('.form-mode-actions')
-      if (mode) mode.style.display = 'none'
+      // 图集正文有 确定/重出/编辑/下载全部；footer 保留 编辑/AI 修改 + ⋯。
       const foot = dlg.querySelector('.dialog-actions')
       if (foot) foot.style.display = ''
     }
@@ -3933,9 +3938,9 @@ import { markdownToHtml } from './markdown.js'
     // footer 左：编辑 / 保存 / 取消 + AI 修改（固定位置）
     const left = document.createElement('div')
     left.className = 'detail-a-actions'
-    if (!isGallery && mode) left.appendChild(mode)
+    if (mode) left.appendChild(mode)
     const ai = actionButtons.find((b) => b.textContent.trim() === 'AI 修改')
-    if (!isGallery && ai) left.appendChild(ai)
+    if (ai) left.appendChild(ai)
     host.appendChild(left)
 
     // footer 右：一个主操作 + ⋯ 菜单（其余全部收进去）
