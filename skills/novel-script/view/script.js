@@ -7,8 +7,16 @@
  */
 export default function mount(host, ctx) {
   const node = ctx.node || {}
+  // script.json 的 flow 元素有两种形状：动作 {action} / 台词 {speaker,line,delivery}。
+  // 编辑器内部统一成 {type,text,...}，保存时再按原形状写回（不要改坏 schema）。
+  const fromRaw = (r) => (r && Object.prototype.hasOwnProperty.call(r, 'line')
+    ? { type: 'line', speaker: r.speaker || '', text: r.line || '', tone: r.delivery || '', _raw: r }
+    : { type: 'action', text: r?.action ?? r?.text ?? '', _raw: r })
+  const toRaw = (r) => (r.type === 'line'
+    ? { ...(r._raw || {}), speaker: r.speaker || '', line: r.text || '', delivery: r.tone || '' }
+    : { ...(r._raw || {}), action: r.text || '' })
   const base = Array.isArray(node.params?.values?.flow) ? node.params.values.flow : []
-  let rows = base.map((r) => ({ ...r }))
+  let rows = base.map(fromRaw)
   let dirty = false
 
   const head = document.createElement('div')
@@ -47,7 +55,7 @@ export default function mount(host, ctx) {
         const tx = document.createElement('textarea')
         tx.className = 'sc-text'
         tx.value = r.text || ''
-        tx.rows = 1
+        tx.rows = 2
         tx.oninput = () => { r.text = tx.value; markDirty() }
         const tone = document.createElement('input')
         tone.className = 'sc-tone'
@@ -59,7 +67,7 @@ export default function mount(host, ctx) {
         const tx = document.createElement('textarea')
         tx.className = 'sc-text act'
         tx.value = r.text || ''
-        tx.rows = 1
+        tx.rows = 2
         tx.oninput = () => { r.text = tx.value; markDirty() }
         row.appendChild(tx)
       }
@@ -93,7 +101,7 @@ export default function mount(host, ctx) {
       save.disabled = true
       setStatus('保存中…')
       try {
-        await ctx.saveFields({ flow: rows })
+        await ctx.saveFields({ flow: rows.map(toRaw) })
         dirty = false
         setStatus('已保存')
         if (ctx.reload) await ctx.reload()
