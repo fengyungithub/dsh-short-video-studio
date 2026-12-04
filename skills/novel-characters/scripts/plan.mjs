@@ -283,15 +283,8 @@ export function buildPlan(cast, opts = {}) {
       // 详情页视图类型：角色设定卡（插件详情页按它选布局与标签，不再靠 source.dataset 猜）。
       view: { kind: 'character' },
       template: { version: 1, sections: templateSections(fields, castExtra) },
+      // A 方案：角色卡不出图；设定图/参考图统一由 character-refs 产参考图集后引用。
       card: { type: 'mediaCover', field: 'sheet' },
-      generate: {
-        label: '生成设定图',
-        promptField: 'image.sheet',
-        targetField: 'sheet',
-        width: 1344,
-        height: 768,
-        tier: 'quality',
-      },
       title: `${name} 角色设定`,
       group: GROUP_CARD,
       source: { path: `characters[${i}]`, ...(charId ? { expectedId: charId, expectedIdField: 'id' } : {}) },

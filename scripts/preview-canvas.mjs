@@ -214,7 +214,6 @@ const PROJECT = {
       id: 'd-character', kind: 'entity', title: '沈知微 角色设定', group: '详情试跑', status: 'ready', order: 32,
       params: {
         view: { kind: 'character' },
-        generate: { label: '生成设定图', targetField: 'sheet', promptField: 'image.prompt' },
         fields: [
           { key: 'oneLiner', label: '一句话', type: 'text', editable: true },
           { key: 'persona.appearance', label: '外貌', type: 'markdown', editable: true },
@@ -1433,13 +1432,13 @@ console.log('\n[卡片视图]')
       return t.includes('复制提示词') && t.includes('打开原图')
     }))
     await openDetail(p, 'd-character')
-    ok('角色卡生成按钮叫「设定图」而不是「抽卡」', await p.evaluate(() => {
+    ok('角色卡不再有「生成设定图/抽卡」（出图统一走 character-refs）', await p.evaluate(() => {
       const t = [...document.querySelectorAll('.detail-dialog .node-actions .btn')].map((b) => b.textContent.trim())
-      return t.some((x) => x.includes('设定图')) && !t.includes('抽卡')
+      return !t.some((x) => x.includes('设定图')) && !t.includes('抽卡')
     }))
     ok('角色卡有打开参考图集 + refnote', await p.evaluate(() => {
       const t = [...document.querySelectorAll('.detail-dialog .dv-actions .btn')].map((b) => b.textContent)
-      return t.includes('打开参考图集') && /引用产物/.test(document.querySelector('.detail-dialog .dv-note')?.textContent || '')
+      return t.includes('打开参考图集') && /参考图集/.test(document.querySelector('.detail-dialog .dv-note')?.textContent || '')
     }))
     // 详情之间跳转后有返回（原型的 drawer 返回栈的等价物）
     await openDetail(p, 'd-character')

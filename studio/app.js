@@ -3812,8 +3812,8 @@ import { markdownToHtml } from './markdown.js'
       note.className = 'dv-note'
       note.textContent = sheet?.type === 'refMedia'
         ? (node.params?.values?.sheet
-          ? '设定图 = 引用产物：生成会新建/更新一个 image 节点，本卡字段指向它，不是把文件塞进卡片。'
-          : '设定图 = 引用产物：点「生成设定图」会新建一个 image 产物节点，并把本卡指向它。')
+          ? '设定图 = 引用参考图集产物：角色图统一由 character-refs 生成，本卡不再单独出图。'
+          : '设定图由 character-refs 生成参考图集后引用到本卡；角色卡本身不出图。')
         : '设定图是本卡的媒体字段。'
       body.appendChild(note)
       return
