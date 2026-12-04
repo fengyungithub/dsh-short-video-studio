@@ -1392,6 +1392,8 @@ table.node-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 button.dv-chip { cursor: pointer; }
 .dv-doc-text { font-family: Georgia, 'Songti SC', serif; font-size: 12.5px; line-height: 1.8; color: var(--text); white-space: pre-wrap; max-height: 180px; overflow: auto; background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; }
 .dv-details { border-top: 1px solid var(--border); padding-top: 8px; margin-top: 4px; }
-.dv-details > summary { cursor: pointer; font-size: 10.5px; letter-spacing: .1em; color: var(--muted); text-transform: uppercase; list-style: none; }
+.dv-details > summary { cursor: pointer; font-size: 10.5px; letter-spacing: .1em; color: var(--muted); text-transform: uppercase; list-style: none; display: flex; align-items: center; gap: 6px; }
 .dv-details > summary::-webkit-details-marker { display: none; }
+.dv-details > summary::before { content: '▶'; font-size: 8px; line-height: 1; color: var(--muted); transition: transform .15s ease; }
+.dv-details[open] > summary::before { transform: rotate(90deg); }
 .dv-details-body { padding-top: 8px; }
