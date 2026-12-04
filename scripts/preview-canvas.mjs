@@ -1438,9 +1438,9 @@ console.log('\n[卡片视图]')
         && d.querySelectorAll('.dv-kv-sec .dv-swatches i').length === 5
         && /v\d+ · 用于 \d+ 个下游/.test(d.querySelector('.dv-kv')?.textContent || '')
     }))
-    ok('画风底部有锁定/派生动作', await p.evaluate(() => {
+    ok('画风底部不再有锁定/派生（单版本，保存即生效）', await p.evaluate(() => {
       const t = [...document.querySelectorAll('.detail-dialog .detail-actions .btn')].map((b) => b.textContent)
-      return t.some((x) => x.includes('锁定画风')) && t.some((x) => x.includes('派生新版本'))
+      return !t.some((x) => x.includes('锁定画风')) && !t.some((x) => x.includes('派生新版本'))
     }))
     await dv('d-episode', '集卡', '.dv-chips')
     await dv('d-character', '角色设定', '.dv-split')

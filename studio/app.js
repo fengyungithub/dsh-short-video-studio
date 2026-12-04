@@ -4033,20 +4033,7 @@ import { markdownToHtml } from './markdown.js'
     body.appendChild(box)
   }
 
-  function appendStyleFooter(dlg, node) {
-    if (viewKindOf(node) !== 'style') return
-    const host = dlg.foot.querySelector('.detail-actions') || dlg.foot
-    const v = node.params?.values?.version || 1
-    const add = (label, prompt, accent) => {
-      const b = document.createElement('button')
-      b.className = 'btn' + (accent ? ' btn-accent' : '')
-      b.type = 'button'; b.textContent = label
-      b.onclick = () => askAi(prompt)
-      host.appendChild(b)
-    }
-    add(`锁定画风 v${v}`, `请锁定画布「${node.title || '项目画风'}」当前版本（记录批准），并说明锁定后哪些下游会受影响。`, true)
-    add('派生新版本', `请基于画布「${node.title || '项目画风'}」当前内容派生一个新版本（version+1），不要改现有卡。`)
-  }
+
 
   /** 卡片类型的专属附加：角色→打开图集；场景→重复图告警/复制提示词/用于站位；道具→打开原图。 */
   function appendEntityExtras(body, node, kind) {
@@ -4360,7 +4347,6 @@ import { markdownToHtml } from './markdown.js'
     actionsHost.className = 'detail-actions'
     dlg.foot.appendChild(actionsHost)
     syncDetailActions(card)
-    appendStyleFooter(dlg, node)
   }
 
   /** 扫描全画布的视图引用：`node:<gallery>#view:<view>` 被哪些节点用（P1.5 反查）。 */
