@@ -238,8 +238,18 @@ export function buildPlan(asset, opts = {}) {
             },
             {
               id: 'edit-image', label: '编辑此图',
-              inputs: [{ key: 'prompt', label: '修改意见', type: 'textarea', rows: 4, placeholder: '例如：去掉袖口的污渍，保持同一张脸' }],
-              run: { type: 'skill', skill: 'character-refs', command: 'edit' },
+              inputs: [{ key: 'prompt', label: '这一视图的修改意见', type: 'textarea', rows: 4, placeholder: '例如：去掉袖口的污渍，保持同一张脸；把发髻压低一点' }],
+              run: {
+                type: 'agent',
+                prompt: '请修改角色参考图集 ' + dsPath + ' 的视图 {{view}}（{{label}}）。\n'
+                  + '我的修改意见：{{prompt}}\n\n'
+                  + '先读当前提示词与参考图：node ~/.dsh/skills/character-refs/scripts/character-refs.mjs prompt ' + dsPath + ' {{view}}\n'
+                  + '只改这一个视图：把修改意见改写成该视图的完整生成提示词，保持同一张脸、体型、服装锚点；不要改其他视图，也不要改全局字段。\n'
+                  + '然后用当前图作参考图重新出图：构造 image.generate 请求（refs 指向当前图文件，width/height/ratio 照当前视图），'
+                  + '用 comfy_generate_image_request 消费（title=' + name + ' 参考图 · {{view}}，group=' + GROUP + '）；'
+                  + '成功后运行 character-refs.mjs record ' + dsPath + ' --view {{view}} --image <absPath> --model plugin。\n'
+                  + '最后重跑 plan + canvas_apply 回画布；旧版本保留，不要自动 confirm。',
+              },
             },
             {
               id: 'confirm-anchor', label: '确认锚点',
