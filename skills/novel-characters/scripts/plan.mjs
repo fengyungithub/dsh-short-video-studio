@@ -156,33 +156,37 @@ function fieldsFor(character) {
 export function templateSections(fields, castExtra) {
   const have = new Set((Array.isArray(fields) ? fields : []).map((f) => String(f.key)));
   const pick = (keys) => keys.filter((k) => have.has(k));
+  const left = [];
+  if (have.has('sheet')) left.push({ type: 'media', field: 'sheet', size: 'lg', caption: '设定图（引用参考图集，不生成）' });
+  if (have.has('persona.personality')) left.push({ type: 'chips', source: 'values.persona.personality' });
   const sections = [
     {
       type: 'split',
-      left: have.has('sheet') ? [{ type: 'media', field: 'sheet', size: 'lg', caption: '设定图（引用产物）' }] : [],
+      left,
       right: [{ type: 'fields', fields: pick(['oneLiner', 'persona.appearance', 'persona.temperament', 'voice.prompt']) }],
     },
   ];
-  if (have.has('persona.personality')) {
-    sections.push({ type: 'chips', title: '气质标签', source: 'values.persona.personality' });
-  }
   const machine = pick(['image.prompt', 'image.sheet']);
   if (machine.length) {
     sections.push({ type: 'fields', fields: machine, collapsed: true, mono: true, title: '机器指令（不是给人读的）' });
   }
   const rank = pick(['importance']);
   if (rank.length) sections.push({ type: 'fields', fields: rank });
+  const extraSections = [];
   if (castExtra && (castExtra.identity || castExtra.motivation || castExtra.arc)) {
-    sections.push({
-      type: 'kv', title: '人设原文（cast.json 里、画布卡没投影的字段）', source: 'data.castExtra',
+    extraSections.push({
+      type: 'kv', title: '身份', source: 'data.castExtra',
       rows: [{ key: 'identity', label: '身份' }, { key: 'gender', label: '性别' }, { key: 'ageRange', label: '年龄' }, { key: 'motivation', label: '动机' }, { key: 'arc', label: '弧光' }],
     });
   }
   if (Array.isArray(castExtra?.relationships) && castExtra.relationships.length) {
-    sections.push({ type: 'table', title: '人物关系', source: 'data.castExtra.relationships', columns: [{ key: 'name', label: '角色' }, { key: 'relation', label: '关系' }] });
+    extraSections.push({ type: 'table', title: '人物关系', source: 'data.castExtra.relationships', columns: [{ key: 'name', label: '角色' }, { key: 'relation', label: '关系' }] });
   }
   if (Array.isArray(castExtra?.evidence) && castExtra.evidence.length) {
-    sections.push({ type: 'chips', title: '原文证据', source: 'data.castExtra.evidence' });
+    extraSections.push({ type: 'chips', title: '原文证据', source: 'data.castExtra.evidence' });
+  }
+  if (extraSections.length) {
+    sections.push({ type: 'details', title: '人设原文（cast.json 里、画布卡没投影的字段）', sections: extraSections });
   }
   return sections;
 }
@@ -198,6 +202,8 @@ export function sectionFieldKeys(sections, out = []) {
     if (s.type === 'split') {
       sectionFieldKeys(s.left, out);
       sectionFieldKeys(s.right, out);
+    } else if (s.type === 'details') {
+      sectionFieldKeys(s.sections, out);
     } else if (s.type === 'fields') {
       for (const k of s.fields || []) out.push(String(k));
     } else if (s.type === 'media' || s.type === 'gallery') {

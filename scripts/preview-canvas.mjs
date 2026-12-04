@@ -1474,13 +1474,13 @@ console.log('\n[卡片视图]')
       return !t.some((x) => x.includes('设定图')) && !t.includes('抽卡')
     }))
     ok('角色卡有打开参考图集 + refnote', await p.evaluate(() => {
-      const t = [...document.querySelectorAll('.detail-dialog .dv-actions .btn')].map((b) => b.textContent)
+      const t = [...document.querySelectorAll('.detail-dialog .detail-b-actions .btn, .detail-dialog .dv-chip')].map((b) => b.textContent.trim())
       return t.includes('打开参考图集') && /参考图集/.test(document.querySelector('.detail-dialog .dv-note')?.textContent || '')
     }))
     // 详情之间跳转后有返回（原型的 drawer 返回栈的等价物）
     await openDetail(p, 'd-character')
     await p.evaluate(() => {
-      const b = [...document.querySelectorAll('.detail-dialog .dv-actions .btn')].find((x) => x.textContent.includes('打开参考图集'))
+      const b = [...document.querySelectorAll('.detail-dialog .detail-b-actions .btn, .detail-dialog .dv-chip')].find((x) => x.textContent.includes('打开参考图集'))
       if (b) b.click()
     })
     await p.waitForSelector('.detail-dialog .dv-gallery', { timeout: 5000 }).catch(() => {})

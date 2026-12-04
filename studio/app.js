@@ -332,19 +332,49 @@ import { markdownToHtml } from './markdown.js'
     return wrap
   }
 
+  /**
+   * refMedia 解析：支持 `node:<id>#view:<view>`，也兼容旧节点 id / 旧文件路径。
+   * 角色卡的 sheet 未绑定时，按 meta.character 回退到同名参考图集的 front-full 锚点。
+   */
+  function resolveRefMedia(raw, node) {
+    let ref = String(raw || '').trim()
+    let view = ''
+    const m = ref.match(/^node:([^#]+)(?:#view:(.+))?$/)
+    if (m) { ref = m[1]; view = m[2] || '' }
+    let target = (currentProject?.nodes || []).find((n) => n.id === ref)
+    // 角色卡未绑定：按角色名找参考图集，自动回退 front-full。
+    if (!target && node?.params?.meta?.character) {
+      const name = String(node.params.meta.character)
+      target = (currentProject?.nodes || []).find((n) => n.params?.meta?.assetType === 'character-refs'
+        && (n.params?.meta?.character === name || String(n.title || '').startsWith(name)))
+      if (target) view = view || 'front-full'
+    }
+    if (!target) {
+      target = (currentProject?.nodes || []).find((n) => n.media && n.media === ref)
+    }
+    const views = Array.isArray(target?.params?.values?.views) ? target.params.values.views : []
+    const hit = view ? views.find((v) => v.view === view) : views[0]
+    return {
+      target: target || null,
+      view: view || hit?.view || '',
+      file: hit?.file || target?.media || '',
+    }
+  }
+
   /** refMedia：字段值是产物节点 id —— 显示产物标题/缩略图，点击跳到产物（P1.5）。 */
   function formRefMediaElement(field, node) {
     const box = document.createElement('div')
     box.className = 'field-refmedia'
     const id = String(fieldRawValue(node, field.key) || '').trim()
-    if (!id) { box.textContent = '（未绑定产物）'; return box }
-    // 兼容迁移期：字段还存着旧的文件路径时，按 media 反查产物节点，不让它显示成坏引用。
-    const target = (currentProject?.nodes || []).find((n) => n.id === id)
-      || (currentProject?.nodes || []).find((n) => n.media && n.media === id)
-    if (!target) { box.textContent = `引用的产物节点不存在：${id}`; return box }
-    if (target.media && target.kind === 'image') {
+    const resolved = resolveRefMedia(id, node)
+    if (!resolved.target) {
+      box.textContent = id ? `引用的产物节点不存在：${id}` : '（未绑定产物）'
+      return box
+    }
+    const target = resolved.target
+    if (resolved.file) {
       const img = document.createElement('img')
-      img.src = mediaUrl(target.media)
+      img.src = mediaUrl(resolved.file)
       img.alt = target.title || id
       img.loading = 'lazy'
       box.appendChild(img)
@@ -352,7 +382,7 @@ import { markdownToHtml } from './markdown.js'
     const btn = document.createElement('button')
     btn.className = 'btn small'
     btn.type = 'button'
-    btn.textContent = '→ ' + (target.title || id)
+    btn.textContent = '→ ' + (target.title || id) + (resolved.view ? ' · ' + resolved.view : '')
     btn.title = '跳到产物节点（媒体与版本都在它身上）'
     btn.onclick = (e) => {
       e.stopPropagation()
@@ -930,9 +960,8 @@ import { markdownToHtml } from './markdown.js'
     const raw = fieldRawValue(node, field.key)
     if (raw === undefined || raw === null || raw === '') return ''
     if (String(field.type) === 'refMedia') {
-      const target = (currentProject?.nodes || []).find((n) => n.id === String(raw))
-        || (currentProject?.nodes || []).find((n) => n.media === String(raw))
-      if (target?.media) return mediaUrl(target.media)
+      const resolved = resolveRefMedia(raw, node)
+      if (resolved.file) return mediaUrl(resolved.file)
       return /\.(png|jpe?g|webp|gif|mp4|webm|mov|mp3|wav|m4a)$/i.test(String(raw)) ? mediaUrl(raw) : ''
     }
     return mediaUrl(String(raw))
@@ -1378,6 +1407,16 @@ import { markdownToHtml } from './markdown.js'
         if (n1) wrap.appendChild(left)
         if (n2) wrap.appendChild(right)
         if (n1 || n2) { host.appendChild(wrap); rendered += n1 + n2 }
+      } else if (section.type === 'details') {
+        const d = document.createElement('details')
+        d.className = 'dv-details'
+        const summary = document.createElement('summary')
+        summary.textContent = section.title || '详情'
+        d.appendChild(summary)
+        const inner = document.createElement('div')
+        inner.className = 'dv-details-body'
+        const n = renderDvSections(inner, Array.isArray(section.sections) ? section.sections : [], node, byKey, renderField)
+        if (n) { d.appendChild(inner); host.appendChild(d); rendered += n }
       } else if (section.type === 'table') {
         appendDvTable(host, node, section); rendered += 1
       } else if (section.type === 'chips') {
@@ -3665,9 +3704,8 @@ import { markdownToHtml } from './markdown.js'
     if (cardCfg?.type === 'mediaCover' && typeof rawCover === 'string' && rawCover.trim()) {
       const coverField = (node.params?.fields || []).find((f) => f.key === cardCfg.field)
       if (coverField && String(coverField.type) === 'refMedia') {
-        const target = (currentProject?.nodes || []).find((n) => n.id === rawCover.trim())
-          || (currentProject?.nodes || []).find((n) => n.media && n.media === rawCover.trim())
-        rawCover = target?.media ? { file: target.media } : undefined
+        const resolved = resolveRefMedia(rawCover.trim(), node)
+        rawCover = resolved.file ? { file: resolved.file } : undefined
       }
     }
     const coverItems = Array.isArray(rawCover)
@@ -3875,8 +3913,8 @@ import { markdownToHtml } from './markdown.js'
     const right = document.createElement('div')
     right.className = 'detail-b-actions'
     const all = actionButtons
-    const primary = all.filter((b) => b.dataset.act === 'generate')
-    const low = all.filter((b) => b.dataset.act !== 'generate' && b.textContent.trim() !== 'AI 修改')
+    const primary = all.filter((b) => b.dataset.act === 'generate' || b.dataset.act === 'b1')
+    const low = all.filter((b) => b.dataset.act !== 'generate' && b.dataset.act !== 'b1' && b.textContent.trim() !== 'AI 修改')
     const MAX_PRIMARY = 3
     const visiblePrimary = primary.slice(0, MAX_PRIMARY)
     const overflowPrimary = primary.slice(MAX_PRIMARY)
@@ -4169,12 +4207,28 @@ import { markdownToHtml } from './markdown.js'
       const gallery = (currentProject?.nodes || []).find((n) => n.params?.meta?.assetType === 'character-refs'
         && (n.params?.meta?.character === name || String(n.title || '').startsWith(name)))
       if (gallery) {
-        const bar = document.createElement('div')
-        bar.className = 'dv-actions'
-        const b = document.createElement('button')
-        b.className = 'btn'; b.type = 'button'; b.textContent = '打开参考图集'
-        b.onclick = () => openOtherNode(gallery)
-        bar.appendChild(b); body.appendChild(bar)
+        const sec = document.createElement('section')
+        sec.className = 'dv-sec'
+        const h = document.createElement('div')
+        h.className = 'dv-sec-title'
+        h.textContent = '参考图集'
+        sec.appendChild(h)
+        const views = Array.isArray(gallery.params?.values?.views) ? gallery.params.values.views : []
+        const anchor = views.find((v) => v.view === 'front-full')
+        const wrap = document.createElement('div')
+        wrap.className = 'dv-chips'
+        const count = document.createElement('span')
+        count.className = 'dv-chip'; count.textContent = `${views.length} 视图`
+        const status = document.createElement('span')
+        status.className = 'dv-chip' + (anchor?.confirmed ? ' on' : '')
+        status.textContent = anchor?.confirmed ? '锚点已确认' : '锚点待确认'
+        const open = document.createElement('button')
+        open.className = 'dv-chip'
+        open.type = 'button'; open.textContent = '打开参考图集'
+        open.onclick = () => openOtherNode(gallery)
+        wrap.append(count, status, open)
+        sec.appendChild(wrap)
+        body.appendChild(sec)
       }
       const sheet = (node.params?.fields || []).find((f) => f.key === 'sheet')
       const note = document.createElement('div')
@@ -4941,6 +4995,22 @@ import { markdownToHtml } from './markdown.js'
       dl.setAttribute('download', (node.title || 'page') + '.html')
       dl.textContent = '下载'
       actions.appendChild(dl)
+    }
+
+    // ①.5 角色卡：主操作 = 打开参考图集（设定图是引用产物，本卡不出图）
+    if (viewKindOf(node) === 'character') {
+      const name = node.params?.meta?.character || String(node.title || '').replace(/\s*角色设定$/, '')
+      const gallery = (currentProject?.nodes || []).find((n) => n.params?.meta?.assetType === 'character-refs'
+        && (n.params?.meta?.character === name || String(n.title || '').startsWith(name)))
+      if (gallery) {
+        const open = document.createElement('button')
+        open.className = 'btn btn-accent'
+        open.type = 'button'
+        open.dataset.act = 'b1'
+        open.textContent = '打开参考图集'
+        open.onclick = () => openOtherNode(gallery)
+        actions.appendChild(open)
+      }
     }
 
     // ② AI 修改：先收修改意见；page / audio / 只读 record 不提供
