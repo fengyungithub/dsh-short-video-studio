@@ -1298,14 +1298,11 @@ import { markdownToHtml } from './markdown.js'
         img.onclick = () => openImageLightbox(img.src, img.alt)
         big.appendChild(img)
       }
-      const cap = document.createElement('figcaption')
-      cap.textContent = `${v0?.label || v0?.view || ''} · v${v0?.current ?? ''}${v0?.confirmed ? ' · 已确认' : ' · 待确认'}`
-      big.appendChild(cap)
       box.appendChild(big)
 
       const chips = document.createElement('div')
       chips.className = 'dv-chips'
-      for (const t of [v0?.view, `v${v0?.current ?? 1}`, v0?.confirmed ? '已确认' : '待确认', (v0?.versions || []).length ? `${v0.versions.length} 个版本` : '']) {
+      for (const t of [v0?.label, v0?.view, `v${v0?.current ?? 1}`, v0?.confirmed ? '已确认' : '待确认']) {
         if (!t) continue
         const sp = document.createElement('span'); sp.className = 'dv-chip'; sp.textContent = t; chips.appendChild(sp)
       }
@@ -1329,7 +1326,7 @@ import { markdownToHtml } from './markdown.js'
         && ((a.run?.type === 'agent' && a.run.prompt) || (a.run?.type === 'skill' && a.run.skill)))
       const isConfirm = (a) => String(a.id || '') === 'confirm-anchor'
       const isReroll = (a) => /^reroll/.test(String(a.id || ''))
-      const inline = actions.filter((a) => !isConfirm(a) && !isReroll(a))
+      const inline = actions.filter((a) => !isConfirm(a) && !isReroll(a) && String(a.id || '') !== 'select-version')
       const verActions = actions.filter((a) => isConfirm(a) || isReroll(a)).sort((a, b) => (isConfirm(a) ? -1 : 1) - (isConfirm(b) ? -1 : 1))
 
       const verbar = document.createElement('div')
@@ -1627,7 +1624,8 @@ import { markdownToHtml } from './markdown.js'
         badge.title = '这些字段改在画布上、还没回写 JSON：' + dirty.join('、')
         badge.classList.add('dirty'); badge.hidden = false
       } else if (source && source.dataset) {
-        badge.textContent = '已同步 ' + source.dataset
+        badge.textContent = '已同步'
+        badge.title = '已同步 ' + source.dataset
         badge.title = source.path ? source.dataset + ' › ' + source.path : String(source.dataset)
         badge.classList.remove('dirty'); badge.hidden = false
       } else {
@@ -4539,6 +4537,11 @@ import { markdownToHtml } from './markdown.js'
       const refs = []
       for (const i of (Array.isArray(n.params?.build?.inputs) ? n.params.build.inputs : [])) if (i?.ref) refs.push(String(i.ref))
       for (const r of (Array.isArray(n.params?.ref_nodes) ? n.params.ref_nodes : [])) if (typeof r === 'string') refs.push(r)
+      for (const f of (Array.isArray(n.params?.fields) ? n.params.fields : [])) {
+        if (String(f?.type) !== 'refMedia') continue
+        const v = n.params?.values?.[f.key]
+        if (typeof v === 'string' && v.trim()) refs.push(v.trim())
+      }
       for (const r of refs) {
         const m = /^node:(.+?)#view:(.+)$/.exec(r)
         if (!m) continue
