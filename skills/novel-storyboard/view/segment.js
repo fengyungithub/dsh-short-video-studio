@@ -33,9 +33,14 @@ export default function mount(host, ctx) {
   const metaText = () => `${cuts.length} 切 · ${duration.toFixed(1)}s · ${Math.round(duration * 24)} 帧 @24fps`
   meta.textContent = metaText()
   const status = document.createElement('span'); status.className = 'sb-meta'
+  const modeBar = document.createElement('div')
+  modeBar.className = 'form-mode-actions sb-mode'
+  head.appendChild(modeBar)
   head.append(title, meta, status)
   host.appendChild(head)
 
+  let editing = false
+  const origin = { h3, blocking, soundscape, music }
   const markDirty = (t) => { dirty = true; status.textContent = t || '未保存' }
 
   function esc(s) { return String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])) }
@@ -70,6 +75,52 @@ export default function mount(host, ctx) {
   }
   const buildH3 = (secs) => secs.map((s) => (s.name === 'preamble' ? s.text : `${s.rawName || s.name}${s.delim || ':'}\n${s.text}`)).join('\n\n').trim()
   let sections = parseSections(h3)
+
+  function paintMode() {
+    modeBar.innerHTML = ''
+    if (!editing) {
+      const edit = document.createElement('button')
+      edit.className = 'btn btn-accent'; edit.type = 'button'; edit.textContent = '编辑'
+      edit.onclick = () => { editing = true; paintMode(); paintEditing() }
+      modeBar.appendChild(edit)
+    } else {
+      const save = document.createElement('button')
+      save.className = 'btn btn-accent'; save.type = 'button'; save.textContent = '保存'
+      save.onclick = saveAll
+      const cancel = document.createElement('button')
+      cancel.className = 'btn'; cancel.type = 'button'; cancel.textContent = '取消'
+      cancel.onclick = cancelEdit
+      modeBar.append(save, cancel)
+    }
+  }
+
+  async function saveAll() {
+    const saveBtn = modeBar.querySelector('.btn-accent')
+    if (saveBtn) saveBtn.disabled = true
+    status.textContent = '保存中…'
+    try {
+      h3 = buildH3(sections)
+      await ctx.saveFields({ h3Prompt: h3, blocking, soundscape, music })
+      dirty = false; editing = false; status.textContent = '已保存'
+      paintMode(); paintEditing()
+      if (ctx.reload) await ctx.reload()
+    } catch (e) {
+      if (saveBtn) saveBtn.disabled = false
+      status.textContent = '保存失败：' + (e.message || e)
+    }
+  }
+
+  function cancelEdit() {
+    h3 = origin.h3; blocking = origin.blocking; soundscape = origin.soundscape; music = origin.music
+    sections = parseSections(h3)
+    for (const ta of host.querySelectorAll('.sb-edit-only[data-orig]')) {
+      ta.value = ta.dataset.orig
+      const pre = ta.previousElementSibling
+      if (pre && pre.classList.contains('sb-preview-only')) pre.textContent = ta.dataset.orig
+    }
+    editing = false; dirty = false; status.textContent = '已保存'
+    paintMode(); paintEditing()
+  }
 
   function esc(s) { return String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])) }
   function chip(t) { const s = document.createElement('span'); s.className = 'sb-chip'; s.textContent = String(t); return s }
@@ -230,25 +281,17 @@ export default function mount(host, ctx) {
     const h = document.createElement('span')
     h.className = 'sb-field-h'
     h.innerHTML = `<b>${esc(s.label)}</b><em class="sb-meta">${esc(s.name)} · ${s.text.length} 字</em>`
+    const pre = document.createElement('div')
+    pre.className = 'sb-mono sb-preview-only'
+    pre.textContent = s.text
     const ta = document.createElement('textarea')
-    ta.className = 'sb-textarea'
+    ta.className = 'sb-textarea sb-edit-only'
     ta.rows = Math.max(3, Math.min(14, Math.ceil(s.text.length / 70)))
     ta.value = s.text
-    ta.oninput = () => { s.text = ta.value; markDirty() }
-    lab.append(h, ta); promptSec.appendChild(lab)
+    ta.dataset.orig = s.text
+    ta.oninput = () => { s.text = ta.value; markDirty(); pre.textContent = ta.value }
+    lab.append(h, pre, ta); promptSec.appendChild(lab)
   }
-  const saveBtn = document.createElement('button')
-  saveBtn.className = 'btn btn-accent small'; saveBtn.type = 'button'; saveBtn.textContent = '保存提示词'
-  saveBtn.onclick = async () => {
-    saveBtn.disabled = true; status.textContent = '保存中…'
-    try {
-      h3 = buildH3(sections)
-      await ctx.saveFields({ h3Prompt: h3, blocking, soundscape, music })
-      dirty = false; status.textContent = '已保存'
-      if (ctx.reload) await ctx.reload()
-    } catch (e) { saveBtn.disabled = false; status.textContent = '保存失败：' + (e.message || e) }
-  }
-  promptSec.appendChild(saveBtn)
   host.appendChild(promptSec)
 
   const aux = document.createElement('section')
@@ -262,12 +305,23 @@ export default function mount(host, ctx) {
     const lab = document.createElement('label')
     lab.className = 'sb-field'
     const h = document.createElement('span'); h.className = 'sb-field-h'; h.innerHTML = `<b>${label}</b>`
+    const pre = document.createElement('div')
+    pre.className = 'sb-mono sb-preview-only'; pre.textContent = val || '—'
     const ta = document.createElement('textarea')
-    ta.className = 'sb-textarea'; ta.rows = key === 'blocking' ? 2 : 2; ta.value = val || ''
-    ta.oninput = () => { set(ta.value); markDirty() }
-    lab.append(h, ta); aux.appendChild(lab)
+    ta.className = 'sb-textarea sb-edit-only'; ta.rows = 2; ta.value = val || ''
+    ta.dataset.orig = val || ''
+    ta.oninput = () => { set(ta.value); markDirty(); pre.textContent = ta.value || '—' }
+    lab.append(h, pre, ta); aux.appendChild(lab)
   }
   host.appendChild(aux)
 
-  status.textContent = dirty ? '未保存' : ''
+  function paintEditing() {
+    for (const el of host.querySelectorAll('.sb-preview-only')) el.style.display = editing ? 'none' : ''
+    for (const el of host.querySelectorAll('.sb-edit-only')) el.style.display = editing ? '' : 'none'
+  }
+
+  paintMode()
+  paintEditing()
+  status.textContent = '已保存'
+  if (typeof ctx.syncActions === 'function') ctx.syncActions()
 }

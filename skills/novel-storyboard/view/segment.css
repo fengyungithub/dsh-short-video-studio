@@ -38,3 +38,5 @@
 .sb-field-h { display:flex; justify-content:space-between; gap:8px; font-size:11px; color:var(--muted); margin-bottom:3px; }
 .sb-textarea { width:100%; box-sizing:border-box; font:inherit; font-size:12px; border:1px solid var(--border); border-radius:4px; padding:4px 6px; background:var(--panel); color:var(--text); resize:vertical; }
 .sb-mono { font-family:ui-monospace, monospace; font-size:11px; color:var(--muted); white-space:pre-wrap; }
+.sb-mode { margin-left:auto; }
+.sb-preview-only { white-space:pre-wrap; }
