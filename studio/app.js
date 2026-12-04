@@ -4321,7 +4321,7 @@ import { markdownToHtml } from './markdown.js'
       a.className = 'btn'; a.href = mediaUrl(target.media); a.download = ''; a.textContent = '下载原图'
       bar.appendChild(a)
     }
-    if (target && Array.isArray(target.params?.versions) && target.params.versions.length > 1) {
+    if (target && Array.isArray(target.params?.versions) && target.params.versions.length) {
       const bar = document.createElement('div')
       bar.className = 'version-bar'
       const label = document.createElement('span')
@@ -4335,6 +4335,7 @@ import { markdownToHtml } from './markdown.js'
         if (Number(v.v) === Number(target.params?.currentVersion)) o.selected = true
         sel.appendChild(o)
       }
+      if (target.params.versions.length < 2) sel.disabled = true
       sel.onchange = async () => {
         sel.disabled = true
         try {
@@ -5082,7 +5083,18 @@ import { markdownToHtml } from './markdown.js'
       const cleanup = beginNodeLoading(node, target)
       btn.textContent = '生成中…'
       try {
-        await api('/canvas/node/' + encodeURIComponent(node.id) + '/generate', { method: 'POST', body: JSON.stringify({}) })
+        // 兼容旧后端：refMedia 已有 owner 产物时，直接对产物节点重生成，
+        // 由媒体节点路径追加 versions，避免每次新建 image 节点。
+        const refId = refMedia ? String(node.params?.values?.[target] || '') : ''
+        const artifact = refId ? (currentProject?.nodes || []).find((n) => n.id === refId && n.kind === 'image') : null
+        if (artifact) {
+          await api('/canvas/node/' + encodeURIComponent(artifact.id) + '/generate', {
+            method: 'POST',
+            body: JSON.stringify({ prompt: String(node.params?.values?.[g.promptField] || '') }),
+          })
+        } else {
+          await api('/canvas/node/' + encodeURIComponent(node.id) + '/generate', { method: 'POST', body: JSON.stringify({}) })
+        }
         cleanup()
         closeNodeDetail()
         await load()
