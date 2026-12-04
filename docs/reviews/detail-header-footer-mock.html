@@ -25,7 +25,7 @@
   .status{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,var(--border))}
   .src{margin-left:auto;font:11px var(--mono);color:var(--muted)}
   .hdr h2{font-size:15px;margin:8px 0 0;display:flex;align-items:center;gap:10px}
-  .hdr-actions{margin-left:auto;display:flex;gap:6px;align-items:center}
+  .hdr-actions{margin-left:auto;display:none;gap:6px;align-items:center}
   .btn{font:12px inherit;padding:4px 9px;border:1px solid var(--border);background:transparent;color:var(--muted);border-radius:5px;cursor:pointer;white-space:nowrap}
   .btn:hover{border-color:var(--accent);color:var(--text)}
   .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -63,7 +63,7 @@
 </head>
 <body>
   <h1>详情页动作布局 · 效果图</h1>
-  <div class="sub">编辑 / AI 修改上 header；分组动作删除；footer 只留「主操作 + 更多」。三种宽度对比。</div>
+  <div class="sub">header 不放动作；footer 左编辑/AI，右侧最多 3 个主操作，再多的进「更多」；分组动作删除。</div>
 
   <div class="row">
     <!-- 1. style -->
@@ -94,7 +94,7 @@
           <span class="spacer"></span>
         </div>
       </div>
-      <div class="ann"><b>画风</b>：header 放编辑/AI 修改；底部没有主操作，只留「⋯ 节点」菜单（删除/归档在里面）。</div>
+      <div class="ann"><b>画风</b>：footer 左编辑/AI 修改；没有主操作，右侧只留「⋯」节点菜单（删除在里面）。</div>
     </div>
 
     <!-- 2. gallery with B actions -->
@@ -117,20 +117,21 @@
           <p class="p">脸型五官 / 发型 / 身形体态 / 皮肤 …</p>
         </div>
         <div class="foot">
-          <button class="btn ghost" title="节点操作">⋯</button>
+          <button class="btn">✎ 编辑</button>
+          <button class="btn">✨ AI 修改</button>
           <span class="spacer"></span>
           <button class="btn primary">重出锚点</button>
           <button class="btn">选版本</button>
           <button class="btn">下载全部</button>
-          <button class="btn">更多 ▾</button>
+          <button class="btn" title="节点操作">⋯</button>
           <div class="menu open">
-            <button>编辑此图</button><button>抽卡</button><button>下载全部视图</button>
+            <button>编辑此图</button><button>抽卡</button>
             <div class="sep"></div>
-            <button class="danger">删除节点</button>
+            <button class="danger">移入回收站</button>
           </div>
         </div>
       </div>
-      <div class="ann"><b>图集</b>：footer 能放几个放几个（此处 3 个），放不下才进「更多」；删除在节点菜单。</div>
+      <div class="ann"><b>图集</b>：footer 左编辑/AI；右侧最多 3 个主操作，第 4 个起进「⋯」；删除在菜单最后。</div>
     </div>
 
     <!-- 3. narrow -->
@@ -152,12 +153,13 @@
           <p class="p">名称 / 介质 / 版本…</p>
         </div>
         <div class="foot">
-          <button class="btn ghost" title="节点操作">⋯</button>
+          <button class="btn icon" title="编辑">✎</button>
+          <button class="btn icon" title="AI 修改">✨</button>
           <span class="spacer"></span>
-          <button class="btn">更多 ▾</button>
+          <button class="btn" title="节点操作">⋯</button>
         </div>
       </div>
-      <div class="ann"><b>窄屏 420</b>：header 只留图标（tooltip/aria-label）；footer 保留主操作 + 更多。</div>
+      <div class="ann"><b>窄屏 420</b>：footer 编辑/AI 变图标（tooltip/aria-label）；主操作 + ⋯ 保持一行。</div>
     </div>
   </div>
 </body>

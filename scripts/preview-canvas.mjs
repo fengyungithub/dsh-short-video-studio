@@ -967,8 +967,8 @@ try {
         const card = document.querySelector('.detail-dialog .node')
         return {
           kind: (card.querySelector('.node-kind') || {}).textContent?.trim() || '',
-          buttons: [...document.querySelectorAll('.detail-dialog .node-actions button')].map((b) => b.textContent.trim()),
-          footerActions: !!document.querySelector('.detail-dialog .detail-actions .node-actions'),
+          buttons: [...document.querySelectorAll('.detail-dialog .node-actions button, .detail-dialog .detail-a-actions button, .detail-dialog .detail-node-menu button, .detail-dialog .detail-b-actions button')].map((b) => b.textContent.trim()),
+          footerActions: !!document.querySelector('.detail-dialog .detail-node-menu-btn'),
         }
       })
       await closeDetail(p)
@@ -1228,11 +1228,11 @@ try {
       return {
         mode: [...document.querySelectorAll('.detail-dialog .form-mode-actions button')].map((b) => b.textContent.trim()),
         textareas: card.querySelectorAll('textarea.edit').length,
-        bottom: [...document.querySelectorAll('.detail-dialog .node-actions button')].map((b) => b.textContent.trim()),
+        bottom: [...document.querySelectorAll('.detail-dialog .node-actions button, .detail-dialog .detail-a-actions button, .detail-dialog .detail-node-menu button, .detail-dialog .detail-b-actions button')].map((b) => b.textContent.trim()),
       }
     })
     ok('文本卡默认预览 + 顶部「编辑」', textInfo.textareas === 0 && textInfo.mode.includes('编辑'), JSON.stringify(textInfo))
-    ok('文本卡底部不再有第二个「编辑」', !textInfo.bottom.includes('编辑'), JSON.stringify(textInfo.bottom))
+    ok('文本卡只有一个「编辑」（模式栏）', textInfo.bottom.filter((x) => x === '编辑').length === 1, JSON.stringify(textInfo.bottom))
     ok('文本卡底部有「AI 修改」、没有「重做」', textInfo.bottom.includes('AI 修改') && !textInfo.bottom.includes('重做'), JSON.stringify(textInfo.bottom))
     ok('文本卡仍保留「入库」', textInfo.bottom.includes('入库'), JSON.stringify(textInfo.bottom))
     await p.evaluate(() => {
@@ -1253,7 +1253,7 @@ try {
     // AI 修改：先开修改意见对话框，不直接改节点
     await openDetail(p, 'n-brief')
     await p.evaluate(() => {
-      const b = [...document.querySelectorAll('.detail-dialog .node-actions button')].find((x) => x.textContent.trim() === 'AI 修改')
+      const b = [...document.querySelectorAll('.detail-dialog .node-actions button, .detail-dialog .detail-a-actions button, .detail-dialog .detail-node-menu button, .detail-dialog .detail-b-actions button')].find((x) => x.textContent.trim() === 'AI 修改')
       if (b) b.click()
     })
     await p.waitForSelector('.ai-modify-text', { timeout: 3000 })
@@ -1276,12 +1276,12 @@ try {
     ok('图片卡有「AI 修改」、没有「重做」', imageInfo.buttons.includes('AI 修改') && !imageInfo.buttons.includes('重做'), JSON.stringify(imageInfo.buttons))
     ok('图片卡仍保留「入库」', imageInfo.buttons.includes('入库'), JSON.stringify(imageInfo.buttons))
     ok('图片卡动作栏在弹窗底部悬浮区', imageInfo.footerActions === true, JSON.stringify(imageInfo))
-    ok('动作栏只有「删除」，不再有「作废」', imageInfo.buttons.includes('删除') && !imageInfo.buttons.includes('作废'), JSON.stringify(imageInfo.buttons))
+    ok('普通节点的删除是「移入回收站」，不再有「作废」', imageInfo.buttons.includes('移入回收站') && !imageInfo.buttons.includes('作废'), JSON.stringify(imageInfo.buttons))
     const stageActions = await detailOf('n-stage')
-    ok('stage 卡有通用动作栏（删除）', stageActions.buttons.includes('删除'), JSON.stringify(stageActions.buttons))
+    ok('stage 卡有通用动作栏（移入回收站）', stageActions.buttons.includes('移入回收站'), JSON.stringify(stageActions.buttons))
 
     const oldInfo = await detailOf('n-old')
-    ok('回收站里的节点有「恢复 + 删除」，没有「作废」', oldInfo.buttons.includes('恢复') && oldInfo.buttons.includes('删除') && !oldInfo.buttons.includes('作废'), JSON.stringify(oldInfo.buttons))
+    ok('回收站里的节点有「恢复 + 彻底删除」，没有「作废」', oldInfo.buttons.includes('恢复') && oldInfo.buttons.includes('彻底删除') && !oldInfo.buttons.includes('作废'), JSON.stringify(oldInfo.buttons))
 
     const failedInfo = await detailOf('n-fail')
     ok('生成失败的图节点也仍有入库按钮（入库只看节点类型，不看生成状态）', failedInfo.buttons.includes('入库'), JSON.stringify(failedInfo))
@@ -1289,7 +1289,7 @@ try {
     const openForm = async (nodeId) => {
       await openDetail(p, nodeId)
       await p.evaluate(() => {
-        const btn = [...document.querySelectorAll('.detail-dialog .node-actions button')].find((b) => b.textContent.trim() === '入库')
+        const btn = [...document.querySelectorAll('.detail-dialog .node-actions button, .detail-dialog .detail-a-actions button, .detail-dialog .detail-node-menu button, .detail-dialog .detail-b-actions button')].find((b) => b.textContent.trim() === '入库')
         if (btn) btn.click()
       })
       await p.waitForSelector('.svs-modal select', { timeout: 3000 })
@@ -1409,7 +1409,7 @@ console.log('\n[卡片视图]')
     await p.evaluate(() => /不分档位/.test(document.querySelector('.detail-dialog .prompt-editor-label').textContent)))
   ok('详情里带了动作按钮（AI 修改/入库）',
     await p.evaluate(() => {
-      const btns = [...document.querySelectorAll('.detail-dialog .node-actions button')].map((b) => b.textContent.trim())
+      const btns = [...document.querySelectorAll('.detail-dialog .node-actions button, .detail-dialog .detail-a-actions button, .detail-dialog .detail-node-menu button, .detail-dialog .detail-b-actions button')].map((b) => b.textContent.trim())
       return btns.includes('AI 修改') && btns.includes('入库')
     }))
   // Esc 关闭

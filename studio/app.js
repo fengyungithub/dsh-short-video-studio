@@ -2444,6 +2444,7 @@ import { markdownToHtml } from './markdown.js'
   function nodeGenerateButton(node, ta, label) {
     const btn = document.createElement('button')
     btn.className = 'btn btn-accent'
+    btn.dataset.act = 'generate'
     btn.textContent = label || '生成'
     // 空提示词按钮保持不可点：避免点了才在后端报 400
     const currentPrompt = () => (ta ? String(ta.value || '') : String(node.params?.prompt || ''))
@@ -3829,11 +3830,77 @@ import { markdownToHtml } from './markdown.js'
     if (!dlg) return
     const host = dlg.querySelector('.detail-actions')
     if (!host) return
+    // 模式栏第一次 sync 后会被搬到 footer，后续 render/sync 要在 host 里找回来。
     const mode = card.querySelector('.form-mode-actions') || host.querySelector('.form-mode-actions')
-    const actions = card.querySelector('.node-actions') || host.querySelector('.node-actions')
+    const actions = card.querySelector('.node-actions')
+    // 第一次 sync 后按钮会被搬进 footer/菜单；cache 住引用，后续 mount（主题异步重挂）不能丢。
+    const liveButtons = actions ? [...actions.querySelectorAll('button')] : []
+    const actionButtons = liveButtons.length ? liveButtons : (card.__dshNodeActionButtons || [])
+    if (liveButtons.length) card.__dshNodeActionButtons = liveButtons
+    // 按钮搬走后空容器还带着 border-top/padding，会在 footer 上方留一条空白；隐藏它。
+    if (actions) actions.style.display = 'none'
     host.replaceChildren()
-    if (mode) host.appendChild(mode)
-    if (actions) host.appendChild(actions)
+
+    // footer 左：编辑 / 保存 / 取消 + AI 修改（固定位置）
+    const left = document.createElement('div')
+    left.className = 'detail-a-actions'
+    if (mode) left.appendChild(mode)
+    const ai = actionButtons.find((b) => b.textContent.trim() === 'AI 修改')
+    if (ai) left.appendChild(ai)
+    host.appendChild(left)
+
+    // footer 右：一个主操作 + ⋯ 菜单（其余全部收进去）
+    const right = document.createElement('div')
+    right.className = 'detail-b-actions'
+    const all = actionButtons
+    const primary = all.filter((b) => b.dataset.act === 'generate')
+    const low = all.filter((b) => b.dataset.act !== 'generate' && b.textContent.trim() !== 'AI 修改')
+    const MAX_PRIMARY = 3
+    const visiblePrimary = primary.slice(0, MAX_PRIMARY)
+    const overflowPrimary = primary.slice(MAX_PRIMARY)
+    const seen = new Set()
+    const lowUnique = low.filter((b) => {
+      const t = b.textContent.trim()
+      if (seen.has(t)) return false
+      seen.add(t)
+      return true
+    })
+    for (const b of visiblePrimary) right.appendChild(b)
+    const menuItems = [...overflowPrimary, ...lowUnique]
+    if (menuItems.length) {
+      const wrap = document.createElement('div')
+      wrap.className = 'detail-node-menu-wrap'
+      const trigger = document.createElement('button')
+      trigger.className = 'btn detail-node-menu-btn'
+      trigger.type = 'button'
+      trigger.textContent = '⋯'
+      trigger.title = '更多操作'
+      const menu = document.createElement('div')
+      menu.className = 'detail-node-menu'
+      menu.setAttribute('role', 'menu')
+      for (const b of menuItems) {
+        const destructive = /回收站|删除/.test(b.textContent)
+        if (destructive && menu.childNodes.length) {
+          const sep = document.createElement('div')
+          sep.className = 'detail-node-menu-sep'
+          menu.appendChild(sep)
+        }
+        menu.appendChild(b)
+      }
+      trigger.onclick = (e) => {
+        e.stopPropagation()
+        menu.classList.toggle('open')
+      }
+      wrap.append(trigger, menu)
+      right.appendChild(wrap)
+      if (!window.__dshDetailMenuBound) {
+        window.__dshDetailMenuBound = true
+        document.addEventListener('click', () => document.querySelectorAll('.detail-node-menu.open').forEach((m) => m.classList.remove('open')))
+      }
+    }
+    const spacer = document.createElement('span')
+    spacer.className = 'spacer'
+    host.append(spacer, right)
   }
 
   /** 详情页的类型分发（P2）：report / segment / gallery / media / text / entity。 */
@@ -4767,6 +4834,7 @@ import { markdownToHtml } from './markdown.js'
     const btn = document.createElement('button')
     btn.className = 'btn'
     btn.type = 'button'
+    btn.dataset.act = 'generate'
     btn.textContent = label
     btn.title = refMedia
       ? `${label}：生成一张图，新建一个 image 产物节点，并把本卡「${target}」指向它（不是把文件塞进卡片）`
@@ -4897,30 +4965,6 @@ import { markdownToHtml } from './markdown.js'
       }
       actions.appendChild(restore)
     }
-    const groupDivider = document.createElement('span')
-    groupDivider.className = 'action-divider'
-    actions.appendChild(groupDivider)
-
-    // ⑤ 分组（可输入新分组名）
-    const group = document.createElement('span')
-    group.className = 'action-group'
-    const groupLabel = document.createElement('label')
-    groupLabel.textContent = '分组'
-    const groupInput = document.createElement('input')
-    groupInput.type = 'text'
-    groupInput.className = 'group-input'
-    groupInput.title = '分组（可直接输入新分组名）'
-    groupInput.setAttribute('list', 'dsh-svs-groups')
-    groupInput.value = node.group || DEFAULT_GROUP
-    groupInput.onchange = () => {
-      const v = groupInput.value.trim() || DEFAULT_GROUP
-      groupInput.value = v
-      if (v !== (node.group || DEFAULT_GROUP)) updateNode(node.id, { group: v })
-    }
-    group.appendChild(groupLabel)
-    group.appendChild(groupInput)
-    actions.appendChild(group)
-
     // ⑦ 删除（danger，永远最右）
     const spacer = document.createElement('span')
     spacer.className = 'spacer'
@@ -4942,7 +4986,7 @@ import { markdownToHtml } from './markdown.js'
     const del = document.createElement('button')
     del.className = 'btn btn-danger'
     del.type = 'button'
-    del.textContent = '删除'
+    del.textContent = isDep ? '彻底删除' : '移入回收站'
     del.title = isDep ? '彻底删除（不可恢复）' : '移入回收站（可恢复）'
     del.onclick = async () => {
       if (!isDep) {

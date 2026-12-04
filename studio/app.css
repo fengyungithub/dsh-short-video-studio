@@ -1375,3 +1375,16 @@ table.node-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .dv-banner-code { font-size:10px; letter-spacing:.12em; color:var(--muted); margin-bottom:2px; font-family:ui-monospace, monospace; }
 .dv-kv-mono { font-family:ui-monospace, monospace; }
 .dv-sample figcaption { display:flex; justify-content:space-between; gap:8px; }
+/* 详情 footer 三区：左 编辑/AI，右 主操作 + ⋯ 菜单；header 不放动作 */
+.detail-dialog .detail-actions { flex-wrap: nowrap; overflow: visible; gap: 8px; }
+.detail-a-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.detail-a-actions .form-save-error { font-size: 11px; color: var(--danger); }
+.detail-b-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; flex: 0 0 auto; position: relative; }
+.detail-node-menu-wrap { position: relative; }
+.detail-node-menu-btn { min-width: 30px; padding: 3px 8px; }
+.detail-node-menu { position: absolute; right: 0; bottom: 36px; display: none; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 12px 32px rgba(20, 30, 50, .18); padding: 5px; min-width: 160px; max-height: 320px; overflow: auto; z-index: 10; }
+.detail-node-menu.open { display: block; }
+.detail-node-menu .btn { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 6px 8px; border-radius: 5px; color: var(--text); font-size: 12px; white-space: nowrap; }
+.detail-node-menu .btn:hover { background: var(--panel-2); }
+.detail-node-menu .btn-danger { color: var(--danger); }
+.detail-node-menu-sep { height: 1px; background: var(--border); margin: 4px 2px; }
