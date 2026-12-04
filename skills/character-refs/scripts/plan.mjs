@@ -202,7 +202,6 @@ export function buildPlan(asset, opts = {}) {
             {
               id: 'reroll-anchor', label: '抽卡', primary: true,
               when: { view: 'front-full' },
-              inputs: [{ key: 'seed', label: 'seed（留空 = 随机）', type: 'number', placeholder: '例如 1001' }],
               run: {
                 type: 'skill',
                 skill: 'character-refs',
@@ -218,7 +217,6 @@ export function buildPlan(asset, opts = {}) {
             {
               id: 'reroll-view', label: '抽卡',
               when: { view: { not: 'front-full' } },
-              inputs: [{ key: 'seed', label: 'seed（留空 = 随机）', type: 'number', placeholder: '例如 1001' }],
               run: {
                 type: 'skill',
                 skill: 'character-refs',
