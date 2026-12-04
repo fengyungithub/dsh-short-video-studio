@@ -1326,8 +1326,9 @@ import { markdownToHtml } from './markdown.js'
         && ((a.run?.type === 'agent' && a.run.prompt) || (a.run?.type === 'skill' && a.run.skill)))
       const isConfirm = (a) => String(a.id || '') === 'confirm-anchor'
       const isReroll = (a) => /^reroll/.test(String(a.id || ''))
-      const inline = actions.filter((a) => !isConfirm(a) && !isReroll(a) && String(a.id || '') !== 'select-version')
-      const verActions = actions.filter((a) => isConfirm(a) || isReroll(a)).sort((a, b) => (isConfirm(a) ? -1 : 1) - (isConfirm(b) ? -1 : 1))
+      const confirmAction = actions.find(isConfirm)
+      const rerollAction = actions.find(isReroll)
+      const editAction = actions.find((a) => String(a.id || '') === 'edit-image')
 
       const verbar = document.createElement('div')
       verbar.className = 'dv-gallery-vers'
@@ -1340,34 +1341,34 @@ import { markdownToHtml } from './markdown.js'
         pill.onclick = () => selectGalleryVersion(node, v0?.view || '', Number(ver))
         verbar.appendChild(pill)
       }
-      const spacer = document.createElement('span')
-      spacer.className = 'sp'
-      verbar.appendChild(spacer)
-      const onAnchor = String(v0?.view || '') === 'front-full'
-      for (const a of verActions) {
-        // 当前就是锚点时，footer 的「重出锚点」已经覆盖，避免同一动作出现两次。
-        if (onAnchor && isReroll(a)) continue
-        const btn = document.createElement('button')
-        btn.className = 'btn sm' + (isConfirm(a) ? ' btn-accent' : '')
-        btn.type = 'button'
-        btn.textContent = isConfirm(a) ? '确认这个锚点' : '重出当前视图'
-        btn.onclick = () => runGalleryAction(node, v0, a)
-        verbar.appendChild(btn)
-      }
       box.appendChild(verbar)
 
-      if (inline.length) {
-        const bar = document.createElement('div')
-        bar.className = 'dv-actions'
-        for (const a of inline) {
-          const btn = document.createElement('button')
-          btn.className = 'btn'
-          btn.type = 'button'; btn.textContent = a.label || a.id || '操作'
-          btn.onclick = () => runGalleryAction(node, v0, a)
-          bar.appendChild(btn)
-        }
-        box.appendChild(bar)
+      // 正文主操作：确定 / 重出 / 编辑 并列；footer 不再放按钮。
+      const mainActions = document.createElement('div')
+      mainActions.className = 'dv-actions dv-gallery-main-actions'
+      if (confirmAction) {
+        const b = document.createElement('button')
+        b.className = 'btn btn-accent'; b.type = 'button'; b.textContent = '确定'
+        b.onclick = () => runGalleryAction(node, v0, confirmAction)
+        mainActions.appendChild(b)
+      } else if (v0?.confirmed) {
+        const b = document.createElement('button')
+        b.className = 'btn'; b.type = 'button'; b.textContent = '已确定'; b.disabled = true
+        mainActions.appendChild(b)
       }
+      if (rerollAction) {
+        const b = document.createElement('button')
+        b.className = 'btn'; b.type = 'button'; b.textContent = '重出'
+        b.onclick = () => runGalleryAction(node, v0, rerollAction)
+        mainActions.appendChild(b)
+      }
+      if (editAction) {
+        const b = document.createElement('button')
+        b.className = 'btn'; b.type = 'button'; b.textContent = '编辑'
+        b.onclick = () => runGalleryAction(node, v0, editAction)
+        mainActions.appendChild(b)
+      }
+      if (mainActions.childNodes.length) box.appendChild(mainActions)
     }
     repaint()
     host.appendChild(box)
@@ -3909,6 +3910,16 @@ import { markdownToHtml } from './markdown.js'
     if (!dlg) return
     const host = dlg.querySelector('.detail-actions')
     if (!host) return
+    const detailNode = (currentProject?.nodes || []).find((n) => n.id === card.dataset.nodeId)
+    if (detailNode && viewKindOf(detailNode) === 'gallery') {
+      host.replaceChildren()
+      const foot = dlg.querySelector('.dialog-actions')
+      if (foot) foot.style.display = 'none'
+      // 图集只保留正文的「确定 / 重出 / 编辑」；表单模式栏不再露出。
+      const mode = card.querySelector('.form-mode-actions')
+      if (mode) mode.style.display = 'none'
+      return
+    }
     // 模式栏第一次 sync 后会被搬到 footer，后续 render/sync 要在 host 里找回来。
     const mode = card.querySelector('.form-mode-actions') || host.querySelector('.form-mode-actions')
     const actions = card.querySelector('.node-actions')
