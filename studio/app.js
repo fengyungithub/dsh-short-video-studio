@@ -3911,14 +3911,13 @@ import { markdownToHtml } from './markdown.js'
     const host = dlg.querySelector('.detail-actions')
     if (!host) return
     const detailNode = (currentProject?.nodes || []).find((n) => n.id === card.dataset.nodeId)
-    if (detailNode && viewKindOf(detailNode) === 'gallery') {
-      host.replaceChildren()
-      const foot = dlg.querySelector('.dialog-actions')
-      if (foot) foot.style.display = 'none'
-      // 图集只保留正文的「确定 / 重出 / 编辑」；表单模式栏不再露出。
+    const isGallery = Boolean(detailNode && viewKindOf(detailNode) === 'gallery')
+    if (isGallery) {
+      // 图集正文有 确定/重出/编辑；footer 只留 ⋯ 节点菜单（删除/入库等）。
       const mode = card.querySelector('.form-mode-actions')
       if (mode) mode.style.display = 'none'
-      return
+      const foot = dlg.querySelector('.dialog-actions')
+      if (foot) foot.style.display = ''
     }
     // 模式栏第一次 sync 后会被搬到 footer，后续 render/sync 要在 host 里找回来。
     const mode = card.querySelector('.form-mode-actions') || host.querySelector('.form-mode-actions')
@@ -3934,16 +3933,16 @@ import { markdownToHtml } from './markdown.js'
     // footer 左：编辑 / 保存 / 取消 + AI 修改（固定位置）
     const left = document.createElement('div')
     left.className = 'detail-a-actions'
-    if (mode) left.appendChild(mode)
+    if (!isGallery && mode) left.appendChild(mode)
     const ai = actionButtons.find((b) => b.textContent.trim() === 'AI 修改')
-    if (ai) left.appendChild(ai)
+    if (!isGallery && ai) left.appendChild(ai)
     host.appendChild(left)
 
     // footer 右：一个主操作 + ⋯ 菜单（其余全部收进去）
     const right = document.createElement('div')
     right.className = 'detail-b-actions'
-    const all = actionButtons
-    const primary = all.filter((b) => b.dataset.act === 'generate' || b.dataset.act === 'b1' || b.dataset.act === 'b2')
+    const all = isGallery ? actionButtons.filter((b) => !['b1', 'b2'].includes(b.dataset.act)) : actionButtons
+    const primary = isGallery ? [] : all.filter((b) => b.dataset.act === 'generate' || b.dataset.act === 'b1' || b.dataset.act === 'b2')
     const low = all.filter((b) => !['generate', 'b1', 'b2'].includes(b.dataset.act) && b.textContent.trim() !== 'AI 修改')
     const MAX_PRIMARY = 3
     const visiblePrimary = primary.slice(0, MAX_PRIMARY)
