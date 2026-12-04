@@ -1343,7 +1343,10 @@ import { markdownToHtml } from './markdown.js'
       const spacer = document.createElement('span')
       spacer.className = 'sp'
       verbar.appendChild(spacer)
+      const onAnchor = String(v0?.view || '') === 'front-full'
       for (const a of verActions) {
+        // 当前就是锚点时，footer 的「重出锚点」已经覆盖，避免同一动作出现两次。
+        if (onAnchor && isReroll(a)) continue
         const btn = document.createElement('button')
         btn.className = 'btn sm' + (isConfirm(a) ? ' btn-accent' : '')
         btn.type = 'button'
