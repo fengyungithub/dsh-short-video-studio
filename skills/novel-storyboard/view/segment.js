@@ -48,20 +48,27 @@ export default function mount(host, ctx) {
     preamble: '前言 / 对齐指令',
   }
   // 解析 h3Prompt 的契约分段（preamble + `name:` 行）
+  const FIELD_ALIAS = {
+    '整体视听描述': 'integrated_multimodal_description',
+    '整体音景': 'overall_soundscape',
+    '非叙事配乐': 'non_diegetic_music',
+  }
   const parseSections = (text) => {
     const out = []
-    const re = /^([a-z][a-z0-9_]*):[ \t]*/gm
+    const re = /^([a-z][a-z0-9_]*|整体视听描述|整体音景|非叙事配乐)(:?：)[ \t]*/gm
     const hits = [...String(text || '').matchAll(re)]
     if (!hits.length) return [{ name: 'prompt', label: '提示词', text: String(text || '') }]
     if (hits[0].index > 0) out.push({ name: 'preamble', label: '前言 / 对齐指令', text: text.slice(0, hits[0].index).trim() })
     hits.forEach((m, i) => {
       const start = m.index + m[0].length
       const end = i + 1 < hits.length ? hits[i + 1].index : text.length
-      out.push({ name: m[1], label: SECTION_LABEL[m[1]] || m[1], text: text.slice(start, end).trim() })
+      const raw = m[1]
+      const name = FIELD_ALIAS[raw] || raw
+      out.push({ name, rawName: raw, delim: m[2] || ':', label: SECTION_LABEL[name] || name, text: text.slice(start, end).trim() })
     })
     return out
   }
-  const buildH3 = (secs) => secs.map((s) => (s.name === 'preamble' ? s.text : `${s.name}:\n${s.text}`)).join('\n\n').trim()
+  const buildH3 = (secs) => secs.map((s) => (s.name === 'preamble' ? s.text : `${s.rawName || s.name}${s.delim || ':'}\n${s.text}`)).join('\n\n').trim()
   let sections = parseSections(h3)
 
   function esc(s) { return String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])) }
@@ -98,7 +105,7 @@ export default function mount(host, ctx) {
   const align = document.createElement('div')
   align.className = 'sb-align'
   const expected = cuts.filter((c) => c.start > 0).map((c) => c.start)
-  const okAlign = expected.every((t) => String(h3).includes(`${t.toFixed(2)}-second`))
+  const okAlign = expected.every((t) => String(h3).includes(`${t.toFixed(2)}-second`) || String(h3).includes(`${t.toFixed(2)} 秒处`))
   align.textContent = `${okAlign ? '✓' : '✗'} 对齐：${cuts.length - 1} 个切点 / ${duration.toFixed(1)}s${okAlign ? '（切点与 Picture 秒数一致）' : '（切点与提示词不一致，改切时长后要重生成）'}`
   align.classList.toggle('bad', !okAlign)
   host.appendChild(align)

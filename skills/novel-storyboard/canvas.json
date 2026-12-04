@@ -11,7 +11,7 @@
     "pullStep": "Step 3",
     "pull": "canvas_pull({ apply: true })"
   },
-  "groupOrder": ["⑥ 分镜", "⑥ 分镜报告"],
+  "groupOrder": ["⑥ 分镜"],
   "nodes": [
     {
       "id": "segment-card",
@@ -88,7 +88,7 @@
       "kind": "page",
       "key": "storyboard:page",
       "title": "⑥ 分镜报告",
-      "group": "⑥ 分镜报告",
+      "group": "⑥ 分镜",
       "page": {
         "globs": ["*storyboard*-report.html", "reports/storyboard.html"],
         "height": 1200

@@ -27,8 +27,9 @@ export const PLAN_SCHEMA_VERSION = 1;
 export const SKILL_NAME = 'novel-storyboard';
 
 export const GROUP_SECTION = '⑥ 分镜';
-export const GROUP_PAGE = '⑥ 分镜报告';
-export const GROUP_ORDER = [GROUP_SECTION, GROUP_PAGE];
+export const PAGE_TITLE = '⑥ 分镜报告';
+export const GROUP_PAGE = GROUP_SECTION;
+export const GROUP_ORDER = [GROUP_SECTION];
 
 /** 报告节点的查找 globs（相对输出目录 / 其 reports/ 子目录）。 */
 export const PAGE_GLOBS = ['*storyboard*-report.html', 'reports/storyboard.html'];
@@ -163,9 +164,16 @@ export function buildPlan(board, opts = {}) {
         fields,
         values,
         derived: { duration: segSeconds(seg) },
-        // 依赖边：段卡 → 本场站位卡。用 staging 的稳定 entityId（`staging:ep<集>:S<场号>`），
-        // 不再用标题——标题改名后边会静默消失。站位改了（谁在哪、第几拍进）→ 段卡标 stale。
-        ...(Number.isInteger(seg?.sceneIndex) ? { dependsOn: [`staging:ep${epNumber}:S${seg.sceneIndex}`] } : {}),
+        // 依赖边：段卡 → 站位卡（软）、场次卡（软）、画风（软）；场景锚点走硬边。
+        // 注意 sceneId 是段数据的扩展字段（storyboard schema 不强制），没有就只挂站位。
+        ...(Number.isInteger(seg?.sceneIndex) ? {
+          dependsOn: [
+            `staging:ep${epNumber}:S${seg.sceneIndex}`,
+            `EP${pad2(epNumber)}-S${seg.sceneIndex}`,
+            'style:project',
+          ],
+          ...(str(seg?.sceneId).trim() ? { inputs: [{ role: 'scene', ref: `node:scene:${str(seg.sceneId).trim()}#field:anchors` }] } : {}),
+        } : {}),
         meta: { episode: epNumber, segment: segId, sceneIndex: seg?.sceneIndex },
       });
     }
@@ -188,8 +196,8 @@ export function buildPlan(board, opts = {}) {
   nodes.push({
     key: 'storyboard:page',
     kind: 'page',
-    title: GROUP_PAGE,
-    group: GROUP_PAGE,
+    title: PAGE_TITLE,
+    group: GROUP_SECTION,
     page,
     inputs,
     meta: { readonly: true },
