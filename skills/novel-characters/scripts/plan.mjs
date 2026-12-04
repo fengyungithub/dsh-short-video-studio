@@ -301,6 +301,7 @@ export function buildPlan(cast, opts = {}) {
       ...(castExtra.identity || castExtra.motivation || castExtra.arc || castExtra.relationships.length || castExtra.evidence.length ? { data: { castExtra } } : {}),
       meta: {
         character: name,
+        ...(charId ? { castId: charId } : {}),
         slug: slug(name),
         aliases: Array.isArray(c.aliases) ? c.aliases.map(str) : [],
         importance: str(c.importance),

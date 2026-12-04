@@ -1572,6 +1572,11 @@ import { markdownToHtml } from './markdown.js'
         method: 'POST', body: JSON.stringify({ changes }),
       }),
       reload: load,
+      // 主题自管编辑器（script/staging）把自建的模式栏交给详情 footer，保持与其他节点一致。
+      syncActions: () => {
+        const card = host.closest?.('.node')
+        if (card) syncDetailActions(card)
+      },
     }
     await mount(host, ctx)
     return true

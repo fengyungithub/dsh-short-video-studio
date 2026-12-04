@@ -199,6 +199,11 @@ export function buildPlan(script, opts = {}) {
       const sceneKey = str(scene?.sceneId).trim() || 'scene';
       const occurrence = (seenInEp.get(sceneKey) || 0) + 1;
       seenInEp.set(sceneKey, occurrence);
+      const castIds = Array.isArray(scene?.characters) ? scene.characters.map(str).filter(Boolean) : [];
+      const propIds = Array.isArray(scene?.props) ? scene.props.map(str).filter(Boolean) : [];
+      const deps = [`EP${pad2(epNumber)} 梗概`];
+      if (sceneKey) deps.push(`scene:${sceneKey}`);
+      deps.push(...castIds.map((id) => `character:${id}`), ...propIds.map((id) => `prop:${id}`));
       nodes.push({
         key: `script:episodes[${e}].scenes[${s}]`,
         // 稳定业务 ID：集号 + 地点 + 该集内第几次（不随其它地点插入而整体漂移）。
@@ -216,6 +221,7 @@ export function buildPlan(script, opts = {}) {
         fields,
         values,
         derived: { beats: flow.length },
+        dependsOn: deps,
         meta: { episode: epNumber, scene: sceneOrdOf(s), sceneId: str(scene?.sceneId) || '' },
       });
     }
