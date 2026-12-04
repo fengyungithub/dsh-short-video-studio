@@ -174,6 +174,8 @@ export function buildPlan(asset, opts = {}) {
       },
       title: `${name} 参考图集`,
       group: GROUP,
+      // 软边：图集依赖角色设定卡（文字设定）与项目画风；硬边仍由实际出图 build.inputs 决定。
+      dependsOn: [`${name} 角色设定`, 'style:project'],
       source: { path: 'cardProjection' },
       fields: [
         { key: 'identity', label: '身份', type: 'markdown', path: 'identity', editable: false, rows: 3 },
