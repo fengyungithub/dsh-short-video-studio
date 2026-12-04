@@ -43,6 +43,29 @@ export function slug(name) {
 }
 const zhLabel = (label) => (typeof label === 'string' ? label : (label?.zh || label?.en || ''))
 
+/**
+ * `template.sections` 引用到的字段 key：fields / media / gallery 直接点 key，
+ * table / chips 的 `values.<key>` 源折算成 key。
+ * 供 validatePlan 核对「模板里没有不存在的字段」。
+ */
+export function sectionFieldKeys(sections, out = []) {
+  for (const s of Array.isArray(sections) ? sections : []) {
+    if (!s || typeof s !== 'object') continue
+    if (s.type === 'split') {
+      sectionFieldKeys(s.left, out)
+      sectionFieldKeys(s.right, out)
+    } else if (s.type === 'fields') {
+      for (const k of s.fields || []) out.push(String(k))
+    } else if (s.type === 'media' || s.type === 'gallery') {
+      if (s.field) out.push(String(s.field))
+    } else if (s.type === 'table' || s.type === 'chips') {
+      const src = String(s.source || '')
+      if (src.startsWith('values.')) out.push(src.slice('values.'.length))
+    }
+  }
+  return out
+}
+
 /** asset.json 的 views → 画布可用的视图条目（只含当前版本）。 */
 export function collectViews(asset, assetDir, cwd = process.cwd()) {
   const out = []
@@ -113,13 +136,29 @@ export function buildPlan(asset, opts = {}) {
       key: `charrefs:${slug(name)}`,
       kind: 'entity',
       layout: 'gallery',
+      // 详情页视图类型：参考图集（插件按它走 gallery 视图，不再靠 meta.assetType 猜）。
+      view: { kind: 'gallery' },
+      // 详情页布局（声明式原语，插件渲染）：
+      //   大图 + 缩略图条 → 固定特征（身份/脸/发/身形/皮肤/背面线索）→ 服装与细节 → 版本目录表。
+      // `look`（画风）/ `viewCount`（视图数）仍声明为字段（派生值照常算），只是不单独占一栏——
+      // 画风在卡的绘制期就定了、视图数在画廊里一眼可见。
       template: {
         version: 1,
         sections: [
-          { type: 'gallery', field: 'views', columns: 4 },
+          { type: 'gallery', field: 'views' },
           { type: 'fields', fields: ['identity', 'face', 'hair', 'build', 'skin', 'backCue'] },
           { type: 'fields', fields: ['top', 'bottom', 'detailHair', 'detailNeck', 'detailSleeve', 'detailFeet'] },
-          { type: 'fields', fields: ['look', 'catalog', 'viewCount'] },
+          {
+            type: 'table',
+            title: '版本目录（只读）',
+            source: 'values.catalog',
+            columns: [
+              { key: 'label', label: '视图' },
+              { key: 'current', label: '当前' },
+              { key: 'versionsText', label: '版本' },
+              { key: 'confirmedText', label: '状态' },
+            ],
+          },
         ],
       },
       card: {
@@ -247,6 +286,13 @@ export function validatePlan(plan, { allowEmpty = false } = {}) {
   if (n.kind !== 'entity') errors.push(`kind 必须是 entity（实际 ${n.kind}）`)
   if (n.layout !== 'gallery') errors.push('layout 必须是 gallery')
   if (!str(n.meta?.character).trim()) errors.push('缺 meta.character（与 cast 卡的关联键）')
+  // 详情页视图类型必须是参考图集（gallery 的 template 挂在别的视图上会错位）。
+  if (n.view?.kind !== 'gallery') errors.push(`view.kind 必须是 gallery（当前 ${n.view?.kind ?? '缺'}）`)
+  // 模板只能引用已声明的字段：插件找不到字段会静默跳过，卡上少一栏没人发现。
+  const fkeys = new Set((Array.isArray(n.fields) ? n.fields : []).map((f) => String(f?.key)))
+  for (const want of sectionFieldKeys(n.template?.sections)) {
+    if (!fkeys.has(want)) errors.push(`template.sections 引用了未声明的字段：${want}`)
+  }
   if (!Array.isArray(n.values?.views)) errors.push('values.views 必须是数组')
   else if (!n.values.views.length && !allowEmpty) errors.push('values.views 不能为空')
   if (!Array.isArray(n.values?.catalog)) errors.push('values.catalog 必须是数组')

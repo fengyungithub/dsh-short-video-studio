@@ -21,6 +21,7 @@
       "key": "outline:episodes[{{i}}]",
       "title": "EP{{ep|pad2}} 梗概",
       "group": "① 大纲",
+      "view": { "kind": "episode" },
       "source": {
         "path": "episodes[{{i}}]"
       },
@@ -66,7 +67,7 @@
       ],
       "values": ["hook", "synopsis", "suspense"],
       "derived": ["sceneCount", "characterCount"],
-      "note": "每集一个节点，key 用数组下标（`outline:episodes[0]`），标题集号补零（`EP01 梗概`）。三个可编辑字段人审时直接改（改完 Step 6 校验前 `canvas_pull({apply:true})` 回写 outline.json 的 `episodes[i]`）；`sceneCount` / `characterCount` 由 `sceneIds` / `characterIds` 长度派生，只读、不手填。字段只声明**该集数据里真实存在的路径**：某集缺 hook/suspense 就不出那一栏（声明了取不到路径的字段，`canvas_apply` 会以「字段路径取不到」失败）；`sceneIds` / `characterIds` 不是数组时不声明对应派生字段。"
+      "note": "每集一个节点，key 用数组下标（`outline:episodes[0]`），标题集号补零（`EP01 梗概`）。三个可编辑字段人审时直接改（改完 Step 6 校验前 `canvas_pull({apply:true})` 回写 outline.json 的 `episodes[i]`）；`sceneCount` / `characterCount` 由 `sceneIds` / `characterIds` 长度派生，只读、不手填。字段只声明**该集数据里真实存在的路径**：某集缺 hook/suspense 就不出那一栏（声明了取不到路径的字段，`canvas_apply` 会以「字段路径取不到」失败）；`sceneIds` / `characterIds` 不是数组时不声明对应派生字段。详情页按 `view.kind=episode` + `template.sections` 排版（钩子/梗概/悬念 → 本集场次、角色 chips → 本集节拍表）；chips 与表格读的是节点上的**展示用 `data`**（`sceneIds` / `characterIds` / `propIds` + 按 `beat.episode` 归属的 `beats`），只给 UI 看、不参与写回，版式定义在 `plan.mjs` 的 `episodeSections()`。"
     },
     {
       "id": "page",

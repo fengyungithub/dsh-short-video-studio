@@ -140,6 +140,167 @@ export const SCENE_EDITABLE_KEYS = ['summary', 'prompt', 'negativePrompt'];
 export const PROP_EDITABLE_KEYS = ['summary', 'scale', 'prompt', 'negativePrompt'];
 
 /* ------------------------------------------------------------------ */
+/* 详情页版式（view.kind + template.sections）                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 详情页：卡片点开后按 `template.sections` 排版（渲染在 studio/app.js 的
+ * renderDvSections）。版式是**片型知识**，所以留在这层；插件只认原语、不改语义。
+ *
+ * 只声明该条数据**真实有**的字段（fieldsFor 已经过滤过），缺字段的 section 直接不出现——
+ * 不写「占位字段」，否则详情页会出现一排读取不到路径的空栏。
+ */
+export const VIEW_KIND_SCENE = 'scene';
+export const VIEW_KIND_PROP = 'prop';
+
+/** 插件认识的 section 原语（与 studio/app.js renderDvSections 一一对应）。 */
+export const SECTION_TYPES = ['fields', 'media', 'split', 'table', 'chips', 'kv', 'banner', 'gallery'];
+
+/**
+ * 空间的 kv 行：art.json 的 `space` 是
+ * `{ camera: { yaw, heightM }, scaleRef: { item, widthM }, items: [...] }`
+ * （见 docs/plans/space-consistency-plan.md），所以按**真实路径**读，
+ * 不套抽象字段名（套了只会渲染成一排 `—`）。
+ */
+export const SPACE_ROWS = [
+  { label: '主视角 yaw', path: 'camera.yaw' },
+  { label: '机位高度 (m)', path: 'camera.heightM' },
+  { label: '尺度参照', path: 'scaleRef.item' },
+  { label: '参照宽 (m)', path: 'scaleRef.widthM' },
+];
+
+/** 往 sections 里塞一个 fields 段：只保留节点上真实声明的 key，空了就不出这一段。 */
+function pushFieldSection(sections, keys, declared, extra = {}) {
+  const list = keys.filter((k) => declared.has(k));
+  if (list.length) sections.push({ type: 'fields', fields: list, ...extra });
+}
+
+/**
+ * 场景卡版式：图在上 → 设计意图 → 空景/反向词并排（等宽字体，方便逐行改）
+ * → 一致性锚点 / 光照变体 / 空间规格三段只读。
+ */
+export function sceneSections(declaredKeys) {
+  const declared = new Set(declaredKeys);
+  const sections = [];
+  if (declared.has('image')) {
+    sections.push({ type: 'media', field: 'image', size: 'lg', caption: '场景图（引用产物）' });
+  }
+  pushFieldSection(sections, ['summary'], declared);
+  pushFieldSection(sections, ['prompt', 'negativePrompt'], declared, { columns: 2, mono: true });
+  if (declared.has('anchors')) {
+    // 锚点是 [{ name, desc }]，chips 默认读 label/value——指到 name，否则会把整条 JSON 印出来。
+    sections.push({ type: 'chips', title: '一致性锚点', source: 'values.anchors', labelKey: 'name' });
+  }
+  if (declared.has('lighting')) {
+    sections.push({
+      type: 'table',
+      title: '光照时段变体',
+      source: 'values.lighting',
+      columns: [{ key: 'state', label: '状态' }, { key: 'prompt', label: '提示词' }],
+    });
+  }
+  if (declared.has('space')) {
+    sections.push({ type: 'kv', title: '空间', source: 'values.space', rows: SPACE_ROWS });
+  }
+  return sections;
+}
+
+/**
+ * 道具卡版式：白底图 → 戏剧功能 + 尺度 → 白底/反向词并排
+ * → 状态变体表 → 一致性锚点。
+ *
+ * 提示词两栏比场景卡更不能省：它们可编辑（人在这里改完再点生成），
+ * 不放进版式等于把字段藏起来——所以即使目标版式没列，也按场景卡同款并排展示。
+ */
+export function propSections(declaredKeys) {
+  const declared = new Set(declaredKeys);
+  const sections = [];
+  if (declared.has('image')) {
+    sections.push({ type: 'media', field: 'image', size: 'lg', caption: '白底道具图（引用产物）' });
+  }
+  pushFieldSection(sections, ['summary', 'scale'], declared);
+  pushFieldSection(sections, ['prompt', 'negativePrompt'], declared, { columns: 2, mono: true });
+  if (declared.has('states')) {
+    sections.push({
+      type: 'table',
+      title: '状态变体',
+      source: 'values.states',
+      columns: [{ key: 'state', label: '状态' }, { key: 'prompt', label: '提示词' }],
+    });
+  }
+  if (declared.has('anchors')) {
+    sections.push({ type: 'chips', title: '一致性锚点', source: 'values.anchors', labelKey: 'name' });
+  }
+  return sections;
+}
+
+/**
+ * 给节点补详情页版式：`view.kind` 决定用哪套视图，`template.sections` 决定排版。
+ * **合并而不是覆盖**：节点上已有的 view / template 键（例如 theme / version）保留，
+ * 只改 kind 与 sections——那些键是别处的声明，不该被这里抹掉。
+ */
+export function withCardView(node, kind, sections) {
+  const prevView = node?.view && typeof node.view === 'object' && !Array.isArray(node.view) ? node.view : {};
+  const prevTpl = node?.template && typeof node.template === 'object' && !Array.isArray(node.template) ? node.template : {};
+  return {
+    ...node,
+    view: { ...prevView, kind },
+    template: { ...prevTpl, version: Number(prevTpl.version) || 1, sections },
+  };
+}
+
+/**
+ * 版式自检：view.kind 必须写；section 只许用插件认识的原语；
+ * 凡是引用字段的地方（fields / media / gallery / values.* 的 source）都必须真在节点 `fields` 里——
+ * 引用了不存在的 key，详情页只会静默少一栏，这种「看起来配了、其实没渲染」最难查。
+ */
+export function cardViewErrors(n, fieldKeys, at) {
+  const errors = [];
+  const fkeys = fieldKeys instanceof Set ? fieldKeys : new Set(fieldKeys);
+  if (!str(n?.view?.kind).trim()) errors.push(`${at}（${n?.key}）缺 view.kind（详情页按它选视图）`);
+  const sections = Array.isArray(n?.template?.sections) ? n.template.sections : [];
+  if (!sections.length) errors.push(`${at}（${n?.key}）缺 template.sections（详情页版式）`);
+  errors.push(...sectionErrors(sections, fkeys, `${at}（${n?.key}）template`));
+  return errors;
+}
+
+/** 递归检查 sections（split 最多两层，这里按任意深度查）。 */
+function sectionErrors(sections, fkeys, at) {
+  const errors = [];
+  for (const [i, s] of sections.entries()) {
+    const sat = `${at}.sections[${i}]`;
+    if (!s || typeof s !== 'object' || Array.isArray(s)) { errors.push(`${sat} 必须是对象`); continue; }
+    const type = str(s.type);
+    if (!SECTION_TYPES.includes(type)) { errors.push(`${sat} 未知 section 类型：${type}`); continue; }
+    if (type === 'fields') {
+      const list = Array.isArray(s.fields) ? s.fields : [];
+      if (!list.length) errors.push(`${sat} fields 为空`);
+      for (const k of list) if (!fkeys.has(str(k))) errors.push(`${sat} 字段 ${k} 未在节点 fields 里声明`);
+    } else if (type === 'media' || type === 'gallery') {
+      if (!fkeys.has(str(s.field))) errors.push(`${sat} 字段 ${s.field} 未在节点 fields 里声明`);
+    } else if (type === 'table' || type === 'chips' || type === 'kv') {
+      const key = valuesFieldOf(s.source);
+      if (key && !fkeys.has(key)) errors.push(`${sat} source ${s.source} 引用了未声明的字段 ${key}`);
+      if (type === 'kv' && (!Array.isArray(s.rows) || !s.rows.length)) errors.push(`${sat} kv 需要 rows`);
+    } else if (type === 'split') {
+      for (const side of ['left', 'right']) {
+        errors.push(...sectionErrors(Array.isArray(s[side]) ? s[side] : [], fkeys, `${sat}.${side}`));
+      }
+    } else if (type === 'banner') {
+      if (!str(s.text).trim()) errors.push(`${sat} banner 需要 text`);
+    }
+  }
+  return errors;
+}
+
+/** `values.anchors[0].name` → `anchors`（只看第一段；data.* / derived.* 不是字段，跳过）。 */
+function valuesFieldOf(source) {
+  const s = str(source);
+  if (!s.startsWith('values.')) return '';
+  return s.slice(7).split('.')[0].split('[')[0];
+}
+
+/* ------------------------------------------------------------------ */
 /* 小工具                                                              */
 /* ------------------------------------------------------------------ */
 
@@ -197,7 +358,8 @@ export function buildPlan(art, opts = {}) {
     const values = {};
     for (const f of fields) if (f.editable) values[f.key] = str(getPath(scene, f.path).value);
     const sceneId = str(scene?.id).trim();
-    nodes.push({
+    // 详情页按片型排版：场景卡 = 图 + 设计意图 + 双向提示词 + 锚点/光照/空间（只读）。
+    nodes.push(withCardView({
       key: `art:scenes[${i}]`,
       // 稳定业务 ID：数组重排后仍按场景认领，不把旧卡/旧图挪给别的场景。
       entityId: `scene:${sceneId || `S${i + 1}`}`,
@@ -210,14 +372,15 @@ export function buildPlan(art, opts = {}) {
       card: { type: 'mediaCover', field: 'image' },
       generate: { label: '生成场景图', promptField: 'prompt', negativeField: 'negativePrompt', targetField: 'image', width: 1344, height: 768, tier: 'quality' },
       meta: { assetKind: 'scene', assetId: str(scene?.id), index: i },
-    });
+    }, VIEW_KIND_SCENE, sceneSections(fields.map((f) => f.key))));
   }
   for (const [i, prop] of props.entries()) {
     const fields = fieldsFor(propFields(), prop);
     const values = {};
     for (const f of fields) if (f.editable) values[f.key] = str(getPath(prop, f.path).value);
     const propId = str(prop?.id).trim();
-    nodes.push({
+    // 道具卡 = 白底图 + 戏剧功能/尺度 + 双向提示词 + 状态变体 + 锚点。
+    nodes.push(withCardView({
       key: `art:props[${i}]`,
       entityId: `prop:${propId || `P${i + 1}`}`,
       kind: 'entity',
@@ -229,7 +392,7 @@ export function buildPlan(art, opts = {}) {
       card: { type: 'mediaCover', field: 'image' },
       generate: { label: '生成道具图', promptField: 'prompt', negativeField: 'negativePrompt', targetField: 'image', width: 1024, height: 1024, tier: 'quality' },
       meta: { assetKind: 'prop', assetId: str(prop?.id), index: i },
-    });
+    }, VIEW_KIND_PROP, propSections(fields.map((f) => f.key))));
   }
 
   // 报告节点永远在：Step 2 还没有 HTML，所以先给 globs + optional（apply 记一条 warning 跳过，
@@ -331,6 +494,9 @@ export function validatePlan(plan) {
         }
       }
       if (!str(n.meta?.assetKind).trim()) errors.push(`${at}（${key}）meta.assetKind 缺失（scene / prop）`);
+      // 详情页版式（view.kind / template.sections）也必须是自洽的：引用了没声明的字段
+      // 只会让详情页静默少一栏，比直接报错难查得多。
+      errors.push(...cardViewErrors(n, fkeys, at));
     } else if (n.kind === 'page') {
       pages += 1;
       const hasFile = !!str(n.page?.file).trim();

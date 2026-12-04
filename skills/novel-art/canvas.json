@@ -25,6 +25,7 @@
       "key": "art:scenes[{{i}}]",
       "title": "{{id}} {{name}}",
       "group": "③ 场景卡",
+      "view": { "kind": "scene" },
       "source": {
         "path": "scenes[{{i}}]"
       },
@@ -87,7 +88,7 @@
         "prompt",
         "negativePrompt"
       ],
-      "note": "每个场景一个节点，key 用数组下标（`art:scenes[0]`），标题 `<id> <name>`（`S01 渡船船舱`）。三个可编辑字段人审时直接改（改完 Step 3 校验前 `canvas_pull({apply:true})` 回写 art.json；`prompt` / `negativePrompt` 的 path 落在 `image.*` 上）；锚点与光照按 `{{name}}`/`{{desc}}`、`{{state}}`/`{{prompt}}` 逐条只读渲染。字段只声明**该条数据里真实存在的路径**：没有 `lighting` 的场景不声明这一栏（声明了取不到路径的字段，`canvas_apply` 会以「字段路径取不到」失败）。",
+      "note": "每个场景一个节点，key 用数组下标（`art:scenes[0]`），标题 `<id> <name>`（`S01 渡船船舱`）。三个可编辑字段人审时直接改（改完 Step 3 校验前 `canvas_pull({apply:true})` 回写 art.json；`prompt` / `negativePrompt` 的 path 落在 `image.*` 上）；锚点与光照按 `{{name}}`/`{{desc}}`、`{{state}}`/`{{prompt}}` 逐条只读渲染。字段只声明**该条数据里真实存在的路径**：没有 `lighting` 的场景不声明这一栏（声明了取不到路径的字段，`canvas_apply` 会以「字段路径取不到」失败）。详情页按 `view.kind=scene` + `template.sections` 排版（场景图 / 设计意图 / 空景+反向词 / 锚点 / 光照变体 / 空间规格），版式定义在 `plan.mjs` 的 `sceneSections()`。",
       "generate": {
         "label": "生成场景图",
         "promptField": "prompt",
@@ -110,6 +111,7 @@
       "key": "art:props[{{i}}]",
       "title": "{{id}} {{name}}",
       "group": "③ 道具卡",
+      "view": { "kind": "prop" },
       "source": {
         "path": "props[{{i}}]"
       },
@@ -181,7 +183,7 @@
         "prompt",
         "negativePrompt"
       ],
-      "note": "每个道具一个节点（key `art:props[0]`，标题 `P01 旧皮箱`）。道具有**状态弧**（合上 / 打开），场景没有——结构差异就在 `states` 这一栏。`scale` 可编辑（手持级 / 桌面级 / 家具级），它的英文短语由 validate 的第 8 道门查是否写进提示词。字段同场景卡按数据过滤。",
+      "note": "每个道具一个节点（key `art:props[0]`，标题 `P01 旧皮箱`）。道具有**状态弧**（合上 / 打开），场景没有——结构差异就在 `states` 这一栏。`scale` 可编辑（手持级 / 桌面级 / 家具级），它的英文短语由 validate 的第 8 道门查是否写进提示词。字段同场景卡按数据过滤。详情页按 `view.kind=prop` + `template.sections` 排版（白底图 / 戏剧功能+尺度 / 白底+反向词 / 状态变体 / 锚点），版式定义在 `plan.mjs` 的 `propSections()`。",
       "generate": {
         "label": "生成道具图",
         "promptField": "prompt",

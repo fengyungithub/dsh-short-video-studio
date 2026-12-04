@@ -25,6 +25,7 @@
       "key": "style:project",
       "title": "项目画风",
       "group": "⓪ 项目画风",
+      "view": { "kind": "style" },
       "source": {
         "path": "profile"
       },
@@ -134,7 +135,7 @@
         "version",
         "notes"
       ],
-      "note": "render 只讲质感（角色+场景共用），world 只讲这世界长什么样（只给场景）。render 里写墙/地面，角色头像会糊上环境——校验器会给警告。"
+      "note": "render 只讲质感（角色+场景共用），world 只讲这世界长什么样（只给场景）。render 里写墙/地面，角色头像会糊上环境——校验器会给警告。详情页按 `view.kind=style` + `template.sections` 排版（身份 kv → 渲染与材质 mono → 两段负面词并排 → 其余字段折叠区），版式定义在 `style-plan.mjs` 的 `styleSections()`。"
     }
   ]
 }

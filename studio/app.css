@@ -1289,3 +1289,48 @@ table.node-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .detail-overview-chip { font-size: 11px; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 2px 9px; background: var(--panel); }
 .prompt-editor-label { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
 .projection-banner { margin: 0 0 10px; padding: 7px 10px; border: 1px solid var(--warn); border-radius: 4px; background: var(--panel-2); color: var(--muted); font-size: 12px; }
+
+/* ── 详情视图（14 类） ───────────────────────────── */
+.dv-head { display:flex; justify-content:space-between; gap:10px; align-items:center; padding:2px 0 8px; border-bottom:1px solid var(--border); margin-bottom:8px; flex-wrap:wrap; }
+.dv-head-left { display:flex; align-items:center; gap:8px; }
+.dv-kind { font-size:11px; letter-spacing:.08em; padding:2px 8px; border-radius:999px; background:var(--panel-2); color:var(--muted); border:1px solid var(--border); }
+.dv-head-right { display:flex; gap:8px; flex-wrap:wrap; }
+.dv-head-item { font-size:11px; color:var(--muted); font-family:ui-monospace, monospace; }
+.dv-sec { margin:10px 0; }
+.dv-sec-title { font-size:10px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin-bottom:5px; }
+.dv-empty { font-size:12px; color:var(--muted); padding:6px 0; }
+.dv-media { margin:8px 0; text-align:center; }
+.dv-media img { max-width:100%; max-height:340px; border-radius:6px; cursor:zoom-in; }
+.dv-media.lg img { max-height:460px; }
+.dv-media figcaption { font-size:11px; color:var(--muted); margin-top:4px; }
+.dv-media-ph { padding:40px 0; border:1px dashed var(--border); border-radius:6px; color:var(--muted); font-size:12px; }
+.dv-split { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); gap:14px; align-items:start; }
+.dv-split-col { min-width:0; }
+.dv-fields-2 { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; }
+.dv-mono .form-preview-markdown, .dv-mono .form-preview-text { font-family:ui-monospace, monospace; font-size:12px; }
+.dv-collapse { margin:8px 0; }
+.dv-collapse summary { cursor:pointer; font-size:11px; color:var(--muted); }
+.dv-table { width:100%; border-collapse:collapse; font-size:12px; }
+.dv-table th, .dv-table td { border-bottom:1px solid var(--border); padding:4px 6px; text-align:left; vertical-align:top; }
+.dv-table th { color:var(--muted); font-weight:600; font-size:10px; letter-spacing:.08em; }
+.dv-chips { display:flex; flex-wrap:wrap; gap:4px; }
+.dv-chip { font-size:11px; padding:2px 7px; border-radius:999px; background:var(--panel-2); border:1px solid var(--border); color:var(--muted); }
+.dv-kv { display:grid; grid-template-columns:auto minmax(0,1fr); gap:4px 12px; font-size:12px; margin:0; }
+.dv-kv dt { color:var(--muted); }
+.dv-kv dd { margin:0; }
+.dv-banner { margin:8px 0; padding:6px 10px; border-radius:4px; border:1px solid var(--warn); color:var(--muted); font-size:12px; }
+.dv-banner.stale { border-color:var(--warn); }
+.dv-actions { display:flex; gap:6px; flex-wrap:wrap; margin:8px 0; }
+.dv-gallery { margin:6px 0; }
+.dv-gallery-big { text-align:center; margin:0; }
+.dv-gallery-big img { max-width:100%; max-height:460px; border-radius:6px; cursor:zoom-in; }
+.dv-gallery-big figcaption { font-size:11px; color:var(--muted); margin-top:4px; }
+.dv-gallery-strip { display:flex; gap:6px; overflow-x:auto; padding:8px 0 4px; }
+.dv-gallery-thumb { flex:0 0 86px; background:transparent; border:1px solid var(--border); border-radius:5px; padding:3px; cursor:pointer; color:var(--muted); font-size:10px; }
+.dv-gallery-thumb.on { border-color:var(--accent); }
+.dv-gallery-thumb img { width:100%; height:64px; object-fit:cover; border-radius:3px; display:block; }
+.dv-tabs { display:flex; gap:4px; margin:6px 0 10px; }
+.dv-tabs button { font-size:12px; padding:3px 10px; border:1px solid var(--border); background:transparent; color:var(--muted); border-radius:4px; cursor:pointer; }
+.dv-tabs button.on { border-color:var(--accent); color:var(--text); }
+.dv-doc { font-family:Georgia, 'Songti SC', serif; font-size:15px; line-height:1.9; max-width:68ch; white-space:pre-wrap; }
+.dv-config pre { white-space:pre-wrap; font-size:12px; }

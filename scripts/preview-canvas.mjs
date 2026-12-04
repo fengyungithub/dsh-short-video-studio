@@ -169,6 +169,163 @@ const PROJECT = {
         currentVersion: 2, recipeDirty: true,
       },
     },
+    // ── 详情视图 14 类样例（只给 DOM 断言，不依赖真实 skill 数据）────────────
+    {
+      id: 'd-style', kind: 'entity', title: '项目画风', group: '详情试跑', status: 'ready', order: 30,
+      params: {
+        view: { kind: 'style' },
+        fields: [
+          { key: 'label', label: '名称', type: 'text', editable: true },
+          { key: 'render', label: '画面介质', type: 'markdown', editable: true },
+          { key: 'personSkin', label: '人物皮肤', type: 'markdown', editable: true },
+          { key: 'placeWorld', label: '世界', type: 'markdown', editable: true },
+          { key: 'negDefect', label: '缺陷词', type: 'markdown', editable: true },
+          { key: 'negScene', label: '场景词', type: 'markdown', editable: true },
+          { key: 'version', label: '版本', type: 'number', editable: false },
+        ],
+        values: { label: '清代园景写实', render: 'photographic, 35mm', personSkin: 'skin texture', placeWorld: 'Qing garden', negDefect: 'blur', negScene: 'person', version: 3 },
+        template: { version: 1, sections: [
+          { type: 'kv', title: '身份', rows: [{ key: 'label', label: '名称' }, { key: 'version', label: '版本' }] },
+          { type: 'fields', fields: ['render', 'personSkin', 'placeWorld'] },
+          { type: 'fields', fields: ['negDefect', 'negScene'], columns: 2 },
+        ] },
+      },
+    },
+    {
+      id: 'd-episode', kind: 'entity', title: 'EP01 梗概', group: '详情试跑', status: 'ready', order: 31,
+      params: {
+        view: { kind: 'episode' },
+        fields: [
+          { key: 'hook', label: '钩子', type: 'markdown', editable: true },
+          { key: 'synopsis', label: '梗概', type: 'markdown', editable: true },
+          { key: 'suspense', label: '悬念', type: 'markdown', editable: true },
+          { key: 'beats', label: '节拍', type: 'list', editable: false },
+        ],
+        values: { hook: '雨夜渡口', synopsis: '她跑了。', suspense: '他追不追？', beats: [{ id: 'B1', type: '爽点', weight: '大' }] },
+        data: { sceneIds: ['S01', 'S02'] },
+        template: { version: 1, sections: [
+          { type: 'fields', fields: ['hook', 'synopsis', 'suspense'] },
+          { type: 'chips', title: '本集场次', source: 'data.sceneIds' },
+          { type: 'table', title: '节拍', source: 'values.beats', columns: [{ key: 'id', label: 'ID' }, { key: 'type', label: '类型' }, { key: 'weight', label: '权重' }] },
+        ] },
+      },
+    },
+    {
+      id: 'd-character', kind: 'entity', title: '沈知微 角色设定', group: '详情试跑', status: 'ready', order: 32,
+      params: {
+        view: { kind: 'character' },
+        fields: [
+          { key: 'oneLiner', label: '一句话', type: 'text', editable: true },
+          { key: 'persona.appearance', label: '外貌', type: 'markdown', editable: true },
+          { key: 'persona.temperament', label: '气质', type: 'markdown', editable: true },
+          { key: 'voice.prompt', label: '音色', type: 'markdown', editable: true },
+          { key: 'sheet', label: '设定图', type: 'refMedia', editable: false },
+        ],
+        values: { oneLiner: '不肯认命的船家女', 'persona.appearance': '细眉、窄肩', 'persona.temperament': '话少', 'voice.prompt': 'low, calm', sheet: 'd-keyframe' },
+        template: { version: 1, sections: [
+          { type: 'split', left: [{ type: 'media', field: 'sheet', size: 'lg', caption: '设定图（引用）' }], right: [
+            { type: 'fields', fields: ['oneLiner', 'persona.appearance', 'persona.temperament', 'voice.prompt'] },
+          ] },
+        ] },
+      },
+    },
+    {
+      id: 'd-gallery', kind: 'entity', title: '沈知微 参考图集', group: '详情试跑', status: 'ready', order: 33,
+      params: {
+        view: { kind: 'gallery' }, layout: 'gallery',
+        fields: [
+          { key: 'face', label: '脸型', type: 'markdown', editable: true },
+          { key: 'views', label: '参考图', type: 'mediaList', editable: false },
+          { key: 'catalog', label: '版本目录', type: 'list', editable: false },
+        ],
+        values: {
+          face: 'oval',
+          views: [
+            { view: 'front-full', label: '正面全身（锚点）', file: 'demo/scene.png', current: 3, versions: [1, 2, 3], confirmed: true },
+            { view: 'face-front', label: '正面大头照', file: 'demo/scene.png', current: 1, versions: [1], confirmed: false },
+          ],
+          catalog: [{ label: '正面全身（锚点）', current: 3, versionsText: 'v1 / v2 / v3', confirmedText: '已确认' }],
+        },
+        template: { version: 1, sections: [
+          { type: 'gallery', field: 'views' },
+          { type: 'fields', fields: ['face'] },
+          { type: 'table', title: '版本目录', source: 'values.catalog' },
+        ] },
+      },
+    },
+    {
+      id: 'd-scene', kind: 'entity', title: 'S01 渡口', group: '详情试跑', status: 'ready', order: 34,
+      params: {
+        view: { kind: 'scene' }, meta: { assetKind: 'scene' },
+        fields: [
+          { key: 'summary', label: '设计意图', type: 'markdown', editable: true },
+          { key: 'prompt', label: '空景提示词', type: 'markdown', editable: true },
+          { key: 'negativePrompt', label: '负面词', type: 'text', editable: true },
+          { key: 'anchors', label: '锚点', type: 'list', editable: false },
+          { key: 'lighting', label: '光照', type: 'list', editable: false },
+          { key: 'space', label: '空间', type: 'json', editable: false },
+          { key: 'image', label: '场景图', type: 'refMedia', editable: false },
+        ],
+        values: {
+          summary: '雨夜、泥岸、退路很窄', prompt: 'riverside dock at night', negativePrompt: 'people',
+          anchors: ['退路窄', '木桩'], lighting: [{ state: '夜', prompt: 'moonlit' }],
+          space: { name: '渡口', walkable: ['岸端土坡'] }, image: 'd-keyframe',
+        },
+        template: { version: 1, sections: [
+          { type: 'media', field: 'image', size: 'lg', caption: '场景图（引用）' },
+          { type: 'fields', fields: ['summary'] },
+          { type: 'fields', fields: ['prompt', 'negativePrompt'], columns: 2, mono: true },
+          { type: 'chips', title: '一致性锚点', source: 'values.anchors' },
+          { type: 'table', title: '光照变体', source: 'values.lighting', columns: [{ key: 'state', label: '状态' }, { key: 'prompt', label: '提示词' }] },
+          { type: 'kv', title: '空间', source: 'values.space', rows: [{ key: 'name', label: '地点' }] },
+        ] },
+      },
+    },
+    {
+      id: 'd-prop', kind: 'entity', title: 'P01 折扇', group: '详情试跑', status: 'ready', order: 35,
+      params: {
+        view: { kind: 'prop' }, meta: { assetKind: 'prop' },
+        fields: [
+          { key: 'summary', label: '戏剧功能', type: 'markdown', editable: true },
+          { key: 'scale', label: '尺度', type: 'text', editable: true },
+          { key: 'states', label: '状态', type: 'list', editable: false },
+          { key: 'image', label: '道具图', type: 'refMedia', editable: false },
+        ],
+        values: { summary: '定情物', scale: '30cm', states: [{ name: '合拢', prompt: 'closed' }], image: 'd-keyframe' },
+        template: { version: 1, sections: [
+          { type: 'media', field: 'image', size: 'lg', caption: '白底道具图（引用）' },
+          { type: 'fields', fields: ['summary', 'scale'] },
+          { type: 'table', title: '状态变体', source: 'values.states' },
+        ] },
+      },
+    },
+    {
+      id: 'd-script', kind: 'entity', title: 'EP01-S1', group: '详情试跑', status: 'ready', order: 36,
+      params: {
+        view: { kind: 'script', theme: 'novel-script/script' },
+        fields: [{ key: 'flow', label: '场次流', type: 'json', editable: true }],
+        values: { flow: [{ type: 'action', text: '她跑上土坡。' }, { type: 'line', speaker: '沈知微', text: '让开。', tone: '冷' }] },
+        template: { version: 1, sections: [{ type: 'fields', fields: ['flow'] }] },
+      },
+    },
+    {
+      id: 'd-staging', kind: 'entity', title: 'EP01-S1 站位', group: '详情试跑', status: 'ready', order: 37,
+      params: { view: { kind: 'staging' }, fields: [{ key: 'why', label: '走位', type: 'markdown', editable: true }], values: { why: '她站在岸端。' } },
+    },
+    {
+      id: 'd-segment', kind: 'entity', title: 'E01-99 分镜段', group: '详情试跑', status: 'ready', order: 38,
+      params: { view: { kind: 'segment' }, layout: 'segment', data: { cuts: [{ seconds: 3, size: 'medium' }], h3Prompt: 'p' }, fields: [{ key: 'h3Prompt', label: '提示词', type: 'markdown', editable: true }], values: { h3Prompt: 'p' } },
+    },
+    {
+      id: 'd-keyframe', kind: 'image', title: 'E01-01 f0', group: '详情试跑', status: 'ready', order: 39, media: 'demo/frame.png',
+      params: { view: { kind: 'keyframe' }, meta: { segmentId: 'E01-01', cutIndex: 0, at: 0, size: 'medium', references: { characters: [{ name: '沈知微', view: 'front-full' }], scene: { label: 'S01 渡口' } } } },
+    },
+    {
+      id: 'd-clip', kind: 'video', title: 'E01-01 片段', group: '详情试跑', status: 'ready', order: 40, media: 'demo/clip.mp4',
+      params: { view: { kind: 'clip' }, selfCheck: { verdict: 'pass', checks: { plan: 'pass', character: 'pass' }, frames: ['f1', 'f2'], notes: '接缝正常' } },
+    },
+    { id: 'd-doc', kind: 'text', title: '原著原文', group: '详情试跑', status: 'ready', order: 41, content: '第一回　甄士隐梦幻识通灵\n\n此开卷第一回也。作者自云……', params: { view: { kind: 'doc' } } },
+    { id: 'd-config', kind: 'text', title: '项目配置', group: '详情试跑', status: 'ready', order: 42, content: '{"aspectRatio":"16:9"}', params: { view: { kind: 'config' }, configCard: true } },
     {
       id: 'n-prompt', kind: 'text', title: 'S01 片段 提示词（分档）', group: '角色', status: 'ready', order: 8,
       content: '# S01 片段 提示词（分档）\n\n<!-- dsh-svs-prompt-bank v1 -->\n\n## fast\n\nFAST-ONLY 不该被展示\n\n## balanced\n\nBALANCED-ONLY 不该被展示\n\n## quality\n\nQUALITY-PROMPT subject_definitions: <Subject 1> 小狐狸。\n',
@@ -202,8 +359,19 @@ const server = createServer((req, res) => {
   if (!p.startsWith(ROUTE_ROOT)) { res.writeHead(404).end('not found'); return }
   const rel = p.slice(ROUTE_ROOT.length).replace(/^\/+/, '')
   if (rel === 'api/canvas') { jsonRes(res, 200, PROJECT); return }
-  if (rel === 'api/canvas/theme') { jsonRes(res, 200, { ok: true, theme: JSON.parse(readFileSync(join(SKILLS, 'novel-staging', 'theme.json'), 'utf8')) }); return }
-  if (rel.startsWith('skill-theme/novel-staging/')) { const f = join(SKILLS, 'novel-staging', ...rel.slice('skill-theme/novel-staging/'.length).split('/')); if (!existsSync(f)) { res.writeHead(404).end(); return } res.writeHead(200, { 'content-type': f.endsWith('.css') ? 'text/css' : 'text/javascript' }).end(readFileSync(f)); return }
+  if (rel === 'api/canvas/theme') {
+    const id = url.searchParams.get('id') || ''
+    const skill = String(id).split('/')[0]
+    const f = join(SKILLS, skill, 'theme.json')
+    if (!existsSync(f)) { jsonRes(res, 404, { ok: false, error: 'theme not found' }); return }
+    jsonRes(res, 200, { ok: true, theme: JSON.parse(readFileSync(f, 'utf8')) }); return
+  }
+  if (rel.startsWith('skill-theme/')) {
+    const rest = rel.slice('skill-theme/'.length).split('/')
+    const f = join(SKILLS, rest.shift(), ...rest)
+    if (!existsSync(f)) { res.writeHead(404).end(); return }
+    res.writeHead(200, { 'content-type': f.endsWith('.css') ? 'text/css' : 'text/javascript' }).end(readFileSync(f)); return
+  }
   if (rel === 'api/assets/to-canvas') { jsonRes(res, 200, { ok: true, nodeId: 'n-from-lib' }); return }
   if (/^api\/canvas\/node\/[^/]+\/refs$/.test(rel) && req.method === 'GET') {
     // D10：参考区（槽位 + 失效 + <Picture N> 对账）——stub 按节点类型给一份可断言的形状
@@ -1221,6 +1389,40 @@ console.log('\n[卡片视图]')
   await p.keyboard.press('Escape')
   await new Promise((r) => setTimeout(r, 300))
   eq('Esc 能关掉详情', await p.evaluate(() => document.querySelectorAll('.detail-dialog').length), 0)
+
+  // 8.5) 14 类详情视图：类型头部 + 至少一个专属区块
+  {
+    const dv = async (id, label, sel, needle) => {
+      await openDetail(p, id)
+      const got = await p.evaluate((sel, needle) => {
+        const d = document.querySelector('.detail-dialog')
+        return {
+          kind: d?.querySelector('.dv-kind')?.textContent || '',
+          has: sel ? Boolean(d?.querySelector(sel)) : true,
+          text: needle ? String(d?.textContent || '').includes(needle) : true,
+        }
+      }, sel, needle)
+      ok(`${id} → ${label}`, got.kind === label && got.has && got.text, JSON.stringify(got))
+    }
+    await dv('d-style', '画风', '.dv-kv')
+    await dv('d-episode', '集卡', '.dv-chips')
+    await dv('d-character', '角色设定', '.dv-split')
+    await dv('d-gallery', '参考图集', '.dv-gallery-big')
+    await dv('d-scene', '场景卡', '.dv-media.lg')
+    await dv('d-prop', '道具卡', '.dv-table')
+    await openDetail(p, 'd-script')
+    await p.waitForSelector('.detail-dialog .sc-lines', { timeout: 5000 }).catch(() => {})
+    ok('d-script → 场次卡（逐行编辑器）', await p.evaluate(() => Boolean(document.querySelector('.detail-dialog .sc-lines') && document.querySelector('.detail-dialog .sc-row'))), await p.evaluate(() => document.querySelector('.detail-dialog')?.innerHTML?.slice(0, 120)))
+    await dv('d-staging', '站位卡', '.dv-head')
+    await dv('d-segment', '分镜段', '.dv-head')
+    await dv('d-keyframe', '关键帧', '.dv-kv', '所属段')
+    await dv('d-clip', '片段', '.dv-chip', '自检')
+    await dv('d-doc', '文档', '.dv-doc')
+    await dv('d-config', '配置', '.dv-config')
+    await dv('n-report', '报告', '.dv-tabs')
+    ok('报告默认 tab 是数据视图', await p.evaluate(() => Boolean(document.querySelector('.detail-dialog .report-metrics'))))
+    ok('未知 section 不拖垮页面', await p.evaluate(() => Boolean(document.querySelector('.detail-dialog .dv-head'))))
+  }
 
   // 9) 组折叠
   const before = await p.evaluate(() => {

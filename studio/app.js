@@ -895,6 +895,363 @@ import { markdownToHtml } from './markdown.js'
     }
   }
 
+  /** 按点号/下标读值：`values.lighting[0].prompt`。 */
+  function pathValue(obj, path) {
+    if (!path) return obj
+    // 先整串命中：skill 的字段 key 常是点号扁平 key（values["persona.personality"]），
+    // 不是嵌套对象；不先试整串会把这类 section 静默跳过。
+    if (obj && typeof obj === 'object' && Object.prototype.hasOwnProperty.call(obj, path)) return obj[path]
+    let cur = obj
+    for (const raw of String(path).split('.').filter(Boolean)) {
+      if (cur == null) return undefined
+      const m = /^(.*)\[(\d+)\]$/.exec(raw)
+      if (m) {
+        cur = cur[m[1]]
+        if (cur == null) return undefined
+        cur = cur[Number(m[2])]
+      } else cur = cur[raw]
+    }
+    return cur
+  }
+
+  /** section.source 支持 values.xxx / data.xxx / 裸 values 路径。 */
+  function dvSource(node, source) {
+    const s = String(source || '')
+    if (s.startsWith('values.')) return pathValue(node.params?.values, s.slice(7))
+    if (s.startsWith('data.')) return pathValue(node.params?.data, s.slice(5))
+    if (s.startsWith('derived.')) return pathValue(node.params?.derived, s.slice(8))
+    return pathValue(node.params?.values, s)
+  }
+
+  /** 媒体字段 → 可显示的 URL（refMedia 跟随产物节点，旧路径直接当文件）。 */
+  function dvMediaSrc(node, field) {
+    const raw = fieldRawValue(node, field.key)
+    if (raw === undefined || raw === null || raw === '') return ''
+    if (String(field.type) === 'refMedia') {
+      const target = (currentProject?.nodes || []).find((n) => n.id === String(raw))
+        || (currentProject?.nodes || []).find((n) => n.media === String(raw))
+      if (target?.media) return mediaUrl(target.media)
+      return /\.(png|jpe?g|webp|gif|mp4|webm|mov|mp3|wav|m4a)$/i.test(String(raw)) ? mediaUrl(raw) : ''
+    }
+    return mediaUrl(String(raw))
+  }
+
+  function appendDvBanner(host, section) {
+    const box = document.createElement('div')
+    box.className = 'dv-banner ' + (section.tone === 'stale' ? 'stale' : 'warn')
+    box.textContent = String(section.text || '')
+    host.appendChild(box)
+  }
+
+  function appendDvMedia(host, node, section, byKey) {
+    const field = byKey.get(String(section.field || '')) || { key: section.field, type: 'refMedia', label: section.caption || '' }
+    const src = dvMediaSrc(node, field)
+    const fig = document.createElement('figure')
+    fig.className = 'dv-media' + (section.size === 'lg' ? ' lg' : '')
+    if (src) {
+      const img = document.createElement('img')
+      img.src = src
+      img.alt = field.label || node.title || ''
+      img.loading = 'lazy'
+      img.onclick = () => openImageLightbox(src, img.alt)
+      fig.appendChild(img)
+    } else {
+      const ph = document.createElement('div')
+      ph.className = 'dv-media-ph'
+      ph.textContent = '（还没有产物图）'
+      fig.appendChild(ph)
+    }
+    const cap = document.createElement('figcaption')
+    cap.textContent = section.caption || field.label || ''
+    fig.appendChild(cap)
+    host.appendChild(fig)
+  }
+
+  function dvTableRows(node, section) {
+    let val = dvSource(node, section.source)
+    if (val && typeof val === 'object' && !Array.isArray(val)) {
+      val = Object.entries(val).map(([k, v]) => ({ key: k, value: v }))
+    }
+    const rows = Array.isArray(val) ? val : []
+    const max = Number(section.maxRows) > 0 ? Number(section.maxRows) : 50
+    return { rows: rows.slice(0, max), total: rows.length }
+  }
+
+  function appendDvTable(host, node, section) {
+    const { rows, total } = dvTableRows(node, section)
+    const box = document.createElement('section')
+    box.className = 'dv-sec dv-table-sec'
+    if (section.title) {
+      const h = document.createElement('div')
+      h.className = 'dv-sec-title'
+      h.textContent = section.title
+      box.appendChild(h)
+    }
+    if (!rows.length) {
+      const empty = document.createElement('div')
+      empty.className = 'dv-empty'
+      empty.textContent = '（空）'
+      box.appendChild(empty)
+    } else {
+      const cols = Array.isArray(section.columns) && section.columns.length
+        ? section.columns.map((c) => (typeof c === 'string' ? { key: c, label: c } : { key: c.key, label: c.label || c.key, path: c.path }))
+        : (rows[0] && typeof rows[0] === 'object' && !Array.isArray(rows[0])
+          ? Object.keys(rows[0]).slice(0, 6).map((k) => ({ key: k, label: k }))
+          : [{ key: '#value', label: section.label || '值' }])
+      const table = document.createElement('table')
+      table.className = 'dv-table'
+      const thead = document.createElement('thead')
+      const tr = document.createElement('tr')
+      for (const c of cols) { const th = document.createElement('th'); th.textContent = c.label; tr.appendChild(th) }
+      thead.appendChild(tr); table.appendChild(thead)
+      const tbody = document.createElement('tbody')
+      for (const row of rows) {
+        const r = document.createElement('tr')
+        for (const c of cols) {
+          const td = document.createElement('td')
+          let v
+          if (row && typeof row === 'object' && !Array.isArray(row)) v = c.path ? pathValue(row, c.path) : (c.key === '#value' ? row.value : row[c.key])
+          else v = row
+          td.textContent = v === undefined || v === null ? '—' : (typeof v === 'object' ? JSON.stringify(v) : String(v))
+          r.appendChild(td)
+        }
+        tbody.appendChild(r)
+      }
+      table.appendChild(tbody)
+      box.appendChild(table)
+      if (total > rows.length) {
+        const more = document.createElement('div')
+        more.className = 'dv-empty'
+        more.textContent = `还有 ${total - rows.length} 行未显示`
+        box.appendChild(more)
+      }
+    }
+    host.appendChild(box)
+  }
+
+  function appendDvChips(host, node, section) {
+    const val = dvSource(node, section.source)
+    const items = Array.isArray(val) ? val : []
+    if (!items.length) return
+    const box = document.createElement('section')
+    box.className = 'dv-sec'
+    if (section.title) {
+      const h = document.createElement('div')
+      h.className = 'dv-sec-title'
+      h.textContent = section.title
+      box.appendChild(h)
+    }
+    const wrap = document.createElement('div')
+    wrap.className = 'dv-chips'
+    for (const it of items) {
+      const t = document.createElement('span')
+      t.className = 'dv-chip'
+      if (it && typeof it === 'object') {
+        const label = it[section.labelKey || 'label'] ?? it[section.valueKey || 'value'] ?? JSON.stringify(it)
+        t.textContent = String(label)
+      } else t.textContent = String(it)
+      wrap.appendChild(t)
+    }
+    box.appendChild(wrap)
+    host.appendChild(box)
+  }
+
+  function appendDvKv(host, node, section) {
+    const rows = Array.isArray(section.rows) ? section.rows : []
+    const base = section.source ? dvSource(node, section.source) : (node.params?.values || {})
+    const data = rows.map((r) => ({ label: r.label || r.key, value: r.path ? pathValue(base, r.path) : (base && typeof base === 'object' ? base[r.key] : undefined) }))
+    if (!data.length) return
+    const box = document.createElement('section')
+    box.className = 'dv-sec dv-kv-sec'
+    if (section.title) {
+      const h = document.createElement('div')
+      h.className = 'dv-sec-title'
+      h.textContent = section.title
+      box.appendChild(h)
+    }
+    const dl = document.createElement('dl')
+    dl.className = 'dv-kv'
+    for (const r of data) {
+      const dt = document.createElement('dt'); dt.textContent = r.label
+      const dd = document.createElement('dd')
+      dd.textContent = r.value === undefined || r.value === null || r.value === '' ? '—' : (typeof r.value === 'object' ? JSON.stringify(r.value) : String(r.value))
+      dl.append(dt, dd)
+    }
+    box.appendChild(dl)
+    host.appendChild(box)
+  }
+
+  /** 动作白名单：模板只写 id/参数，执行统一在这里（不直接 fetch）。 */
+  async function runViewAction(node, action) {
+    const id = String(action?.id || action || '')
+    const spec = typeof action === 'object' ? action : { id }
+    try {
+      if (id === 'generate') {
+        const cleanup = beginNodeLoading(node, null)
+        await api('/canvas/node/' + encodeURIComponent(node.id) + '/generate', { method: 'POST', body: JSON.stringify({}) })
+        cleanup(); closeNodeDetail(); await load()
+      } else if (id === 'exportReport') {
+        await api('/canvas/node/' + encodeURIComponent(node.id) + '/export-report', { method: 'POST' })
+        closeNodeDetail(); await load()
+      } else if (id === 'openNode' && spec.target) {
+        const target = (currentProject?.nodes || []).find((n) => n.id === String(spec.target)) || (currentProject?.nodes || []).find((n) => n.title === String(spec.target))
+        if (!target) { alertBox('找不到节点：' + spec.target); return }
+        locateNode(target.id); openNodeDetail(target)
+      } else if (id === 'characterRefsAction') {
+        await api('/canvas/node/' + encodeURIComponent(node.id) + '/action', {
+          method: 'POST',
+          body: JSON.stringify({ actionId: spec.actionId || id, skill: spec.skill || 'character-refs', command: spec.command || 'reroll', view: spec.view || 'front-full' }),
+        })
+        closeNodeDetail(); await load()
+      } else {
+        alertBox('这个动作还没有实现：' + id)
+      }
+    } catch (e) {
+      alertBox('操作失败：' + (e.message || String(e)))
+    }
+  }
+
+  function appendDvActions(host, node, section) {
+    const actions = Array.isArray(section.actions) ? section.actions : []
+    if (!actions.length) return
+    const box = document.createElement('div')
+    box.className = 'dv-actions'
+    for (const a of actions) {
+      const spec = typeof a === 'object' ? a : { id: a }
+      const btn = document.createElement('button')
+      btn.className = 'btn' + (spec.primary ? ' btn-accent' : '')
+      btn.type = 'button'
+      btn.textContent = spec.label || spec.id || '操作'
+      btn.onclick = () => runViewAction(node, spec)
+      box.appendChild(btn)
+    }
+    host.appendChild(box)
+  }
+
+  /** 参考图集：大图 + 视图条 + 版本条 + 当前视图的动作。 */
+  function appendGalleryView(host, node, field, section) {
+    const items = Array.isArray(fieldRawValue(node, field.key)) ? fieldRawValue(node, field.key) : []
+    if (!items.length) { host.appendChild(appendMediaGallery(node, field, section)); return }
+    let cur = 0
+    const box = document.createElement('div')
+    box.className = 'dv-gallery'
+    const repaint = () => {
+      box.innerHTML = ''
+      const v0 = items[cur] || items[0]
+      const big = document.createElement('figure')
+      big.className = 'dv-gallery-big'
+      if (v0?.file) {
+        const img = document.createElement('img')
+        img.src = mediaUrl(v0.file)
+        img.alt = v0.label || v0.view || node.title || ''
+        img.loading = 'lazy'
+        img.onclick = () => openImageLightbox(img.src, img.alt)
+        big.appendChild(img)
+      }
+      const cap = document.createElement('figcaption')
+      cap.textContent = `${v0?.label || v0?.view || ''} · v${v0?.current ?? ''}${v0?.confirmed ? ' · 已确认' : ' · 待确认'}`
+      big.appendChild(cap)
+      box.appendChild(big)
+      const chips = document.createElement('div')
+      chips.className = 'dv-chips'
+      for (const t of [v0?.view, `v${v0?.current ?? 1}`, v0?.confirmed ? '已确认' : '待确认', (v0?.versions || []).length ? `${v0.versions.length} 个版本` : '']) {
+        if (!t) continue
+        const s = document.createElement('span'); s.className = 'dv-chip'; s.textContent = t; chips.appendChild(s)
+      }
+      box.appendChild(chips)
+      const strip = document.createElement('div')
+      strip.className = 'dv-gallery-strip'
+      items.forEach((v, i) => {
+        const b = document.createElement('button')
+        b.className = 'dv-gallery-thumb' + (i === cur ? ' on' : '')
+        b.type = 'button'
+        b.title = v.label || v.view || ''
+        if (v.file) { const im = document.createElement('img'); im.src = mediaUrl(v.file); im.loading = 'lazy'; b.appendChild(im) }
+        const sp = document.createElement('span'); sp.textContent = v.label || v.view || ''; b.appendChild(sp)
+        b.onclick = () => { cur = i; repaint() }
+        strip.appendChild(b)
+      })
+      box.appendChild(strip)
+      const actions = (Array.isArray(field.actions) ? field.actions : []).filter((a) => galleryWhenMatches(a.when, v0)
+        && ((a.run?.type === 'agent' && a.run.prompt) || (a.run?.type === 'skill' && a.run.skill)))
+      if (actions.length) {
+        const bar = document.createElement('div')
+        bar.className = 'dv-actions'
+        for (const a of actions) {
+          const btn = document.createElement('button')
+          btn.className = 'btn' + (a.primary ? ' btn-accent' : '')
+          btn.type = 'button'; btn.textContent = a.label || a.id || '操作'
+          btn.onclick = () => runGalleryAction(node, v0, a)
+          bar.appendChild(btn)
+        }
+        box.appendChild(bar)
+      }
+    }
+    repaint()
+    host.appendChild(box)
+  }
+
+  /** 递归渲染 template sections；返回成功渲染的 section 数。 */
+  function renderDvSections(host, sections, node, byKey, renderField) {
+    let rendered = 0
+    for (const section of sections) {
+      if (!section || typeof section !== 'object') continue
+      if (section.type === 'fields') {
+        const box = document.createElement('div')
+        box.className = 'form-fields' + (section.columns === 2 ? ' dv-fields-2' : '') + (section.mono ? ' dv-mono' : '')
+        for (const key of Array.isArray(section.fields) ? section.fields : []) {
+          const field = byKey.get(String(key))
+          if (!field) continue
+          renderField(box, field)
+          rendered += 1
+        }
+        if (box.childNodes.length) {
+          if (section.collapsed) {
+            const det = document.createElement('details')
+            det.className = 'dv-collapse'
+            const sm = document.createElement('summary'); sm.textContent = section.title || '更多字段'
+            det.appendChild(sm); det.appendChild(box)
+            host.appendChild(det)
+          } else host.appendChild(box)
+        }
+      } else if (section.type === 'media') {
+        appendDvMedia(host, node, section, byKey); rendered += 1
+      } else if (section.type === 'split') {
+        const wrap = document.createElement('div')
+        wrap.className = 'dv-split'
+        const left = document.createElement('div'); left.className = 'dv-split-col'
+        const right = document.createElement('div'); right.className = 'dv-split-col'
+        const n1 = renderDvSections(left, Array.isArray(section.left) ? section.left : [], node, byKey, renderField)
+        const n2 = renderDvSections(right, Array.isArray(section.right) ? section.right : [], node, byKey, renderField)
+        if (n1) wrap.appendChild(left)
+        if (n2) wrap.appendChild(right)
+        if (n1 || n2) { host.appendChild(wrap); rendered += n1 + n2 }
+      } else if (section.type === 'table') {
+        appendDvTable(host, node, section); rendered += 1
+      } else if (section.type === 'chips') {
+        appendDvChips(host, node, section); rendered += 1
+      } else if (section.type === 'kv') {
+        appendDvKv(host, node, section); rendered += 1
+      } else if (section.type === 'banner') {
+        appendDvBanner(host, section); rendered += 1
+      } else if (section.type === 'actions') {
+        appendDvActions(host, node, section); rendered += 1
+      } else if (section.type === 'gallery') {
+        const field = byKey.get(String(section.field || ''))
+        if (!field) continue
+        if (section.big === false || !Array.isArray(fieldRawValue(node, field.key))) {
+          host.appendChild(appendMediaGallery(node, field, { columns: section.columns }))
+        } else {
+          appendGalleryView(host, node, field, section)
+        }
+        rendered += 1
+      } else {
+        console.warn('[canvas] 未知 template section：', section.type)
+      }
+    }
+    return rendered
+  }
+
   /** 按 skill 的 template.sections 渲染；插件只认 fields / gallery 两种原语。 */
   function appendFormTemplate(host, fields, template, layout, node, renderField) {
     const sections = template && Array.isArray(template.sections) ? template.sections : []
@@ -908,30 +1265,10 @@ import { markdownToHtml } from './markdown.js'
       return
     }
     const byKey = new Map(fields.map((f) => [String(f.key), f]))
-    let rendered = 0
-    for (const section of sections) {
-      if (!section || typeof section !== 'object') continue
-      if (section.type === 'fields') {
-        const box = document.createElement('div')
-        box.className = 'form-fields'
-        for (const key of Array.isArray(section.fields) ? section.fields : []) {
-          const field = byKey.get(String(key))
-          if (!field) continue
-          renderField(box, field)
-          rendered += 1
-        }
-        if (box.childNodes.length) host.appendChild(box)
-      } else if (section.type === 'gallery') {
-        const field = byKey.get(String(section.field || ''))
-        if (!field) continue
-        host.appendChild(appendMediaGallery(node, field, { columns: section.columns }))
-        rendered += 1
-      } else {
-        console.warn('[canvas] 未知 template section：', section.type)
-      }
-    }
+    const rendered = renderDvSections(host, sections, node, byKey, renderField)
     if (!rendered) appendFormFields(host, fields, layout, node, renderField)
   }
+
 
   /**
    * 记录卡：默认预览态；点「编辑」才进入表单，点「保存」批量提交并回预览。
@@ -984,13 +1321,32 @@ import { markdownToHtml } from './markdown.js'
       patchData: async (data) => {
         await api('/canvas/node', { method: 'POST', body: JSON.stringify({ id: node.id, params: { ...node.params, data } }) })
       },
+      // 主题只通过字段级入口写回（走 commit/锁/冲突检测），不直接碰 project.json。
+      saveFields: async (changes) => api('/canvas/node/' + encodeURIComponent(node.id) + '/fields', {
+        method: 'POST', body: JSON.stringify({ changes }),
+      }),
       reload: load,
     }
     await mount(host, ctx)
     return true
   }
 
-  function appendThemeCard(body, node) {
+  async function appendThemeCard(body, node) {
+    // editor:'self' 的主题自己管理编辑/保存（如剧本逐行编辑器），外层不再加模式栏。
+    const themeId = String(node.params?.view?.theme || '')
+    let theme = null
+    try { theme = themeId ? await loadThemeManifest(themeId) : null } catch { theme = null }
+    if (theme?.editor === 'self') {
+      const themeHost = document.createElement('div')
+      themeHost.className = 'theme-view'
+      body.appendChild(themeHost)
+      try { await mountThemeView(themeHost, node, true) }
+      catch (err) {
+        console.warn('[canvas] theme 加载失败，回退默认 entity 模板：', err)
+        themeHost.remove(); appendFormCard(body, node)
+      }
+      return
+    }
     let editing = false
     const modeBar = document.createElement('div')
     modeBar.className = 'form-mode-actions'
@@ -3234,12 +3590,169 @@ import { markdownToHtml } from './markdown.js'
   }
 
   /** 详情页的类型分发（P2）：report / segment / gallery / media / text / entity。 */
-  function detailKindOf(node) {
+  const VIEW_LABELS = {
+    style: '画风', episode: '集卡', character: '角色设定', gallery: '参考图集',
+    scene: '场景卡', prop: '道具卡', script: '场次卡', staging: '站位卡',
+    segment: '分镜段', keyframe: '关键帧', clip: '片段', report: '报告',
+    doc: '文档', config: '配置', text: '文本', generic: '记录',
+  }
+
+  /**
+   * 详情「视图类型」（14+generic）。它不是存储 kind，而是 UI 分类：
+   * 显式 `params.view.kind` 优先；旧数据按 theme / assetType / assetKind / source.dataset 派生。
+   */
+  function viewKindOf(node) {
+    const explicit = String(node?.params?.view?.kind || '').trim()
+    if (explicit) return explicit
     if (reportOfNode(node)) return 'report'
-    if (node.params?.layout === 'segment' || Array.isArray(node.params?.data?.cuts) || Array.isArray(node.params?.values?.cuts)) return 'segment'
-    if (Array.isArray(node.params?.values?.views) && node.params.values.views.length) return 'gallery'
-    if (node.kind === 'image' || node.kind === 'video' || node.kind === 'audio') return 'media'
-    if (node.kind === 'text' || node.kind === 'table') return 'text'
+    const theme = String(node?.params?.view?.theme || '')
+    if (/stage$/.test(theme)) return 'staging'
+    if (/segment$/.test(theme)) return 'segment'
+    if (node?.params?.layout === 'segment' || Array.isArray(node?.params?.data?.cuts) || Array.isArray(node?.params?.values?.cuts)) return 'segment'
+    const meta = node?.params?.meta || {}
+    if (meta.assetType === 'character-refs' || String(node?.params?.layout || '') === 'gallery'
+      || (Array.isArray(node?.params?.values?.views) && node.params.values.views.length)) return 'gallery'
+    if (meta.assetKind === 'scene') return 'scene'
+    if (meta.assetKind === 'prop') return 'prop'
+    const ds = String(node?.params?.source?.dataset || '')
+    if (ds === 'style') return 'style'
+    if (ds === 'outline') return 'episode'
+    if (ds === 'cast') return 'character'
+    if (ds === 'script') return 'script'
+    if (node?.params?.configCard) return 'config'
+    if (node?.kind === 'image') return 'keyframe'
+    if (node?.kind === 'video') return 'clip'
+    if (node?.kind === 'audio') return 'media'
+    if (node?.kind === 'text' || node?.kind === 'table') return 'text'
+    return 'generic'
+  }
+
+  /** 详情头部条：类型、状态、数据来源、输入/下游数——先回答「这是什么」。 */
+  function appendDetailHeader(host, node) {
+    const kind = viewKindOf(node)
+    const meta = node.params?.meta || {}
+    const src = node.params?.source || {}
+    const g = graphByNode.get(node.id) || {}
+    const up = Array.isArray(g.upstream) ? g.upstream.length : 0
+    const down = Array.isArray(g.downstream) ? g.downstream.length : 0
+    const box = document.createElement('div')
+    box.className = 'dv-head'
+    const left = document.createElement('div')
+    left.className = 'dv-head-left'
+    const t = document.createElement('span')
+    t.className = 'dv-kind'
+    t.textContent = VIEW_LABELS[kind] || kind
+    const st = document.createElement('span')
+    st.className = 'status ' + (node.params?.deprecated ? 'deprecated' : (node.status || 'ready'))
+    st.textContent = node.params?.deprecated ? '回收站' : (node.status || 'ready')
+    left.append(t, st)
+    const right = document.createElement('div')
+    right.className = 'dv-head-right'
+    const info = []
+    if (meta.assetType) info.push(meta.assetType)
+    else if (meta.assetKind) info.push(meta.assetKind)
+    if (src.dataset) info.push(src.path ? `${src.dataset} › ${src.path}` : String(src.dataset))
+    info.push(`输入 ${up} · 下游 ${down}`)
+    for (const line of info) {
+      const s = document.createElement('span')
+      s.className = 'dv-head-item'
+      s.textContent = line
+      right.appendChild(s)
+    }
+    box.append(left, right)
+    host.appendChild(box)
+  }
+
+  function appendDocReader(body, node) {
+    const text = String(node.content || node.params?.data?.text || '')
+    const box = document.createElement('div')
+    box.className = 'dv-doc'
+    box.textContent = text || '（空文档）'
+    body.appendChild(box)
+  }
+
+  function appendConfigView(body, node) {
+    const box = document.createElement('div')
+    box.className = 'dv-config'
+    const pre = document.createElement('pre')
+    pre.textContent = String(node.content || '（配置卡内容由系统维护）')
+    box.appendChild(pre)
+    const btn = document.createElement('button')
+    btn.className = 'btn'
+    btn.type = 'button'
+    btn.textContent = '打开配置面板'
+    btn.onclick = () => openConfigPanel()
+    box.appendChild(btn)
+    body.appendChild(box)
+  }
+
+  function appendKeyframeMeta(body, node) {
+    const meta = node.params?.meta || {}
+    const refs = meta.references || {}
+    const box = document.createElement('section')
+    box.className = 'dv-sec'
+    const title = document.createElement('div')
+    title.className = 'dv-sec-title'
+    title.textContent = '这一帧是什么'
+    box.appendChild(title)
+    const dl = document.createElement('dl')
+    dl.className = 'dv-kv'
+    const rows = [
+      ['所属段', meta.segmentId || '—'],
+      ['切点', meta.cutIndex !== undefined ? `第 ${Number(meta.cutIndex) + 1} 切 · @${meta.at ?? '—'}s` : '—'],
+      ['景别', meta.size || '—'],
+    ]
+    for (const [k, v] of rows) {
+      const dt = document.createElement('dt'); dt.textContent = k
+      const dd = document.createElement('dd'); dd.textContent = String(v)
+      dl.append(dt, dd)
+    }
+    box.appendChild(dl)
+    const chips = []
+    for (const c of (refs.characters || [])) chips.push(`${c.name || c.character}${c.view ? ' · ' + c.view : ''}`)
+    if (refs.scene) chips.push(`场景 · ${refs.scene.label || refs.scene.name || ''}`)
+    for (const p of (refs.props || [])) chips.push(`道具 · ${p.name || p.label || ''}`)
+    if (chips.length) {
+      const wrap = document.createElement('div')
+      wrap.className = 'dv-chips'
+      for (const t of chips) { const s = document.createElement('span'); s.className = 'dv-chip'; s.textContent = t; wrap.appendChild(s) }
+      box.appendChild(wrap)
+    }
+    body.appendChild(box)
+  }
+
+  function appendClipCheck(body, node) {
+    const sc = node.params?.selfCheck
+    const box = document.createElement('section')
+    box.className = 'dv-sec'
+    const title = document.createElement('div')
+    title.className = 'dv-sec-title'
+    title.textContent = '自检'
+    box.appendChild(title)
+    if (!sc) {
+      const p = document.createElement('div'); p.className = 'dv-empty'; p.textContent = '尚未自检（渲完抽帧核对后记录）'
+      box.appendChild(p); body.appendChild(box); return
+    }
+    const chips = document.createElement('div')
+    chips.className = 'dv-chips'
+    const add = (t, tone) => { const s = document.createElement('span'); s.className = 'dv-chip' + (tone ? ' ' + tone : ''); s.textContent = t; chips.appendChild(s) }
+    add(sc.verdict === 'pass' ? '自检通过' : (sc.verdict === 'fail' ? '自检未过' : '待自检'))
+    for (const [k, v] of Object.entries(sc.checks || {})) add(`${k}: ${v}`)
+    if (Array.isArray(sc.frames) && sc.frames.length) add(`${sc.frames.length} 张抽帧`)
+    box.appendChild(chips)
+    if (sc.notes) {
+      const p = document.createElement('div'); p.className = 'dv-empty'; p.textContent = String(sc.notes)
+      box.appendChild(p)
+    }
+    body.appendChild(box)
+  }
+
+  // 兼容旧调用名：概览/详情仍按「大类」分支。
+  function detailKindOf(node) {
+    const kind = viewKindOf(node)
+    if (kind === 'keyframe' || kind === 'clip' || kind === 'media') return 'media'
+    if (kind === 'report' || kind === 'segment' || kind === 'gallery') return kind
+    if (kind === 'text' || kind === 'doc' || kind === 'generic' || kind === 'config') return 'text'
     return 'entity'
   }
 
@@ -3309,6 +3822,7 @@ import { markdownToHtml } from './markdown.js'
 
     const scroll = document.createElement('div')
     scroll.className = 'detail-scroll'
+    appendDetailHeader(scroll, node)
     appendDetailOverview(scroll, node)
     const card = nodeCard(node, prompt)
     scroll.appendChild(card)
@@ -3463,6 +3977,7 @@ import { markdownToHtml } from './markdown.js'
   }
 
   function nodeCard(node, prompt) {
+    const viewKind = viewKindOf(node)
     const card = document.createElement('div')
     card.className = 'node'
     card.dataset.nodeId = node.id
@@ -3506,8 +4021,11 @@ import { markdownToHtml } from './markdown.js'
 
     // text / table：预览 → 编辑 → 保存，和 record 的模式栏一致（配置卡除外）。
     const isConfig = Boolean(node.params?.configCard)
-    const isText = !isForm && !isConfig && (node.kind === 'text' || node.kind === 'table')
+    const isDoc = viewKind === 'doc'
+    const isText = !isForm && !isConfig && !isDoc && (node.kind === 'text' || node.kind === 'table')
     if (isText) appendTextCard(body, node)
+    if (isDoc) appendDocReader(body, node)
+    if (isConfig) appendConfigView(body, node)
 
     // 嵌入页面（kind=page，新；kind=report 为旧名）：HTML 直接 iframe 进画布。
     // 报告里的交互（staging 的拖拽）照常可用；导出通过 postMessage 回父窗，由画布侧接收并回写。
@@ -3517,8 +4035,37 @@ import { markdownToHtml } from './markdown.js'
     const isPage = !isForm && !isText && Boolean(embed?.file || hasReport)
     if (isPage) {
       if (hasReport) {
-        // P2：报告是数据 → 画布直接渲染；HTML 降级成「导出物」，不再占主视图。
-        appendReportBlocks(body, reportData)
+        // P2：报告是数据 → 画布直接渲染；HTML 是可选 tab（有导出物时才出现）。
+        const tabs = document.createElement('div')
+        tabs.className = 'dv-tabs'
+        const pane = document.createElement('div')
+        let htmlPane = null
+        const show = (which) => {
+          tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.tab === which))
+          pane.innerHTML = ''
+          if (which === 'html') {
+            if (!htmlPane) {
+              htmlPane = document.createElement('iframe')
+              htmlPane.src = mediaUrl(embed.file)
+              htmlPane.style.width = '100%'
+              htmlPane.style.height = `${Number(embed.height) || 900}px`
+              htmlPane.style.border = '0'
+              htmlPane.setAttribute('loading', 'lazy')
+            }
+            pane.appendChild(htmlPane)
+          } else appendReportBlocks(pane, reportData)
+        }
+        const dataBtn = document.createElement('button'); dataBtn.dataset.tab = 'data'; dataBtn.textContent = '报告数据'
+        dataBtn.onclick = () => show('data')
+        tabs.appendChild(dataBtn)
+        if (embed?.file) {
+          const htmlBtn = document.createElement('button'); htmlBtn.dataset.tab = 'html'; htmlBtn.textContent = '原 HTML'
+          htmlBtn.onclick = () => show('html')
+          tabs.appendChild(htmlBtn)
+        }
+        body.appendChild(tabs)
+        body.appendChild(pane)
+        show('data')
         if (embed?.file) {
           const a = document.createElement('a')
           a.className = 'btn report-export'
@@ -3559,7 +4106,7 @@ import { markdownToHtml } from './markdown.js'
       }
     }
 
-    const bodyCustom = isForm || isText || isPage
+    const bodyCustom = isForm || isText || isDoc || isConfig || isPage
     const isMediaKind = node.kind === 'image' || node.kind === 'video' || node.kind === 'audio'
     if (!bodyCustom && node.media) {
       if (node.kind === 'video') {
@@ -3599,6 +4146,8 @@ import { markdownToHtml } from './markdown.js'
     // 媒体卡的提示词区：已有产物 → 折叠在媒体下方 + 「重生成」；还没产物 → 直接给编辑器 + 「生成」；
     // 两者都没有 → 一行提示（没有提示词就无从生成，不给按钮）。音频不提供生成按钮。
     if (!bodyCustom && isMediaKind) {
+      if (viewKind === 'keyframe') appendKeyframeMeta(body, node)
+      if (viewKind === 'clip') appendClipCheck(body, node)
       const canEditPrompt = node.kind === 'image' || node.kind === 'video'
       if (node.params?.prompt || prompt || (canEditPrompt && !node.media)) {
         // 没媒体时也要给一个空提示词框：先写提示词，再点「生成」；有媒体时折叠起来 + 「重生成」

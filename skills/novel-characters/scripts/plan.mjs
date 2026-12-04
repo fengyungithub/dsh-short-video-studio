@@ -134,6 +134,69 @@ function fieldsFor(character) {
   });
 }
 
+/**
+ * 详情页布局（声明式 `template.sections`，由插件按原语渲染；见 studio/app.js 的
+ * `renderDvSections`）。顺序即阅读顺序：
+ *
+ *   split ─ 左：设定图（refMedia 跟随产物节点）｜右：给人读的四个字段
+ *   chips ─ 气质标签（只读性格关键词，数组）
+ *   fields ─ 机器指令（英文提示词，折叠 + 等宽：这是下发给图像模型的，不是给人读的）
+ *   fields ─ 分档（只读派生）
+ *
+ * **只引用该角色实际声明了的字段**：`fieldsFor()` 已按数据裁剪（半成品 cast.json 缺
+ * 哪一栏就不声明哪一栏），模板再引用不存在的 key 虽然插件会静默跳过，但「模板里挂了
+ * 一个永远不出现的字段」是坏味道——所以这里按 fields 过滤，保证 sections 里出现的每个
+ * key 都在 fields 里（`validatePlan` 会逐项核对）。
+ *
+ * `chips` 的 `source` 写成 `values.<字段 key>`：插件按 key 从节点 values 取值，而
+ * `persona.personality` 是**点号扁平 key**（values 里就是这个整串 key，不是嵌套对象），
+ * 所以渲染器的 source 解析要先精确命中整串 key 再按点号下钻，否则会取空。
+ */
+export function templateSections(fields) {
+  const have = new Set((Array.isArray(fields) ? fields : []).map((f) => String(f.key)));
+  const pick = (keys) => keys.filter((k) => have.has(k));
+  const sections = [
+    {
+      type: 'split',
+      left: have.has('sheet') ? [{ type: 'media', field: 'sheet', size: 'lg', caption: '设定图（引用产物）' }] : [],
+      right: [{ type: 'fields', fields: pick(['oneLiner', 'persona.appearance', 'persona.temperament', 'voice.prompt']) }],
+    },
+  ];
+  if (have.has('persona.personality')) {
+    sections.push({ type: 'chips', title: '气质标签', source: 'values.persona.personality' });
+  }
+  const machine = pick(['image.prompt', 'image.sheet']);
+  if (machine.length) {
+    sections.push({ type: 'fields', fields: machine, collapsed: true, mono: true, title: '机器指令（不是给人读的）' });
+  }
+  const rank = pick(['importance']);
+  if (rank.length) sections.push({ type: 'fields', fields: rank });
+  return sections;
+}
+
+/**
+ * `template.sections` 引用到的字段 key：fields / media / gallery 直接点 key，
+ * table / chips 的 `values.<key>` 源折算成 key（其余原语不引用字段）。
+ * 供 validatePlan 核对「模板里没有不存在的字段」。
+ */
+export function sectionFieldKeys(sections, out = []) {
+  for (const s of Array.isArray(sections) ? sections : []) {
+    if (!s || typeof s !== 'object') continue;
+    if (s.type === 'split') {
+      sectionFieldKeys(s.left, out);
+      sectionFieldKeys(s.right, out);
+    } else if (s.type === 'fields') {
+      for (const k of s.fields || []) out.push(String(k));
+    } else if (s.type === 'media' || s.type === 'gallery') {
+      if (s.field) out.push(String(s.field));
+    } else if (s.type === 'table' || s.type === 'chips') {
+      const src = String(s.source || '');
+      if (src.startsWith('values.')) out.push(src.slice('values.'.length));
+    }
+  }
+  return out;
+}
+
 /** 角色显示名：空名兜底 `角色 <序号>`，至少卡片标题不会变成「 角色设定」。 */
 function displayNameOf(c, index) {
   const name = str(c?.name).trim();
@@ -198,14 +261,9 @@ export function buildPlan(cast, opts = {}) {
       entityId: `character:${charId || slug(name)}`,
       kind: 'entity',
       layout: 'default',
-      template: {
-        version: 1,
-        sections: [
-          { type: 'fields', fields: ['sheet'] },
-          { type: 'fields', fields: ['oneLiner', 'persona.appearance', 'persona.temperament', 'voice.prompt', 'image.prompt', 'image.sheet'] },
-          { type: 'fields', fields: ['persona.personality', 'importance'] },
-        ],
-      },
+      // 详情页视图类型：角色设定卡（插件详情页按它选布局与标签，不再靠 source.dataset 猜）。
+      view: { kind: 'character' },
+      template: { version: 1, sections: templateSections(fields) },
       card: { type: 'mediaCover', field: 'sheet' },
       generate: {
         label: '生成设定图',
@@ -325,6 +383,14 @@ export function validatePlan(plan) {
           if (!EDITABLE_FIELDS.includes(fk)) errors.push(`${fat}（${fk}）不是可编辑字段（可编辑只允许 ${EDITABLE_FIELDS.join(' / ')}）`);
           else editableKeys.add(fk);
         }
+      }
+      // 详情页视图类型必须是角色设定卡（template 是角色卡的排版，挂在别的视图上会错位）。
+      if (n.view?.kind !== 'character') {
+        errors.push(`${at}（${key}）view.kind 必须是 character（当前 ${n.view?.kind ?? '缺'}）`);
+      }
+      // 模板只能引用已声明的字段：插件找不到字段会静默跳过，卡上少一栏没人发现。
+      for (const want of sectionFieldKeys(n.template?.sections)) {
+        if (!fkeys.has(want)) errors.push(`${at}（${key}）template.sections 引用了未声明的字段：${want}`);
       }
       for (const want of REQUIRED_FIELD_KEYS) {
         if (!fkeys.has(want)) errors.push(`${at}（${key}）fields 缺 ${want}`);

@@ -77,3 +77,4 @@
 - [`open-issues.md`](open-issues.md) — 已查证但暂不实施的问题
 
 > 实验与专题报告在 [`research/`](research/) 下（Pika、Sol-H3-VAE、Open-H3 选型、音频路线图等）。
+- [14 类节点详情页实施记录](plans/canvas-detail-views-plan.md)

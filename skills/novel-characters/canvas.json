@@ -22,6 +22,9 @@
       "each": "characters",
       "kind": "entity",
       "layout": "default",
+      "view": {
+        "kind": "character"
+      },
       "key": "cast:characters[{{i}}]",
       "title": "{{name}} 角色设定",
       "group": "② 角色设定",
@@ -32,26 +35,45 @@
         "version": 1,
         "sections": [
           {
-            "type": "fields",
-            "fields": [
-              "sheet"
+            "type": "split",
+            "left": [
+              {
+                "type": "media",
+                "field": "sheet",
+                "size": "lg",
+                "caption": "设定图（引用产物）"
+              }
+            ],
+            "right": [
+              {
+                "type": "fields",
+                "fields": [
+                  "oneLiner",
+                  "persona.appearance",
+                  "persona.temperament",
+                  "voice.prompt"
+                ]
+              }
             ]
+          },
+          {
+            "type": "chips",
+            "title": "气质标签",
+            "source": "values.persona.personality"
           },
           {
             "type": "fields",
             "fields": [
-              "oneLiner",
-              "persona.appearance",
-              "persona.temperament",
-              "voice.prompt",
               "image.prompt",
               "image.sheet"
-            ]
+            ],
+            "collapsed": true,
+            "mono": true,
+            "title": "机器指令（不是给人读的）"
           },
           {
             "type": "fields",
             "fields": [
-              "persona.personality",
               "importance"
             ]
           }
@@ -157,7 +179,7 @@
         "aliases": "{{aliases}}",
         "importance": "{{importance}}"
       },
-      "note": "字段按**该角色数据里真实存在的路径**声明：手改/半成品 cast.json 缺某个路径时 plan 会跳过那一栏，而不是让 canvas_apply 在「字段路径取不到」上失败。`persona.appearance`（给人读的设计意图，跟随 --lang）与 `image.prompt`（单张形象图）与 `image.sheet`（16:9 设定图版面）是两样东西，都搬进卡里——人审时一眼看出意图和下发的提示词对不对得上。可编辑字段人改 → Step 7 前 `canvas_pull({apply:true})` 回写 cast.json；`persona.personality` 只读列表、`importance` 只读派生，重投影无条件刷新。`aliases` / `importance` 同时进 meta，方便按角色/分档检索。",
+      "note": "字段按**该角色数据里真实存在的路径**声明：手改/半成品 cast.json 缺某个路径时 plan 会跳过那一栏，而不是让 canvas_apply 在「字段路径取不到」上失败。`persona.appearance`（给人读的设计意图，跟随 --lang）与 `image.prompt`（单张形象图）与 `image.sheet`（16:9 设定图版面）是两样东西，都搬进卡里——人审时一眼看出意图和下发的提示词对不对得上。可编辑字段人改 → Step 7 前 `canvas_pull({apply:true})` 回写 cast.json；`persona.personality` 只读列表、`importance` 只读派生，重投影无条件刷新。`aliases` / `importance` 同时进 meta，方便按角色/分档检索。详情页 `view.kind=character`；`template.sections` 由 plan 按该角色实际声明的字段裁剪（缺哪栏就不引用哪栏），顺序：设定图 + 人读字段 → 气质标签 → 机器指令（折叠等宽）→ 分档。",
       "card": {
         "type": "mediaCover",
         "field": "sheet"

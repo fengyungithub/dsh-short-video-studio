@@ -203,6 +203,11 @@ export function buildPlan(script, opts = {}) {
         entityId: `script:ep${epNumber}:${sceneKey}#${occurrence}`,
         kind: 'entity',
         layout: CARD_LAYOUT,
+        // 详情页视图类型：场次卡（插件按它选布局与标签，不再靠 source.dataset 猜）。
+        // 本节点**不带 template**：默认字段渲染（可编辑的 flow / 光照 → 只读的人物 / 道具 →
+        // 派生节拍数）已经把这张卡要的东西按顺序排好了，写死 sections 反而会挡住以后新加的字段。
+        // 逐行编辑器是插件后续阶段的事，这一版 flow 仍是 json 字段（文本编辑 JSON、保存前 parse）。
+        view: { kind: 'script', theme: 'novel-script/script' },
         title: titleOf(epNumber, s),
         group: GROUP_SECTION,
         source: { path: `episodes[${e}].scenes[${s}]`, ...(sceneKey ? { expectedId: sceneKey, expectedIdField: 'sceneId' } : {}) },

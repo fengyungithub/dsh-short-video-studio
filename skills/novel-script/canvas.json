@@ -22,6 +22,9 @@
       "each": "episodes[].scenes",
       "kind": "entity",
       "layout": "default",
+      "view": {
+        "kind": "script"
+      },
       "key": "script:episodes[{{epi}}].scenes[{{si}}]",
       "title": "EP{{ep|pad2}}-S{{sceneOrd}} {{sceneId}}",
       "group": "④ 剧本",
@@ -88,7 +91,7 @@
       "derived": [
         "beats"
       ],
-      "note": "标题 `EP01-S1`：集号按 `ep` 补零，**S 序号是该集内 scenes 下标 + 1，不是 script.json 里的全局 sceneSeq**（一集的场从头数起，跨集回 1）；sceneId 留在数据里，不进标题。`flow` 是 **json 字段**（`rows:18`，文本编辑 JSON、保存前 parse——数组字段的过渡编辑形态）：改完 Step 3 前 `canvas_pull` 回写 script.json 的 `flow` 数组。`characters` / `props` 只读列表（`{{index}}` + `{{value}}`），要改去 script.json 改。`lighting` / `props` 是**可省略字段**（schema：光照「有状态才写」、道具可省）：数据里没有这个键的场就不声明这一栏——声明了取不到路径的字段，canvas_apply 会以「字段路径取不到」失败；plan.mjs 按场过滤。`flow` / `characters` 是 schema 必填，无条件声明（缺了就让 apply 硬失败，而不是投影出一张没有戏的卡）。`beats` 由 `flow.length` 派生，不手填。"
+      "note": "详情页 `view.kind=script`；**本节点不带 `template`**：默认字段渲染（flow / 光照 → 只读人物 / 道具 → 派生节拍数）已按 fields 顺序排好，写死 sections 会挡住以后新加的字段；逐行编辑器是插件后续阶段的事，这一版 `flow` 仍是 json 字段。标题 `EP01-S1`：集号按 `ep` 补零，**S 序号是该集内 scenes 下标 + 1，不是 script.json 里的全局 sceneSeq**（一集的场从头数起，跨集回 1）；sceneId 留在数据里，不进标题。`flow` 是 **json 字段**（`rows:18`，文本编辑 JSON、保存前 parse——数组字段的过渡编辑形态）：改完 Step 3 前 `canvas_pull` 回写 script.json 的 `flow` 数组。`characters` / `props` 只读列表（`{{index}}` + `{{value}}`），要改去 script.json 改。`lighting` / `props` 是**可省略字段**（schema：光照「有状态才写」、道具可省）：数据里没有这个键的场就不声明这一栏——声明了取不到路径的字段，canvas_apply 会以「字段路径取不到」失败；plan.mjs 按场过滤。`flow` / `characters` 是 schema 必填，无条件声明（缺了就让 apply 硬失败，而不是投影出一张没有戏的卡）。`beats` 由 `flow.length` 派生，不手填。"
     },
     {
       "id": "page",

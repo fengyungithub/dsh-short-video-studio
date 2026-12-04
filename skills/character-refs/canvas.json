@@ -31,6 +31,9 @@
       "step": "Step 5",
       "kind": "entity",
       "layout": "gallery",
+      "view": {
+        "kind": "gallery"
+      },
       "key": "charrefs:<slug(name)>",
       "title": "<name> 参考图集",
       "group": "② 角色参考图集",
@@ -166,24 +169,51 @@
         "sections": [
           {
             "type": "gallery",
-            "field": "views",
-            "columns": 4
+            "field": "views"
           },
           {
             "type": "fields",
             "fields": [
-              "layers.face",
-              "layers.hair",
-              "layers.build",
-              "layers.skin",
-              "layers.backCue"
+              "identity",
+              "face",
+              "hair",
+              "build",
+              "skin",
+              "backCue"
             ]
           },
           {
             "type": "fields",
             "fields": [
-              "catalog",
-              "viewCount"
+              "top",
+              "bottom",
+              "detailHair",
+              "detailNeck",
+              "detailSleeve",
+              "detailFeet"
+            ]
+          },
+          {
+            "type": "table",
+            "title": "版本目录（只读）",
+            "source": "values.catalog",
+            "columns": [
+              {
+                "key": "label",
+                "label": "视图"
+              },
+              {
+                "key": "current",
+                "label": "当前"
+              },
+              {
+                "key": "versionsText",
+                "label": "版本"
+              },
+              {
+                "key": "confirmedText",
+                "label": "状态"
+              }
             ]
           }
         ]
@@ -209,7 +239,7 @@
         "character": "<name>",
         "assetJson": "<asset.json 相对路径>"
       },
-      "note": "layers 可编辑并回写 asset.json；views/catalog 只读。views 字段带 actions（reroll-anchor / reroll-view / confirm-anchor），由插件通用画廊按 when 渲染；动作 run.type=agent 时交给 AI。重出/编辑后重跑 plan：同一 key 原地更新，不产生新节点。"
+      "note": "详情页 `view.kind=gallery`；`template.sections`：大图 + 缩略图条 → 固定特征（身份/脸/发/身形/皮肤/背面线索）→ 服装与细节 → 版本目录表（表格只读展示 catalog 的 label/current/versionsText/confirmedText）。layers 可编辑并回写 asset.json；views/catalog 只读（`look` 画风与 `viewCount` 视图数仍声明为派生字段，只是不单独占一栏）。views 字段带 actions（reroll-anchor / reroll-view / confirm-anchor），由插件通用画廊按 when 渲染；动作 run.type=agent 时交给 AI。重出/编辑后重跑 plan：同一 key 原地更新，不产生新节点。"
     }
   ]
 }

@@ -66,6 +66,135 @@ export function episodeFields(ep) {
 }
 
 /* ------------------------------------------------------------------ */
+/* 详情页版式（view.kind + template.sections）                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 详情页：集卡点开后按 `template.sections` 排版（渲染在 studio/app.js 的
+ * renderDvSections）。版式是**片型知识**，所以留在这层；插件只认原语、不改语义。
+ * 只声明该集**真实有**的字段（episodeFields 已过滤），缺字段的 section 直接不出现。
+ */
+export const VIEW_KIND_EPISODE = 'episode';
+
+/** 插件认识的 section 原语（与 studio/app.js renderDvSections 一一对应）。 */
+export const SECTION_TYPES = ['fields', 'media', 'split', 'table', 'chips', 'kv', 'banner', 'gallery'];
+
+/** 往 sections 里塞一个 fields 段：只保留节点上真实声明的 key，空了就不出这一段。 */
+function pushFieldSection(sections, keys, declared, extra = {}) {
+  const list = keys.filter((k) => declared.has(k));
+  if (list.length) sections.push({ type: 'fields', fields: list, ...extra });
+}
+
+/**
+ * 集卡版式：钩子 / 梗概 / 悬念三块正文 → 本集场次 / 角色两排 chips
+ * → 本集节拍表（ID / 类型 / 权重）。
+ *
+ * chips / table 读的是**展示用 data**（见 episodeDisplayData），不是 values——
+ * sceneIds / characterIds / beats 只在 outline.json 里，不参与写回。
+ */
+export function episodeSections(declaredKeys) {
+  const declared = new Set(declaredKeys);
+  const sections = [];
+  pushFieldSection(sections, ['hook', 'synopsis', 'suspense'], declared);
+  sections.push({ type: 'chips', title: '本集场次', source: 'data.sceneIds' });
+  sections.push({ type: 'chips', title: '本集角色', source: 'data.characterIds' });
+  sections.push({
+    type: 'table',
+    title: '本集节拍',
+    source: 'data.beats',
+    columns: [{ key: 'id', label: 'ID' }, { key: 'type', label: '类型' }, { key: 'weight', label: '权重' }],
+  });
+  return sections;
+}
+
+/**
+ * 集卡上的**展示用 data**：本集场次 / 角色 / 道具 + 本集节拍。
+ *
+ * 「本集节拍」在 outline.json 里是**顶层** `beats[]`，靠 `beat.episode` 归属到集；
+ * 若某份数据把 beats 挂在 episode 上，也认。这里只取表格要显示的三列（id / type / weight），
+ * 不搬运 setup / payoff 正文——data 是给 UI 看的副本，不该变成第二份真相源，也不参与写回。
+ */
+export function episodeDisplayData(outline, ep, epNumber) {
+  const arr = (v) => (Array.isArray(v) ? v : []);
+  const ids = (v) => arr(v).map((x) => str(x));
+  const own = arr(ep?.beats);
+  const beats = own.length
+    ? own
+    : arr(outline?.beats).filter((b) => Number(b?.episode) === Number(epNumber));
+  return {
+    sceneIds: ids(ep?.sceneIds),
+    characterIds: ids(ep?.characterIds),
+    propIds: ids(ep?.propIds),
+    beats: beats.map((b) => ({ id: str(b?.id), type: str(b?.type), weight: str(b?.weight) })),
+  };
+}
+
+/**
+ * 给节点补详情页版式：`view.kind` 决定用哪套视图，`template.sections` 决定排版。
+ * **合并而不是覆盖**：节点上已有的 view / template 键（例如 theme / version）保留，
+ * 只改 kind 与 sections。
+ */
+export function withCardView(node, kind, sections) {
+  const prevView = node?.view && typeof node.view === 'object' && !Array.isArray(node.view) ? node.view : {};
+  const prevTpl = node?.template && typeof node.template === 'object' && !Array.isArray(node.template) ? node.template : {};
+  return {
+    ...node,
+    view: { ...prevView, kind },
+    template: { ...prevTpl, version: Number(prevTpl.version) || 1, sections },
+  };
+}
+
+/**
+ * 版式自检：view.kind 必须写；section 只许用插件认识的原语；
+ * 凡是引用字段的地方（fields / media / gallery / values.* 的 source）都必须真在节点 fields 里。
+ */
+export function cardViewErrors(n, fieldKeys, at) {
+  const errors = [];
+  const fkeys = fieldKeys instanceof Set ? fieldKeys : new Set(fieldKeys);
+  if (!str(n?.view?.kind).trim()) errors.push(`${at}（${n?.key}）缺 view.kind（详情页按它选视图）`);
+  const sections = Array.isArray(n?.template?.sections) ? n.template.sections : [];
+  if (!sections.length) errors.push(`${at}（${n?.key}）缺 template.sections（详情页版式）`);
+  errors.push(...sectionErrors(sections, fkeys, `${at}（${n?.key}）template`));
+  return errors;
+}
+
+/** 递归检查 sections（split 最多两层，这里按任意深度查）。 */
+function sectionErrors(sections, fkeys, at) {
+  const errors = [];
+  for (const [i, s] of sections.entries()) {
+    const sat = `${at}.sections[${i}]`;
+    if (!s || typeof s !== 'object' || Array.isArray(s)) { errors.push(`${sat} 必须是对象`); continue; }
+    const type = str(s.type);
+    if (!SECTION_TYPES.includes(type)) { errors.push(`${sat} 未知 section 类型：${type}`); continue; }
+    if (type === 'fields') {
+      const list = Array.isArray(s.fields) ? s.fields : [];
+      if (!list.length) errors.push(`${sat} fields 为空`);
+      for (const k of list) if (!fkeys.has(str(k))) errors.push(`${sat} 字段 ${k} 未在节点 fields 里声明`);
+    } else if (type === 'media' || type === 'gallery') {
+      if (!fkeys.has(str(s.field))) errors.push(`${sat} 字段 ${s.field} 未在节点 fields 里声明`);
+    } else if (type === 'table' || type === 'chips' || type === 'kv') {
+      const key = valuesFieldOf(s.source);
+      if (key && !fkeys.has(key)) errors.push(`${sat} source ${s.source} 引用了未声明的字段 ${key}`);
+      if (type === 'kv' && (!Array.isArray(s.rows) || !s.rows.length)) errors.push(`${sat} kv 需要 rows`);
+    } else if (type === 'split') {
+      for (const side of ['left', 'right']) {
+        errors.push(...sectionErrors(Array.isArray(s[side]) ? s[side] : [], fkeys, `${sat}.${side}`));
+      }
+    } else if (type === 'banner') {
+      if (!str(s.text).trim()) errors.push(`${sat} banner 需要 text`);
+    }
+  }
+  return errors;
+}
+
+/** `values.hook` → `hook`（只看第一段；data.* / derived.* 不是字段，跳过）。 */
+function valuesFieldOf(source) {
+  const s = str(source);
+  if (!s.startsWith('values.')) return '';
+  return s.slice(7).split('.')[0].split('[')[0];
+}
+
+/* ------------------------------------------------------------------ */
 /* 小工具                                                              */
 /* ------------------------------------------------------------------ */
 
@@ -142,7 +271,9 @@ export function buildPlan(outline, opts = {}) {
     if (Array.isArray(ep?.sceneIds)) derived.sceneCount = ep.sceneIds.length;
     if (Array.isArray(ep?.characterIds)) derived.characterCount = ep.characterIds.length;
     const epId = str(ep?.ep).trim();
-    nodes.push({
+    // 详情页按片型排版：集卡 = 钩子/梗概/悬念 + 本集场次、角色 + 本集节拍表。
+    // data 只是给 UI 的展示副本（场次/角色/道具/节拍），不参与写回。
+    nodes.push(withCardView({
       key: `outline:episodes[${i}]`,
       // 稳定业务 ID：集插入/重排时按集号认领，不把分集卡挪给别的集。
       entityId: `outline:episode:${pad2(epNumber)}`,
@@ -153,8 +284,9 @@ export function buildPlan(outline, opts = {}) {
       fields,
       values,
       derived,
+      data: episodeDisplayData(outline, ep, epNumber),
       meta: { episode: epNumber, episodeIndex: i },
-    });
+    }, VIEW_KIND_EPISODE, episodeSections(fields.map((f) => f.key))));
   }
 
   // 报告节点永远在：Step 5 还没有 HTML，所以先给 globs + optional（apply 记一条 warning 跳过，
@@ -266,6 +398,8 @@ export function validatePlan(plan) {
         }
       }
       if (!Number.isInteger(n.meta?.episode) || n.meta.episode <= 0) errors.push(`${at}（${key}）meta.episode 缺失`);
+      // 详情页版式（view.kind / template.sections）也要自洽：引用没声明的字段只会静默少一栏。
+      errors.push(...cardViewErrors(n, fkeys, at));
     } else if (n.kind === 'page') {
       pages += 1;
       const hasFile = !!str(n.page?.file).trim();
@@ -330,6 +464,11 @@ export function validatePlanAgainst(outline, plan) {
       if (n.derived?.characterCount !== ep.characterIds.length) errors.push(`${n.key} derived.characterCount 与 characterIds 长度不一致`);
     } else if (n.derived?.characterCount !== undefined) {
       errors.push(`${n.key} 没有 characterIds 却声明了 derived.characterCount`);
+    }
+    // 展示用 data 是从 outline 现算的副本：对不上说明 plan 与数据脱节（UI 会显示错场次/角色/节拍）。
+    const wantData = episodeDisplayData(outline, ep, wantEp);
+    if (JSON.stringify(n.data) !== JSON.stringify(wantData)) {
+      errors.push(`${n.key} data 与 outline 不一致（场次/角色/道具/节拍按 outline 重算）`);
     }
     for (const f of fields) {
       if (f.editable !== true) continue;

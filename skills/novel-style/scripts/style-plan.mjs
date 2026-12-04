@@ -111,6 +111,122 @@ export function propPrefixOf(doc) {
   return [p.render, p.palette].map(trimPunct).filter(Boolean).join('. ');
 }
 
+/* ------------------------------------------------------------------ */
+/* 详情页版式（view.kind + template.sections）                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 详情页：卡片点开后按 `template.sections` 排版（渲染在 studio/app.js 的
+ * renderDvSections）。版式是**片型知识**，所以留在这层；插件只认原语、不改语义。
+ * 只声明节点上真实声明的字段，缺字段的 section 直接不出现。
+ */
+export const VIEW_KIND_STYLE = 'style';
+
+/** 插件认识的 section 原语（与 studio/app.js renderDvSections 一一对应）。 */
+export const SECTION_TYPES = ['fields', 'media', 'split', 'table', 'chips', 'kv', 'banner', 'gallery'];
+
+/** 往 sections 里塞一个 fields 段：只保留节点上真实声明的 key，空了就不出这一段。 */
+function pushFieldSection(sections, keys, declared, extra = {}) {
+  const list = keys.filter((k) => declared.has(k));
+  if (list.length) sections.push({ type: 'fields', fields: list, ...extra });
+}
+
+/**
+ * 「项目画风」的版式：身份（名称 / 介质 / 版本）→ 三端共用的渲染与材质
+ * → 三段负面词里最常用的两段并排 → 其余字段收进折叠区。
+ *
+ * 折叠区不是装饰：`palette` / `negMedium` / `sceneUsesMediumNeg` 都是**可编辑**字段，
+ * 版式不列就等于把字段藏起来（详情页没有「未列出字段」兜底）。收进折叠区，
+ * 需要时点开照样能改，写回口径不变。
+ */
+export function styleSections(declaredKeys) {
+  const declared = new Set(declaredKeys);
+  const sections = [];
+  // medium 是 derived 字段：画布上由 derived 注入 values.medium（中文介质名），这里照常按 key 读。
+  const identRows = [
+    { key: 'label', label: '名称' },
+    { key: 'medium', label: '介质' },
+    { key: 'version', label: '版本' },
+  ].filter((r) => declared.has(r.key));
+  if (identRows.length) sections.push({ type: 'kv', title: '身份', rows: identRows });
+  pushFieldSection(sections, ['render', 'personSkin', 'placeWorld'], declared, { mono: true });
+  pushFieldSection(sections, ['negDefect', 'negScene'], declared, { columns: 2 });
+  pushFieldSection(sections, ['palette', 'negMedium', 'sceneUsesMediumNeg', 'notes'], declared, {
+    title: '更多字段（色板 / 介质负面词 / 场景开关 / 使用说明）',
+    collapsed: true,
+  });
+  return sections;
+}
+
+/**
+ * 给节点补详情页版式：`view.kind` 决定用哪套视图，`template.sections` 决定排版。
+ * **合并而不是覆盖**：节点上已有的 view / template 键（例如 theme / version）保留，
+ * 只改 kind 与 sections。
+ */
+export function withCardView(node, kind, sections) {
+  const prevView = node?.view && typeof node.view === 'object' && !Array.isArray(node.view) ? node.view : {};
+  const prevTpl = node?.template && typeof node.template === 'object' && !Array.isArray(node.template) ? node.template : {};
+  return {
+    ...node,
+    view: { ...prevView, kind },
+    template: { ...prevTpl, version: Number(prevTpl.version) || 1, sections },
+  };
+}
+
+/**
+ * 版式自检：view.kind 必须写；section 只许用插件认识的原语；
+ * 凡是引用字段的地方（fields / media / gallery / values.* 的 source）都必须真在节点 fields 里。
+ */
+export function planViewErrors(plan) {
+  const errors = [];
+  for (const [i, n] of (plan?.nodes || []).entries()) {
+    if (n?.kind !== 'entity') continue;
+    const at = `nodes[${i}]`;
+    const fkeys = new Set((Array.isArray(n.fields) ? n.fields : []).map((f) => String(f?.key)));
+    if (!String(n?.view?.kind || '').trim()) errors.push(`${at}（${n.key}）缺 view.kind（详情页按它选视图）`);
+    const sections = Array.isArray(n?.template?.sections) ? n.template.sections : [];
+    if (!sections.length) errors.push(`${at}（${n.key}）缺 template.sections（详情页版式）`);
+    errors.push(...sectionErrors(sections, fkeys, `${at}（${n.key}）template`));
+  }
+  return errors;
+}
+
+/** 递归检查 sections（split 最多两层，这里按任意深度查）。 */
+function sectionErrors(sections, fkeys, at) {
+  const errors = [];
+  for (const [i, s] of sections.entries()) {
+    const sat = `${at}.sections[${i}]`;
+    if (!s || typeof s !== 'object' || Array.isArray(s)) { errors.push(`${sat} 必须是对象`); continue; }
+    const type = String(s.type || '');
+    if (!SECTION_TYPES.includes(type)) { errors.push(`${sat} 未知 section 类型：${type}`); continue; }
+    if (type === 'fields') {
+      const list = Array.isArray(s.fields) ? s.fields : [];
+      if (!list.length) errors.push(`${sat} fields 为空`);
+      for (const k of list) if (!fkeys.has(String(k))) errors.push(`${sat} 字段 ${k} 未在节点 fields 里声明`);
+    } else if (type === 'media' || type === 'gallery') {
+      if (!fkeys.has(String(s.field))) errors.push(`${sat} 字段 ${s.field} 未在节点 fields 里声明`);
+    } else if (type === 'table' || type === 'chips' || type === 'kv') {
+      const key = valuesFieldOf(s.source);
+      if (key && !fkeys.has(key)) errors.push(`${sat} source ${s.source} 引用了未声明的字段 ${key}`);
+      if (type === 'kv' && (!Array.isArray(s.rows) || !s.rows.length)) errors.push(`${sat} kv 需要 rows`);
+    } else if (type === 'split') {
+      for (const side of ['left', 'right']) {
+        errors.push(...sectionErrors(Array.isArray(s[side]) ? s[side] : [], fkeys, `${sat}.${side}`));
+      }
+    } else if (type === 'banner') {
+      if (!String(s.text || '').trim()) errors.push(`${sat} banner 需要 text`);
+    }
+  }
+  return errors;
+}
+
+/** `values.render` → `render`（只看第一段；data.* / derived.* 不是字段，跳过）。 */
+function valuesFieldOf(source) {
+  const s = String(source || '');
+  if (!s.startsWith('values.')) return '';
+  return s.slice(7).split('.')[0].split('[')[0];
+}
+
 /** 生成 plan（一个节点：⓪ 项目画风）。 */
 export function buildPlan(doc, datasetPath = 'style.json', groupOrder = null) {
   const p = doc.profile;
@@ -146,7 +262,7 @@ export function buildPlan(doc, datasetPath = 'style.json', groupOrder = null) {
     skill: 'novel-style',
     dataset: { name: 'style', path: datasetPath },
     groupOrder: groupOrder ?? ['⓪ 项目画风'],
-    nodes: [{
+    nodes: [withCardView({
       key: 'style:project',
       kind: 'entity',
       title: '项目画风',
@@ -156,7 +272,7 @@ export function buildPlan(doc, datasetPath = 'style.json', groupOrder = null) {
       values,
       derived: { medium: MEDIA[p.medium] ?? p.medium },
       meta: { profileId: p.id, styleJson: datasetPath, medium: p.medium, schemaVersion: doc.schemaVersion ?? null },
-    }],
+    }, VIEW_KIND_STYLE, styleSections(fields.map((f) => f.key)))],
   };
 }
 
@@ -182,6 +298,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     process.exit(0);
   }
   const plan = buildPlan(doc, datasetPath);
+  const viewErrors = planViewErrors(plan);
+  if (viewErrors.length) {
+    for (const e of viewErrors) console.log(`✗ ${e}`);
+    process.exit(1);
+  }
   writeFileSync(resolve(outPath), JSON.stringify(plan, null, 2) + '\n', 'utf8');
   console.log(`✓ 1 个节点「项目画风」（${doc.profile.id} · medium=${doc.profile.medium}）→ ${outPath}`);
   console.log(`  dataset：style → ${datasetPath}`);
