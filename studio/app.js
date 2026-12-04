@@ -938,8 +938,16 @@ import { markdownToHtml } from './markdown.js'
 
   function appendDvBanner(host, section) {
     const box = document.createElement('div')
-    box.className = 'dv-banner ' + (section.tone === 'stale' ? 'stale' : 'warn')
-    box.textContent = String(section.text || '')
+    box.className = 'dv-banner ' + (section.tone === 'stale' ? 'stale' : (section.tone === 'ok' ? 'ok' : 'warn'))
+    if (section.code) {
+      const code = document.createElement('div')
+      code.className = 'dv-banner-code'
+      code.textContent = String(section.code)
+      box.appendChild(code)
+    }
+    const text = document.createElement('div')
+    text.textContent = String(section.text || '')
+    box.appendChild(text)
     host.appendChild(box)
   }
 
@@ -1092,6 +1100,11 @@ import { markdownToHtml } from './markdown.js'
         const g = graphByNode.get(node.id) || {}
         return { label: r.label, value: `${(g.downstream || []).length} 个节点` }
       }
+      if (r.key === '__version') {
+        const g = graphByNode.get(node.id) || {}
+        const v = node.params?.values?.version ?? 1
+        return { label: r.label, value: `v${v} · 用于 ${(g.downstream || []).length} 个下游`, mono: true }
+      }
       return { label: r.label || r.key, value: r.path ? pathValue(base, r.path) : (base && typeof base === 'object' ? base[r.key] : undefined) }
     })
     if (!data.length) return
@@ -1103,11 +1116,29 @@ import { markdownToHtml } from './markdown.js'
       h.textContent = section.title
       box.appendChild(h)
     }
+    if (section.swatches) {
+      const sw = dvSource(node, section.swatches)
+      const items = Array.isArray(sw) ? sw : []
+      if (items.length) {
+        const wrap = document.createElement('div')
+        wrap.className = 'dv-swatches'
+        for (const it of items) {
+          const color = typeof it === 'string' ? it : (it?.hex || it?.color || '')
+          if (!color) continue
+          const el = document.createElement('i')
+          el.style.background = color
+          el.title = color
+          wrap.appendChild(el)
+        }
+        box.appendChild(wrap)
+      }
+    }
     const dl = document.createElement('dl')
     dl.className = 'dv-kv'
     for (const r of data) {
       const dt = document.createElement('dt'); dt.textContent = r.label
       const dd = document.createElement('dd')
+      if (r.mono) dd.className = 'dv-kv-mono'
       dd.textContent = r.value === undefined || r.value === null || r.value === '' ? '—' : (typeof r.value === 'object' ? JSON.stringify(r.value) : String(r.value))
       dl.append(dt, dd)
     }
@@ -1296,7 +1327,8 @@ import { markdownToHtml } from './markdown.js'
         for (const key of Array.isArray(section.fields) ? section.fields : []) {
           const field = byKey.get(String(key))
           if (!field) continue
-          renderField(box, field)
+          const override = section.labels && section.labels[String(key)]
+          renderField(box, override ? { ...field, label: override } : field)
           rendered += 1
         }
         if (box.childNodes.length) {
@@ -3967,7 +3999,14 @@ import { markdownToHtml } from './markdown.js'
         }
         const cap = document.createElement('figcaption')
         const kind = sample.params?.meta?.styleSample === 'character' ? '人物样片' : '场景样片'
-        cap.textContent = `${kind} · ${sample.title || ''}`
+        const w = Number(sample.params?.width) || 0
+        const h = Number(sample.params?.height) || 0
+        const ratio = w && h ? `${Math.round(w / h * 100) / 100 >= 1.7 ? '16:9' : (w > h ? '3:2' : '9:16')}` : ''
+        const left = document.createElement('span')
+        left.textContent = kind
+        const right = document.createElement('span')
+        right.textContent = ratio
+        cap.append(left, right)
         fig.appendChild(cap)
         grid.appendChild(fig)
       }

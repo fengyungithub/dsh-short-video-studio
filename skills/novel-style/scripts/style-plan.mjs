@@ -146,15 +146,21 @@ export function styleSections(declaredKeys) {
   const identRows = [
     { key: 'label', label: '名称' },
     { key: 'medium', label: '介质' },
-    { key: 'version', label: '版本' },
+    { key: 'palette', label: '色板' },
   ].filter((r) => declared.has(r.key));
-  sections.push({ type: 'banner', tone: 'ok', text: '根节点：所有产物的画风输入。改这里会让下游全部过期——这是设计出来的。' });
-  if (identRows.length) sections.push({ type: 'kv', title: '身份', rows: [...identRows, { key: '__downstream', label: '下游' }] });
-  if (declared.has('paletteSwatches')) sections.push({ type: 'swatches', title: '色板', source: 'values.paletteSwatches' });
+  sections.push({ type: 'banner', tone: 'ok', code: 'ROOT', text: '根节点：所有产物的画风输入。改这里会让下游全部过期——这是设计出来的。' });
+  if (identRows.length) {
+    sections.push({
+      type: 'kv',
+      title: '身份',
+      swatches: declared.has('paletteSwatches') ? 'values.paletteSwatches' : '',
+      rows: [...identRows, { key: '__version', label: '版本' }],
+    });
+  }
   pushFieldSection(sections, ['render'], declared, { title: '画面介质 render', hint: '英文 · 会拼进每张图的提示词', mono: true });
   pushFieldSection(sections, ['personSkin'], declared, { title: '人物皮肤 person.skin', hint: '只进人物图，绝不进场景', mono: true });
   pushFieldSection(sections, ['placeWorld'], declared, { title: '世界 place.world', hint: '只进场景图，拼在 render 前', mono: true });
-  pushFieldSection(sections, ['negDefect', 'negScene'], declared, { title: '负面词', columns: 2, mono: true });
+  pushFieldSection(sections, ['negDefect', 'negScene'], declared, { title: '负面词', columns: 2, mono: true, labels: { negDefect: '缺陷词', negScene: '场景词' } });
   pushFieldSection(sections, ['palette', 'negMedium', 'sceneUsesMediumNeg', 'notes'], declared, {
     title: '更多字段（色板文字 / 介质负面词 / 场景开关 / 使用说明）',
     collapsed: true,
