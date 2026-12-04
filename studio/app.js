@@ -3807,9 +3807,14 @@ import { markdownToHtml } from './markdown.js'
         b.onclick = () => openOtherNode(gallery)
         bar.appendChild(b); body.appendChild(bar)
       }
+      const sheet = (node.params?.fields || []).find((f) => f.key === 'sheet')
       const note = document.createElement('div')
       note.className = 'dv-note'
-      note.textContent = '设定图 = 引用产物（图集里的某个视图），不是本卡的文件字段。'
+      note.textContent = sheet?.type === 'refMedia'
+        ? (node.params?.values?.sheet
+          ? '设定图 = 引用产物：生成会新建/更新一个 image 节点，本卡字段指向它，不是把文件塞进卡片。'
+          : '设定图 = 引用产物：点「生成设定图」会新建一个 image 产物节点，并把本卡指向它。')
+        : '设定图是本卡的媒体字段。'
       body.appendChild(note)
       return
     }
@@ -4489,14 +4494,21 @@ import { markdownToHtml } from './markdown.js'
     const g = node.params?.generate
     if (!g || !g.targetField) return null
     const target = String(g.targetField)
+    const field = (node.params?.fields || []).find((f) => f.key === target)
+    const base = String(g.label || '生成')
+    const hasValue = node.params?.values?.[target] !== undefined && node.params?.values?.[target] !== ''
+    const label = hasValue ? base.replace(/^生成/, '重新生成') : base
+    const refMedia = String(field?.type) === 'refMedia'
     const btn = document.createElement('button')
     btn.className = 'btn'
     btn.type = 'button'
-    btn.textContent = '抽卡'
-    btn.title = '用当前提示词走插件图片能力生成，并写回本节点'
+    btn.textContent = label
+    btn.title = refMedia
+      ? `${label}：生成一张图，新建一个 image 产物节点，并把本卡「${target}」指向它（不是把文件塞进卡片）`
+      : `${label}：用当前提示词生成，写回本节点「${target}」`
     btn.onclick = async () => {
       const cleanup = beginNodeLoading(node, target)
-      btn.textContent = '抽卡中…'
+      btn.textContent = '生成中…'
       try {
         await api('/canvas/node/' + encodeURIComponent(node.id) + '/generate', { method: 'POST', body: JSON.stringify({}) })
         cleanup()
@@ -4504,7 +4516,7 @@ import { markdownToHtml } from './markdown.js'
         await load()
       } catch (e) {
         cleanup()
-        btn.textContent = '抽卡'
+        btn.textContent = label
         alertBox('生成失败：' + (e.message || String(e)))
       }
     }
