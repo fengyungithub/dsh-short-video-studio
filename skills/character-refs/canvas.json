@@ -23,7 +23,7 @@
   },
   "invariant": "每个角色 1 个参考图集节点：canvas_list_nodes 里「② 角色参考图集」分组的节点数必须等于本次出图的角色数。",
   "groupOrder": [
-    "② 角色参考图集"
+    "② 角色设定"
   ],
   "nodes": [
     {
@@ -36,7 +36,7 @@
       },
       "key": "charrefs:<slug(name)>",
       "title": "<name> 参考图集",
-      "group": "② 角色参考图集",
+      "group": "② 角色设定",
       "source": {
         "path": "cardProjection"
       },

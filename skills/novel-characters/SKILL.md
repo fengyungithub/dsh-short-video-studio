@@ -237,7 +237,7 @@ node {baseDir}/scripts/plan.mjs <输出目录>/<书名>-cast.json --out <输出�
 
 ```js
 canvas_apply({ planPath: '<输出目录>/canvas-plan.json' })
-canvas_get({})   // 断言：② 角色设定报告 分组里恰好 1 个 page 节点
+canvas_get({})   // 断言：② 角色设定 分组里恰好 1 个 page 节点（与设定卡同组，报告排在最后）
 ```
 
 报告节点叫 `page`（`kind=page`），不是 `report`。**这一步必须给 `--html`**：此时 `page` 不再是 `optional`，文件缺失就是硬错误（`canvas_apply` 直接失败）——报告已生成却投影不出来，比一条警告更该被看见。
@@ -277,7 +277,7 @@ canvas_get({})   // 断言：② 角色设定报告 分组里恰好 1 个 page �
 **角色图不在这张卡里**：本 skill 只产提示词，出图是 character-refs / 生成工具的活；它们出完图重跑一次 `render`，报告就把图嵌进去了（plan 投影的是数据，不含媒体节点）。
 
 **验收**：`canvas_get({})` 里 **② 角色设定** 分组的 `entity` 节点数 **== cast.json 的角色数**（样例《渡口》= 4），
-标题形如 `沈知微 角色设定`；**② 角色设定报告** 分组恰好 **1 个 page 节点**。
+标题形如 `沈知微 角色设定`；**② 角色设定** 分组恰好 **1 个 page 节点**（与设定卡同组）。
 对不上就修 JSON 重跑 plan，不要手工补/删节点。
 
 ## 边界

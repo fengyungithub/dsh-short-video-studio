@@ -12,8 +12,7 @@
     "pull": "canvas_pull({ apply: true })"
   },
   "groupOrder": [
-    "② 角色设定",
-    "② 角色设定报告"
+    "② 角色设定"
   ],
   "nodes": [
     {
@@ -183,7 +182,7 @@
       "kind": "page",
       "key": "cast:page",
       "title": "② 角色设定报告",
-      "group": "② 角色设定报告",
+      "group": "② 角色设定",
       "page": {
         "globs": [
           "*cast*-report.html",

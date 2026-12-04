@@ -197,7 +197,7 @@ character-refs.mjs gen <asset.json> <view> --model plugin [--seed n]
 ```js
 // owner 自动解析：按请求 id 的「<角色>」找到 charrefs:<角色> / 「<角色> 参考图集」节点，写进它的 views
 comfy_generate_image_request({
-  request_path: '_requests/....json', tier, title: '<角色名> 参考图集', group: '② 角色参考图集',
+  request_path: '_requests/....json', tier, title: '<角色名> 参考图集', group: '② 角色设定',
   item: { label: '正面全身（锚点）', current: 8, versions: [1, 2, 3, 4, 5, 6, 7, 8], confirmed: false },
 })
 character-refs.mjs record <asset.json> --view <view> --image <absPath> --model plugin
@@ -222,7 +222,7 @@ node {baseDir}/scripts/plan.mjs <角色>/asset.json --out <角色>/canvas-plan.j
 ```js
 canvas_apply({ planPath: '<角色>/canvas-plan.json', dryRun: true })
 canvas_apply({ planPath: '<角色>/canvas-plan.json' })
-canvas_list_nodes({})   // 断言：② 角色参考图集 分组里的节点数 == 角色数（4 个角色 = 4 个图集节点）
+canvas_list_nodes({})   // 断言：② 角色设定 分组里的节点数 == 角色数（4 个角色 = 4 个图集节点）
 ```
 
 - `--allow-empty` 只在「这个角色还没有任何已出图视图」时用（建 owner）。出过图就**不要**传，让 plan 报错兜住「忘了 gen」。

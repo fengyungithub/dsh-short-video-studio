@@ -29,7 +29,8 @@ export const SKILL_NAME = 'novel-characters';
 
 export const GROUP_CARD = '② 角色设定';
 export const GROUP_PAGE = '② 角色设定报告';
-export const GROUP_ORDER = [GROUP_CARD, GROUP_PAGE];
+// R3：同一审阅批次的设定卡、图集、报告同组；报告不再单独开分组，标题仍叫「角色设定报告」。
+export const GROUP_ORDER = [GROUP_CARD];
 
 /** 报告节点的查找 globs（相对输出目录 / 其 reports/ 子目录）。 */
 export const PAGE_GLOBS = ['*cast*-report.html', 'reports/cast.html'];
@@ -326,7 +327,7 @@ export function buildPlan(cast, opts = {}) {
     key: 'cast:page',
     kind: 'page',
     title: GROUP_PAGE,
-    group: GROUP_PAGE,
+    group: GROUP_CARD,
     page,
     inputs: [{ role: 'source', ref: `dataset:${datasetName}` }],
     meta: { readonly: true },

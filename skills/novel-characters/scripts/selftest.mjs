@@ -902,7 +902,7 @@ ok(/blob\.type !== 'image\/png'/.test(sheetHtml), '非 PNG 先转码——Safari
   eq(plan.skill, 'novel-characters', 'plan 声明 skill 名');
   eq(plan.dataset.name, 'cast', 'plan 数据集名是 cast');
   eq(plan.dataset.path, 'out/渡口-cast.json', 'plan 数据集路径原样透传（正斜杠）');
-  eq(plan.groupOrder.join('|'), '② 角色设定|② 角色设定报告', '分组展示顺序');
+  eq(plan.groupOrder.join('|'), '② 角色设定', '分组展示顺序（报告与设定卡同组）');
   eq(plan.nodes.length, CAST.length + 1, '节点数 = 角色数 + 1 个报告页');
   eq(forms.length, CAST.length, '每个角色一个 record 节点');
   eq(pages.length, 1, 'page 节点恰好一个——找不到 HTML 也不许丢');
@@ -958,7 +958,7 @@ ok(/blob\.type !== 'image\/png'/.test(sheetHtml), '非 PNG 先转码——Safari
   const page = plan.nodes[plan.nodes.length - 1];
   eq(page.key, 'cast:page', '报告节点 key 固定');
   eq(page.title, '② 角色设定报告', '报告节点标题');
-  eq(page.group, '② 角色设定报告', '报告独立分组（与角色设定分开）');
+  eq(page.group, '② 角色设定', '报告与设定卡同组（R3：按审阅批次）');
   eq(page.page.height, 1100, '报告嵌入高度 1100');
   ok(Array.isArray(page.page.globs) && page.page.globs.length === 2, '不给 --html 时保留 globs');
   eq(page.page.optional, true, 'Step 6 的 page 是 optional（报告还没生成也能投影角色设定）');
