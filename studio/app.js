@@ -4056,8 +4056,9 @@ import { markdownToHtml } from './markdown.js'
     const right = document.createElement('div')
     right.className = 'dv-head-right'
     const info = []
-    if (meta.assetType) info.push(meta.assetType)
-    else if (meta.assetKind) info.push(meta.assetKind)
+    // 去重：assetType 与 dataset 同名时只显示一次（如 character-refs）。
+    const assetLabel = meta.assetType || meta.assetKind || ''
+    if (assetLabel && !String(src.dataset || '').startsWith(assetLabel)) info.push(assetLabel)
     if (src.dataset) info.push(src.path ? `${src.dataset} › ${src.path}` : String(src.dataset))
     info.push(`输入 ${up} · 下游 ${down}`)
     for (const line of info) {
@@ -4067,6 +4068,10 @@ import { markdownToHtml } from './markdown.js'
       right.appendChild(s)
     }
     box.append(left, right)
+    const h = document.createElement('div')
+    h.className = 'dv-head-title'
+    h.textContent = node.title || '(无标题)'
+    box.appendChild(h)
     host.appendChild(box)
   }
 

@@ -1403,3 +1403,6 @@ button.dv-chip { cursor: pointer; }
 .detail-graph-editor { display: flex; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
 .detail-graph-editor select { max-width: 220px; font-size: 11px; }
 .detail-graph-editor .muted { font-size: 10px; }
+/* 详情只保留一套 header：隐藏卡片内部重复的 node-head */
+.detail-dialog .node > .node-head { display: none; }
+.dv-head-title { flex: 1 0 100%; font-size: 17px; font-weight: 700; line-height: 1.35; margin-top: 4px; }
