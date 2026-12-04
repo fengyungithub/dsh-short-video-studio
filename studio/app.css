@@ -1355,3 +1355,12 @@ table.node-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .mini-seg-strip img { width:100%; height:100%; object-fit:cover; opacity:.85; }
 .mini-seg-strip span { position:absolute; left:3px; top:3px; font-size:8px; color:#fff; text-shadow:0 1px 2px #000; }
 .mini-stage { width:100%; height:100%; }
+/* 详情按原型的右侧抽屉：宽屏抽屉给 gallery/segment/script/staging */
+.dialog-host:has(.detail-dialog) { align-items: stretch; justify-content: flex-end; }
+.detail-dialog { width: min(580px, 100vw); height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; display: flex; flex-direction: column; }
+.detail-dialog.wide { width: min(760px, 100vw); }
+.detail-dialog .dialog-body { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.detail-dialog .detail-scroll { max-height: none; }
+.dv-gallery-vers { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.dv-gallery-ver { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--muted); cursor: pointer; }
+.dv-gallery-ver.on { border-color: var(--accent); color: var(--text); }

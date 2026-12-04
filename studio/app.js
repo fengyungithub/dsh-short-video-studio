@@ -1130,6 +1130,16 @@ import { markdownToHtml } from './markdown.js'
     host.appendChild(box)
   }
 
+  async function selectGalleryVersion(node, view, version) {
+    try {
+      await api('/canvas/node/' + encodeURIComponent(node.id) + '/action', {
+        method: 'POST',
+        body: JSON.stringify({ actionId: 'select-version', skill: 'character-refs', command: 'select', view, version }),
+      })
+      closeNodeDetail(); await load()
+    } catch (e) { alertBox('切换版本失败：' + (e.message || String(e))) }
+  }
+
   /** 参考图集：大图 + 视图条 + 版本条 + 当前视图的动作。 */
   function appendGalleryView(host, node, field, section) {
     const items = Array.isArray(fieldRawValue(node, field.key)) ? fieldRawValue(node, field.key) : []
@@ -1161,6 +1171,20 @@ import { markdownToHtml } from './markdown.js'
         const s = document.createElement('span'); s.className = 'dv-chip'; s.textContent = t; chips.appendChild(s)
       }
       box.appendChild(chips)
+      const versions = Array.isArray(v0?.versions) ? v0.versions : []
+      if (versions.length) {
+        const verbar = document.createElement('div')
+        verbar.className = 'dv-gallery-vers'
+        for (const ver of versions.slice(-12)) {
+          const pill = document.createElement('button')
+          pill.className = 'dv-gallery-ver' + (Number(ver) === Number(v0?.current) ? ' on' : '')
+          pill.type = 'button'; pill.textContent = 'v' + ver
+          pill.title = `切换到版本 v${ver}`
+          pill.onclick = () => selectGalleryVersion(node, v0?.view || '', Number(ver))
+          verbar.appendChild(pill)
+        }
+        box.appendChild(verbar)
+      }
       const strip = document.createElement('div')
       strip.className = 'dv-gallery-strip'
       items.forEach((v, i) => {
@@ -1223,6 +1247,12 @@ import { markdownToHtml } from './markdown.js'
     for (const section of sections) {
       if (!section || typeof section !== 'object') continue
       if (section.type === 'fields') {
+        if (section.title && !section.collapsed) {
+          const h = document.createElement('div')
+          h.className = 'dv-sec-title'
+          h.textContent = section.title
+          host.appendChild(h)
+        }
         const box = document.createElement('div')
         box.className = 'form-fields' + (section.columns === 2 ? ' dv-fields-2' : '') + (section.mono ? ' dv-mono' : '')
         for (const key of Array.isArray(section.fields) ? section.fields : []) {
@@ -4155,6 +4185,8 @@ import { markdownToHtml } from './markdown.js'
     const prompt = promptForNode(node, promptIndex)
     const dlg = openDialog(node.title || '(无标题)')
     dlg.box.classList.add('detail-dialog')
+    const vk = viewKindOf(node)
+    dlg.box.classList.toggle('wide', ['segment', 'script', 'gallery', 'staging'].includes(vk))
     // Esc 关闭（遮罩层很多人在列表里用键盘翻，不该只能点 ✕）
     const onKey = (e) => {
       if (e.key !== 'Escape') return
@@ -4167,6 +4199,7 @@ import { markdownToHtml } from './markdown.js'
     scroll.className = 'detail-scroll'
     appendDetailHeader(scroll, node)
     appendDetailOverview(scroll, node)
+    appendGraphRelations(scroll, node)
     const card = nodeCard(node, prompt)
     scroll.appendChild(card)
     const editorWillShow = (node.kind === 'image' || node.kind === 'video') && Boolean(node.params?.prompt || prompt)
@@ -4180,7 +4213,6 @@ import { markdownToHtml } from './markdown.js'
       box.appendChild(document.createTextNode(prompt))
       scroll.appendChild(box)
     }
-    appendGraphRelations(scroll, node)
     appendViewRefCounts(scroll, node)
     dlg.body.appendChild(scroll)
     const actionsHost = document.createElement('div')

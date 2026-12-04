@@ -146,8 +146,10 @@ export function buildPlan(asset, opts = {}) {
         version: 1,
         sections: [
           { type: 'gallery', field: 'views' },
-          { type: 'fields', fields: ['identity', 'face', 'hair', 'build', 'skin', 'backCue'] },
-          { type: 'fields', fields: ['top', 'bottom', 'detailHair', 'detailNeck', 'detailSleeve', 'detailFeet'] },
+          { type: 'fields', fields: ['identity'] },
+          { type: 'fields', title: '外观（可编辑，写回 asset.json）', fields: ['face', 'hair', 'build', 'skin'], columns: 2 },
+          { type: 'fields', title: '服装与背面', fields: ['backCue', 'top', 'bottom'], columns: 2 },
+          { type: 'fields', title: '细节', fields: ['detailHair', 'detailNeck', 'detailSleeve', 'detailFeet'], columns: 2 },
           {
             type: 'table',
             title: '版本目录（只读）',
