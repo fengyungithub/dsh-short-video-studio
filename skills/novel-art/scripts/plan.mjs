@@ -230,6 +230,9 @@ export function propSections(declaredKeys) {
   }
   pushFieldSection(sections, ['summary', 'scale'], declared);
   pushFieldSection(sections, ['prompt', 'negativePrompt'], declared, { columns: 2, mono: true });
+  if (declared.has('anchors')) {
+    sections.push({ type: 'chips', title: '一致性锚点', source: 'values.anchors', labelKey: 'name' });
+  }
   if (declared.has('states')) {
     sections.push({
       type: 'table',
@@ -237,9 +240,6 @@ export function propSections(declaredKeys) {
       source: 'values.states',
       columns: [{ key: 'state', label: '状态' }, { key: 'prompt', label: '提示词' }],
     });
-  }
-  if (declared.has('anchors')) {
-    sections.push({ type: 'chips', title: '一致性锚点', source: 'values.anchors', labelKey: 'name' });
   }
   return sections;
 }
