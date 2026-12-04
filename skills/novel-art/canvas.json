@@ -12,9 +12,7 @@
     "pull": "canvas_pull({ apply: true })"
   },
   "groupOrder": [
-    "③ 场景卡",
-    "③ 道具卡",
-    "③ 美术报告"
+    "③ 美术"
   ],
   "nodes": [
     {
@@ -24,7 +22,7 @@
       "kind": "entity",
       "key": "art:scenes[{{i}}]",
       "title": "{{id}} {{name}}",
-      "group": "③ 场景卡",
+      "group": "③ 美术",
       "view": { "kind": "scene" },
       "source": {
         "path": "scenes[{{i}}]"
@@ -110,7 +108,7 @@
       "kind": "entity",
       "key": "art:props[{{i}}]",
       "title": "{{id}} {{name}}",
-      "group": "③ 道具卡",
+      "group": "③ 美术",
       "view": { "kind": "prop" },
       "source": {
         "path": "props[{{i}}]"
@@ -204,7 +202,7 @@
       "kind": "page",
       "key": "art:page",
       "title": "③ 美术报告",
-      "group": "③ 美术报告",
+      "group": "③ 美术",
       "page": {
         "globs": [
           "*art*-report.html",

@@ -27,10 +27,11 @@ import { buildReport } from './novel-art.mjs';
 export const PLAN_SCHEMA_VERSION = 1;
 export const SKILL_NAME = 'novel-art';
 
-export const GROUP_SCENES = '③ 场景卡';
-export const GROUP_PROPS = '③ 道具卡';
-export const GROUP_PAGE = '③ 美术报告';
-export const GROUP_ORDER = [GROUP_SCENES, GROUP_PROPS, GROUP_PAGE];
+// R3：同一审阅批次的场景/道具/报告同组；报告不再单独开分组。
+export const GROUP_SCENES = '③ 美术';
+export const GROUP_PROPS = '③ 美术';
+export const GROUP_PAGE = '③ 美术';
+export const GROUP_ORDER = [GROUP_SCENES];
 
 /** 报告节点的查找 globs（相对输出目录 / 其 reports/ 子目录）。 */
 export const PAGE_GLOBS = ['*art*-report.html', 'reports/art.html'];
@@ -201,6 +202,15 @@ export function sceneSections(declaredKeys) {
   }
   if (declared.has('space')) {
     sections.push({ type: 'kv', title: '空间', source: 'values.space', rows: SPACE_ROWS });
+    sections.push({
+      type: 'table', title: '可站物', source: 'values.space.items',
+      columns: [
+        { key: 'name', label: '物品' },
+        { key: 'alt', label: '英文' },
+        { key: 'on', label: '可站' },
+        { key: 'readFrom', label: '来源' },
+      ],
+    });
   }
   return sections;
 }
@@ -366,6 +376,10 @@ export function buildPlan(art, opts = {}) {
       kind: 'entity',
       title: cardTitle(scene, 'S', i),
       group: GROUP_SCENES,
+      inputs: [
+        { role: 'look', ref: 'node:style:project#field:render' },
+        { role: 'palette', ref: 'node:style:project#field:palette' },
+      ],
       source: { path: `scenes[${i}]`, ...(sceneId ? { expectedId: sceneId, expectedIdField: 'id' } : {}) },
       fields,
       values,
@@ -386,6 +400,10 @@ export function buildPlan(art, opts = {}) {
       kind: 'entity',
       title: cardTitle(prop, 'P', i),
       group: GROUP_PROPS,
+      inputs: [
+        { role: 'look', ref: 'node:style:project#field:render' },
+        { role: 'palette', ref: 'node:style:project#field:palette' },
+      ],
       source: { path: `props[${i}]`, ...(propId ? { expectedId: propId, expectedIdField: 'id' } : {}) },
       fields,
       values,
