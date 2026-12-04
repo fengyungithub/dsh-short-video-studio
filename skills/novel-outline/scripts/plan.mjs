@@ -96,9 +96,9 @@ export function episodeSections(declaredKeys) {
   const declared = new Set(declaredKeys);
   const sections = [];
   pushFieldSection(sections, ['hook', 'synopsis', 'suspense'], declared);
-  sections.push({ type: 'chips', title: '本集场次', source: 'data.sceneIds' });
-  sections.push({ type: 'chips', title: '本集角色', source: 'data.characterIds' });
-  sections.push({ type: 'chips', title: '本集道具', source: 'data.propIds' });
+  sections.push({ type: 'chips', title: '本集场次', source: 'data.sceneLabels' });
+  sections.push({ type: 'chips', title: '本集角色', source: 'data.characterLabels' });
+  sections.push({ type: 'chips', title: '本集道具', source: 'data.propLabels' });
   const kvRows = [{ key: 'sceneCount', label: '场次' }, { key: 'characterCount', label: '角色' }].filter((r) => declared.has(r.key));
   if (kvRows.length) sections.push({ type: 'kv', title: '本集规模', rows: kvRows });
   sections.push({
@@ -124,10 +124,17 @@ export function episodeDisplayData(outline, ep, epNumber) {
   const beats = own.length
     ? own
     : arr(outline?.beats).filter((b) => Number(b?.episode) === Number(epNumber));
+  const labelOf = (list, id) => {
+    const hit = arr(list).find((x) => str(x?.id) === id);
+    return hit?.name ? `${id} ${str(hit.name)}` : id;
+  };
   return {
     sceneIds: ids(ep?.sceneIds),
     characterIds: ids(ep?.characterIds),
     propIds: ids(ep?.propIds),
+    sceneLabels: ids(ep?.sceneIds).map((id) => labelOf(outline?.scenes, id)),
+    characterLabels: ids(ep?.characterIds).map((id) => labelOf(outline?.characters, id)),
+    propLabels: ids(ep?.propIds).map((id) => labelOf(outline?.props, id)),
     beats: beats.map((b) => ({ id: str(b?.id), type: str(b?.type), weight: str(b?.weight) })),
   };
 }
