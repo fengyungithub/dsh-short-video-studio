@@ -1265,8 +1265,31 @@ import { markdownToHtml } from './markdown.js'
         method: 'POST',
         body: JSON.stringify({ actionId: 'select-version', skill: 'character-refs', command: 'select', view, version }),
       })
-      closeNodeDetail(); await load()
+      await load()
+      if (!refreshOpenGallery(node.id)) {
+        closeNodeDetail(); await load()
+      }
     } catch (e) { alertBox('切换版本失败：' + (e.message || String(e))) }
+  }
+
+  /** 切版本后不关抽屉：只替换当前详情里的图集视图，并保持滚动位置。 */
+  function refreshOpenGallery(nodeId) {
+    const dlg = document.querySelector('.detail-dialog')
+    if (!dlg) return false
+    const old = dlg.querySelector('.dv-gallery')
+    const fresh = (currentProject?.nodes || []).find((n) => n.id === nodeId)
+    if (!old || !fresh) return false
+    const field = (fresh.params?.fields || []).find((f) => f.key === 'views')
+    if (!field) return false
+    const holder = document.createElement('div')
+    appendGalleryView(holder, fresh, field, { field: 'views' })
+    const next = holder.firstElementChild
+    if (!next) return false
+    const scroll = dlg.querySelector('.detail-scroll')
+    const top = scroll ? scroll.scrollTop : 0
+    old.replaceWith(next)
+    if (scroll) scroll.scrollTop = top
+    return true
   }
 
   /** 参考图集：大图 + 视图条 + 版本条 + 当前视图的动作。 */
@@ -1348,31 +1371,25 @@ import { markdownToHtml } from './markdown.js'
       mainActions.className = 'dv-actions dv-gallery-main-actions'
       if (confirmAction) {
         const b = document.createElement('button')
-        b.className = 'btn btn-accent'; b.type = 'button'; b.textContent = '确定'
+        b.className = 'btn btn-accent'; b.type = 'button'; b.textContent = '确定锚点'
         b.onclick = () => runGalleryAction(node, v0, confirmAction)
         mainActions.appendChild(b)
-      } else if (v0?.confirmed) {
+      } else if (v0?.confirmed && String(v0?.view || '') === 'front-full') {
         const b = document.createElement('button')
-        b.className = 'btn'; b.type = 'button'; b.textContent = '已确定'; b.disabled = true
+        b.className = 'btn'; b.type = 'button'; b.textContent = '已确定锚点'; b.disabled = true
         mainActions.appendChild(b)
       }
       if (rerollAction) {
         const b = document.createElement('button')
-        b.className = 'btn'; b.type = 'button'; b.textContent = '重出'
+        b.className = 'btn'; b.type = 'button'; b.textContent = '抽卡'
         b.onclick = () => runGalleryAction(node, v0, rerollAction)
         mainActions.appendChild(b)
       }
       if (editAction) {
         const b = document.createElement('button')
-        b.className = 'btn'; b.type = 'button'; b.textContent = '编辑'
+        b.className = 'btn'; b.type = 'button'; b.textContent = '修改'
         b.title = '对这一视图提修改意见，交给 AI 改写提示词后出图'
         b.onclick = () => runGalleryAction(node, v0, editAction)
-        mainActions.appendChild(b)
-      }
-      {
-        const b = document.createElement('button')
-        b.className = 'btn'; b.type = 'button'; b.textContent = '下载全部'
-        b.onclick = () => downloadGalleryAll(node)
         mainActions.appendChild(b)
       }
       if (mainActions.childNodes.length) box.appendChild(mainActions)
@@ -3946,8 +3963,8 @@ import { markdownToHtml } from './markdown.js'
     // footer 右：一个主操作 + ⋯ 菜单（其余全部收进去）
     const right = document.createElement('div')
     right.className = 'detail-b-actions'
-    const all = isGallery ? actionButtons.filter((b) => !['b1', 'b2'].includes(b.dataset.act)) : actionButtons
-    const primary = isGallery ? [] : all.filter((b) => b.dataset.act === 'generate' || b.dataset.act === 'b1' || b.dataset.act === 'b2')
+    const all = isGallery ? actionButtons.filter((b) => b.dataset.act !== 'b1') : actionButtons
+    const primary = isGallery ? all.filter((b) => b.dataset.act === 'b2') : all.filter((b) => b.dataset.act === 'generate' || b.dataset.act === 'b1' || b.dataset.act === 'b2')
     const low = all.filter((b) => !['generate', 'b1', 'b2'].includes(b.dataset.act) && b.textContent.trim() !== 'AI 修改')
     const MAX_PRIMARY = 3
     const visiblePrimary = primary.slice(0, MAX_PRIMARY)
