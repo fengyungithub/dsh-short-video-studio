@@ -4536,7 +4536,6 @@ import { markdownToHtml } from './markdown.js'
       box.appendChild(document.createTextNode(prompt))
       scroll.appendChild(box)
     }
-    appendViewRefCounts(scroll, node)
     dlg.body.appendChild(scroll)
     const actionsHost = document.createElement('div')
     actionsHost.className = 'detail-actions'

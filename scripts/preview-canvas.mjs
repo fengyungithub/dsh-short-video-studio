@@ -1041,17 +1041,10 @@ try {
 
     // P1.5：图集反查 —— 每个视图被多少节点引用
     await openDetail(p, 'n-gallery')
-    await p.waitForSelector('.detail-dialog .view-ref-counts', { timeout: 5000 }).catch(() => {})
-    const viewRefs = await p.evaluate(() => [...document.querySelectorAll('.detail-dialog .view-ref-row')].map((r) => ({
-      name: (r.querySelector('.view-ref-name') || {}).textContent || '',
-      num: (r.querySelector('.view-ref-num') || {}).textContent || '',
-      none: r.classList.contains('none'),
-    })))
     const galleryOverview = await p.evaluate(() => [...document.querySelectorAll('.detail-dialog .detail-overview-chip')].map((x) => x.textContent))
+    const viewRefGone = await p.evaluate(() => !document.querySelector('.detail-dialog .view-ref-counts'))
     await closeDetail(p)
-    ok('图集详情列出每个视图的引用数', viewRefs.length === 2, JSON.stringify(viewRefs))
-    ok('被引用的视图显示 1 个节点', viewRefs.some((v) => v.name === 'front-full' && v.num.includes('1 个节点')), JSON.stringify(viewRefs))
-    ok('没人用的视图显示「未被引用」', viewRefs.some((v) => v.name === 'face-front' && v.none), JSON.stringify(viewRefs))
+    ok('图集不再显示底部视图引用区块', viewRefGone)
     ok('图集概览显示视图数/引用数', galleryOverview.some((x) => x.includes('2 视图')) && galleryOverview.some((x) => x.includes('1 处引用')), JSON.stringify(galleryOverview))
 
     // 坏报告：单个坏块不能拖垮画布/详情
