@@ -458,12 +458,12 @@ const ROUND = { name: '红木圆桌', alt: 'round table', plan: [0.3, 0.3, 0.7, 
   eq(plan.skill, 'novel-staging', 'plan 声明 skill 名');
   eq(plan.dataset.name, 'staging', 'plan 数据集名是 staging');
   eq(plan.dataset.path, 'work/渡口-staging.json', 'plan 数据集路径原样透传（正斜杠）');
-  eq(plan.groupOrder.join(','), '⑤ 站位,⑤ 站位报告', '分组顺序：站位卡 + 报告页');
+  eq(plan.groupOrder.join(','), '⑤ 站位', '分组顺序：站位卡 + 报告页同组');
   eq(plan.nodes.length, FIXTURE.scenes.length + 1, '一场一个节点 + 1 个报告页（样例 9 场 = 10 个）');
   eq(plan.nodes.filter((n) => n.kind === 'entity').length, FIXTURE.scenes.length, '一场一张 entity 站位卡');
   const reportPage = plan.nodes.find((n) => n.kind === 'page');
   eq(reportPage?.key, PAGE_KEY, '报告页 key 稳定（staging:page）');
-  eq(reportPage?.group, '⑤ 站位报告', '报告页单独分组');
+  eq(reportPage?.group, '⑤ 站位', '报告页与站位卡同组');
   eq(reportPage?.meta?.readonly, true, '报告页只读');
   ok(Array.isArray(reportPage?.page?.report?.blocks) && reportPage.page.report.blocks.length >= 3, '报告页带 page.report.blocks');
   eq(reportPage?.page?.report?.blocks?.[0]?.items?.[0]?.value, FIXTURE.scenes.length, '报告页 KPI 场次来自数据');

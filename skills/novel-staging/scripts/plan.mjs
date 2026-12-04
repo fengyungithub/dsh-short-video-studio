@@ -31,12 +31,12 @@ export const PLAN_SCHEMA_VERSION = 1;
 export const SKILL_NAME = 'novel-staging';
 
 export const GROUP_SECTION = '⑤ 站位';
-export const GROUP_PAGE = '⑤ 站位报告';
-export const GROUP_ORDER = [GROUP_SECTION, GROUP_PAGE];
+export const PAGE_TITLE = '⑤ 站位报告';
+export const GROUP_PAGE = GROUP_SECTION;
+export const GROUP_ORDER = [GROUP_SECTION];
 
 /** 报告页节点：数据（page.report）是真相源，HTML 只是可选的导出物。 */
 export const PAGE_KEY = 'staging:page';
-export const PAGE_TITLE = GROUP_PAGE;
 /** 报告 HTML 的查找 globs（相对 staging.json 所在目录 / 其 reports/ 子目录）。 */
 export const PAGE_GLOBS = ['*staging*-report.html', 'reports/staging.html'];
 export const PAGE_HEIGHT = 1000;
@@ -211,7 +211,7 @@ export function buildPlan(staging, opts = {}) {
       source: { path: `scenes[${i}]`, ...(sceneId ? { expectedId: sceneId, expectedIdField: 'sceneId' } : {}) },
       // 依赖边：站位卡 → 它的场景卡。用 art 的稳定 entityId（`scene:<场景 id>`），
       // 不再用标题——标题改名后边会静默消失（插件以前还会把它悄悄丢掉）。
-      ...(sceneId ? { dependsOn: [`scene:${sceneId}`] } : {}),
+      dependsOn: [`EP${pad2(ep)}-S${sceneNo}`, ...(sceneId ? [`scene:${sceneId}`] : [])],
       view: {
         theme: 'novel-staging/stage',
         version: '1.0.0',
@@ -247,7 +247,7 @@ export function buildPlan(staging, opts = {}) {
     key: PAGE_KEY,
     kind: 'page',
     title: PAGE_TITLE,
-    group: GROUP_PAGE,
+    group: GROUP_SECTION,
     page: {
       globs: [...PAGE_GLOBS],
       optional: true,

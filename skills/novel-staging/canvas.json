@@ -11,7 +11,7 @@
     "pullStep": "Step 4",
     "pull": "canvas_pull({ apply: true })"
   },
-  "groupOrder": ["⑤ 站位", "⑤ 站位报告"],
+  "groupOrder": ["⑤ 站位"],
   "report": {
     "onCanvas": true,
     "node": "staging:page",
@@ -57,7 +57,7 @@
       "kind": "page",
       "key": "staging:page",
       "title": "⑤ 站位报告",
-      "group": "⑤ 站位报告",
+      "group": "⑤ 站位",
       "page": {
         "globs": ["*staging*-report.html", "reports/staging.html"],
         "height": 1000
