@@ -149,6 +149,8 @@ export function buildPlan(board, opts = {}) {
       let start = 0
       for (const c of cuts) { c.start = start; start += Number(c.seconds) || 0 }
       const segKey = str(seg?.id).trim();
+      const prevId = s > 0 ? segIdOf(segs[s - 1], epNumber, s - 1) : ''
+      const castIds = [...new Set(cuts.flatMap((c) => (Array.isArray(c?.characters) ? c.characters : [])).map(str).filter(Boolean))]
       nodes.push({
         key: `storyboard:episodes[${e}].segments[${s}]`,
         // 稳定业务 ID：段重排时按段号认领，不把段卡/分镜图挪给别的段。
@@ -171,6 +173,8 @@ export function buildPlan(board, opts = {}) {
             `staging:ep${epNumber}:S${seg.sceneIndex}`,
             `EP${pad2(epNumber)}-S${seg.sceneIndex}`,
             'style:project',
+            ...(prevId ? [`storyboard:segment:${prevId}`] : []),
+            ...castIds.map((id) => `character:${id}`),
           ],
           ...(str(seg?.sceneId).trim() ? { inputs: [{ role: 'scene', ref: `node:scene:${str(seg.sceneId).trim()}#field:anchors` }] } : {}),
         } : {}),
