@@ -10,3 +10,4 @@
 .sc-del { flex:0 0 auto; }
 .sc-actions { display:flex; gap:6px; margin-top:10px; }
 .sc-empty { font-size:12px; color:var(--muted); padding:6px 0; }
+.sc-jump { margin-left:auto; }

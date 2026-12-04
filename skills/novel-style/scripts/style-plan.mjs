@@ -149,10 +149,11 @@ export function styleSections(declaredKeys) {
     { key: 'version', label: '版本' },
   ].filter((r) => declared.has(r.key));
   if (identRows.length) sections.push({ type: 'kv', title: '身份', rows: identRows });
+  if (declared.has('palette')) sections.push({ type: 'chips', title: '色板', source: 'values.palette' });
   pushFieldSection(sections, ['render', 'personSkin', 'placeWorld'], declared, { mono: true });
   pushFieldSection(sections, ['negDefect', 'negScene'], declared, { columns: 2 });
-  pushFieldSection(sections, ['palette', 'negMedium', 'sceneUsesMediumNeg', 'notes'], declared, {
-    title: '更多字段（色板 / 介质负面词 / 场景开关 / 使用说明）',
+  pushFieldSection(sections, ['negMedium', 'sceneUsesMediumNeg', 'notes'], declared, {
+    title: '更多字段（介质负面词 / 场景开关 / 使用说明）',
     collapsed: true,
   });
   return sections;

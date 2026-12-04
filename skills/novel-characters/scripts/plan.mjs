@@ -152,7 +152,7 @@ function fieldsFor(character) {
  * `persona.personality` 是**点号扁平 key**（values 里就是这个整串 key，不是嵌套对象），
  * 所以渲染器的 source 解析要先精确命中整串 key 再按点号下钻，否则会取空。
  */
-export function templateSections(fields) {
+export function templateSections(fields, castExtra) {
   const have = new Set((Array.isArray(fields) ? fields : []).map((f) => String(f.key)));
   const pick = (keys) => keys.filter((k) => have.has(k));
   const sections = [
@@ -171,6 +171,18 @@ export function templateSections(fields) {
   }
   const rank = pick(['importance']);
   if (rank.length) sections.push({ type: 'fields', fields: rank });
+  if (castExtra && (castExtra.identity || castExtra.motivation || castExtra.arc)) {
+    sections.push({
+      type: 'kv', title: '人设原文（cast.json 里、画布卡没投影的字段）', source: 'data.castExtra',
+      rows: [{ key: 'identity', label: '身份' }, { key: 'gender', label: '性别' }, { key: 'ageRange', label: '年龄' }, { key: 'motivation', label: '动机' }, { key: 'arc', label: '弧光' }],
+    });
+  }
+  if (Array.isArray(castExtra?.relationships) && castExtra.relationships.length) {
+    sections.push({ type: 'table', title: '人物关系', source: 'data.castExtra.relationships', columns: [{ key: 'name', label: '角色' }, { key: 'relation', label: '关系' }] });
+  }
+  if (Array.isArray(castExtra?.evidence) && castExtra.evidence.length) {
+    sections.push({ type: 'chips', title: '原文证据', source: 'data.castExtra.evidence' });
+  }
   return sections;
 }
 
@@ -254,6 +266,13 @@ export function buildPlan(cast, opts = {}) {
     }
     const derived = {};
     if (fields.some((f) => f.key === 'importance')) derived.importance = str(c.importance);
+    const persona = c.persona && typeof c.persona === 'object' ? c.persona : {};
+    const castExtra = {
+      identity: str(persona.identity), gender: str(persona.gender), ageRange: str(persona.ageRange),
+      motivation: str(persona.motivation), arc: str(persona.arc),
+      relationships: Array.isArray(persona.relationships) ? persona.relationships.map((r) => ({ name: str(r.name || r.character), relation: str(r.relation) })) : [],
+      evidence: Array.isArray(persona.evidence) ? persona.evidence.map(str) : [],
+    };
     const charId = str(c?.id).trim();
     nodes.push({
       key: `cast:characters[${i}]`,
@@ -263,7 +282,7 @@ export function buildPlan(cast, opts = {}) {
       layout: 'default',
       // 详情页视图类型：角色设定卡（插件详情页按它选布局与标签，不再靠 source.dataset 猜）。
       view: { kind: 'character' },
-      template: { version: 1, sections: templateSections(fields) },
+      template: { version: 1, sections: templateSections(fields, castExtra) },
       card: { type: 'mediaCover', field: 'sheet' },
       generate: {
         label: '生成设定图',
@@ -279,6 +298,7 @@ export function buildPlan(cast, opts = {}) {
       fields,
       values,
       derived,
+      ...(castExtra.identity || castExtra.motivation || castExtra.arc || castExtra.relationships.length || castExtra.evidence.length ? { data: { castExtra } } : {}),
       meta: {
         character: name,
         slug: slug(name),

@@ -232,7 +232,7 @@ const PROJECT = {
     {
       id: 'd-gallery', kind: 'entity', title: '沈知微 参考图集', group: '详情试跑', status: 'ready', order: 33,
       params: {
-        view: { kind: 'gallery' }, layout: 'gallery',
+        view: { kind: 'gallery' }, layout: 'gallery', meta: { assetType: 'character-refs', character: '沈知微' },
         fields: [
           { key: 'face', label: '脸型', type: 'markdown', editable: true },
           { key: 'views', label: '参考图', type: 'mediaList', editable: false },
@@ -1422,6 +1422,43 @@ console.log('\n[卡片视图]')
     await dv('n-report', '报告', '.dv-tabs')
     ok('报告默认 tab 是数据视图', await p.evaluate(() => Boolean(document.querySelector('.detail-dialog .report-metrics'))))
     ok('未知 section 不拖垮页面', await p.evaluate(() => Boolean(document.querySelector('.detail-dialog .dv-head'))))
+
+    // 专属动作 / 附加块
+    await openDetail(p, 'd-scene')
+    ok('场景卡有复制提示词/打开原图动作', await p.evaluate(() => {
+      const t = [...document.querySelectorAll('.detail-dialog .dv-actions .btn')].map((b) => b.textContent)
+      return t.includes('复制提示词') && t.includes('打开原图')
+    }))
+    await openDetail(p, 'd-character')
+    ok('角色卡有打开参考图集 + refnote', await p.evaluate(() => {
+      const t = [...document.querySelectorAll('.detail-dialog .dv-actions .btn')].map((b) => b.textContent)
+      return t.includes('打开参考图集') && /引用产物/.test(document.querySelector('.detail-dialog .dv-note')?.textContent || '')
+    }))
+    // 详情之间跳转后有返回（原型的 drawer 返回栈的等价物）
+    await openDetail(p, 'd-character')
+    await p.evaluate(() => {
+      const b = [...document.querySelectorAll('.detail-dialog .dv-actions .btn')].find((x) => x.textContent.includes('打开参考图集'))
+      if (b) b.click()
+    })
+    await p.waitForSelector('.detail-dialog .dv-gallery', { timeout: 5000 }).catch(() => {})
+    ok('跳到图集后能返回角色卡', await p.evaluate(() => Boolean(document.querySelector('.detail-dialog .dv-back'))))
+    await p.evaluate(() => document.querySelector('.detail-dialog .dv-back')?.click())
+    await p.waitForSelector('.detail-dialog .dv-split', { timeout: 5000 }).catch(() => {})
+    ok('返回后回到角色设定', await p.evaluate(() => Boolean(document.querySelector('.detail-dialog .dv-split'))))
+
+    await openDetail(p, 'd-keyframe')
+    ok('关键帧有下载原图动作', await p.evaluate(() => [...document.querySelectorAll('.detail-dialog .dv-actions a')].some((a) => a.textContent.includes('下载原图'))))
+    await openDetail(p, 'd-clip')
+    ok('片段有抽帧/补帧/精修入口', await p.evaluate(() => {
+      const t = [...document.querySelectorAll('.detail-dialog .dv-actions .btn')].map((b) => b.textContent)
+      return t.includes('抽帧核对') && t.includes('补帧 48fps') && t.includes('精修 1080p')
+    }))
+    await openDetail(p, 'd-doc')
+    ok('文档有复制全文', await p.evaluate(() => [...document.querySelectorAll('.detail-dialog .dv-actions .btn')].some((b) => b.textContent.includes('复制全文'))))
+    await openDetail(p, 'd-config')
+    ok('配置卡渲染键值表', await p.evaluate(() => Boolean(document.querySelector('.detail-dialog .dv-config .dv-kv'))))
+    await openDetail(p, 'n-stage')
+    ok('站位卡有明细表', await p.evaluate(() => document.querySelectorAll('.detail-dialog .stage-table tbody tr').length >= 2))
   }
 
   // 9) 组折叠

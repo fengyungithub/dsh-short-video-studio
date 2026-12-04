@@ -34,6 +34,16 @@ export default function mount(host, ctx) {
   host.appendChild(list)
 
   const setStatus = (t) => { status.textContent = t || '' }
+  const project = ctx.project || { nodes: [] }
+  const sceneId = String(node.params?.meta?.sceneId || '')
+  const staging = (project.nodes || []).find((n) => n.params?.view?.theme === 'novel-staging/stage'
+    && String(n.params?.data?.scene?.sceneId || '') === sceneId)
+  if (staging && ctx.openNode) {
+    const jump = document.createElement('button')
+    jump.className = 'btn small sc-jump'; jump.type = 'button'; jump.textContent = '定位站位'
+    jump.onclick = () => ctx.openNode(staging.id)
+    head.appendChild(jump)
+  }
   const markDirty = () => { dirty = true; setStatus('未保存') }
 
   const lineText = (r) => {
@@ -115,5 +125,8 @@ export default function mount(host, ctx) {
   }
 
   paint()
-  setStatus(`${rows.length} 拍`)
+  const actions = rows.filter((r) => r.type !== 'line').length
+  const lines = rows.filter((r) => r.type === 'line' && (r.text || '').trim()).length
+  const long = rows.filter((r) => r.type === 'line' && String(r.text || '').length > 35).length
+  setStatus(`${rows.length} 拍 · 动作 ${actions} · 台词 ${lines}${long ? ` · ⚠ ${long} 句超 35 字` : ''}`)
 }

@@ -5,6 +5,7 @@ export default function mount(host, ctx) {
   const editing = Boolean(ctx.editing)
   const items = Array.isArray(data.items) ? data.items : []
   let places = Array.isArray(data.places) ? data.places : []
+  const initialPlaces = JSON.parse(JSON.stringify(places))
   let selected = null       // 当前选中的人名
 
   const head = document.createElement('div')
@@ -63,12 +64,14 @@ export default function mount(host, ctx) {
   if (editing) body.appendChild(ctl)
 
   let saveStatus = null
+  let paintTable = () => {}
   const commitPlaces = async (nextPlaces, note) => {
     places = nextPlaces
     paint()
     paintCtl()
     paintTray()
     if (ta) ta.value = places.map(stageLine).join('\n')
+    if (typeof paintTable === 'function') paintTable()
     if (saveStatus) saveStatus.textContent = note || '已保存'
     await ctx.patchData({ ...data, places: nextPlaces })
   }
@@ -166,7 +169,19 @@ export default function mount(host, ctx) {
   saveStatus.className = 'stage-save-status'
   saveStatus.textContent = '改动自动保存'
   tools.appendChild(saveStatus)
-  if (editing) body.appendChild(tools)
+  if (editing) {
+    const reset = document.createElement('button')
+    reset.className = 'btn small'
+    reset.type = 'button'
+    reset.textContent = '复位'
+    reset.title = '恢复到本卡初始站位'
+    reset.onclick = async () => {
+      try { await commitPlaces(JSON.parse(JSON.stringify(initialPlaces)), '已复位') }
+      catch (err) { console.error('[canvas] 复位失败', err) }
+    }
+    tools.appendChild(reset)
+    body.appendChild(tools)
+  }
 
   // ── 拖动 + 点选（参考 staging-report：token 拖位置，chip 拖入场，token 拖到托盘移出）
   let drag = null
@@ -303,6 +318,57 @@ export default function mount(host, ctx) {
     ro.textContent = places.map(stageLine).join('\n')
     body.appendChild(ro)
   }
+  // ── 群演（人数 / 位置）──────────────────────────────────
+  if (editing) {
+    const extras = document.createElement('div')
+    extras.className = 'stage-extras'
+    const lab = document.createElement('span'); lab.className = 'stage-tray-label'; lab.textContent = '群演'
+    const num = document.createElement('input')
+    num.type = 'number'; num.min = '0'; num.className = 'stage-extras-num'
+    num.value = String(Number(data.extras) || 0)
+    const where = document.createElement('input')
+    where.type = 'text'; where.className = 'stage-extras-where'
+    where.placeholder = '群演在哪（如：岸边远处）'
+    where.value = data.extrasWhere || ''
+    const save = async () => {
+      try { await ctx.patchData({ ...data, extras: Number(num.value) || 0, extrasWhere: where.value.trim() || null }) }
+      catch (err) { console.error('[canvas] 保存群演失败', err) }
+    }
+    num.onchange = save; where.onchange = save
+    extras.append(lab, num, where)
+    body.appendChild(extras)
+  } else if (Number(data.extras) > 0) {
+    const p = document.createElement('p')
+    p.className = 'stage-why'
+    p.textContent = `群演 ${Number(data.extras)} 人${data.extrasWhere ? `：${data.extrasWhere}` : ''}`
+    body.appendChild(p)
+  }
+
+  // ── 明细表（原型里的「谁在哪」表）──────────────────────
+  const tableWrap = document.createElement('div')
+  tableWrap.className = 'stage-table-wrap'
+  paintTable = () => {
+    tableWrap.innerHTML = ''
+    const table = document.createElement('table')
+    table.className = 'stage-table'
+    const thead = document.createElement('thead')
+    const hr = document.createElement('tr')
+    for (const t of ['人', '位置', '坐站', '朝向', '状态']) {
+      const th = document.createElement('th'); th.textContent = t; hr.appendChild(th)
+    }
+    thead.appendChild(hr); table.appendChild(thead)
+    const tbody = document.createElement('tbody')
+    for (const p of places) {
+      const tr = document.createElement('tr')
+      const cells = [p.name, p.item || '—', p.posture === 'sit' ? '坐' : '站', FACING_ZH[p.facing] || '—', p.present === false ? '不在场' : '在场']
+      for (const c of cells) { const td = document.createElement('td'); td.textContent = c; tr.appendChild(td) }
+      tbody.appendChild(tr)
+    }
+    table.appendChild(tbody); tableWrap.appendChild(table)
+  }
+  paintTable()
+  body.appendChild(tableWrap)
+
   if (data.why) {
     const why = document.createElement('p')
     why.className = 'stage-why'

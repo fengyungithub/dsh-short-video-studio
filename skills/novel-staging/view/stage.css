@@ -142,3 +142,10 @@
 .stage-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .stage-save-status { font-size: 11px; color: var(--muted); margin-right: auto; }
 .stage-readonly { white-space: pre-line; font-size: 12px; line-height: 1.7; color: var(--text); margin-top: 8px; }
+.stage-table-wrap { margin-top:10px; overflow-x:auto; }
+.stage-table { width:100%; border-collapse:collapse; font-size:12px; }
+.stage-table th, .stage-table td { border-bottom:1px solid var(--border); padding:4px 6px; text-align:left; }
+.stage-table th { color:var(--muted); font-size:10px; letter-spacing:.08em; }
+.stage-extras { display:flex; gap:6px; align-items:center; margin-top:8px; }
+.stage-extras-num { width:64px; }
+.stage-extras-where { flex:1; }

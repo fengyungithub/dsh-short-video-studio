@@ -98,6 +98,9 @@ export function episodeSections(declaredKeys) {
   pushFieldSection(sections, ['hook', 'synopsis', 'suspense'], declared);
   sections.push({ type: 'chips', title: '本集场次', source: 'data.sceneIds' });
   sections.push({ type: 'chips', title: '本集角色', source: 'data.characterIds' });
+  sections.push({ type: 'chips', title: '本集道具', source: 'data.propIds' });
+  const kvRows = [{ key: 'sceneCount', label: '场次' }, { key: 'characterCount', label: '角色' }].filter((r) => declared.has(r.key));
+  if (kvRows.length) sections.push({ type: 'kv', title: '本集规模', rows: kvRows });
   sections.push({
     type: 'table',
     title: '本集节拍',

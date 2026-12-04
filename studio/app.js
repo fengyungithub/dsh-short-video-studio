@@ -1031,7 +1031,9 @@ import { markdownToHtml } from './markdown.js'
 
   function appendDvChips(host, node, section) {
     const val = dvSource(node, section.source)
-    const items = Array.isArray(val) ? val : []
+    const items = Array.isArray(val)
+      ? val
+      : (typeof val === 'string' && val.trim() ? val.split(/[,/;、]/).map((x) => x.trim()).filter(Boolean) : [])
     if (!items.length) return
     const box = document.createElement('section')
     box.className = 'dv-sec'
@@ -1186,6 +1188,30 @@ import { markdownToHtml } from './markdown.js'
         }
         box.appendChild(bar)
       }
+      if (v0?.file) {
+        const dl = document.createElement('div')
+        dl.className = 'dv-actions'
+        const a = document.createElement('a')
+        a.className = 'btn'; a.href = mediaUrl(v0.file); a.download = ''
+        a.textContent = '下载当前视图'
+        dl.appendChild(a)
+        if (items.length > 1) {
+          const det = document.createElement('details')
+          det.className = 'dv-collapse'
+          const sm = document.createElement('summary'); sm.textContent = `下载全部视图（${items.length}）`
+          det.appendChild(sm)
+          for (const it of items) {
+            if (!it?.file) continue
+            const link = document.createElement('a')
+            link.className = 'btn small'
+            link.href = mediaUrl(it.file); link.download = ''
+            link.textContent = it.label || it.view || '视图'
+            det.appendChild(link)
+          }
+          dl.appendChild(det)
+        }
+        box.appendChild(dl)
+      }
     }
     repaint()
     host.appendChild(box)
@@ -1318,6 +1344,14 @@ import { markdownToHtml } from './markdown.js'
       mediaUrl,
       openImage: openImageLightbox,
       generateCut: async (prompt, targetPath, refs) => api('/canvas/node/' + encodeURIComponent(node.id) + '/cut-image', { method: 'POST', body: JSON.stringify({ prompt, targetPath, refs: refs || [] }) }),
+      project: currentProject,
+      askAi,
+      openNode: (id) => {
+        const target = (currentProject?.nodes || []).find((n) => n.id === id || n.title === id)
+        if (!target) return
+        closeNodeDetail(); locateNode(target.id)
+        setTimeout(() => openNodeDetail(target), 0)
+      },
       patchData: async (data) => {
         await api('/canvas/node', { method: 'POST', body: JSON.stringify({ id: node.id, params: { ...node.params, data } }) })
       },
@@ -2450,7 +2484,7 @@ import { markdownToHtml } from './markdown.js'
   function promptForNode(node, promptIndex) {
     if (!node) return ''
     if (isPromptBank(node)) return singlePrompt(node.content)
-    return promptIndex.byTitle.get(String(node.title || '')) || ''
+    return promptIndex?.byTitle?.get(String(node.title || '')) || ''
   }
 
   /** 辅助产物（自检抽帧）：是门的证据，不是画布内容——默认不进任何列表。 */
@@ -3590,6 +3624,9 @@ import { markdownToHtml } from './markdown.js'
   }
 
   /** 详情页的类型分发（P2）：report / segment / gallery / media / text / entity。 */
+  let detailBackTarget = null
+  let currentDetailNodeId = null
+
   const VIEW_LABELS = {
     style: '画风', episode: '集卡', character: '角色设定', gallery: '参考图集',
     scene: '场景卡', prop: '道具卡', script: '场次卡', staging: '站位卡',
@@ -3646,6 +3683,18 @@ import { markdownToHtml } from './markdown.js'
     st.className = 'status ' + (node.params?.deprecated ? 'deprecated' : (node.status || 'ready'))
     st.textContent = node.params?.deprecated ? '回收站' : (node.status || 'ready')
     left.append(t, st)
+    if (detailBackTarget) {
+      const back = document.createElement('button')
+      back.className = 'btn small dv-back'; back.type = 'button'; back.textContent = '← 返回'
+      back.onclick = () => {
+        const id = detailBackTarget
+        detailBackTarget = null
+        closeNodeDetail()
+        const prev = (currentProject?.nodes || []).find((n) => n.id === id)
+        if (prev) setTimeout(() => openNodeDetail(prev), 0)
+      }
+      left.appendChild(back)
+    }
     const right = document.createElement('div')
     right.className = 'dv-head-right'
     const info = []
@@ -3663,20 +3712,192 @@ import { markdownToHtml } from './markdown.js'
     host.appendChild(box)
   }
 
+  /** 从当前详情跳到另一个节点的详情（先关旧弹窗，避免叠层）。 */
+  function openOtherNode(target) {
+    if (!target) return
+    detailBackTarget = currentDetailNodeId
+    closeNodeDetail()
+    locateNode(target.id)
+    setTimeout(() => openNodeDetail(target, undefined, { keepBack: true }), 0)
+  }
+
+  /** 关键帧专属动作：下载、打开所属段、按 cut 重抽。 */
+  function appendKeyframeActions(body, node) {
+    const meta = node.params?.meta || {}
+    const bar = document.createElement('div')
+    bar.className = 'dv-actions'
+    if (node.media) {
+      const a = document.createElement('a')
+      a.className = 'btn'
+      a.href = mediaUrl(node.media)
+      a.download = ''
+      a.textContent = '下载原图'
+      bar.appendChild(a)
+    }
+    const seg = (currentProject?.nodes || []).find((n) => n.id === meta.segmentId)
+      || (currentProject?.nodes || []).find((n) => String(n.title || '').startsWith(String(meta.segmentId || '')))
+    if (seg) {
+      const open = document.createElement('button')
+      open.className = 'btn'; open.type = 'button'; open.textContent = '打开所属段'
+      open.onclick = () => openOtherNode(seg)
+      bar.appendChild(open)
+      if (String(meta.segmentId || '')) {
+      const last = document.createElement('button')
+      last.className = 'btn'; last.type = 'button'; last.textContent = '设为片段尾帧'
+      last.onclick = () => askAi(`请把画布关键帧 ${node.id}（${node.title || ''}）设为分镜段 ${meta.segmentId} 的尾帧：用 extract_frame 抽这一帧，再按插件契约传 last_frame_node 重渲对应片段；先说明会改哪个节点。`)
+      bar.appendChild(last)
+    }
+    if (Number.isFinite(Number(meta.cutIndex))) {
+        const regen = document.createElement('button')
+        regen.className = 'btn'; regen.type = 'button'; regen.textContent = '重抽这一帧'
+        regen.onclick = async () => {
+          regen.disabled = true; regen.textContent = '抽卡中…'
+          try {
+            await api('/canvas/node/' + encodeURIComponent(seg.id) + '/cut-image', {
+              method: 'POST',
+              body: JSON.stringify({ prompt: node.params?.prompt || node.params?.values?.prompt || '', targetPath: `cuts.${Number(meta.cutIndex)}.picture`, refs: [] }),
+            })
+            closeNodeDetail(); await load()
+          } catch (e) { regen.disabled = false; regen.textContent = '重抽这一帧'; alertBox('重抽失败：' + (e.message || e)) }
+        }
+        bar.appendChild(regen)
+      }
+    }
+    if (bar.childNodes.length) body.appendChild(bar)
+  }
+
+  /** 卡片类型的专属附加：角色→打开图集；场景→重复图告警/复制提示词/用于站位；道具→打开原图。 */
+  function appendEntityExtras(body, node, kind) {
+    const values = node.params?.values || {}
+    if (kind === 'style') {
+      const bar = document.createElement('div')
+      bar.className = 'dv-actions'
+      const act = (label, prompt) => { const b = document.createElement('button'); b.className = 'btn'; b.type = 'button'; b.textContent = label; b.onclick = () => askAi(prompt); bar.appendChild(b) }
+      act('锁定画风', `请锁定画布「${node.title || '项目画风'}」当前版本（记录批准），并说明锁定后哪些下游会受影响。`)
+      act('派生新版本', `请基于画布「${node.title || '项目画风'}」当前内容派生一个新版本（version+1），不要改现有卡。`)
+      act('出两张样片', `请用画布「${node.title || '项目画风'}」当前提示词出两张样片（一张场景、一张角色），先说明会落到哪个节点。`)
+      body.appendChild(bar)
+      return
+    }
+    if (kind === 'episode') {
+      const bar = document.createElement('div')
+      bar.className = 'dv-actions'
+      const rewrite = document.createElement('button')
+      rewrite.className = 'btn'; rewrite.type = 'button'; rewrite.textContent = '重写本集'
+      rewrite.onclick = () => askAi(`请重写画布集卡「${node.title || ''}」的钩子/梗概/悬念：先读取本集场次与角色，保持原有事实，只改叙事节奏；给出改写前后对照，等我确认后再写画布。`)
+      bar.appendChild(rewrite)
+      const ep = (String(node.title || '').match(/EP0?(\d+)/) || [])[1]
+      const script = (currentProject?.nodes || []).find((n) => String(n.params?.meta?.episode || '') === String(ep || '') && n.params?.view?.theme === 'novel-script/script')
+        || (currentProject?.nodes || []).find((n) => ep && String(n.title || '').startsWith('EP0' + ep) && n.params?.view?.theme === 'novel-script/script')
+      if (script) {
+        const jump = document.createElement('button')
+        jump.className = 'btn'; jump.type = 'button'; jump.textContent = '跳到剧本'
+        jump.onclick = () => openOtherNode(script)
+        bar.appendChild(jump)
+      }
+      body.appendChild(bar)
+      return
+    }
+    if (kind === 'character') {
+      const name = node.params?.meta?.character || String(node.title || '').replace(/\s*角色设定$/, '')
+      const gallery = (currentProject?.nodes || []).find((n) => n.params?.meta?.assetType === 'character-refs'
+        && (n.params?.meta?.character === name || String(n.title || '').startsWith(name)))
+      if (gallery) {
+        const bar = document.createElement('div')
+        bar.className = 'dv-actions'
+        const b = document.createElement('button')
+        b.className = 'btn'; b.type = 'button'; b.textContent = '打开参考图集'
+        b.onclick = () => openOtherNode(gallery)
+        bar.appendChild(b); body.appendChild(bar)
+      }
+      const note = document.createElement('div')
+      note.className = 'dv-note'
+      note.textContent = '设定图 = 引用产物（图集里的某个视图），不是本卡的文件字段。'
+      body.appendChild(note)
+      return
+    }
+    if (kind !== 'scene' && kind !== 'prop') return
+    const field = (node.params?.fields || []).find((f) => f.type === 'refMedia' && f.key === 'image')
+    const raw = field ? String(fieldRawValue(node, field.key) || '') : ''
+    const target = (currentProject?.nodes || []).find((n) => n.id === raw)
+      || (currentProject?.nodes || []).find((n) => n.media && String(n.media).split('/').pop() === String(raw).split('/').pop())
+    const bar = document.createElement('div')
+    bar.className = 'dv-actions'
+    if (target?.media) {
+      const base = String(target.media).split('/').pop()
+      const dups = (currentProject?.nodes || []).filter((n) => n.kind === 'image' && n.media && String(n.media).split('/').pop() === base && n.id !== target.id)
+      if (dups.length) {
+        const warn = document.createElement('div')
+        warn.className = 'dv-banner warn'
+        warn.textContent = `同一张图另有 ${dups.length} 个 image 节点副本；改图/批准前先确认用哪份。`
+        body.insertBefore(warn, body.firstChild)
+      }
+      const open = document.createElement('button')
+      open.className = 'btn'; open.type = 'button'; open.textContent = '打开原图'
+      open.onclick = () => openOtherNode(target)
+      bar.appendChild(open)
+      const a = document.createElement('a')
+      a.className = 'btn'; a.href = mediaUrl(target.media); a.download = ''; a.textContent = '下载原图'
+      bar.appendChild(a)
+    }
+    if (values.prompt) {
+      const copy = document.createElement('button')
+      copy.className = 'btn'; copy.type = 'button'; copy.textContent = '复制提示词'
+      copy.onclick = async () => {
+        try { await navigator.clipboard.writeText(String(values.prompt)); copy.textContent = '已复制' } catch { alertBox('复制失败：浏览器拒绝了剪贴板权限') }
+      }
+      bar.appendChild(copy)
+    }
+    if (kind === 'scene') {
+      const staging = (currentProject?.nodes || []).find((n) => n.params?.view?.theme === 'novel-staging/stage'
+        && String(n.params?.data?.scene?.sceneId || '') === String(values.space?.sceneId || ''))
+      if (staging) {
+        const b = document.createElement('button')
+        b.className = 'btn'; b.type = 'button'; b.textContent = '用于站位'
+        b.onclick = () => openOtherNode(staging)
+        bar.appendChild(b)
+      }
+    }
+    if (bar.childNodes.length) body.appendChild(bar)
+  }
+
   function appendDocReader(body, node) {
     const text = String(node.content || node.params?.data?.text || '')
     const box = document.createElement('div')
     box.className = 'dv-doc'
     box.textContent = text || '（空文档）'
     body.appendChild(box)
+    const bar = document.createElement('div')
+    bar.className = 'dv-actions'
+    const copy = document.createElement('button')
+    copy.className = 'btn'; copy.type = 'button'; copy.textContent = '复制全文'
+    copy.onclick = async () => {
+      try { await navigator.clipboard.writeText(text); copy.textContent = '已复制' } catch { alertBox('复制失败：浏览器拒绝了剪贴板权限') }
+    }
+    bar.appendChild(copy); body.appendChild(bar)
   }
 
   function appendConfigView(body, node) {
     const box = document.createElement('div')
     box.className = 'dv-config'
-    const pre = document.createElement('pre')
-    pre.textContent = String(node.content || '（配置卡内容由系统维护）')
-    box.appendChild(pre)
+    const raw = String(node.content || '')
+    let json = null
+    try { json = JSON.parse(raw) } catch { json = null }
+    if (json && typeof json === 'object' && !Array.isArray(json)) {
+      const dl = document.createElement('dl')
+      dl.className = 'dv-kv'
+      for (const [k, v] of Object.entries(json)) {
+        const dt = document.createElement('dt'); dt.textContent = k
+        const dd = document.createElement('dd')
+        dd.textContent = v === null || v === undefined ? '—' : (typeof v === 'object' ? JSON.stringify(v) : String(v))
+        dl.append(dt, dd)
+      }
+      box.appendChild(dl)
+    } else {
+      const pre = document.createElement('pre')
+      pre.textContent = raw || '（配置卡内容由系统维护）'
+      box.appendChild(pre)
+    }
     const btn = document.createElement('button')
     btn.className = 'btn'
     btn.type = 'button'
@@ -3744,6 +3965,19 @@ import { markdownToHtml } from './markdown.js'
       const p = document.createElement('div'); p.className = 'dv-empty'; p.textContent = String(sc.notes)
       box.appendChild(p)
     }
+    const bar = document.createElement('div')
+    bar.className = 'dv-actions'
+    const ask = (label, prompt) => {
+      const b = document.createElement('button')
+      b.className = 'btn'; b.type = 'button'; b.textContent = label
+      b.onclick = () => askAi(prompt)
+      bar.appendChild(b)
+    }
+    ask('抽帧核对', `请对画布视频节点 ${node.id}（${node.title || ''}）抽首/中/末帧核对画面，按门 3 记录自检结论；如有问题指出要重渲的原因。`)
+    ask('补帧 48fps', `请对画布视频节点 ${node.id}（${node.title || ''}）用 video_interpolate 补到 48fps（逐镜补，不要对成片补），完成后告诉我输出节点。`)
+    ask('精修 1080p', `请对画布视频节点 ${node.id}（${node.title || ''}）用 video_refine(strategy="preserve", target="1080p") 放大并保留音轨，完成后抽帧核对。`)
+    ask('请求批准', `请先对画布视频节点 ${node.id}（${node.title || ''}）做自检，然后用 canvas_approve(target="clips") 提交片段批准；提交前先问我是否批准。`)
+    box.appendChild(bar)
     body.appendChild(box)
   }
 
@@ -3808,7 +4042,9 @@ import { markdownToHtml } from './markdown.js'
     host.appendChild(box)
   }
 
-  function openNodeDetail(node, promptIndex) {
+  function openNodeDetail(node, promptIndex, opts = {}) {
+    currentDetailNodeId = node?.id || null
+    if (!opts.keepBack) detailBackTarget = null
     const prompt = promptForNode(node, promptIndex)
     const dlg = openDialog(node.title || '(无标题)')
     dlg.box.classList.add('detail-dialog')
@@ -3913,6 +4149,53 @@ import { markdownToHtml } from './markdown.js'
     head.className = 'detail-graph-title'
     head.textContent = `关系（${up.length} 输入 · ${down.length} 下游）`
     box.appendChild(head)
+    if (up.length || down.length) {
+      const det = document.createElement('details')
+      det.className = 'rel-graph-wrap'
+      const sm = document.createElement('summary'); sm.textContent = '展开关系图'
+      det.appendChild(sm)
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+      svg.setAttribute('class', 'rel-graph')
+      const rows = Math.max(up.length, down.length, 1)
+      const H = Math.max(90, rows * 30 + 16)
+      const W = 560
+      svg.setAttribute('viewBox', `0 0 ${W} ${H}`)
+      svg.setAttribute('width', '100%')
+      svg.setAttribute('height', String(H))
+      const boxAt = (x, y, w, text, id, tone) => {
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g')
+        g.style.cursor = 'pointer'
+        const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
+        r.setAttribute('x', x); r.setAttribute('y', y); r.setAttribute('width', w); r.setAttribute('height', 22)
+        r.setAttribute('rx', '4'); r.setAttribute('fill', 'var(--panel-2)'); r.setAttribute('stroke', tone || 'var(--border)')
+        const t = document.createElementNS('http://www.w3.org/2000/svg', 'text')
+        t.setAttribute('x', x + 6); t.setAttribute('y', y + 15); t.setAttribute('font-size', '11'); t.setAttribute('fill', 'var(--muted)')
+        t.textContent = String(text || id).slice(0, 18)
+        g.append(r, t)
+        g.onclick = () => { const target = (currentProject?.nodes || []).find((n) => n.id === id); if (target) openOtherNode(target) }
+        svg.appendChild(g)
+      }
+      const cw = 150
+      const cx = (W - cw) / 2
+      const cy = H / 2 - 11
+      boxAt(cx, cy, cw, node.title || node.id, node.id, 'var(--accent)')
+      up.slice(0, 8).forEach((e, i) => {
+        const y = 8 + i * 30
+        boxAt(8, y, 170, e.title || e.id, e.from, 'var(--border)')
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line')
+        line.setAttribute('x1', 178); line.setAttribute('y1', y + 11); line.setAttribute('x2', cx); line.setAttribute('y2', cy + 11)
+        line.setAttribute('stroke', 'var(--border)'); svg.insertBefore(line, svg.firstChild)
+      })
+      down.slice(0, 8).forEach((id, i) => {
+        const y = 8 + i * 30
+        boxAt(W - 178, y, 170, titleOf(id), id, 'var(--border)')
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line')
+        line.setAttribute('x1', cx + cw); line.setAttribute('y1', cy + 11); line.setAttribute('x2', W - 178); line.setAttribute('y2', y + 11)
+        line.setAttribute('stroke', 'var(--border)'); svg.insertBefore(line, svg.firstChild)
+      })
+      det.appendChild(svg)
+      box.appendChild(det)
+    }
 
     // 硬边 = 生成时实际消耗的输入（build/ref/frame/…）；软边 = dependsOn / sources。
     const HARD_KINDS = new Set(['build', 'ref', 'frame', 'audio-ref', 'video-ref', 'continuity', 'prompt'])
@@ -3942,19 +4225,19 @@ import { markdownToHtml } from './markdown.js'
     // P1：把产物自己的构建记录摆出来（输入 role/ref/sha + 配方指纹）。没有 build 的老节点不显示。
     const build = node.params?.build
     if (build && Array.isArray(build.inputs) && build.inputs.length) {
-      const b = document.createElement('div')
-      b.className = 'detail-graph-build'
-      const t = document.createElement('div')
-      t.className = 'detail-graph-build-title'
-      t.textContent = `构建记录 · ${build.inputs.length} 个输入 · 配方 ${String(build.recipeHash || '').slice(0, 12)}${node.params?.recipeDirty ? ' · 配方已改（待重建）' : ''}`
-      b.appendChild(t)
+      const det = document.createElement('details')
+      det.className = 'detail-graph-build'
+      const sum = document.createElement('summary')
+      const hard = build.inputs.filter((i) => i.role && !['prompt'].includes(String(i.role))).length
+      sum.textContent = `构建说明 · 硬边 ${hard} / 输入 ${build.inputs.length} · 配方 ${String(build.recipeHash || '').slice(0, 12)}${node.params?.recipeDirty ? ' · 配方已改（待重建）' : ''}`
+      det.appendChild(sum)
       for (const input of build.inputs) {
         const line = document.createElement('div')
         line.className = 'detail-graph-build-line'
         line.textContent = `${input.role} · ${input.ref} · ${input.sha ? String(input.sha).slice(0, 16) : '未记录指纹'}`
-        b.appendChild(line)
+        det.appendChild(line)
       }
-      box.appendChild(b)
+      box.appendChild(det)
     }
 
     if (reasons.length) {
@@ -4018,6 +4301,7 @@ import { markdownToHtml } from './markdown.js'
       return card
     }
     if (isForm) appendFormCard(body, node)
+    if (isForm) appendEntityExtras(body, node, viewKind)
 
     // text / table：预览 → 编辑 → 保存，和 record 的模式栏一致（配置卡除外）。
     const isConfig = Boolean(node.params?.configCard)
@@ -4091,6 +4375,17 @@ import { markdownToHtml } from './markdown.js'
           }
         }
         body.appendChild(expBtn)
+        if (embed?.file) {
+          const pdf = document.createElement('button')
+          pdf.className = 'btn report-export'
+          pdf.type = 'button'
+          pdf.textContent = '打印 / 导出 PDF'
+          pdf.onclick = () => {
+            const w = window.open(mediaUrl(embed.file), '_blank')
+            if (w) w.addEventListener('load', () => { try { w.print() } catch { /* 用户可手动打印 */ } })
+          }
+          body.appendChild(pdf)
+        }
       } else {
         const wrap = document.createElement('div')
         wrap.className = 'report-embed'
@@ -4146,7 +4441,7 @@ import { markdownToHtml } from './markdown.js'
     // 媒体卡的提示词区：已有产物 → 折叠在媒体下方 + 「重生成」；还没产物 → 直接给编辑器 + 「生成」；
     // 两者都没有 → 一行提示（没有提示词就无从生成，不给按钮）。音频不提供生成按钮。
     if (!bodyCustom && isMediaKind) {
-      if (viewKind === 'keyframe') appendKeyframeMeta(body, node)
+      if (viewKind === 'keyframe') { appendKeyframeMeta(body, node); appendKeyframeActions(body, node) }
       if (viewKind === 'clip') appendClipCheck(body, node)
       const canEditPrompt = node.kind === 'image' || node.kind === 'video'
       if (node.params?.prompt || prompt || (canEditPrompt && !node.media)) {

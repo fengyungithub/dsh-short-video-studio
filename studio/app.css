@@ -1334,3 +1334,8 @@ table.node-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .dv-tabs button.on { border-color:var(--accent); color:var(--text); }
 .dv-doc { font-family:Georgia, 'Songti SC', serif; font-size:15px; line-height:1.9; max-width:68ch; white-space:pre-wrap; }
 .dv-config pre { white-space:pre-wrap; font-size:12px; }
+.dv-note { font-size:11px; color:var(--muted); margin:6px 0; }
+.rel-graph-wrap { margin-top:6px; }
+.rel-graph-wrap summary { cursor:pointer; font-size:11px; color:var(--muted); }
+.rel-graph { margin-top:6px; background:var(--panel-2); border:1px solid var(--border); border-radius:6px; }
+.dv-back { margin-left:2px; }

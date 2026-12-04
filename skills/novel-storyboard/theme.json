@@ -3,6 +3,7 @@
   "id": "novel-storyboard/segment",
   "version": "1.0.0",
   "extends": "entity.default",
+  "editor": "self",
   "match": { "kind": "entity", "role": "storyboard-segment" },
   "css": "view/segment.css",
   "client": "view/segment.js",

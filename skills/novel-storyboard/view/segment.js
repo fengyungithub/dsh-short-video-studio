@@ -1,83 +1,266 @@
+/**
+ * 分镜段详情：切点时间轴 + 每切镜头信息 + 对齐校验 + 契约分段提示词。
+ *
+ * 数据：node.params.data（cuts/h3Prompt/spaceLine…）与 node.params.values。
+ * 保存：ctx.saveFields 走字段级入口（commit/锁/冲突检测），不直接改 project.json。
+ */
 export default function mount(host, ctx) {
-  const editing = Boolean(ctx.editing)
-  let data = ctx.data || {}
-  let cuts = Array.isArray(data.cuts) ? data.cuts.map((c, i) => ({ ...c, index: i })) : []
-  let start = 0
-  for (const c of cuts) { c.start = Number.isFinite(c.start) ? c.start : start; start += Number(c.seconds) || 0 }
-  const duration = Number(data.duration) || start
-  const save = async (msg) => {
-    data = { ...data, cuts }
-    await ctx.patchData(data)
-    if (msg && status) status.textContent = msg
+  const node = ctx.node || {}
+  const data = ctx.data || node.params?.data || {}
+  const values = node.params?.values || {}
+  const cuts = (Array.isArray(data.cuts) ? data.cuts : []).map((c, i) => ({
+    ...c,
+    index: Number.isFinite(c.index) ? c.index : i,
+    start: Number.isFinite(c.start) ? c.start : 0,
+  }))
+  const duration = Number(data.duration) || cuts.reduce((n, c) => n + (Number(c.seconds) || 0), 0)
+  const project = ctx.project || { nodes: [] }
+  const names = { characters: {}, props: {}, scenes: {} }
+  for (const n of project.nodes || []) {
+    if (n.params?.meta?.assetKind === 'character' || n.params?.view?.kind === 'character') names.characters[n.params?.ids?.characterId || n.params?.meta?.id] = n.title.replace(/\s*角色设定$/, '')
   }
-  const head = document.createElement('div'); head.className = 'sb-head'
-  const title = document.createElement('span'); title.className = 'sb-title'; title.textContent = data.id || ''
-  const meta = document.createElement('span'); meta.className = 'sb-meta'; meta.textContent = `${duration}s · ${cuts.length} cuts · 场景 ${data.sceneIndex ?? ''}`
-  head.appendChild(title); head.appendChild(meta)
-  const status = document.createElement('span'); status.className = 'sb-meta'; if (editing) head.appendChild(status)
+
+  let h3 = String(values.h3Prompt ?? data.h3Prompt ?? '')
+  let blocking = String(values.blocking ?? data.blocking ?? '')
+  let soundscape = String(values.soundscape ?? data.soundscape ?? '')
+  let music = String(values.music ?? data.music ?? '')
+  let dirty = false
+
+  const head = document.createElement('div')
+  head.className = 'sb-head'
+  const title = document.createElement('span'); title.className = 'sb-title'; title.textContent = data.id || node.title || ''
+  const meta = document.createElement('span'); meta.className = 'sb-meta'
+  const metaText = () => `${cuts.length} 切 · ${duration.toFixed(1)}s · ${Math.round(duration * 24)} 帧 @24fps`
+  meta.textContent = metaText()
+  const status = document.createElement('span'); status.className = 'sb-meta'
+  head.append(title, meta, status)
   host.appendChild(head)
-  const timeline = document.createElement('div'); timeline.className = 'sb-line'
-  for (const c of cuts) { const s = document.createElement('span'); s.className = 'sb-seg'; s.style.left = `${(c.start / (duration || 1)) * 100}%`; s.style.width = `${((Number(c.seconds) || 0) / (duration || 1)) * 100}%`; s.textContent = `${c.index} · ${c.seconds || 0}s`; timeline.appendChild(s) }
+
+  const markDirty = (t) => { dirty = true; status.textContent = t || '未保存' }
+
+  function esc(s) { return String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])) }
+  function chip(t) { const s = document.createElement('span'); s.className = 'sb-chip'; s.textContent = String(t); return s }
+
+  const SECTION_LABEL = {
+    integrated_multimodal_description: '画面描述（逐镜、[Shot k] 切点）',
+    overall_soundscape: '环境声',
+    non_diegetic_music: '配乐',
+    preamble: '前言 / 对齐指令',
+  }
+  // 解析 h3Prompt 的契约分段（preamble + `name:` 行）
+  const parseSections = (text) => {
+    const out = []
+    const re = /^([a-z][a-z0-9_]*):[ \t]*/gm
+    const hits = [...String(text || '').matchAll(re)]
+    if (!hits.length) return [{ name: 'prompt', label: '提示词', text: String(text || '') }]
+    if (hits[0].index > 0) out.push({ name: 'preamble', label: '前言 / 对齐指令', text: text.slice(0, hits[0].index).trim() })
+    hits.forEach((m, i) => {
+      const start = m.index + m[0].length
+      const end = i + 1 < hits.length ? hits[i + 1].index : text.length
+      out.push({ name: m[1], label: SECTION_LABEL[m[1]] || m[1], text: text.slice(start, end).trim() })
+    })
+    return out
+  }
+  const buildH3 = (secs) => secs.map((s) => (s.name === 'preamble' ? s.text : `${s.name}:\n${s.text}`)).join('\n\n').trim()
+  let sections = parseSections(h3)
+
+  function esc(s) { return String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])) }
+  function chip(t) { const s = document.createElement('span'); s.className = 'sb-chip'; s.textContent = String(t); return s }
+
+
+  const timeline = document.createElement('div')
+  timeline.className = 'sb-timeline'
+  let acc = 0
+  cuts.forEach((c) => {
+    c.start = acc
+    const seg = document.createElement('button')
+    seg.className = 'sb-seg'
+    seg.type = 'button'
+    seg.style.left = `${(c.start / (duration || 1)) * 100}%`
+    seg.style.width = `${((Number(c.seconds) || 0) / (duration || 1)) * 100}%`
+    seg.title = `第 ${c.index + 1} 切 · ${c.size || ''} · ${c.seconds || 0}s`
+    if (c.picture) {
+      const im = document.createElement('img')
+      im.src = ctx.mediaUrl ? ctx.mediaUrl(c.picture) : c.picture
+      im.loading = 'lazy'
+      seg.appendChild(im)
+    }
+    const lab = document.createElement('span')
+    lab.className = 'sb-seg-label'
+    lab.textContent = `${c.index + 1} · ${c.seconds || 0}s`
+    seg.appendChild(lab)
+    seg.onclick = () => seg.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    timeline.appendChild(seg)
+    acc += Number(c.seconds) || 0
+  })
   host.appendChild(timeline)
-  const wrap = document.createElement('div'); wrap.className = 'sb-cuts'
-  for (const c of cuts) {
-    const card = document.createElement('div'); card.className = 'sb-cut'
-    // 分镜图不再画在段卡里（C 方案：帧是 ⑥ 分镜图 里的独立 image 节点，带版本/配方/重抽）。
-    // 段卡这里只留一行状态：这一切出没出帧、对应哪个帧节点。
-    const pic = document.createElement('div'); pic.className = 'sb-pic sb-pic-status'
-    const tag = document.createElement('span'); tag.className = 'sb-frame-tag'
-    tag.textContent = c.picture ? `f${c.index} · 已出帧` : `f${c.index} · 待出帧`
-    tag.title = c.keyframeId
-      ? `帧节点 ${c.keyframeId}（在「⑥ 分镜图」分组，版本/重抽/参考都在那张卡上）`
-      : '还没出帧：点「抽卡」会建/更新帧节点 kf-<段号>-<切序>'
+
+  const align = document.createElement('div')
+  align.className = 'sb-align'
+  const expected = cuts.filter((c) => c.start > 0).map((c) => c.start)
+  const okAlign = expected.every((t) => String(h3).includes(`${t.toFixed(2)}-second`))
+  align.textContent = `${okAlign ? '✓' : '✗'} 对齐：${cuts.length - 1} 个切点 / ${duration.toFixed(1)}s${okAlign ? '（切点与 Picture 秒数一致）' : '（切点与提示词不一致，改切时长后要重生成）'}`
+  align.classList.toggle('bad', !okAlign)
+  host.appendChild(align)
+
+  const acts = document.createElement('div')
+  acts.className = 'sb-actions sb-top-actions'
+  const check = document.createElement('button')
+  check.className = 'btn small'; check.type = 'button'; check.textContent = '校验契约'
+  check.onclick = () => {
+    const missing = ['integrated_multimodal_description', 'overall_soundscape', 'non_diegetic_music'].filter((x) => !sections.some((s) => s.name === x))
+    status.textContent = `校验：${okAlign ? '切点一致' : '切点不一致'}${missing.length ? ` · 缺 ${missing.join('/')}` : ' · 契约段齐全'}`
+  }
+  acts.appendChild(check)
+  if (ctx.askAi) {
+    const ctxBtn = document.createElement('button')
+    ctxBtn.className = 'btn small'; ctxBtn.type = 'button'; ctxBtn.textContent = '取上下文包'
+    ctxBtn.onclick = () => ctx.askAi(`请用 canvas_context 取分镜段 ${node.id}（${data.id || node.title}）的上下文包，说明会带上哪些上游，不要直接生成。`)
+    acts.appendChild(ctxBtn)
+    const gen = document.createElement('button')
+    gen.className = 'btn small btn-accent'; gen.type = 'button'; gen.textContent = '生成片段'
+    gen.onclick = () => ctx.askAi(`请按画布分镜段 ${node.id}（${data.id || node.title}）生成视频片段：先用 canvas_context 取上下文，再按项目视频档位生成；先说明会改哪些节点。`)
+    acts.appendChild(gen)
+  }
+  host.appendChild(acts)
+
+  const owner = document.createElement('div')
+  owner.className = 'sb-meta'
+  const ownerNodes = (project.nodes || []).filter((n) => n.params?.meta?.segmentId === (data.id || '') || n.params?.meta?.segmentKey === (data.id || ''))
+  owner.textContent = `本段产物：${ownerNodes.filter((n) => n.kind === 'image').length} 张关键帧 · ${ownerNodes.filter((n) => n.kind === 'video').length} 段片段（owner = 本段）`
+  host.appendChild(owner)
+
+  const grid = document.createElement('div')
+  grid.className = 'sb-cuts'
+  host.appendChild(grid)
+  const nameOf = (id) => names.characters[id] || id
+  cuts.forEach((c) => {
+    const card = document.createElement('div')
+    card.className = 'sb-cut'
+    const pic = document.createElement('div')
+    pic.className = 'sb-pic'
+    if (c.picture) {
+      const im = document.createElement('img')
+      im.src = ctx.mediaUrl ? ctx.mediaUrl(c.picture) : c.picture
+      im.alt = `cut ${c.index + 1}`
+      im.loading = 'lazy'
+      pic.appendChild(im)
+    } else {
+      pic.textContent = '未出帧'
+    }
+    const tag = document.createElement('span')
+    tag.className = 'sb-frame-tag'
+    tag.textContent = `${c.index + 1} · ${c.size || ''} · ${c.seconds || 0}s`
     pic.appendChild(tag)
     card.appendChild(pic)
-    const body = document.createElement('div'); body.className = 'sb-body'
-    const k = document.createElement('div'); k.className = 'sb-k'; k.textContent = `cut ${c.index} · ${c.size || ''} · ${c.camera || ''} · ${c.seconds || 0}s`; body.appendChild(k)
-    if (editing) {
-      for (const [key, ph] of [['frame','分镜图提示词（frame）'],['shot','镜头描述']]) {
-        const ta = document.createElement('textarea'); ta.rows = key === 'frame' ? 3 : 2; ta.placeholder = ph; ta.value = String(c[key] || '')
-        ta.addEventListener('change', () => { c[key] = ta.value; save() }); body.appendChild(ta)
-      }
-    } else { const p = document.createElement('div'); p.className = 'sb-k'; p.textContent = String(c.frame || ''); body.appendChild(p) }
-    const actions = document.createElement('div'); actions.className = 'sb-actions'
-    const gen = document.createElement('button'); gen.className = 'btn'; gen.type = 'button'; gen.textContent = '抽卡'
-    gen.onclick = async () => {
-      const prompt = String(c.frame || c.shot || '').trim()
-      if (!prompt) { if (status) status.textContent = '先填 frame'; return }
-      const buttons = [...host.querySelectorAll('button')]
-      const states = buttons.map((b) => b.disabled)
-      buttons.forEach((b) => { b.disabled = true })
-      gen.textContent = '抽卡中…'
-      pic.classList.add('is-loading')
-      const prevTag = tag.textContent
-      tag.textContent = '抽卡中…'
-      try {
-        const r = await ctx.generateCut(prompt, `cuts.${c.index}.picture`, c.refs || [])
-        c.picture = r.media; await save('已保存')
-        const img = document.createElement('img'); img.src = ctx.mediaUrl(r.media); img.alt = `cut ${c.index}`
-        img.style.cursor = 'zoom-in'
-        img.addEventListener('click', () => ctx.openImage && ctx.openImage(img.src, img.alt))
-        pic.innerHTML = ''; pic.appendChild(img)
-      } catch (e) { if (status) status.textContent = '抽卡失败：' + (e.message || e) }
-      finally {
-        pic.classList.remove('is-loading')
-        tag.textContent = prevTag
-        buttons.forEach((b, i) => { b.disabled = states[i] })
-        gen.textContent = '抽卡'
-      }
+
+    const body = document.createElement('div')
+    body.className = 'sb-body'
+    const k = document.createElement('div')
+    k.className = 'sb-k'
+    k.textContent = `${c.camera || ''}`
+    body.appendChild(k)
+    const info = document.createElement('div')
+    info.className = 'sb-grid'
+    for (const [label, val] of [['镜头', c.shot], ['机位', c.cameraPosition], ['构图', c.composition], ['视线', c.eyeline], ['焦点', c.focus], ['稳定', c.stability], ['镜片', c.lens]]) {
+      const d = document.createElement('div')
+      d.innerHTML = `<u>${label}</u>${esc(val || '—')}`
+      info.appendChild(d)
     }
-    actions.appendChild(gen); body.appendChild(actions); card.appendChild(body); wrap.appendChild(card)
-  }
-  host.appendChild(wrap)
-  if (editing) {
-    const box = document.createElement('div'); box.className = 'sb-prompt'
-    for (const [key, label] of [['h3Prompt','H3 视频提示词'],['blocking','开场走位'],['soundscape','环境声'],['music','音乐']]) {
-      const l = document.createElement('div'); l.className = 'sb-k'; l.textContent = label
-      const ta = document.createElement('textarea'); ta.rows = key === 'h3Prompt' ? 10 : 2; ta.value = String(data[key] || '')
-      ta.addEventListener('change', () => { data = { ...data, [key]: ta.value }; save() })
-      box.appendChild(l); box.appendChild(ta)
+    body.appendChild(info)
+    if ((c.characters || []).length || (c.props || []).length || (c.beats || []).length) {
+      const chips = document.createElement('div')
+      chips.className = 'sb-chips'
+      for (const id of c.characters || []) chips.appendChild(chip(nameOf(id)))
+      for (const id of c.props || []) chips.appendChild(chip(id))
+      if ((c.beats || []).length) chips.appendChild(chip(`节拍 ${c.beats.join(' / ')}`))
+      body.appendChild(chips)
     }
-    host.appendChild(box)
+    if (c.frame) {
+      const f = document.createElement('div')
+      f.className = 'sb-frame'
+      f.textContent = c.frame
+      body.appendChild(f)
+    }
+    const acts = document.createElement('div')
+    acts.className = 'sb-actions'
+    if (ctx.generateCut) {
+      const regen = document.createElement('button')
+      regen.className = 'btn small'; regen.type = 'button'; regen.textContent = '重抽这一帧'
+      regen.onclick = async () => {
+        regen.disabled = true; regen.textContent = '抽卡中…'
+        try { await ctx.generateCut(c.frame || c.shot || '', `cuts.${c.index}.picture`, c.refs || []); if (ctx.reload) await ctx.reload() }
+        catch (e) { regen.disabled = false; regen.textContent = '重抽这一帧'; status.textContent = '抽卡失败：' + (e.message || e) }
+      }
+      acts.appendChild(regen)
+    }
+    if (c.keyframeId && ctx.openNode) {
+      const open = document.createElement('button')
+      open.className = 'btn small'; open.type = 'button'; open.textContent = '打开关键帧'
+      open.onclick = () => ctx.openNode(c.keyframeId)
+      acts.appendChild(open)
+    }
+    body.appendChild(acts)
+    card.appendChild(body)
+    grid.appendChild(card)
+  })
+
+  const spaceLine = String(values.spaceLine ?? data.spaceLine ?? '')
+  if (spaceLine) {
+    const sec = document.createElement('section')
+    sec.className = 'sb-section'
+    sec.innerHTML = '<div class="sb-section-h">空间锁（只读，逐字进提示词）</div>'
+    const pre = document.createElement('div'); pre.className = 'sb-mono'; pre.textContent = spaceLine
+    sec.appendChild(pre); host.appendChild(sec)
   }
+
+  const promptSec = document.createElement('section')
+  promptSec.className = 'sb-section'
+  promptSec.innerHTML = '<div class="sb-section-h">提示词（按契约分段）</div>'
+  for (const s of sections) {
+    const lab = document.createElement('label')
+    lab.className = 'sb-field'
+    const h = document.createElement('span')
+    h.className = 'sb-field-h'
+    h.innerHTML = `<b>${esc(s.label)}</b><em class="sb-meta">${esc(s.name)} · ${s.text.length} 字</em>`
+    const ta = document.createElement('textarea')
+    ta.className = 'sb-textarea'
+    ta.rows = Math.max(3, Math.min(14, Math.ceil(s.text.length / 70)))
+    ta.value = s.text
+    ta.oninput = () => { s.text = ta.value; markDirty() }
+    lab.append(h, ta); promptSec.appendChild(lab)
+  }
+  const saveBtn = document.createElement('button')
+  saveBtn.className = 'btn btn-accent small'; saveBtn.type = 'button'; saveBtn.textContent = '保存提示词'
+  saveBtn.onclick = async () => {
+    saveBtn.disabled = true; status.textContent = '保存中…'
+    try {
+      h3 = buildH3(sections)
+      await ctx.saveFields({ h3Prompt: h3, blocking, soundscape, music })
+      dirty = false; status.textContent = '已保存'
+      if (ctx.reload) await ctx.reload()
+    } catch (e) { saveBtn.disabled = false; status.textContent = '保存失败：' + (e.message || e) }
+  }
+  promptSec.appendChild(saveBtn)
+  host.appendChild(promptSec)
+
+  const aux = document.createElement('section')
+  aux.className = 'sb-section'
+  aux.innerHTML = '<div class="sb-section-h">辅助字段</div>'
+  for (const [key, label, val, set] of [
+    ['blocking', '开场走位（照抄站位）', blocking, (v) => { blocking = v }],
+    ['soundscape', '环境声（给配音）', soundscape, (v) => { soundscape = v }],
+    ['music', '音乐', music, (v) => { music = v }],
+  ]) {
+    const lab = document.createElement('label')
+    lab.className = 'sb-field'
+    const h = document.createElement('span'); h.className = 'sb-field-h'; h.innerHTML = `<b>${label}</b>`
+    const ta = document.createElement('textarea')
+    ta.className = 'sb-textarea'; ta.rows = key === 'blocking' ? 2 : 2; ta.value = val || ''
+    ta.oninput = () => { set(ta.value); markDirty() }
+    lab.append(h, ta); aux.appendChild(lab)
+  }
+  host.appendChild(aux)
+
+  status.textContent = dirty ? '未保存' : ''
 }
