@@ -29,8 +29,10 @@ export const PLAN_SCHEMA_VERSION = 1;
 export const SKILL_NAME = 'novel-script';
 
 export const GROUP_SECTION = '④ 剧本';
-export const GROUP_PAGE = '④ 剧本报告';
-export const GROUP_ORDER = [GROUP_SECTION, GROUP_PAGE];
+// R3：报告与场次卡同组，不单独开分组；标题仍叫「剧本报告」。
+export const PAGE_TITLE = '④ 剧本报告';
+export const GROUP_PAGE = GROUP_SECTION;
+export const GROUP_ORDER = [GROUP_SECTION];
 
 /** 场次卡布局（record 的默认布局；场次卡不需要段卡那样的 segment 版式）。 */
 export const CARD_LAYOUT = 'default';
@@ -237,8 +239,8 @@ export function buildPlan(script, opts = {}) {
   nodes.push({
     key: 'script:page',
     kind: 'page',
-    title: GROUP_PAGE,
-    group: GROUP_PAGE,
+    title: PAGE_TITLE,
+    group: GROUP_SECTION,
     page,
     inputs: [{ role: 'source', ref: `dataset:${datasetName}` }],
     meta: { readonly: true },

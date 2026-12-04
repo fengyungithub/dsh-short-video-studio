@@ -12,8 +12,7 @@
     "pull": "canvas_pull({ apply: true })"
   },
   "groupOrder": [
-    "④ 剧本",
-    "④ 剧本报告"
+    "④ 剧本"
   ],
   "nodes": [
     {
@@ -99,7 +98,7 @@
       "kind": "page",
       "key": "script:page",
       "title": "④ 剧本报告",
-      "group": "④ 剧本报告",
+      "group": "④ 剧本",
       "page": {
         "globs": [
           "*script*-report.html",
