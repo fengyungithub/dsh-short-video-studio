@@ -40,3 +40,22 @@
 .sb-mono { font-family:ui-monospace, monospace; font-size:11px; color:var(--muted); white-space:pre-wrap; }
 .sb-mode { margin-left:auto; }
 .sb-preview-only { white-space:pre-wrap; }
+/* v3 布局：时间轴 + 单张选中切卡 */
+.sb-timeline { height:auto; background:transparent; border:0; border-radius:0; margin:0 0 10px; overflow:visible; }
+.tl-track { display:flex; height:56px; background:var(--panel-2); border:1px solid var(--border); border-radius:6px; overflow:hidden; }
+.tl-cut { position:relative; min-width:0; border:0; border-right:1px solid var(--border); background:transparent; padding:0; cursor:pointer; overflow:hidden; }
+.tl-cut:last-child { border-right:0; }
+.tl-cut img { width:100%; height:100%; object-fit:cover; opacity:.72; display:block; }
+.tl-cut:hover img { opacity:1; }
+.tl-cut.on { box-shadow:inset 0 0 0 2px var(--accent); }
+.tl-cut .empty { display:flex; align-items:center; justify-content:center; height:100%; font-size:10px; color:var(--muted); }
+.tl-cut .lab { position:absolute; left:4px; bottom:2px; display:flex; gap:4px; font-size:9px; padding:0 4px; border-radius:3px; background:rgba(0,0,0,.55); color:#fff; }
+.tl-cut .lab b { font-family:ui-monospace,monospace; }
+.tl-meta { margin-top:5px; font-size:11px; color:var(--muted); }
+.sb-cut-card { display:grid; grid-template-columns:minmax(180px, 34%) 1fr; gap:10px; border:1px solid var(--border); border-radius:8px; overflow:hidden; background:var(--panel); margin-top:8px; }
+.sb-cut-card .sb-pic { height:auto; min-height:170px; }
+.sb-cut-title { font-size:12px; display:block; margin-bottom:4px; }
+.sb-aux-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.alignbox { border:1px solid var(--border); border-radius:6px; padding:7px 9px; background:var(--panel-2); font-family:ui-monospace,monospace; font-size:11px; white-space:pre-wrap; }
+.sb-section-h em { font-style:normal; margin-left:auto; }
+.sb-section-h { display:flex; justify-content:space-between; gap:8px; }
