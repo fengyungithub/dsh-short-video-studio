@@ -174,8 +174,13 @@ export function buildPlan(asset, opts = {}) {
       },
       title: `${name} 参考图集`,
       group: GROUP,
-      // 软边：图集依赖角色设定卡（文字设定）与项目画风；硬边仍由实际出图 build.inputs 决定。
-      dependsOn: [`${name} 角色设定`, 'style:project'],
+      // 硬边：图集生成实际消耗角色设定（外貌）与项目画风（render/palette）；
+      // plan 里用标题/key 引用，canvas_apply 在节点建好后解析成真实 id 并算 sha。
+      inputs: [
+        { role: 'appearance', ref: `node:${name} 角色设定#field:persona.appearance` },
+        { role: 'look', ref: 'node:style:project#field:render' },
+        { role: 'palette', ref: 'node:style:project#field:palette' },
+      ],
       source: { path: 'cardProjection' },
       fields: [
         { key: 'identity', label: '身份', type: 'markdown', path: 'identity', editable: false, rows: 3 },
