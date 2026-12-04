@@ -1244,6 +1244,21 @@ import { markdownToHtml } from './markdown.js'
     host.appendChild(box)
   }
 
+  function downloadGalleryAll(node) {
+    const field = (node.params?.fields || []).find((f) => f.key === 'views')
+    const views = Array.isArray(fieldRawValue(node, field?.key || 'views')) ? fieldRawValue(node, 'views') : []
+    for (const v of views) {
+      if (!v?.file) continue
+      const a = document.createElement('a')
+      a.href = mediaUrl(v.file)
+      a.download = ''
+      a.style.display = 'none'
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+    }
+  }
+
   async function selectGalleryVersion(node, view, version) {
     try {
       await api('/canvas/node/' + encodeURIComponent(node.id) + '/action', {
@@ -1264,6 +1279,15 @@ import { markdownToHtml } from './markdown.js'
     const repaint = () => {
       box.innerHTML = ''
       const v0 = items[cur] || items[0]
+      if (v0 && v0.confirmed === false) {
+        const banner = document.createElement('div')
+        banner.className = 'dv-banner stale'
+        const code = document.createElement('div')
+        code.className = 'dv-banner-code'
+        code.textContent = 'ANCHOR-UNCONFIRMED'
+        banner.append(code, document.createTextNode('锚点尚未确认：下游用这张图做参考前，应当先确认版本。'))
+        box.appendChild(banner)
+      }
       const big = document.createElement('figure')
       big.className = 'dv-gallery-big'
       if (v0?.file) {
@@ -1278,27 +1302,15 @@ import { markdownToHtml } from './markdown.js'
       cap.textContent = `${v0?.label || v0?.view || ''} · v${v0?.current ?? ''}${v0?.confirmed ? ' · 已确认' : ' · 待确认'}`
       big.appendChild(cap)
       box.appendChild(big)
+
       const chips = document.createElement('div')
       chips.className = 'dv-chips'
       for (const t of [v0?.view, `v${v0?.current ?? 1}`, v0?.confirmed ? '已确认' : '待确认', (v0?.versions || []).length ? `${v0.versions.length} 个版本` : '']) {
         if (!t) continue
-        const s = document.createElement('span'); s.className = 'dv-chip'; s.textContent = t; chips.appendChild(s)
+        const sp = document.createElement('span'); sp.className = 'dv-chip'; sp.textContent = t; chips.appendChild(sp)
       }
       box.appendChild(chips)
-      const versions = Array.isArray(v0?.versions) ? v0.versions : []
-      if (versions.length) {
-        const verbar = document.createElement('div')
-        verbar.className = 'dv-gallery-vers'
-        for (const ver of versions.slice(-12)) {
-          const pill = document.createElement('button')
-          pill.className = 'dv-gallery-ver' + (Number(ver) === Number(v0?.current) ? ' on' : '')
-          pill.type = 'button'; pill.textContent = 'v' + ver
-          pill.title = `切换到版本 v${ver}`
-          pill.onclick = () => selectGalleryVersion(node, v0?.view || '', Number(ver))
-          verbar.appendChild(pill)
-        }
-        box.appendChild(verbar)
-      }
+
       const strip = document.createElement('div')
       strip.className = 'dv-gallery-strip'
       items.forEach((v, i) => {
@@ -1312,43 +1324,49 @@ import { markdownToHtml } from './markdown.js'
         strip.appendChild(b)
       })
       box.appendChild(strip)
+
       const actions = (Array.isArray(field.actions) ? field.actions : []).filter((a) => galleryWhenMatches(a.when, v0)
         && ((a.run?.type === 'agent' && a.run.prompt) || (a.run?.type === 'skill' && a.run.skill)))
-      if (actions.length) {
+      const isConfirm = (a) => String(a.id || '') === 'confirm-anchor'
+      const isReroll = (a) => /^reroll/.test(String(a.id || ''))
+      const inline = actions.filter((a) => !isConfirm(a) && !isReroll(a))
+      const verActions = actions.filter((a) => isConfirm(a) || isReroll(a)).sort((a, b) => (isConfirm(a) ? -1 : 1) - (isConfirm(b) ? -1 : 1))
+
+      const verbar = document.createElement('div')
+      verbar.className = 'dv-gallery-vers'
+      const versions = Array.isArray(v0?.versions) ? v0.versions : []
+      for (const ver of versions.slice(-12)) {
+        const pill = document.createElement('button')
+        pill.className = 'dv-gallery-ver' + (Number(ver) === Number(v0?.current) ? ' on' : '')
+        pill.type = 'button'; pill.textContent = 'v' + ver
+        pill.title = `切换到版本 v${ver}`
+        pill.onclick = () => selectGalleryVersion(node, v0?.view || '', Number(ver))
+        verbar.appendChild(pill)
+      }
+      const spacer = document.createElement('span')
+      spacer.className = 'sp'
+      verbar.appendChild(spacer)
+      for (const a of verActions) {
+        const btn = document.createElement('button')
+        btn.className = 'btn sm' + (isConfirm(a) ? ' btn-accent' : '')
+        btn.type = 'button'
+        btn.textContent = isConfirm(a) ? '确认这个锚点' : '重出当前视图'
+        btn.onclick = () => runGalleryAction(node, v0, a)
+        verbar.appendChild(btn)
+      }
+      box.appendChild(verbar)
+
+      if (inline.length) {
         const bar = document.createElement('div')
         bar.className = 'dv-actions'
-        for (const a of actions) {
+        for (const a of inline) {
           const btn = document.createElement('button')
-          btn.className = 'btn' + (a.primary ? ' btn-accent' : '')
+          btn.className = 'btn'
           btn.type = 'button'; btn.textContent = a.label || a.id || '操作'
           btn.onclick = () => runGalleryAction(node, v0, a)
           bar.appendChild(btn)
         }
         box.appendChild(bar)
-      }
-      if (v0?.file) {
-        const dl = document.createElement('div')
-        dl.className = 'dv-actions'
-        const a = document.createElement('a')
-        a.className = 'btn'; a.href = mediaUrl(v0.file); a.download = ''
-        a.textContent = '下载当前视图'
-        dl.appendChild(a)
-        if (items.length > 1) {
-          const det = document.createElement('details')
-          det.className = 'dv-collapse'
-          const sm = document.createElement('summary'); sm.textContent = `下载全部视图（${items.length}）`
-          det.appendChild(sm)
-          for (const it of items) {
-            if (!it?.file) continue
-            const link = document.createElement('a')
-            link.className = 'btn small'
-            link.href = mediaUrl(it.file); link.download = ''
-            link.textContent = it.label || it.view || '视图'
-            det.appendChild(link)
-          }
-          dl.appendChild(det)
-        }
-        box.appendChild(dl)
       }
     }
     repaint()
@@ -3913,8 +3931,8 @@ import { markdownToHtml } from './markdown.js'
     const right = document.createElement('div')
     right.className = 'detail-b-actions'
     const all = actionButtons
-    const primary = all.filter((b) => b.dataset.act === 'generate' || b.dataset.act === 'b1')
-    const low = all.filter((b) => b.dataset.act !== 'generate' && b.dataset.act !== 'b1' && b.textContent.trim() !== 'AI 修改')
+    const primary = all.filter((b) => b.dataset.act === 'generate' || b.dataset.act === 'b1' || b.dataset.act === 'b2')
+    const low = all.filter((b) => !['generate', 'b1', 'b2'].includes(b.dataset.act) && b.textContent.trim() !== 'AI 修改')
     const MAX_PRIMARY = 3
     const visiblePrimary = primary.slice(0, MAX_PRIMARY)
     const overflowPrimary = primary.slice(MAX_PRIMARY)
@@ -5010,6 +5028,33 @@ import { markdownToHtml } from './markdown.js'
         open.textContent = '打开参考图集'
         open.onclick = () => openOtherNode(gallery)
         actions.appendChild(open)
+      }
+    }
+
+    // ①.6 参考图集：footer 主操作 = 重出锚点 + 下载全部
+    if (viewKindOf(node) === 'gallery') {
+      const viewsField = (node.params?.fields || []).find((f) => f.key === 'views')
+      const views = Array.isArray(fieldRawValue(node, viewsField?.key || 'views')) ? fieldRawValue(node, 'views') : []
+      const front = views.find((v) => v.view === 'front-full') || views[0]
+      const fieldActions = Array.isArray(viewsField?.actions) ? viewsField.actions : []
+      const reroll = fieldActions.find((a) => /^reroll/.test(String(a.id || '')) && galleryWhenMatches(a.when, front || {}))
+      if (reroll && front) {
+        const b = document.createElement('button')
+        b.className = 'btn btn-accent'
+        b.type = 'button'
+        b.dataset.act = 'b1'
+        b.textContent = '重出锚点'
+        b.onclick = () => runGalleryAction(node, front, reroll)
+        actions.appendChild(b)
+      }
+      if (views.length) {
+        const b = document.createElement('button')
+        b.className = 'btn'
+        b.type = 'button'
+        b.dataset.act = 'b2'
+        b.textContent = '下载全部'
+        b.onclick = () => downloadGalleryAll(node)
+        actions.appendChild(b)
       }
     }
 

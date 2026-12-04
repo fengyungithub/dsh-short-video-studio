@@ -1397,3 +1397,5 @@ button.dv-chip { cursor: pointer; }
 .dv-details > summary::before { content: '▶'; font-size: 8px; line-height: 1; color: var(--muted); transition: transform .15s ease; }
 .dv-details[open] > summary::before { transform: rotate(90deg); }
 .dv-details-body { padding-top: 8px; }
+.dv-gallery-vers .sp { flex: 1; }
+.dv-gallery-vers .btn.sm { padding: 3px 8px; font-size: 11px; }
