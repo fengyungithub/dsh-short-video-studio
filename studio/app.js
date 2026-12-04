@@ -750,10 +750,12 @@ import { markdownToHtml } from './markdown.js'
     const row = document.createElement('div')
     row.className = 'form-field preview'
     row.dataset.fieldKey = String(field.key || '')
-    const label = document.createElement('div')
-    label.className = 'field-label'
-    label.textContent = field.label || field.key || '（未命名字段）'
-    row.appendChild(label)
+    if (!field.hideLabel) {
+      const label = document.createElement('div')
+      label.className = 'field-label'
+      label.textContent = field.label || field.key || '（未命名字段）'
+      row.appendChild(label)
+    }
     const type = String(field.type || '')
     const value = fieldRawValue(node, field.key)
     let el
@@ -791,7 +793,7 @@ import { markdownToHtml } from './markdown.js'
     const label = document.createElement('div')
     label.className = 'field-label'
     label.textContent = field.label || field.key || '（未命名字段）'
-    row.appendChild(label)
+    if (!field.hideLabel) row.appendChild(label)
     const type = String(field.type || '')
     const editable = field.editable === true && FORM_EDITABLE_TYPES.has(type)
     if (!editable) {
@@ -1324,11 +1326,15 @@ import { markdownToHtml } from './markdown.js'
         }
         const box = document.createElement('div')
         box.className = 'form-fields' + (section.columns === 2 ? ' dv-fields-2' : '') + (section.mono ? ' dv-mono' : '')
-        for (const key of Array.isArray(section.fields) ? section.fields : []) {
+        const keys = Array.isArray(section.fields) ? section.fields : []
+        for (const key of keys) {
           const field = byKey.get(String(key))
           if (!field) continue
           const override = section.labels && section.labels[String(key)]
-          renderField(box, override ? { ...field, label: override } : field)
+          // section 有标题时隐藏字段自带标签（避免「画面介质 render」+「渲染与材质」双重标题）；
+          // 但显式声明的 labels（负面词的「缺陷词/场景词」）必须保留，否则会丢原型信息。
+          const hideLabel = Boolean(section.title) && !override
+          renderField(box, { ...field, ...(override ? { label: override } : {}), hideLabel })
           rendered += 1
         }
         if (box.childNodes.length) {
