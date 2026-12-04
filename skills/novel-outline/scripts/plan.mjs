@@ -111,7 +111,6 @@ export function episodeSections(declaredKeys) {
       { key: 'payoff', label: '兑现' },
     ],
   });
-  sections.push({ type: 'text', title: '上游原文', source: 'data.sourceExcerpt' });
   return sections;
 }
 
@@ -122,7 +121,7 @@ export function episodeSections(declaredKeys) {
  * 若某份数据把 beats 挂在 episode 上，也认。这里只取表格要显示的三列（id / type / weight），
  * 不搬运 setup / payoff 正文——data 是给 UI 看的副本，不该变成第二份真相源，也不参与写回。
  */
-export function episodeDisplayData(outline, ep, epNumber, sourceText = '') {
+export function episodeDisplayData(outline, ep, epNumber) {
   const arr = (v) => (Array.isArray(v) ? v : []);
   const ids = (v) => arr(v).map((x) => str(x));
   const sceneIds = ids(ep?.sceneIds);
@@ -155,7 +154,6 @@ export function episodeDisplayData(outline, ep, epNumber, sourceText = '') {
       typeWeight: `${str(b?.type)} · ${str(b?.weight)}`,
       setup: str(b?.setup), payoff: str(b?.payoff),
     })),
-    sourceExcerpt: String(sourceText || '').trim().slice(0, 320),
   };
 }
 
@@ -283,7 +281,7 @@ export function getPath(root, path) {
  * @returns {object} canvas-plan.json 的内容（schemaVersion 1）
  */
 export function buildPlan(outline, opts = {}) {
-  const { datasetPath, htmlPath, datasetName = 'outline', sourceText = '' } = opts;
+  const { datasetPath, htmlPath, datasetName = 'outline' } = opts;
   if (!outline || typeof outline !== 'object' || Array.isArray(outline)) {
     throw new Error('outline 必须是 JSON 对象');
   }
@@ -314,7 +312,7 @@ export function buildPlan(outline, opts = {}) {
       fields,
       values,
       derived,
-      data: episodeDisplayData(outline, ep, epNumber, sourceText),
+      data: episodeDisplayData(outline, ep, epNumber),
       meta: { episode: epNumber, episodeIndex: i },
     }, VIEW_KIND_EPISODE, episodeSections(fields.map((f) => f.key))));
   }
@@ -496,7 +494,7 @@ export function validatePlanAgainst(outline, plan) {
       errors.push(`${n.key} 没有 characterIds 却声明了 derived.characterCount`);
     }
     // 展示用 data 是从 outline 现算的副本：对不上说明 plan 与数据脱节（UI 会显示错场次/角色/节拍）。
-    const wantData = episodeDisplayData(outline, ep, wantEp, str(n.data?.sourceExcerpt));
+    const wantData = episodeDisplayData(outline, ep, wantEp);
     if (JSON.stringify(n.data) !== JSON.stringify(wantData)) {
       errors.push(`${n.key} data 与 outline 不一致（场次/角色/道具/节拍按 outline 重算）`);
     }
@@ -530,15 +528,14 @@ const USAGE = `用法：
   --html            报告 HTML 的相对路径；给了就写 page.file（文件缺失＝硬错误）。
                     不给则 page.globs + optional（*outline*-report.html /
                     reports/outline.html）——Step 5 报告还没生成，apply 会跳过该节点
-  --source-text     原文 .txt 路径；给了就把前 320 字投影进集卡「上游原文」块（可选）
 `;
 
 function parseArgs(argv) {
-  const args = { file: '', out: '', dataset: '', html: '', 'source-text': '' };
+  const args = { file: '', out: '', dataset: '', html: '' };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--help' || a === '-h') { args.help = true; continue; }
-    if (a === '--out' || a === '--dataset' || a === '--html' || a === '--source-text') {
+    if (a === '--out' || a === '--dataset' || a === '--html') {
       const v = argv[i + 1];
       if (v === undefined || v.startsWith('--')) throw new Error(`${a} 缺值`);
       args[a.slice(2)] = v;
@@ -567,16 +564,9 @@ function main(argv) {
     throw new Error(`outline 解析失败：${args.file} — ${error?.message || error}`);
   }
 
-  let sourceText = '';
-  if (args['source-text']) {
-    const sp = resolve(args['source-text']);
-    if (!existsSync(sp)) throw new Error(`原文不存在：${args['source-text']}`);
-    sourceText = readFileSync(sp, 'utf8');
-  }
   const plan = buildPlan(outline, {
     datasetPath: args.dataset || args.file,
     htmlPath: args.html || undefined,
-    sourceText,
   });
 
   const errors = validatePlan(plan);
