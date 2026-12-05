@@ -1,12 +1,21 @@
 {
   "schemaVersion": 1,
   "id": "novel-storyboard/segment",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "extends": "entity.default",
   "editor": "self",
-  "match": { "kind": "entity", "role": "storyboard-segment" },
+  "match": {
+    "kind": "entity",
+    "role": "storyboard-segment"
+  },
   "css": "view/segment.css",
   "client": "view/segment.js",
   "apiVersion": 1,
-  "writeback": ["h3Prompt", "blocking", "soundscape", "music", "cuts"]
+  "writeback": [
+    "h3Prompt",
+    "blocking",
+    "soundscape",
+    "music",
+    "cuts"
+  ]
 }

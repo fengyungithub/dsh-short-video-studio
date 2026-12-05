@@ -1522,9 +1522,10 @@ import { markdownToHtml } from './markdown.js'
     return t
   }
 
-  function themeAssetUrl(themeId, file) {
+  function themeAssetUrl(themeId, file, version) {
     const skill = String(themeId || '').split('/')[0]
-    return ROUTE_ROOT + '/skill-theme/' + encodeURIComponent(skill) + '/' + String(file || '').split('/').map(encodeURIComponent).join('/')
+    const base = ROUTE_ROOT + '/skill-theme/' + encodeURIComponent(skill) + '/' + String(file || '').split('/').map(encodeURIComponent).join('/')
+    return version ? base + '?v=' + encodeURIComponent(String(version)) : base
   }
 
   function ensureThemeCss(themeId, theme) {
@@ -1534,7 +1535,7 @@ import { markdownToHtml } from './markdown.js'
     const link = document.createElement('link')
     link.id = id
     link.rel = 'stylesheet'
-    link.href = themeAssetUrl(themeId, theme.css)
+    link.href = themeAssetUrl(themeId, theme.css, theme.version)
     document.head.appendChild(link)
   }
 
@@ -1544,7 +1545,7 @@ import { markdownToHtml } from './markdown.js'
     host.innerHTML = ''
     const theme = await loadThemeManifest(themeId)
     ensureThemeCss(themeId, theme)
-    const mod = await import(themeAssetUrl(themeId, theme.client || theme.entry))
+    const mod = await import(themeAssetUrl(themeId, theme.client || theme.entry, theme.version))
     const mount = mod.default || mod.mount
     if (typeof mount !== 'function') throw new Error('theme module 没有 mount: ' + themeId)
     const ctx = {
