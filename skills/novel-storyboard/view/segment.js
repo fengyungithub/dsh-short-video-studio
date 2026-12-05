@@ -306,26 +306,27 @@ export default function mount(host, ctx) {
     sec.appendChild(mono)
   }
 
-  const acts = document.createElement('div')
-  acts.className = 'sb-actions sb-top-actions'
+  // footer 动作：校验契约 / 取上下文包 / 生成片段（由 syncDetailActions 搬到 footer 右侧）
+  const themeActions = document.createElement('div')
+  themeActions.className = 'theme-actions'
   const check = document.createElement('button')
-  check.className = 'btn small'; check.type = 'button'; check.textContent = '校验契约'
+  check.className = 'btn'; check.type = 'button'; check.dataset.act = 'b1'; check.textContent = '校验契约'
   check.onclick = () => {
     const missing = ['integrated_multimodal_description', 'overall_soundscape', 'non_diegetic_music'].filter((x) => !sections.some((s) => s.name === x))
     status.textContent = `校验：${okAlign() ? '切点一致' : '切点不一致'}${missing.length ? ` · 缺 ${missing.join('/')}` : ' · 契约段齐全'}`
   }
-  acts.appendChild(check)
+  themeActions.appendChild(check)
   if (ctx.askAi) {
     const ctxBtn = document.createElement('button')
-    ctxBtn.className = 'btn small'; ctxBtn.type = 'button'; ctxBtn.textContent = '取上下文包'
+    ctxBtn.className = 'btn'; ctxBtn.type = 'button'; ctxBtn.dataset.act = 'b2'; ctxBtn.textContent = '取上下文包'
     ctxBtn.onclick = () => ctx.askAi(`请用 canvas_context 取分镜段 ${node.id}（${data.id || node.title}）的上下文包，说明会带上哪些上游，不要直接生成。`)
-    acts.appendChild(ctxBtn)
+    themeActions.appendChild(ctxBtn)
     const gen = document.createElement('button')
-    gen.className = 'btn small btn-accent'; gen.type = 'button'; gen.textContent = '生成片段'
+    gen.className = 'btn btn-accent'; gen.type = 'button'; gen.dataset.act = 'generate'; gen.textContent = '生成片段'
     gen.onclick = () => ctx.askAi(`请按画布分镜段 ${node.id}（${data.id || node.title}）生成视频片段：先用 canvas_context 取上下文，再按项目视频档位生成；先说明会改哪些节点。`)
-    acts.appendChild(gen)
+    themeActions.appendChild(gen)
   }
-  cutSec.insertBefore(acts, cutCard)
+  host.appendChild(themeActions)
 
   function paintEditing() {
     for (const el of host.querySelectorAll('.sb-preview-only')) el.style.display = editing ? 'none' : ''

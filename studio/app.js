@@ -3961,8 +3961,15 @@ import { markdownToHtml } from './markdown.js'
     const liveButtons = actions ? [...actions.querySelectorAll('button')] : []
     const actionButtons = liveButtons.length ? liveButtons : (card.__dshNodeActionButtons || [])
     if (liveButtons.length) card.__dshNodeActionButtons = liveButtons
+    // 主题自建动作（如分镜段的 校验契约/上下文/生成片段）也交给 footer；
+    // 按钮搬走后容器同样隐藏，后续 sync 用缓存找回按钮。
+    const themeActions = card.querySelector('.theme-actions')
+    const liveThemeButtons = themeActions ? [...themeActions.querySelectorAll('button')] : []
+    const themeButtons = liveThemeButtons.length ? liveThemeButtons : (card.__dshThemeActionButtons || [])
+    if (liveThemeButtons.length) card.__dshThemeActionButtons = liveThemeButtons
     // 按钮搬走后空容器还带着 border-top/padding，会在 footer 上方留一条空白；隐藏它。
     if (actions) actions.style.display = 'none'
+    if (themeActions) themeActions.style.display = 'none'
     host.replaceChildren()
 
     // footer 左：编辑 / 保存 / 取消 + AI 修改（固定位置）
@@ -3976,7 +3983,7 @@ import { markdownToHtml } from './markdown.js'
     // footer 右：一个主操作 + ⋯ 菜单（其余全部收进去）
     const right = document.createElement('div')
     right.className = 'detail-b-actions'
-    const all = isGallery ? actionButtons.filter((b) => b.dataset.act !== 'b1') : actionButtons
+    const all = isGallery ? actionButtons.filter((b) => b.dataset.act !== 'b1') : [...actionButtons, ...themeButtons]
     const primary = isGallery ? all.filter((b) => b.dataset.act === 'b2') : all.filter((b) => b.dataset.act === 'generate' || b.dataset.act === 'b1' || b.dataset.act === 'b2')
     const low = all.filter((b) => !['generate', 'b1', 'b2'].includes(b.dataset.act) && b.textContent.trim() !== 'AI 修改')
     const MAX_PRIMARY = 3
