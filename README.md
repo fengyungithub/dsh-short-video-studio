@@ -11,12 +11,17 @@
 
 > **🌟 模型无关**：FLUX 2 / MiniMax H3 只是插件随附的**内置默认工作流**，不是产品边界。本插件是通用的 ComfyUI 工作流执行器 + 能力注册表——**任何 ComfyUI 能跑的模型**（SDXL / SD3.5 / Qwen-Image / Wan / CogVideoX / LTX / 本地 Kling 等，图片或视频、带不带声音都可以）都能通过[导入一份工作流清单](#扩展导入你自己的-comfyui-workflow)接入，skill 与工具契约无需任何改动。换模型 = 加一份 JSON。
 
+> [!IMPORTANT]
+> **当前分支是 `2.0.0-alpha.1`（预发布，走 `alpha` 通道）**。2.0 不是功能累加，是一次**定位重置**：从「自带一条短剧生产线的插件」变成「通用画布底座 + 可替换 skill」。因此**工具面、画布数据模型、项目配置、自带 skill 四层都变了**，不能当 minor 升。
+>
+> `latest` 仍然是 `1.19.0`，存量用户按原命令安装拿到的还是 1.x。要试 2.0 请显式装 `@alpha`，**升级步骤见 [2.0 升级指引](#20-升级指引从-1x)**。
+
 ## 30 秒速览
 
 - **是什么**：本地 ComfyUI 上的短剧 / 动画画布工作室——Agent 按 skill 编排，产物落画布，可飞书远程创作。
 - **零云端成本**：默认图片 FLUX 2、视频 MiniMax H3（带声音、原生字幕），全部本地跑；模型可整体替换。
 - **画质**：原生 768p → 独立超分 2K/4K（内容不变）或独立重生成 1080p/2K（会重画）；可选 48fps 补帧。
-- **安装**：`dsh plugin --profile web add dsh-short-video-studio` → `dsh web` → 打开「画布」tab。
+- **安装**：`dsh plugin --profile web add dsh-short-video-studio` → `dsh web` → 打开「画布」tab。（装 2.0 预发布：`dsh-short-video-studio@alpha`）
 - **第一句**：把「一只想当宇航员的小狐狸」做成 30 秒 3D 动画短片。
 - **深入**：[架构](#架构概览) · [工作流目录](https://github.com/fengyungithub/dsh-short-video-studio/blob/main/docs/workflows-catalog.md) · [实测数据](https://github.com/fengyungithub/dsh-short-video-studio/blob/main/docs/benchmarks.md) · [文档索引](https://github.com/fengyungithub/dsh-short-video-studio/blob/main/docs/README.md) · [更新日志](https://github.com/fengyungithub/dsh-short-video-studio/blob/main/CHANGELOG.md)
 
@@ -608,6 +613,82 @@ MiniMax 官方为 H3-Image 提供了写作指南（`t2i` / `edit` 两份）。�
 [→ 查看完整更新日志](https://github.com/fengyungithub/dsh-short-video-studio/blob/main/CHANGELOG.md)
 
 
+## 2.0 升级指引（从 1.x）
+
+### 安装通道
+
+```bash
+# 1.x（正式线，latest 在 2.0 转正前不动，继续收 1.19.x hotfix）
+dsh plugin --profile web add dsh-short-video-studio
+
+# 2.0 预发布
+dsh plugin --profile web add dsh-short-video-studio@alpha
+
+# 回退
+dsh plugin --profile web add dsh-short-video-studio@1.19.0
+```
+
+`npm view dsh-short-video-studio dist-tags` 可随时确认两条线各指向哪一版。
+
+### 四层破坏面
+
+| 层 | 1.19.0 | 2.0 | 影响 |
+|---|---|---|---|
+| Agent 工具 | 28 个 | 35 个 | 新增 11 个、下线 4 个（见下） |
+| 画布数据 | 无 v2 模块 | `canvas-api` / `store` / `graph` / `projection` / `writeback` / `build` / `context` | `project.json` 结构升级 |
+| 项目配置 | 平铺键 | `schemaVersion 3`：`aspectRatio` / `image.{tier,canvas}` / `video.{tier,delivery,subtitles}` / `gates` | 档位收归项目，能力面不再接受 `tier` |
+| 自带 skill | 8 个 | 10 个（`novel-*` + `character-refs`） | 触发词 / 产物 JSON / 分组全换 |
+
+新增工具：`canvas_put` / `canvas_apply` / `canvas_get` / `canvas_pull` / `canvas_graph` / `canvas_context` / `canvas_export_report` / `canvas_generate_keyframe` / `comfy_generate_image_request` / `check_shot_plan` / `video_refine`。
+
+### 旧工具 → 新入口
+
+| 1.x 工具 | 2.0 对应 | 兼容方式 |
+|---|---|---|
+| `canvas_write_node` | `canvas_put({ nodes: [...] })` | **别名保留**（转发 + 警告） |
+| `canvas_group_nodes` | `canvas_put` 的 `group` / `canvas_set_state(groupOrder)` | **别名保留** |
+| `canvas_reorder` | `canvas_put` 的 `order` | **别名保留** |
+| `canvas_write_prompt_bank` | 提示词属于产物节点自己的 `params.prompt`（要独立文本节点传 `persist_prompt: true`） | **不转发**，给定向报错 + 迁移指引 |
+
+别名只保留一个 minor 版本，请尽快改成新名字。`canvas_write_prompt_bank` 的语义已经反转（不再按档拆段落），硬转发会静默丢分段，所以只报错不假装执行。
+
+### 自带 skill 变动（**不是等价替换**）
+
+| 1.x skill | 2.0 对应 |
+|---|---|
+| `story-short-generator` | `novel-outline → novel-characters → novel-style → novel-art → novel-script → novel-staging → novel-storyboard → novel-video` |
+| `h3-prompt-writing` | `novel-storyboard/references/h3-prompt.md`（内化进分镜） |
+| `qwen-image-prompt-writing` | 部分并入 `novel-style` / `novel-art` |
+| `image-generate` / `video-generate`（斜杠轻链路） | **无对应** |
+| `short-drama-series-writer` / `short-drama-series-production`（系列圣经 / 集制作包 / 资产台账） | **无对应** |
+| `brand-promo-video-generator` | **无对应** |
+
+> 最后三行是**真实的能力下线**，不是重构。需要这些能力请留在 `1.19.x`。
+
+升级时旧 skill 目录会被**孤儿回收**清掉（带本插件安装戳且未手改的）；手改过的会保留并提示，要强制覆盖设 `DSH_SVS_SKILL_REFRESH=force`。
+
+### 老画布 / 老项目怎么办
+
+**读兼容已有**：`project.json` 缺字段补默认；老的项目配置（含已删除的片型 `flow`）会被冻结成一份 inline 门声明，门集不变。
+
+**写兼容要手动迁移**，三个脚本都默认 dry-run（只读），确认后再 `--apply`：
+
+```bash
+# ① 画布 v2：ref_nodes 归一成 build.inputs；重复产物只标 deprecated（不删）
+node scripts/migrate-canvas-v2.mjs --project <工作区>/canvas/<sessionId>/project.json
+node scripts/migrate-canvas-v2.mjs --project <…> --apply
+
+# ② 分档提示词库 → 产物节点 prompt（1.x 的 canvas_write_prompt_bank 产物）
+node scripts/migrate-prompt-bank.mjs --workspace <工作区> --session <sessionId>
+node scripts/migrate-prompt-bank.mjs --workspace <工作区> --session <sessionId> --apply --backfill-recipe
+
+# ③ 分镜帧 canonical 化（补 kf-<段号>-<切序> 节点与 cuts[i].keyframeId）
+node scripts/migrate-keyframes.mjs --session <sessionId> --workspace <工作区>
+node scripts/migrate-keyframes.mjs --session <sessionId> --workspace <工作区> --apply
+```
+
+迁移前先备份 `canvas/<sessionId>/`。三个脚本都不删节点、不删文件，只改写索引与指针，但 `--apply` 会改 `project.json`。
+
 ## 发布新版本（维护者）
 
 npm 包由 GitHub Actions 自动发布（推送 `v*` tag 触发，见 `.github/workflows/npm-publish.yml`；发布前自动跑冒烟自检并带 provenance 供应链签名），并在 npm 发版成功后**自动为同一 tag 生成 GitHub Release**——变更摘要取「上一个 tag → 本 tag」的提交，按 **✨ 新增/改进 · 🐛 修复 · 📝 文档/其它** 自动归类，打开 Releases 页即可看到每版新增的功能。前提：仓库已配置 `NPM_TOKEN` secret（npmjs.com → Access Tokens → Automation 类型）与 `GITHUB_TOKEN`（Actions 内置，无需配置）。
@@ -618,6 +699,15 @@ git push origin main --follow-tags   # 推送即触发自动发布（npm + GitHu
 ```
 
 发布后安装方式：`dsh plugin --profile web add dsh-short-video-studio`。
+
+**预发布通道**：版本号带后缀（`2.0.0-alpha.1` / `-rc.1`）时 CI 自动发到 `alpha` dist-tag、GitHub Release 自动标 Pre-release，`latest` 不受影响。
+
+```bash
+npm version 2.0.0-alpha.1 --no-git-tag-version   # 只改文件，不自动打 tag
+git commit -am "chore(release): 2.0.0-alpha.1"
+git tag -a v2.0.0-alpha.1 -m "2.0.0-alpha.1"
+git push origin v2.0.0-alpha.1                    # 推送 tag 即触发（无需推 main）
+```
 
 ---
 

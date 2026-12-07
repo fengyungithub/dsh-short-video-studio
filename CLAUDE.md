@@ -26,7 +26,7 @@ dsh web                                  # 重启宿主；会话出现「画布�
 ### 测试
 
 ```bash
-npm run smoke                             # 发布门：97 个纯 Node 脚本，不需要 ComfyUI
+npm run smoke                             # 发布门：99 个纯 Node 脚本，不需要 ComfyUI
 node scripts/smoke-canvas-api.mjs         # 迭代时单跑某一个（每个脚本都独立可跑）
 npm run smoke:production                  # 只跑制片门
 ```
@@ -71,7 +71,7 @@ git push origin main --follow-tags        # CI 跑 npm run smoke → npm publish
 
 | 路径 | 职责 |
 |---|---|
-| `lib/index.js` | 宿主半全部：配置、ComfyUI 客户端、渲染编排、注册表解析、画布存储/路由、32 个 Agent 工具、GUIDANCE、skill 安装、归档搬迁、`_internals` 测试出口。文件 ~14k 行，按注释锚点/grep 找位置 |
+| `lib/index.js` | 宿主半全部：配置、ComfyUI 客户端、渲染编排、注册表解析、画布存储/路由、37 个 Agent 工具、GUIDANCE、skill 安装、归档搬迁、`_internals` 测试出口。文件 ~14k 行，按注释锚点/grep 找位置 |
 | `lib/manifest.js` | 契约引擎：`CAPABILITIES`、`TIERS`、`validateManifest`、注入原语（`scalar` / `image` / `video` / `audio`）、`$assets` 占位、`$model` 哨兵、`buildGraphFromManifest` |
 | `lib/client.js` | 浏览器半：只注册一个「画布的家」（`canvasHome` = `tab` 或 `sidebar`）、ComfyUI 设置页、主题桥 |
 | `studio/` | 自包含画布页（index.html + app.js + app.css + markdown.js），无构建、无框架依赖；14 类节点详情渲染器 |

@@ -51,15 +51,24 @@ ok(typeof T.canvas_pull === 'object', 'canvas_pull 存在')
 ok(typeof T.canvas_get === 'object', 'canvas_get 存在')
 ok(typeof T.canvas_apply === 'object', 'canvas_apply 存在（plan 投影入口）')
 
-console.log('# 2 旧的 10 个写入工具已下线')
-// 注：canvas_write_prompt_bank / canvas_get_prompt 是**保留**的专职工具
-// （分档提示词库被生成链路深度依赖：comfy_generate_video 的 prompt_node 按档读取），
-// 不属于"画布写入"的合并范围。
-for (const n of ['canvas_write_node', 'canvas_add_media', 'canvas_embed_report',
-  'canvas_pair_prompt', 'canvas_group_nodes', 'canvas_reorder',
+console.log('# 2 画布写入：无兼容价值的已下线，1.x 名字留兼容别名')
+// 这几个没有等价能力可转发（媒体挂载 / 报告嵌入 / 数据集导入导出 / 提示词配对），
+// 直接下线。
+for (const n of ['canvas_add_media', 'canvas_embed_report', 'canvas_pair_prompt',
   'canvas_import_dataset', 'canvas_export_dataset']) {
   ok(T[n] === undefined, `${n} 已下线`)
 }
+// 但这三个**有等价入口**（canvas_put / canvas_set_state），而**外部 skill 不在本包里**、
+// 是按 1.x 名字写的：直接删会把它们从「能跑」变成「unknown tool」，失败点还出现在流程
+// 中段。所以留同名别名转发 + 弃用标记（行为断言见 smoke-legacy-aliases）。
+for (const n of ['canvas_write_node', 'canvas_group_nodes', 'canvas_reorder']) {
+  ok(typeof T[n] === 'object', `${n} 保留 1.x 兼容别名`)
+  ok(/1\.x 别名/.test(String(T[n]?.description || '')), `${n} 的描述标明是 1.x 别名`)
+}
+// 这条**不转发**：分档提示词库的语义在 2.0 反转了（提示词属于产物节点 params.prompt），
+// 静默转发会丢分段。保留同名只为让老调用拿到一句能照着做的报错。
+ok(typeof T.canvas_write_prompt_bank === 'object', 'canvas_write_prompt_bank 保留同名（只为给出可执行的报错）')
+ok(/已废弃/.test(String(T.canvas_write_prompt_bank?.description || '')), 'canvas_write_prompt_bank 的描述标明已废弃')
 
 console.log('# 3 写入六种类型 + 依赖声明')
 {

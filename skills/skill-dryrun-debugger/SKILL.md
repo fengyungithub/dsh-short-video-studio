@@ -167,9 +167,9 @@ node scripts/skill-dryrun.mjs --skill story-short-generator --scenario /tmp/stor
     { "id": "S3.2", "kind": "tool", "source": "STEP 3", "tool": "canvas_approve",
       "args": { "target": "assets", "nodeIds": ["${miaCard}"], "note": "用户在锁定选项卡上确认" },
       "expect": { "ok": true } },
-    { "id": "S5.1", "kind": "tool", "source": "STEP 5", "tool": "canvas_write_node",
-      "args": { "kind": "table", "title": "七列镜头表", "group": "shot table", "content": "${plan}" },
-      "save": { "planNode": "nodeId" }, "expect": { "ok": true } },
+    { "id": "S5.1", "kind": "tool", "source": "STEP 5", "tool": "canvas_put",
+      "args": { "nodes": [{ "kind": "table", "title": "七列镜头表", "group": "shot table", "content": "${plan}" }] },
+      "save": { "planNode": "nodes.0.nodeId" }, "expect": { "ok": true } },
     { "id": "S5.2", "kind": "tool", "source": "STEP 5", "tool": "canvas_approve",
       "args": { "target": "shotTable", "nodeId": "${planNode}", "note": "用户确认镜头表" },
       "expect": { "ok": true } },
@@ -193,7 +193,7 @@ node scripts/skill-dryrun.mjs --skill story-short-generator --scenario /tmp/stor
 }
 ```
 
-为篇幅，上面把 prompt 内联了；**真实场景按 skill 原文还要 `canvas_write_prompt_bank` + `prompt_node`**，这里只演示门链路。
+为篇幅，上面把 prompt 内联了；**真实场景按 skill 原文还要给每一镜写提示词**——2.0 起提示词属于产物节点自己的 `params.prompt`（要独立文本节点就传 `persist_prompt: true`），**不再有分档提示词库** `canvas_write_prompt_bank`。这里只演示门链路。
 
 真跑输出（`report.json` 节选）：
 

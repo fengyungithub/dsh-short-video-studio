@@ -3,6 +3,11 @@ name: npm publish
 # tag 触发：推送 vX.Y.Z 标签即自动发布到公共 npm registry，并为同一 tag 生成
 # GitHub Release（changelog 自动取自上一个 tag 以来的提交）；workflow_dispatch
 # 提供手动兜底（不生成 Release）。版本管理：npm version patch/minor/major + 打 tag。
+#
+# 发布通道（按版本号自动分流，不用手改 workflow）：
+#   vX.Y.Z        → dist-tag latest（正式版）
+#   vX.Y.Z-<pre>  → dist-tag alpha（预发布；GitHub Release 标 Pre-release）
+# 预发布打 tag 前请确认线上 latest 仍是上一个稳定版（`npm view <pkg> dist-tags`）。
 on:
   push:
     tags:
@@ -32,8 +37,35 @@ jobs:
       - name: Smoke tests (publish gate)
         run: npm run smoke
 
+      # 预发布版本（2.0.0-alpha.N）绝不能落 latest：latest 是存量 1.x 用户的安装
+      # 通道，2.0 改了工具面与画布数据模型，悄悄换掉 latest 等于把不兼容升级推给
+      # 所有人。预发布统一走 alpha dist-tag（装法：@alpha）。
       - name: Publish to npm
-        run: npm publish
+        run: |
+          set -euo pipefail
+          NAME="$(node -p "require('./package.json').name")"
+          VERSION="$(node -p "require('./package.json').version")"
+          case "$VERSION" in
+            *-*) TAG="alpha" ;;
+            *)   TAG="latest" ;;
+          esac
+          # 稳定版防呆：线上 latest 已经更高时拒绝发布，避免把 latest 往回指。
+          if [ "$TAG" = "latest" ]; then
+            PREV="$(npm view "$NAME" dist-tags.latest 2>/dev/null || true)"
+            if [ -n "$PREV" ] && [ "$PREV" != "$VERSION" ]; then
+              PREV="$PREV" NEXT="$VERSION" node -e '
+                const parse = (v) => v.split("-")[0].split(".").map((x) => parseInt(x, 10) || 0)
+                const [a, b] = [parse(process.env.PREV), parse(process.env.NEXT)]
+                for (let i = 0; i < 3; i++) {
+                  if (a[i] === b[i]) continue
+                  if (a[i] > b[i]) { console.error(`拒绝发布：${b.join(".")} 低于线上 latest ${a.join(".")}`); process.exit(1) }
+                  break
+                }
+              '
+            fi
+          fi
+          echo "publish $VERSION → dist-tag $TAG"
+          npm publish --tag "$TAG"
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
@@ -117,4 +149,6 @@ jobs:
           name: Release ${{ github.ref_name }}
           body_path: .release-body.md
           draft: false
-          prerelease: false
+          # tag 带后缀（v2.0.0-alpha.1 / -rc.1）即判为预发布，避免 alpha 在
+          # Releases 页被标成正式版。
+          prerelease: ${{ contains(github.ref_name, '-') }}

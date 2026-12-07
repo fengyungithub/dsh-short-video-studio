@@ -5,6 +5,36 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+## 2.0.0-alpha.1 — 定位重置：从「自带短剧生产线」到「通用画布底座」
+
+> 一句话：1.x 是「插件自带一条短剧生产线」；2.0 把生产线从插件里**摘出去**——插件只做**通用底座**（画布 + 能力注册表 + 门 + skill 契约），流程全部由可替换的 skill 提供。这一版因此**不是功能累加**，工具面、画布数据模型、项目配置、自带 skill 四层同时变，按 semver 只能走大版本。
+
+**版本号口径**：本条说的是 **npm 包版本 `2.0.0-alpha.1`**。下文代码注释里出现的 `v1.21` / `v1.23` / `v1.26` 是**项目配置的契约口径**（迁移老项目时用得上的决策编号），与包版本是两条轴，不要混。
+
+**发布通道**：`alpha` dist-tag。`latest` 在 2.0 转正前保持 `1.19.0`，1.x 线继续收 `1.19.x` hotfix；装法见 README「2.0 升级指引」。
+
+### 破坏面（升级前必读）
+
+- **Agent 工具面**：28 → 35。新增 `canvas_put` / `canvas_apply` / `canvas_get` / `canvas_pull` / `canvas_graph` / `canvas_context` / `canvas_export_report` / `canvas_generate_keyframe` / `comfy_generate_image_request` / `check_shot_plan` / `video_refine`；下线 `canvas_write_node` / `canvas_group_nodes` / `canvas_reorder` / `canvas_write_prompt_bank`。
+- **1.x 兼容别名**：前三个保留同名工具（参数映射到 `canvas_put` / `canvas_set_state` + 一次 warning，只保留一个 minor 版本）；`canvas_write_prompt_bank` **不转发**——它的语义已反转（提示词不再分档），硬转发会静默丢分段，改为返回定向报错 + `migrate-prompt-bank` 迁移指引。
+- **画布数据模型**：新增 `lib/canvas-api.js` / `store.js` / `graph.js` / `projection.js` / `writeback.js` / `build.js` / `context.js`。`kind` 收敛为 `text` / `table` / `entity` / `image` / `video` / `audio` / `page`（`form` 降级为 `params.editor`，`report` 为 `page` 别名）；依赖边读时派生、失效现算，`project.json` 不存 edges。
+- **项目配置**：`schemaVersion 3`。档位从「能力参数」变成「项目属性」——`image.tier` / `video.tier` 配一次，工具面不再接受 `tier`；新增 `gates` 门域与 `aspectRatio` 跨域画幅。旧平铺键仍兼容并给 warning。
+- **自带 skill**：8 个全换成 10 个（`novel-outline` / `novel-characters` / `novel-style` / `novel-art` / `novel-script` / `novel-staging` / `novel-storyboard` / `novel-video` / `character-refs` / `skill-dryrun-debugger`）。旧 skill 目录按安装戳**孤儿回收**清掉；手改过的保留并提示。
+- **能力下线（不是重构）**：`short-drama-series-writer` / `short-drama-series-production` 的系列圣经 / 集制作包 / 资产台账、`image-generate` / `video-generate` 的斜杠轻链路、`brand-promo-video-generator` 在 2.0 **无对应实现**，需要就留在 `1.19.x`。
+
+### 升级兼容
+
+- **读兼容**：`loadProject` 对老 `project.json` 容错（补 `approvals` / `askLedger`、`nodes` 非数组兜底）；`normalizeSettings` 把已删除的片型 `flow` 冻结成 inline 门声明，门集保持不变。
+- **写兼容需手动迁移**：`scripts/migrate-canvas-v2.mjs`（`ref_nodes` → `build.inputs`、重复产物只标 deprecated）、`migrate-prompt-bank.mjs`（分档提示词库 → 产物节点 `params.prompt`，含 `--backfill-recipe` 补可重放配方）、`migrate-keyframes.mjs`（存量分镜图 → `kf-<段号>-<切序>` 节点与 `cuts[i].keyframeId`）。三者默认 dry-run，均不删节点、不删文件。步骤见 README「2.0 升级指引」。
+
+### 发布链路
+
+- CI 按版本号自动分流发布通道：`vX.Y.Z` → `latest`；`vX.Y.Z-<pre>` → `alpha`，GitHub Release 自动标 Pre-release。稳定版发布前会校验线上 `latest` 不高于待发版本，防止把 `latest` 往回指。
+
+---
+
+> 以下条目是 **2.0 开发期的逐项记录**（`review-skill` 分支，未单独发布），随 `2.0.0-alpha.1` 一并交付。它们叙述的是能力怎么长出来的，不是已发布版本的变更日志。
+
 ### Unreleased — 分镜帧写回缺口修复（取证 session-b0897a05）
 
 > 一句话：分镜图「生成了但段卡看不到」不是写回坏了，是**出图没走 `canvas_generate_keyframe`**——`~/.dsh/skills` 里的 `novel-storyboard` 副本没同步（安装戳与内容哈希不符，被当「用户改过」跳过），模型只看到工具、没看到流程，于是用 `comfy_generate_image` 手工出了 4 张散图，段卡 `cuts[].picture` 一个都没写。
