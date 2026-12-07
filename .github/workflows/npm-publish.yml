@@ -46,6 +46,15 @@ jobs:
         run: |
           set -euo pipefail
           echo "node $(node -v) / npm $(npm -v)"
+          VERSION="$(node -p "require('./package.json').version")"
+          echo "package.json version：$VERSION"
+          # tag 名必须等于 v<package.json version>。踩过一次：v2.0.0-alpha.2 / alpha.3 的
+          # tag 指向的提交里 package.json 还是 alpha.1，而发布读的是 package.json ——
+          # 推上去只会把 alpha.1 再发一遍（或者撞版本号失败），tag 名形同虚设。
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v${VERSION}" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} 与 package.json 版本不一致（应为 v${VERSION}）：先在包版本上提交再打 tag，否则发出去的号与 tag 不同。"
+            exit 1
+          fi
           if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
             echo "::error::secrets.NPM_TOKEN 为空：repo secret 没配、已删除，或当前事件无权读取 secrets。到 npmjs.com → Access Tokens 生成 Automation token，再更新 repo secret。"
             exit 1
@@ -178,6 +187,6 @@ jobs:
           name: Release ${{ github.ref_name }}
           body_path: .release-body.md
           draft: false
-          # tag 带后缀（v2.0.0-alpha.1 / -rc.1）即判为预发布，避免 alpha 在
+          # tag 带后缀（v2.0.0-alpha.N / -rc.1）即判为预发布，避免 alpha 在
           # Releases 页被标成正式版。
           prerelease: ${{ contains(github.ref_name, '-') }}
