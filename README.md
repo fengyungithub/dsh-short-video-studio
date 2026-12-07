@@ -691,7 +691,20 @@ node scripts/migrate-keyframes.mjs --session <sessionId> --workspace <工作区>
 
 ## 发布新版本（维护者）
 
-npm 包由 GitHub Actions 自动发布（推送 `v*` tag 触发，见 `.github/workflows/npm-publish.yml`；发布前自动跑冒烟自检并带 provenance 供应链签名），并在 npm 发版成功后**自动为同一 tag 生成 GitHub Release**——变更摘要取「上一个 tag → 本 tag」的提交，按 **✨ 新增/改进 · 🐛 修复 · 📝 文档/其它** 自动归类，打开 Releases 页即可看到每版新增的功能。前提：仓库已配置 `NPM_TOKEN` secret（npmjs.com → Access Tokens → Automation 类型）与 `GITHUB_TOKEN`（Actions 内置，无需配置）。
+npm 包由 GitHub Actions 自动发布（推送 `v*` tag 触发，见 `.github/workflows/npm-publish.yml`；发布前自动跑冒烟自检并带 provenance 供应链签名），并在 npm 发版成功后**自动为同一 tag 生成 GitHub Release**——变更摘要取「上一个 tag → 本 tag」的提交，按 **✨ 新增/改进 · 🐛 修复 · 📝 文档/其它** 自动归类，打开 Releases 页即可看到每版新增的功能。前提：仓库已配置 `NPM_TOKEN` secret 与 `GITHUB_TOKEN`（Actions 内置，无需配置）。
+
+**`NPM_TOKEN` 的硬要求**（踩过一次 404，记下来）：
+
+| 要求 | 说明 |
+|---|---|
+| 必须是**包维护者账号**签发 | 当前维护者 `fengyunran`。别的账号的 token 无论权限多大都发不出去 |
+| classic 用 **Automation** 类型 | `npmjs.com → Access Tokens → Granular/Automation`；Automation 绕过 2FA，适合 CI |
+| granular 要在 **Packages** 里显式勾本包 | 勾 `dsh-short-video-studio` 并给 **Read and write**；不勾 = 看不见这个包 |
+| 有有效期 | 到期后 `npm whoami` 直接就失败，重新生成再更新 secret |
+
+**看到 `404 Not Found - PUT https://registry.npmjs.org/dsh-short-video-studio` 意味着什么**：包名明明存在、打包也没问题，但**这个 token 看不见它**。npm 对「PUT 一个自己没有权限的包名」故意回 404 而不是 403（避免泄露包是否存在），所以别往打包方向查。workflow 里的 `Preflight（token / 身份 / 包归属）` 步骤会把认证身份和包维护者列表打出来并提前失败，省得每次都看到同一个 404。
+
+**可选：改用 trusted publishing（不再存 token）**——在 npmjs.com 的包设置里配 GitHub 仓库 + workflow 文件名，CI 用 OIDC（本 workflow 已有 `id-token: write`）直接签发。要求 npm CLI ≥ 11.5.1（`setup-node` 的 `node-version: 22` 自带的是 npm 10.x，需要额外 `npm i -g npm@latest`），且 `NPM_TOKEN` 与 OIDC 二选一，不要同时留。
 
 ```bash
 npm version patch        # bump 版本并打 vX.Y.Z tag（minor / major 同理）

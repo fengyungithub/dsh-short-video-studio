@@ -37,6 +37,32 @@ jobs:
       - name: Smoke tests (publish gate)
         run: npm run smoke
 
+      # 前置诊断：把「token 无效」与「token 有效但不是维护者」分开报。
+      # 后者 npm 只会回一个 404 Not Found（PUT 一个自己看不见的包名时，registry 故意
+      # 用 404 掩盖存在性，不会回 403），光看日志分不清是打包坏了还是没权限。
+      - name: Preflight（token / 身份 / 包归属）
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "node $(node -v) / npm $(npm -v)"
+          if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "::error::secrets.NPM_TOKEN 为空：repo secret 没配、已删除，或当前事件无权读取 secrets。到 npmjs.com → Access Tokens 生成 Automation token，再更新 repo secret。"
+            exit 1
+          fi
+          if ! WHO="$(npm whoami --registry https://registry.npmjs.org/ 2>/dev/null)"; then
+            echo "::error::NPM_TOKEN 无效或已过期（npm whoami 失败）。重新生成 Automation token 并更新 repo secret。"
+            exit 1
+          fi
+          echo "认证身份：$WHO"
+          curl -fsS https://registry.npmjs.org/dsh-short-video-studio -o /tmp/pkg-meta.json || echo '{}' > /tmp/pkg-meta.json
+          OWNERS="$(node -e 'const j=require("/tmp/pkg-meta.json");console.log((j.maintainers||[]).map(m=>m.name).join(","))' 2>/dev/null || true)"
+          echo "包维护者：${OWNERS:-（读不到）}"
+          case ",${OWNERS}," in
+            *",${WHO},"*) echo "::notice::身份是维护者，继续发布" ;;
+            *) echo "::error::认证身份 '${WHO}' 不在维护者列表 '${OWNERS}' 里——npm publish 会回 404 Not Found。用维护者账号（${OWNERS}）的 token，或把该账号加为包维护者。" ; exit 1 ;;
+          esac
+
       # 预发布版本（2.0.0-alpha.N）绝不能落 latest：latest 是存量 1.x 用户的安装
       # 通道，2.0 改了工具面与画布数据模型，悄悄换掉 latest 等于把不兼容升级推给
       # 所有人。预发布统一走 alpha dist-tag（装法：@alpha）。
@@ -65,7 +91,10 @@ jobs:
             fi
           fi
           echo "publish $VERSION → dist-tag $TAG"
-          npm publish --tag "$TAG"
+          if ! npm publish --tag "$TAG"; then
+            echo "::error::npm publish 失败。若是 404 Not Found（PUT registry）：token 有效但没有这个包的写权限——换成维护者账号的 Automation token，或改 granular token（Packages 显式勾上 dsh-short-video-studio + Read and write）。"
+            exit 1
+          fi
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
