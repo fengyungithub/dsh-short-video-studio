@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "gates": {
+    "h3": {
+      "on": true,
+      "contract": "minimax-h3-i2va"
+    },
+    "plan": {
+      "on": false
+    },
+    "shot": {
+      "on": false
+    },
+    "config": {
+      "on": false
+    },
+    "approval": {
+      "on": false
+    },
+    "production": {
+      "on": false
+    }
+  },
+  "reason": "纯文本阶段（场景/道具设定集），不调用生成工具；关掉插件的流程门。",
+  "note": "本仓库 7 个 skill 共用同一份门声明：一条管线会在同一个项目里跨多个 skill，各自声明不同会导致中途换 skill 时门集被翻掉。"
+}

@@ -101,8 +101,20 @@ console.log('\n[3] 每个 var(--x) 都要在两套调色板里定义')
   const re = /var\(\s*(--[\w-]+)\s*(?:,[^)]*)?\)/g
   let m
   while ((m = re.exec(css)) !== null) used.add(m[1])
-  const missing = [...used].filter((name) => !(name in light) || !(name in dark))
+  // 少数变量**不是主题色而是运行时布局参数**（由 app.js 按项目画幅写入 <html> 的 style），
+  // 不该进调色板（调色板只放颜色，混进布局参数会让「两套主题必须同名」这条规则变味）。
+  // 它们必须有 CSS 兜底值，并且下面 [3b] 会断言 app.js 确实设置了它们。
+  const RUNTIME_LAYOUT_VARS = ['--thumb-ar', '--card-min', '--card-w']
+  const missing = [...used].filter((name) => !RUNTIME_LAYOUT_VARS.includes(name)
+    && (!(name in light) || !(name in dark)))
   eq('未定义的变量', missing.join(',') || '（无）', '（无）')
+
+  // [3b] 运行时布局变量：既要有 CSS 兜底，也要由 app.js 真正设置
+  console.log('\n[3b] 运行时布局变量（按画幅设置，不属调色板）')
+  for (const name of RUNTIME_LAYOUT_VARS) {
+    ok(`${name} 有 CSS 兜底值`, new RegExp('var\\(\\s*' + name + '\\s*,').test(css) || new RegExp(name + '\\s*:').test(css))
+    ok(`${name} 由 app.js 设置`, js.includes(`setProperty('${name}'`) || js.includes(`setProperty("${name}"`))
+  }
   ok('样式表确实在用变量', used.size >= 15, `用了 ${used.size} 个`)
 
   // 调色板内部也不该引用外部变量（除同块内互相派生，如 --lane-bg 用 --panel）

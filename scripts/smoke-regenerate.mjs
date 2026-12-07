@@ -44,20 +44,22 @@ const m = reg.byId[ID]
 
 console.log('\n[1] 清单契约：目标网格是声明的，尺寸不来自源片；护栏也是声明的')
 ok(`${ID} 已注册`, Boolean(m))
-eq('capability=video.regenerate', m?.capability, 'video.regenerate')
+eq('capability=video.refine（统一契约）', m?.capability, 'video.refine')
 eq('tier=quality', m?.tier, 'quality')
 ok('priority<0（不做隐式默认）', Number(m?.priority) < 0, String(m?.priority))
-ok('不声明 upscale（尺寸语义与超分相反）', m?.upscale === undefined)
+ok('不声明旧块（统一到 refine）', m?.upscale === undefined && m?.regenerate === undefined)
 ok('不声明 resolutionLock（尺寸由目标网格给）', m?.resolutionLock === undefined)
-ok('regenerate.targets 有 1080p / 2k', ['1080p', '2k'].every((k) => m?.regenerate?.targets?.[k]))
-eq('默认目标 = 2k', m?.regenerate?.default, '2k')
-eq('训练帧率声明 = 24', m?.regenerate?.inputFps, 24)
-ok('帧数区间 = 121–362', m?.regenerate?.minFrames === 121 && m?.regenerate?.maxFrames === 362,
-  `${m?.regenerate?.minFrames}–${m?.regenerate?.maxFrames}`)
-eq('requiresPrompt=true', m?.regenerate?.requiresPrompt, true)
-ok('1080p 图内网格 1920×1088（32 对齐，比交付多 8 行）', JSON.stringify(m?.regenerate?.targets?.['1080p']?.graph) === '[1920,1088]')
-ok('1080p 交付 1920×1080（裁回标准分辨率）', JSON.stringify(m?.regenerate?.targets?.['1080p']?.delivery) === '[1920,1080]')
-for (const p of ['source_video', 'prompt', 'width', 'height', 'seed', 'prefix', 'audio_mode']) {
+ok('refine.output.grids 有 1080p / 2k', ['1080p', '2k'].every((k) => m?.refine?.output?.grids?.[k]))
+eq('默认目标 = 2k', m?.refine?.output?.default?.grid, '2k')
+eq('训练帧率声明 = 24', m?.refine?.temporal?.fps, 24)
+ok('帧数区间 = 121–362', m?.refine?.temporal?.minFrames === 121 && m?.refine?.temporal?.maxFrames === 362,
+  `${m?.refine?.temporal?.minFrames}–${m?.refine?.temporal?.maxFrames}`)
+eq('requiresPrompt=true', m?.refine?.prompt?.required, true)
+eq('会重画内容（redraw=true）', m?.refine?.redraw, true)
+eq('网格交付由注入的 ImageCrop 裁切（crop=graph）', m?.refine?.output?.crop, 'graph')
+ok('1080p 图内网格 1920×1088（32 对齐，比交付多 8 行）', JSON.stringify(m?.refine?.output?.grids?.['1080p']?.graph) === '[1920,1088]')
+ok('1080p 交付 1920×1080（裁回标准分辨率）', JSON.stringify(m?.refine?.output?.grids?.['1080p']?.delivery) === '[1920,1080]')
+for (const p of ['source_video', 'prompt', 'out_width', 'out_height', 'seed', 'prefix', 'audio_mode']) {
   ok(`声明注入点 params.${p}`, Boolean(m?.params?.[p]))
 }
 eq('source_video 走 video 注入（LoadVideo.file）', m?.params?.source_video?.inject, 'video')
@@ -71,21 +73,21 @@ for (const n of ['OpenH3RegenLora', 'OpenH3RegenRefineLatent', 'OpenH3RegenFinis
 
 console.log('\n[2] 目标解析：方向翻转 + 只有图内网格要 32 对齐')
 {
-  const t = m.regenerate.targets
+  const t = m.refine.output.grids
   const land = resolveRegenerateTarget({ targets: t, target: '2k' })
   eq('2k 横版 graph 宽', land.graph[0], 2560)
   eq('2k 横版 graph 高', land.graph[1], 1440)
-  const port = planRegenerate({ srcW: 768, srcH: 1344, frames: 124, fps: 24, targets: t, target: '2k', guards: m.regenerate })
+  const port = planRegenerate({ srcW: 768, srcH: 1344, frames: 124, fps: 24, targets: t, target: '2k', guards: { ...m.refine.temporal, default: m.refine.output.default.grid } })
   ok('2k 竖版翻转 → 1440×2560', port.graph.w === 1440 && port.graph.h === 2560, JSON.stringify(port.graph))
   ok('竖版标记 portrait', port.portrait === true)
-  const h = planRegenerate({ srcW: 1344, srcH: 768, frames: 124, fps: 24, targets: t, target: '1080p', guards: m.regenerate })
+  const h = planRegenerate({ srcW: 1344, srcH: 768, frames: 124, fps: 24, targets: t, target: '1080p', guards: { ...m.refine.temporal, default: m.refine.output.default.grid } })
   ok('1080p 图内网格 1920×1088', h.graph.w === 1920 && h.graph.h === 1088, JSON.stringify(h.graph))
   ok('1080p 交付 1920×1080', h.delivery.w === 1920 && h.delivery.h === 1080, JSON.stringify(h.delivery))
-  const hl = planRegenerate({ srcW: 768, srcH: 1344, frames: 124, fps: 24, targets: t, target: '1080p', guards: m.regenerate })
+  const hl = planRegenerate({ srcW: 768, srcH: 1344, frames: 124, fps: 24, targets: t, target: '1080p', guards: { ...m.refine.temporal, default: m.refine.output.default.grid } })
   ok('1080p 竖版：图 1088×1920 / 交付 1080×1920',
     hl.graph.w === 1088 && hl.graph.h === 1920 && hl.delivery.w === 1080 && hl.delivery.h === 1920,
     JSON.stringify({ graph: hl.graph, delivery: hl.delivery }))
-  const def = planRegenerate({ srcW: 1344, srcH: 768, frames: 124, fps: 24, targets: t, guards: m.regenerate })
+  const def = planRegenerate({ srcW: 1344, srcH: 768, frames: 124, fps: 24, targets: t, guards: { ...m.refine.temporal, default: m.refine.output.default.grid } })
   eq('未指定 target → 用清单默认', def.target, '2k')
   throws('未知目标报错并列出可选项', () => resolveRegenerateTarget({ targets: t, target: '8k' }), /可选 1080p \/ 2k/)
   const norm = normalizeRegenerateTargets(t)
@@ -94,8 +96,8 @@ console.log('\n[2] 目标解析：方向翻转 + 只有图内网格要 32 对齐
 
 console.log('\n[3] 源片护栏：跑在分布外必须报错，不静默降级')
 {
-  const t = m.regenerate.targets
-  const base = { srcW: 1344, srcH: 768, targets: t, target: '2k', guards: m.regenerate, hasPrompt: true }
+  const t = m.refine.output.grids
+  const base = { srcW: 1344, srcH: 768, targets: t, target: '2k', guards: { ...m.refine.temporal, default: m.refine.output.default.grid }, hasPrompt: true }
   throws('120 帧 < 121 → 报错并给修法', () => planRegenerate({ ...base, frames: 120, fps: 24 }), /低于重生成实现的训练区间[\s\S]*video_upscale/)
   throws('363 帧 > 362 → 报错并提示逐镜拆开', () => planRegenerate({ ...base, frames: 363, fps: 24 }), /超过重生成实现的上限[\s\S]*按分镜拆开/)
   throws('30fps → 报错并给补帧修法', () => planRegenerate({ ...base, frames: 124, fps: 30 }), /只训练过 24fps[\s\S]*video_interpolate/)
@@ -119,14 +121,15 @@ console.log('\n[4] 图编译：注入点都落到正确节点，没有残留哨�
     mode: null, assetOverrides: {},
     source_video: 'draft.mp4',
     prompt: 'A fox trots through snow.',
-    width: 2560, height: 1440,
+    out_width: 2560, out_height: 1440,
     seed: 42,
     audio_mode: 'draft audio (AUDIO input)',
     steps: 3, start_sigma: 0.8,
+    crop_x: 0, crop_y: 4, crop_w: 1920, crop_h: 1080,
     prefix: 'canvas/abc',
   }
   const g = buildGraphFromManifest(m, job)
-  eq('节点数 23', Object.keys(g).length, 23)
+  eq('节点数 24（23 + 注入的 ImageCrop）', Object.keys(g).length, 24)
   eq('LoadVideo.file = 上传后的源片', g['1'].inputs.file, 'draft.mp4')
   eq('提示词落到 CLIPTextEncode.text', g['11'].inputs.text, 'A fox trots through snow.')
   eq('图内目标宽 2560（不是交付尺寸推导）', g['6'].inputs.width, 2560)
@@ -146,7 +149,11 @@ console.log('\n[4] 图编译：注入点都落到正确节点，没有残留哨�
   ok('帧数接线 PrepareDraft.frame_count → Finish', JSON.stringify(g['19'].inputs.frame_count) === '["3",1]')
   ok('Finish 吃源音轨（按保留帧数裁剪）', JSON.stringify(g['19'].inputs.audio) === '["2",1]')
   ok('CreateVideo 用 Finish 裁好的音轨', JSON.stringify(g['20'].inputs.audio) === '["19",1]')
-  ok('取景/裁剪尺寸来自图内网格（Finish 裁 1088→1080）', /1088 -> 1080/.test(g['19'].inputs.crop), g['19'].inputs.crop)
+  eq('Finish 不再自己裁（crop=none）', g['19'].inputs.crop, 'none')
+  eq('裁切交给注入的 24 号 ImageCrop', g['24']?.class_type, 'ImageCrop')
+  ok('ImageCrop 拿到注入的交付矩形（0,4,1920,1080）',
+    g['24'].inputs.x === 0 && g['24'].inputs.y === 4 && g['24'].inputs.width === 1920 && g['24'].inputs.height === 1080,
+    JSON.stringify({ x: g['24'].inputs.x, y: g['24'].inputs.y, w: g['24'].inputs.width, h: g['24'].inputs.height }))
   // 无残留哨兵：$assets / ${} / null
   let sentinel = []
   const walk = (v, path) => {
@@ -174,17 +181,17 @@ console.log('\n[5] 校验器 fail-closed')
     const v = validateManifest(c, 'test')
     ok(label, !v.ok && v.errors.some((e) => re.test(e)), v.ok ? '校验通过（不应通过）' : v.errors.join(' | '))
   }
-  bad((c) => { delete c.regenerate }, /必须声明 regenerate 块/, '缺 regenerate 块 → 拒绝')
-  bad((c) => { c.regenerate.targets['2k'].graph = [2561, 1440] }, /graph 的宽高必须按 32 对齐/, '图内网格不对齐 32 → 拒绝')
-  bad((c) => { c.regenerate.targets['2k'].delivery = [3000, 1440] }, /delivery 不能大于 graph/, '交付大于图内网格 → 拒绝')
-  bad((c) => { c.regenerate.targets['2k'].delivery = [2560] }, /delivery 必须是 \[宽, 高\]/, '交付尺寸形状非法 → 拒绝')
-  bad((c) => { c.regenerate.default = '8k' }, /default 必须是 targets 里的一个名字/, '默认目标不存在 → 拒绝')
-  bad((c) => { c.regenerate.inputFps = 0 }, /inputFps 必须是正数/, 'inputFps 非正 → 拒绝')
-  bad((c) => { c.regenerate.minFrames = 400 }, /minFrames 不能大于 maxFrames/, '帧数区间倒置 → 拒绝')
+  bad((c) => { delete c.refine }, /必须声明 refine 块/, '缺 refine 块 → 拒绝')
+  bad((c) => { c.refine.output.grids['2k'].graph = [2561, 1440] }, /必须按 32 对齐/, '图内网格不对齐 32 → 拒绝')
+  bad((c) => { c.refine.output.grids['2k'].delivery = [3000, 1440] }, /delivery 不能大于 graph/, '交付大于图内网格 → 拒绝')
+  bad((c) => { c.refine.output.grids['2k'].delivery = [2560] }, /必须是 \[宽, 高\]/, '交付尺寸形状非法 → 拒绝')
+  bad((c) => { c.refine.output.default.grid = '8k' }, /必须是 grids 里的名字/, '默认网格不存在 → 拒绝')
+  bad((c) => { c.refine.temporal.fps = 0 }, /refine\.temporal\.fps 必须是正数/, '训练帧率非正 → 拒绝')
+  bad((c) => { c.refine.temporal.minFrames = 400 }, /minFrames 不能大于 maxFrames/, '帧数区间倒置 → 拒绝')
   bad((c) => { delete c.params.prompt }, /必须声明 params\.prompt/, '缺提示词注入点 → 拒绝')
-  bad((c) => { c.upscale = { sizing: 'factor', factor: 2 } }, /不应声明 upscale 块/, '误声明 upscale → 拒绝')
+  bad((c) => { c.upscale = { sizing: 'factor', factor: 2 } }, /不应声明旧块 upscale/, '误声明旧块 → 拒绝')
   bad((c) => { c.resolutionLock = { scale: 2 } }, /不应声明 resolutionLock/, '误声明 resolutionLock → 拒绝')
-  bad((c) => { c.capability = 'video.upscale' }, /capability=video\.upscale/, '能力改成 upscale 后按超分契约校验（缺 upscale 块）→ 拒绝')
+  bad((c) => { c.capability = 'video.upscale' }, /refine 块只允许出现在 capability=video\.refine/, '能力改成 upscale 后按超分契约校验 → 拒绝')
   // latent 入口的清单：缺 latent_file 注入点 / input 写错都要拒绝
   const bl = reg.byId['open-h3-regenerate-2k-latent']
   {
@@ -193,21 +200,21 @@ console.log('\n[5] 校验器 fail-closed')
     const v = validateManifest(c, 'test')
     ok('latent 入口缺 params.latent_file → 拒绝', !v.ok && v.errors.some((e) => /must declare params\.latent_file|必须声明 params\.latent_file/.test(e)), v.ok ? '校验通过（不应通过）' : v.errors.join(' | '))
     const c2 = clone(bl)
-    c2.regenerate.input = 'frames'
+    c2.refine.input.accepts = 'frames'
     const v2 = validateManifest(c2, 'test')
-    ok('regenerate.input 非法 → 拒绝', !v2.ok && v2.errors.some((e) => /input 只能是 video \| latent/.test(e)), v2.ok ? '校验通过（不应通过）' : v2.errors.join(' | '))
+    ok('refine.input.accepts 非法 → 拒绝', !v2.ok && v2.errors.some((e) => /refine\.input\.accepts 必须是非空数组/.test(e)), v2.ok ? '校验通过（不应通过）' : v2.errors.join(' | '))
   }
 }
 
 console.log('\n[6] 注册表/工具集成')
 {
-  ok('video.regenerate 进能力词汇表', CAPABILITIES.includes('video.regenerate'))
-  const list = reg.byCapability['video.regenerate'] || []
+  ok('video.refine 进能力词汇表', CAPABILITIES.includes('video.refine'))
+  const list = (reg.byCapability['video.refine'] || []).filter((m) => m.refine?.redraw === true)
   const visible = list.filter((m) => !m.internal)
-  ok('非内部实现都是视频入口（声明 regenerate + params.source_video）',
-    visible.length >= 1 && visible.every((m) => m.regenerate && m.params?.source_video),
+  ok('非内部实现都是视频入口（声明 refine.redraw + params.source_video）',
+    visible.length >= 1 && visible.every((m) => m.refine?.redraw === true && m.params?.source_video),
     visible.map((m) => m.id).join(','))
-  const resolved = await I.resolveTieredManifest('video.regenerate', 'quality', null, { registry: reg })
+  const resolved = await I.resolveRefineManifest('quality', null, 'regenerate', reg)
   eq('quality 档仍解析到 C（dense 是默认；B 实验清单 internal、sol 变体 priority 更低）', resolved.manifest.id, ID)
   // Sol-Attn 变体：非 internal、设置页可选，但 priority 低于 base ⇒ 不抢隐式默认
   const solVar = reg.byId['open-h3-regenerate-2k-solattn']
@@ -220,7 +227,7 @@ console.log('\n[6] 注册表/工具集成')
   const bLatent = reg.byId['open-h3-regenerate-2k-latent']
   ok('B 实验清单已注册', Boolean(bLatent))
   ok('B 实验清单是 internal（不进档位矩阵）', bLatent?.internal === true)
-  eq('B 实验清单入口 = latent', bLatent?.regenerate?.input, 'latent')
+  eq('B 实验清单入口 = latent', bLatent?.refine?.input?.accepts?.join(','), 'latent')
   ok('B 实验清单声明 params.latent_file', Boolean(bLatent?.params?.latent_file))
   ok('B 实验清单不声明 params.source_video（不是视频入口）', !bLatent?.params?.source_video)
   // 草稿段（§9.5 已产品化）：不再单开 `-latent` 克隆，balanced 清单本身带旁路存 latent 节点。
@@ -234,7 +241,7 @@ console.log('\n[6] 注册表/工具集成')
   const tool = I.makeTools().find((t) => t.name === 'video_regenerate')
   ok('工具 video_regenerate 已注册', Boolean(tool))
   ok('工具必填 video_node', JSON.stringify(tool?.parameters?.required) === '["video_node"]')
-  for (const p of ['prompt', 'target', 'start_sigma', 'steps', 'tier', 'seed']) {
+  for (const p of ['prompt', 'target', 'start_sigma', 'steps', 'seed']) {
     ok(`工具参数 ${p}`, Boolean(tool?.parameters?.properties?.[p]))
   }
   ok('工具 output 有 render（缺了整插件不加载）', typeof tool?.output?.render === 'function')

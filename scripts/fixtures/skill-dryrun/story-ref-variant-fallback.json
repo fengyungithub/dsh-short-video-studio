@@ -1,0 +1,120 @@
+{
+  "schemaVersion": 1,
+  "skill": "story-short-generator",
+  "name": "ref-variant-fallback",
+  "description": "两条「配置 vs 角色卡版本」的实测：① 配置卡 characterCardVariant=single、画布只有单视图卡时，视频请求 ref_variant='three' 不会报错也不会被配置门拦，而是按现有卡回退 + 一条 warning（SKILL.md:292 的原话）；② 因此 SKILL.md:241 与插件 systemPrompt 里「配置=单视图却引用三视图卡会被配置门 deny」的说法已过期（配置门 R2/R3 已下线）。",
+  "session": {
+    "id": "dryrun-ref-variant-fallback"
+  },
+  "vars": {
+    "prompt": "subject_definitions: <Subject 1> is Mia, a young woman in a red coat.\nsummary: S01 — Mia pushes the attic door open and stops.\nretention_analysis: keep Mia's face, hair and red coat from <Subject 1>.\ndetailed_description: [Shot 1] 0–2s she pushes the door open; 2–5s she stops at the threshold. Locked-off camera, warm window light.\noverall_soundscape: door hinge creak, attic wind.\nnon_diegetic_music: none"
+  },
+  "steps": [
+    {
+      "id": "S0.state",
+      "kind": "tool",
+      "source": "STEP 0",
+      "tool": "canvas_set_state",
+      "args": {
+        "flow": "story",
+        "aspectRatio": "9:16",
+        "mode": "fast",
+        "imageTier": "fast",
+        "characterCardVariant": "single"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "S3.card",
+      "kind": "tool",
+      "source": "STEP 3",
+      "tool": "comfy_generate_image",
+      "note": "按 STEP 0 的 single 选择只出一版 —— 画布上没有 three 版",
+      "args": {
+        "prompt": "Mia, a young woman in a red coat, full body, front view, plain background, no text",
+        "tier": "fast",
+        "title": "Mia 角色卡·单视图",
+        "group": "character cards",
+        "character": "Mia",
+        "card_variant": "single"
+      },
+      "save": {
+        "card": "nodeId"
+      },
+      "expect": {
+        "ok": true,
+        "mediaKind": "images"
+      }
+    },
+    {
+      "id": "S3.lock",
+      "kind": "tool",
+      "source": "STEP 3",
+      "tool": "canvas_approve",
+      "args": {
+        "target": "assets",
+        "nodeIds": [
+          "${card}"
+        ]
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "S7.v1",
+      "kind": "tool",
+      "source": "STEP 7",
+      "tool": "comfy_generate_video",
+      "note": "故意请求 three 版（画布只有 single）：期望「按现有卡回退 + warning」，不是报错、也不是配置门 deny",
+      "args": {
+        "type": "r2v",
+        "tier": "fast",
+        "title": "S01 片段",
+        "group": "shot clips",
+        "prompt": "${prompt}",
+        "ref_nodes": [
+          "${card}"
+        ],
+        "ref_variant": "three",
+        "length": 124
+      },
+      "save": {
+        "v1": "nodeId"
+      },
+      "expect": {
+        "ok": true,
+        "mediaKind": "videos",
+        "warnings": "没有可用的 three 版配对"
+      }
+    }
+  ],
+  "checks": [
+    {
+      "id": "C1",
+      "kind": "node-count",
+      "nodeKind": "video",
+      "group": "shot clips",
+      "min": 1,
+      "max": 1
+    },
+    {
+      "id": "C2",
+      "kind": "settings",
+      "path": "characterCardVariant",
+      "equals": "single"
+    },
+    {
+      "id": "C3",
+      "kind": "trace",
+      "mediaKind": "videos",
+      "min": 1
+    },
+    {
+      "id": "C4",
+      "kind": "no-real-comfy"
+    }
+  ]
+}

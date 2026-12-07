@@ -1,5 +1,8 @@
 /**
- * scripts/e2e-upscale-shortside.mjs — 短边形态（`upscale.sizing="short-side"`）的**真机**契约验证。
+ * scripts/e2e-upscale-shortside.mjs — 短边形态（`refine.output.shortSideOnly`）的**真机**契约验证。
+ *
+ * v1.1 起 short-side 被归一化为 `sizing:"target" + shortSideOnly:true`（外部形状仍是 target），
+ * 本脚本钉的是「短边回注」这条行为，不是旧字段名。
  *
  * 为什么需要它：短边分支（尺寸由目标短边推导 + `params.out_short_side` 回注 + `chunking="internal"`）
  * 在 `smoke-upscale.mjs` 里只有 GPU-free 单测；「注入真落到图上、产物容器尺寸与预测一致」只能在真机验。
@@ -106,10 +109,10 @@ async function arm(label, opts, expect) {
   check(`${label}：产物容器尺寸 = 预测 ${expect.w}×${expect.h}`, p.w === expect.w && p.h === expect.h, `${p.w}×${p.h}`)
   check(`${label}：画布 params 也记同一尺寸`, res.node.params.width === expect.w && res.node.params.height === expect.h,
     `${res.node.params.width}×${res.node.params.height}`)
-  check(`${label}：sizing 如实记 short-side`, res.node.params.sizing === 'short-side', String(res.node.params.sizing))
+  check(`${label}：sizing 记 target（短边归一到 target + shortSideOnly）`, res.node.params.sizing === 'target' && res.node.params.refineSizing === 'target', `${res.node.params.sizing}/${res.node.params.refineSizing}`)
   check(`${label}：factor 如实记 null（倍率是推导的，不编数）`, res.node.params.factor === null, String(res.node.params.factor))
   check(`${label}：shortSide 记的是对齐后的实际短边 ${expect.shortSide}`, res.node.params.shortSide === expect.shortSide, String(res.node.params.shortSide))
-  check(`${label}：标题用短边口径（不写 ×N）`, res.node.title.includes('短边') && !res.node.title.includes('×'), res.node.title)
+  check(`${label}：标题按交付尺寸记账`, /超分 \d+×\d+/.test(res.node.title), res.node.title)
   check(`${label}：帧数守恒 + 音轨原样带回`, p.frames === srcProbe.frames && p.hasAudio === srcProbe.hasAudio,
     `${p.frames}/${p.hasAudio}`)
   check(`${label}：只新增 1 个画布节点`, readNodes().length === before + 1, `${before} → ${readNodes().length}`)

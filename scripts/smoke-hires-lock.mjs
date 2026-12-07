@@ -52,7 +52,7 @@ const HIRES = ['minimax-h3-ref2v-hires', 'minimax-h3-i2v-hires']
 // 首遍尺寸不锁 ⇒ 支持 16:9 / 9:16 / 1:1；图内目标尺寸是算术模板 `"${width * 2}"`，跟着首遍走。
 const TWO_K = [
   'minimax-h3-ref2v-ctx-quality-2k', 'minimax-h3-ref2v-ctx-balanced-pdd-2k', 'minimax-h3-ref2v-ctx-fast-2k',
-  'minimax-h3-i2v-ctx-quality-2k', 'minimax-h3-i2v-ctx-balanced-pdd-2k', 'minimax-h3-i2v-ctx-fast-2k',
+  'minimax-h3-i2v-ctx-quality-2k', 'minimax-h3-i2v-ctx-balanced-pdd-2k',
   // 变体 A：PDD 只进二遍（首遍与 quality-2k 逐字节相同）⇒ 二遍的 model/sigmas 接 PDD 侧
   'minimax-h3-ref2v-ctx-quality-pdd2-2k', 'minimax-h3-i2v-ctx-quality-pdd2-2k',
 ]
@@ -163,7 +163,7 @@ console.log('\n[6] 回归：无锁实现的尺寸行为不变')
   eq('标准实现显式宽高仍优先（snap32）', S(computeManifestSize(std, 'quality', 1920, 1080, '16:9')), '1920×1088')
   eq('标准实现交付尺寸 = 图尺寸', S(manifestDeliverySize(std, { w: 1344, h: 768 })), '1344×768')
   eq('标准实现无锁定警告', resolutionLockWarning(std, { w: 1344, h: 768 }), null)
-  const i2v = reg.byId['minimax-h3-i2v-fast']
+  const i2v = reg.byId['minimax-h3-i2v-fast-pika']
   eq('i2v fast 仍是 832×480', S(computeManifestSize(i2v, 'fast', undefined, undefined, '16:9')), '832×480')
 }
 
@@ -308,7 +308,7 @@ console.log('\n[8] 通用契约：所有带 resolutionLock 的实现按**两种�
   const locked = Object.values(reg.byId).filter((m) => m.resolutionLock && !m.internal)
   const graphLocked = locked.filter((m) => Array.isArray(m.resolutionLock.graph))
   const scaleOnly = locked.filter((m) => !Array.isArray(m.resolutionLock.graph))
-  ok('锁定实现数量 ≥ 10（hires 2 + 2k ctx 族 8）', locked.length >= 10, String(locked.length))
+  ok('锁定实现数量 ≥ 9（hires 2 + 2k ctx 族 7）', locked.length >= 9, String(locked.length))
   ok('两种形态都存在（hires = 图锁定；2k ctx 族 = 只锁倍率）',
     graphLocked.length >= 2 && scaleOnly.length >= 6, `图锁定 ${graphLocked.length} / 只锁倍率 ${scaleOnly.length}`)
 
@@ -365,7 +365,6 @@ console.log('\n[8b] maxDurationFramesByRatio：**只声明不强制**，但形�
   // 把这个事实结构化记下来供 UI/文档/排障用——渲染路径**不读它**，不会拦任何请求（这是刻意的）。
   const fast = reg.byId['minimax-h3-ref2v-ctx-fast-2k']
   eq('fast-2k 声明 1:1 的建议帧数上限（实测值）', fast?.constraints?.maxDurationFramesByRatio?.['1:1'], 56)
-  eq('i2v fast-2k 同样声明', reg.byId['minimax-h3-i2v-ctx-fast-2k']?.constraints?.maxDurationFramesByRatio?.['1:1'], 56)
   // 未实测的档**不许编数字**（宁缺勿假）
   for (const id of ['minimax-h3-ref2v-ctx-quality-2k', 'minimax-h3-i2v-ctx-quality-2k',
                     'minimax-h3-ref2v-ctx-balanced-2k', 'minimax-h3-i2v-ctx-balanced-2k']) {

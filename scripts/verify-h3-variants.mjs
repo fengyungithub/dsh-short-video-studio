@@ -30,12 +30,10 @@ const { resolveTieredManifest, computeManifestSize, buildRenderGraph, getRegistr
 
 /** out → { template, mode }（与 make-h3-variants.mjs 的变体表一致） */
 const MAP = {
-  'minimax-h3-ref2v-fast': ['minimax-h3-ref2v.json', 'fast'],
   'minimax-h3-ref2v-balanced': ['minimax-h3-ref2v-8step.json', 'balanced'],
   'minimax-h3-ref2v-balanced-sol': ['minimax-h3-ref2v-8step-sol.json', 'balanced'],
   'minimax-h3-ref2v-quality': ['minimax-h3-ref2v.json', 'quality'],
   'minimax-h3-ref2v-quality-sol': ['minimax-h3-ref2v-sol.json', 'quality'],
-  'minimax-h3-i2v-fast': ['minimax-h3-i2v.json', 'fast'],
   'minimax-h3-i2v-quality': ['minimax-h3-i2v.json', 'quality'],
   'minimax-h3-i2v-quality-sol': ['minimax-h3-i2v-sol.json', 'quality'],
   // PDD：模板由 scripts/make-pdd-template.mjs 从同族 base 生成
@@ -95,12 +93,10 @@ for (const [id, [tpl, mode]] of Object.entries(MAP)) {
 console.log('\n[2] 档位参数：步数 / 长边 / LoRA 配对')
 {
   const expect = {
-    'minimax-h3-ref2v-fast': { steps: 4, longSide: 832, lora: 'fast_lora', sampler: 'res_multistep', shift: 12 },
     'minimax-h3-ref2v-balanced': { steps: 8, longSide: 1344, lora: 'lora_8step', sampler: 'euler', shift: 6 },
     'minimax-h3-ref2v-balanced-sol': { steps: 8, longSide: 1344, lora: 'lora_8step', sampler: 'euler', shift: 6, sol: true },
     'minimax-h3-ref2v-quality': { steps: 20, longSide: 1344, lora: null, sampler: 'res_multistep', shift: 12 },
     'minimax-h3-ref2v-quality-sol': { steps: 20, longSide: 1344, lora: null, sampler: 'res_multistep', shift: 12, sol: true },
-    'minimax-h3-i2v-fast': { steps: 4, longSide: 832, lora: 'fast_lora', sampler: 'res_multistep', shift: 12 },
     'minimax-h3-i2v-quality': { steps: 20, longSide: 1344, lora: null, sampler: 'res_multistep', shift: 12 },
     'minimax-h3-i2v-quality-sol': { steps: 20, longSide: 1344, lora: null, sampler: 'res_multistep', shift: 12, sol: true },
     // PDD：无蒸馏 LoRA（PDD 自带 trunk + head bank）、shift 必须 12/3、采样器必须 euler
@@ -177,10 +173,8 @@ console.log('\n[3] 解析链：tier → 实现 → 尺寸（含 9:16）')
 {
   const reg = getRegistry()
   const cases = [
-    ['video.reference2video', 'fast', 'minimax-h3-ref2v-fast', [832, 480]],
     ['video.reference2video', 'balanced', 'minimax-h3-ref2v-balanced', [1344, 768]],
     ['video.reference2video', 'quality', 'minimax-h3-ref2v-quality', [1344, 768]],
-    ['video.image2video', 'fast', 'minimax-h3-i2v-fast', [832, 480]],
     ['video.image2video', 'quality', 'minimax-h3-i2v-quality', [1344, 768]],
   ]
   for (const [cap, tier, wantId, wh] of cases) {

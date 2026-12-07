@@ -124,7 +124,7 @@ const SPECS = [
     conditionNode: 'MiniMaxH3ReferenceToVideo',
     family: 'ref2v',
     graph: FAST,
-    sibling: 'minimax-h3-ref2v-ctx-fast',
+    sibling: 'minimax-h3-ref2v-ctx-fast-pika-solattn',
   },
   // ── i2v ──────────────────────────────────────────────────────────────────
   {
@@ -166,16 +166,7 @@ const SPECS = [
     graph: NATIVE,
     sibling: 'minimax-h3-i2v-ctx-balanced',
   },
-  {
-    base: 'minimax-h3-i2v-ctx.json',
-    out: 'minimax-h3-i2v-ctx-fast-2k',
-    tier: 'fast',
-    conditionNode: 'MiniMaxH3ImageToVideo',
-    family: 'i2v',
-    graph: FAST,
-    sibling: 'minimax-h3-i2v-ctx-fast',
-  },
-]
+  ]
 
 // `resolutionLock` 的 note 会拼进 lib 的解析警告，让调用方看到「首遍 → 交付」的换算。
 // 只锁倍率形态（无 graph）：首遍尺寸照请求生效，放大在其后 ⇒ 任意比例可用。

@@ -1,0 +1,16 @@
+display-name-zh: MiniMax-H3-Image 提示词写作
+version: 1.0.0
+tag-en: Prompt
+tag-cn: 提示词
+complete-tags-en:
+  - Image / Prompt Engineering
+  - Image / Pre-processing
+complete-tags-cn:
+  - 图片 / 提示词工程
+  - 图片 / 预处理
+summary-en: Turn a short image request into the complete description MiniMax-H3-Image renders best (purpose, layout, subjects and action, visible style, light, every word of lettering), or into one continuous reference-image edit paragraph with Picture and Subject labels, preservation and transfer relationships spelled out.
+summary-cn: 把一句简短或含糊的出图需求写成 MiniMax-H3-Image 能稳定吃下的完整画面描述（用途 → 布局 → 主体动作 → 可见风格 → 光照 → 逐字文字），或写成一段带 Picture / Subject 编号与保留关系的参考图编辑描述。
+desc-en: Local adaptation of MiniMax's official h3-image-prompt-writing skill for dsh-short-video-studio. Keeps the official five-step workflow (pick task, plan the image, write, check, deliver), the writing rules (task before style, layout before details, style through visible details, quote every word, say when there is no text, get data right, one role per reference image, separate what changes from what stays, grids by rows and columns), the official output format and final check, and the verbatim official guides for text-to-image and reference-image editing. Adds a plugin-integration section, capability and family routing, positive rewrites for a model with no negative channel, aspect ratio kept out of the prompt, Picture labels bound to reference node order with Picture 1 as the edited image, the 16-image cap, zero-lettering declarations for character and scene cards, and prompt-length discipline per model family. Ships a mechanical linter with a bundled self-test.
+desc-cn: MiniMax 官方 h3-image-prompt-writing skill 的本地适配版，适配 dsh-short-video-studio。保留官方五步工作流（判任务 / 规划画面 / 写 / 自检 / 交付）、写作规则（先任务后风格、先版式后细节、风格用可见细节写、每个字都引号写全、无文字要明说、数据要准、每张参考图一个角色、变与不变分开写、拼版按行列）、官方输出格式与最终自检，并原样搬运官方文生图与参考图编辑指南。新增插件对接节：能力与家族路由、无负向通道的正向改写、比例不进 prompt、Picture 编号绑定参考节点顺序且 Picture 1 是被编辑图、16 张上限、角色卡与场景卡的零文字声明、按家族分档的 prompt 长度纪律。自带机械检查器与示例自检。
+source: official-adapted
+source-original: https://github.com/MiniMax-AI/MiniMax-H3-Image/tree/main/skills/h3-image-prompt-writing

@@ -1,0 +1,207 @@
+{
+  "id": "minimax-h3-image-t2i-quality",
+  "version": 1,
+  "capability": "image.text2image",
+  "runner": "comfyui",
+  "displayName": "MiniMax-H3-Image 文生图（4K · 8.4MP）",
+  "description": "本地 MiniMax-H3-Image 文生图：33.1B DiT（int8 剪枝单文件）+ Qwen3-VL-32B 文本编码器 + 图像 VAE。官方节点 MiniMaxH3ImageConditioning 同时产出 conditioning 与 latent（没有 EmptyLatentImage），6 步蒸馏、CFG=1、原生约 16MP，任意比例 32 对齐。图结构对应 ComfyUI 官方模板 image_minimax_h3_image_t2i。",
+  "note": "需要 ComfyUI ≥ v0.45.0（MiniMaxH3ImageConditioning 是 0.45.0 新增）。**只有 quality 一档、三个实现**：4mp / 8mp / 16mp 步数都是 6，只差默认面积（8mp 为默认实现）。**步数固定 6**：6 步是权重里 pdd_sigmas 烘死的蒸馏网格，抬降步数只会偏离配方、不会更好。**没有负向提示词**（cfg=1 时负向分支不进前向），要规避的东西必须写进正向 prompt。文本编码器与 H3 视频共用同一份 Qwen3-VL-32B（CLIPLoader type=minimax），默认复用盘上的 nvfp4 版；若加载失败改用 int8 版。尺寸由引擎按「画布比例 × 默认面积」反解（snap32），并按 native 区间 4–20MP 夹取：4/8/16MP 分别是 16:9 下 2688×1504 / 3872×2176 / 5472×3072。",
+  "tier": "quality",
+  "group": "minimax-h3-image-t2i",
+  "estSeconds": 12,
+  "requiresNodes": [
+    "MiniMaxH3ImageConditioning",
+    "ConditioningZeroOut"
+  ],
+  "output": {
+    "mediaType": "image",
+    "hasAudio": false
+  },
+  "assets": {
+    "unet": {
+      "kind": "checkpoint",
+      "default": "minimax_h3_image_pruned_int8_convrot.safetensors",
+      "env": "DSH_SVS_H3IMAGE_UNET",
+      "label": "MiniMax-H3-Image DiT（int8 剪枝）"
+    },
+    "clip": {
+      "kind": "clip",
+      "default": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "env": "DSH_SVS_H3IMAGE_CLIP",
+      "label": "Qwen3-VL 32B 文本编码器（与 H3 视频共用）"
+    },
+    "vae": {
+      "kind": "vae",
+      "default": "minimax_h3_image_vae_fp16.safetensors",
+      "env": "DSH_SVS_H3IMAGE_VAE",
+      "label": "MiniMax-H3-Image VAE"
+    }
+  },
+  "graph": {
+    "1": {
+      "class_type": "UNETLoader",
+      "inputs": {
+        "unet_name": "$assets.unet",
+        "weight_dtype": "default"
+      }
+    },
+    "2": {
+      "class_type": "CLIPLoader",
+      "inputs": {
+        "clip_name": "$assets.clip",
+        "type": "minimax",
+        "device": "default"
+      }
+    },
+    "3": {
+      "class_type": "VAELoader",
+      "inputs": {
+        "vae_name": "$assets.vae"
+      }
+    },
+    "4": {
+      "class_type": "MiniMaxH3ImageConditioning",
+      "inputs": {
+        "clip": [
+          "2",
+          0
+        ],
+        "vae": [
+          "3",
+          0
+        ],
+        "prompt": null,
+        "width": null,
+        "height": null
+      }
+    },
+    "5": {
+      "class_type": "ConditioningZeroOut",
+      "inputs": {
+        "conditioning": [
+          "4",
+          0
+        ]
+      }
+    },
+    "6": {
+      "class_type": "KSampler",
+      "inputs": {
+        "seed": null,
+        "steps": 6,
+        "cfg": 1,
+        "sampler_name": "euler",
+        "scheduler": "simple",
+        "denoise": 1,
+        "model": [
+          "1",
+          0
+        ],
+        "positive": [
+          "4",
+          0
+        ],
+        "negative": [
+          "5",
+          0
+        ],
+        "latent_image": [
+          "4",
+          1
+        ]
+      }
+    },
+    "7": {
+      "class_type": "VAEDecode",
+      "inputs": {
+        "samples": [
+          "6",
+          0
+        ],
+        "vae": [
+          "3",
+          0
+        ]
+      }
+    },
+    "8": {
+      "class_type": "SaveImage",
+      "inputs": {
+        "images": [
+          "7",
+          0
+        ],
+        "filename_prefix": null
+      }
+    }
+  },
+  "params": {
+    "prompt": {
+      "inject": "scalar",
+      "to": {
+        "node": "4",
+        "field": "prompt"
+      }
+    },
+    "width": {
+      "inject": "scalar",
+      "to": {
+        "node": "4",
+        "field": "width"
+      }
+    },
+    "height": {
+      "inject": "scalar",
+      "to": {
+        "node": "4",
+        "field": "height"
+      }
+    },
+    "seed": {
+      "inject": "scalar",
+      "to": {
+        "node": "6",
+        "field": "seed"
+      }
+    },
+    "steps": {
+      "inject": "scalar",
+      "to": {
+        "node": "6",
+        "field": "steps"
+      }
+    },
+    "prefix": {
+      "inject": "scalar",
+      "to": {
+        "node": "8",
+        "field": "filename_prefix"
+      }
+    }
+  },
+  "modes": {
+    "quality": {
+      "steps": 6,
+      "area": 8430000
+    }
+  },
+  "resolution": {
+    "policy": "aspect-ratio",
+    "snap": 32,
+    "native": {
+      "minArea": 4000000,
+      "maxArea": 20000000,
+      "preferredArea": 16810000
+    },
+    "area": 8430000
+  },
+  "constraints": {
+    "aspectRatios": [
+      "16:9",
+      "9:16",
+      "1:1",
+      "4:3",
+      "3:4"
+    ]
+  }
+}

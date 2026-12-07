@@ -106,9 +106,10 @@ const SPECS = [
     id: 'video-upscale-seedvr2-3b',
     displayName: '视频超分 · SeedVR2 3B（扩散式恢复 / 放大）',
     graph: 'seedvr2',
-    // 尺寸语义仍是 factor：清单声明**默认**倍率 2；但图里是把交付尺寸直接喂给模型（节点 3），
-    // 所以 target_width 会真正改变模型渲染的尺寸，而不是先渲染再降采样。
-    sizing: 'factor',
+    // 统一契约里如实声明 target：图里第 3 个节点先把帧重采样到交付尺寸，SeedVR2 在该尺寸上恢复
+    // ⇒ 它是「按目标渲染」，不是「源×固定倍率再缩」。缺省目标仍按 factor 2 出片（default.factor），
+    // 所以迁移前后的默认行为完全一致。
+    sizing: 'target',
     chunking: 'internal',
     factor: 2,
     // 比 x2 更贵更重 ⇒ 不做隐式默认（要显式 workflow= 或改档位映射）
@@ -394,15 +395,38 @@ function buildRelayVSRGraph() {
   }
 }
 
+/**
+ * 在「渲染完成 → CreateVideo」之间插一个 ImageCrop（`cover` 交付用）。
+ *
+ * 为什么插在 CreateVideo.images 上游：`[2,0]` 还有别的消费者（ImageScale / SeedVR2Preprocess / VSRDecode），
+ * 只改 CreateVideo 那一条边不会影响分块切口（`sliceUpscaleGraph` 按引用找消费者）。
+ * 节点 id 取现有图没用到的号（像素图 8 / SeedVR2 14 / RelayVSR 11），保持既有节点号不变，
+ * 免得既有文档与测试引用全部漂移。
+ */
+function insertCropNode(graph, { cropId, sourceId, createVideoId }) {
+  graph[cropId] = {
+    class_type: 'ImageCrop',
+    // 四个值都会被 runner 注入（ImageCrop 没有全画面默认值，默认 512×512 会裁花）
+    inputs: { image: [sourceId, 0], width: 32, height: 32, x: 0, y: 0 },
+  }
+  graph[createVideoId] = { ...graph[createVideoId], inputs: { ...graph[createVideoId].inputs, images: [cropId, 0] } }
+  return graph
+}
+
 /** 每种图形态各自的接线、节点清单与资产槽（清单是它们的产物）。 */
 const GRAPHS = {
   pixel: {
     build: buildGraph,
-    requiresNodes: REQUIRES,
+    requiresNodes: [...REQUIRES, 'ImageCrop'],
+    crop: { cropId: '8', sourceId: '5', createVideoId: '6' },
     params: {
       source_video: { inject: 'scalar', to: { node: '1', field: 'file' } },
       out_width: { inject: 'scalar', to: { node: '5', field: 'width' } },
       out_height: { inject: 'scalar', to: { node: '5', field: 'height' } },
+      crop_x: { inject: 'scalar', to: { node: '8', field: 'x' } },
+      crop_y: { inject: 'scalar', to: { node: '8', field: 'y' } },
+      crop_w: { inject: 'scalar', to: { node: '8', field: 'width' } },
+      crop_h: { inject: 'scalar', to: { node: '8', field: 'height' } },
       prefix: { inject: 'scalar', to: { node: '7', field: 'filename_prefix' } },
     },
     assets: (spec) => ({ [spec.assetKey]: { kind: 'other', ...spec.asset } }),
@@ -412,13 +436,18 @@ const GRAPHS = {
     requiresNodes: [
       'LoadVideo', 'GetVideoComponents', 'ImageScale', 'SeedVR2Preprocess',
       'UNETLoader', 'VAELoader', 'VAEEncodeTiled', 'SeedVR2Conditioning', 'KSampler',
-      'VAEDecodeTiled', 'SeedVR2PostProcessing', 'CreateVideo', 'SaveVideo',
+      'VAEDecodeTiled', 'SeedVR2PostProcessing', 'ImageCrop', 'CreateVideo', 'SaveVideo',
     ],
+    crop: { cropId: '14', sourceId: '11', createVideoId: '12' },
     params: {
       source_video: { inject: 'scalar', to: { node: '1', field: 'file' } },
-      // 交付尺寸**直接喂模型**（节点 3 重采样 → SeedVR2 在该尺寸上恢复），所以 target_width 是真驱动
+      // 交付尺寸**直接喂模型**（节点 3 重采样 → SeedVR2 在该尺寸上恢复），所以 target 是真驱动
       out_width: { inject: 'scalar', to: { node: '3', field: 'width' } },
       out_height: { inject: 'scalar', to: { node: '3', field: 'height' } },
+      crop_x: { inject: 'scalar', to: { node: '14', field: 'x' } },
+      crop_y: { inject: 'scalar', to: { node: '14', field: 'y' } },
+      crop_w: { inject: 'scalar', to: { node: '14', field: 'width' } },
+      crop_h: { inject: 'scalar', to: { node: '14', field: 'height' } },
       prefix: { inject: 'scalar', to: { node: '13', field: 'filename_prefix' } },
     },
     assets: () => ({
@@ -440,13 +469,18 @@ const GRAPHS = {
     build: buildRelayVSRGraph,
     requiresNodes: [
       'LoadVideo', 'GetVideoComponents', 'UNETLoader', 'VAELoader',
-      'RelayVSRConditioning', 'KSampler', 'VSRDecode', 'ImageScale', 'CreateVideo', 'SaveVideo',
+      'RelayVSRConditioning', 'KSampler', 'VSRDecode', 'ImageScale', 'ImageCrop', 'CreateVideo', 'SaveVideo',
     ],
+    crop: { cropId: '11', sourceId: '8', createVideoId: '9' },
     params: {
       source_video: { inject: 'scalar', to: { node: '1', field: 'file' } },
       // RelayVSR 按权重倍率出帧后再收敛（与像素链路同义：超出倍率的部分只是插值）
       out_width: { inject: 'scalar', to: { node: '8', field: 'width' } },
       out_height: { inject: 'scalar', to: { node: '8', field: 'height' } },
+      crop_x: { inject: 'scalar', to: { node: '11', field: 'x' } },
+      crop_y: { inject: 'scalar', to: { node: '11', field: 'y' } },
+      crop_w: { inject: 'scalar', to: { node: '11', field: 'width' } },
+      crop_h: { inject: 'scalar', to: { node: '11', field: 'height' } },
       prefix: { inject: 'scalar', to: { node: '10', field: 'filename_prefix' } },
     },
     assets: (spec) => ({
@@ -484,27 +518,36 @@ for (const rawSpec of SPECS) {
   const spec = withCopy(rawSpec)
   const G = GRAPHS[spec.graph]
   const shown = spec.factor ? '×' + spec.factor : '（模型自带）'
+  const sizing = spec.sizingOverride || spec.sizing
   const m = {
     id: spec.id,
     displayName: spec.displayName,
-    capability: 'video.upscale',
+    capability: 'video.refine',
     tier: 'quality',
     group: GROUP,
     priority: spec.priority,
     note: spec.note,
     description: spec.description,
-    upscale: {
-      sizing: spec.sizing,
+    refine: {
+      input: { accepts: ['video'] },
+      redraw: false,
+      prompt: { required: false },
       chunking: spec.chunking,
-      ...(spec.factor ? { factor: spec.factor } : {}),
-      align: 32,
-      note: spec.upscaleNote,
+      output: {
+        sizing,
+        ...(spec.factor && sizing === 'factor' ? { factor: spec.factor } : {}),
+        // 缺省目标：factor 形态保持「源×N」（与迁移前行为一致）；target 形态同理
+        ...(spec.factor ? { default: { factor: spec.factor } } : {}),
+        align: 32,
+        crop: 'graph',
+        note: spec.upscaleNote,
+      },
     },
     assets: G.assets(spec),
     params: G.params,
     requiresNodes: G.requiresNodes,
     output: { mediaType: 'video' },
-    graph: G.build(spec),
+    graph: insertCropNode(G.build(spec), G.crop),
   }
   if (spec.estSeconds) m.estSeconds = spec.estSeconds
   writeFileSync(resolve(OUT, spec.id + '.json'), JSON.stringify(m, null, 2) + '\n', 'utf8')

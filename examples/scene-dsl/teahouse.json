@@ -1,0 +1,206 @@
+{
+  "units": "m",
+  "room": {
+    "w": 6.4,
+    "d": 6.0,
+    "h": 3.0,
+    "wallThickness": 0.14
+  },
+  "walls": {
+    "N": {
+      "openings": [
+        {
+          "kind": "window",
+          "w": 2.4,
+          "h": 1.2,
+          "sill": 1.0,
+          "at": 0.5,
+          "bars": "4x4"
+        }
+      ]
+    },
+    "S": {},
+    "E": {},
+    "W": {
+      "openings": [
+        {
+          "kind": "door",
+          "w": 1.0,
+          "h": 2.1,
+          "at": 0.667,
+          "panel": "half-open"
+        }
+      ]
+    }
+  },
+  "props": [
+    {
+      "id": "window-counter",
+      "kind": "counter",
+      "against": "N",
+      "size": [
+        3.2,
+        0.45
+      ],
+      "h": 0.9,
+      "shift": [
+        0,
+        0.12
+      ]
+    },
+    {
+      "id": "table",
+      "kind": "table",
+      "at": "center",
+      "size": [
+        1.8,
+        1.2
+      ],
+      "h": 0.78
+    },
+    {
+      "id": "stool-w",
+      "kind": "stool",
+      "near": "table",
+      "side": "W",
+      "n": 1
+    },
+    {
+      "id": "stool-e",
+      "kind": "stool",
+      "near": "table",
+      "side": "E",
+      "n": 1
+    },
+    {
+      "id": "stool-s",
+      "kind": "stool",
+      "near": "table",
+      "side": "S",
+      "n": 2
+    },
+    {
+      "id": "stove",
+      "kind": "stove",
+      "against": "E",
+      "along": 0.154,
+      "size": [
+        1.35,
+        1.05
+      ],
+      "h": 0.85,
+      "shift": [
+        -0.3,
+        0
+      ]
+    },
+    {
+      "id": "wok",
+      "kind": "wok",
+      "on": "stove",
+      "r": 0.42
+    },
+    {
+      "id": "kettle",
+      "kind": "kettle",
+      "hang": {
+        "wall": "E",
+        "at": 0.283,
+        "y": 1.985
+      },
+      "r": 0.16,
+      "shift": [
+        -0.19,
+        0.02
+      ]
+    },
+    {
+      "id": "teapot",
+      "kind": "cylinder",
+      "on": "table",
+      "at": [
+        0.35,
+        -0.3
+      ],
+      "r": 0.1,
+      "h": 0.2
+    },
+    {
+      "id": "beam-1",
+      "kind": "beam",
+      "along": "X",
+      "at": -1.5,
+      "y": 2.8,
+      "size": [
+        6.4,
+        0.15
+      ],
+      "h": 0.15
+    },
+    {
+      "id": "beam-2",
+      "kind": "beam",
+      "along": "X",
+      "at": 0,
+      "y": 2.8,
+      "size": [
+        6.4,
+        0.15
+      ],
+      "h": 0.15
+    },
+    {
+      "id": "beam-3",
+      "kind": "beam",
+      "along": "X",
+      "at": 1.5,
+      "y": 2.8,
+      "size": [
+        6.4,
+        0.15
+      ],
+      "h": 0.15
+    },
+    {
+      "id": "bulb",
+      "kind": "bulb",
+      "at": [
+        0,
+        0.6
+      ],
+      "y": 2.62,
+      "r": 0.05,
+      "h": 0.18
+    }
+  ],
+  "cameras": [
+    {
+      "id": "A",
+      "from": [
+        0,
+        1.55,
+        2.7
+      ],
+      "look": "N",
+      "fov": 42
+    },
+    {
+      "id": "B",
+      "from": [
+        -2.1,
+        1.7,
+        0.8
+      ],
+      "lookAt": [
+        2.3,
+        0.95,
+        -1.9
+      ],
+      "fov": 38
+    }
+  ],
+  "overview": {
+    "height": 5.9,
+    "fov": 60
+  }
+}

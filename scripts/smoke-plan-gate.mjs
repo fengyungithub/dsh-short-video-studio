@@ -1,3 +1,4 @@
+process.env.DSH_SVS_SKILL_INSTALL = 'off' // 测试隔离：不碰真实 ~/.dsh/skills（apply 时读取）
 /**
  * 冒烟：镜头表一致性门（plan gate）
  * 覆盖：镜头表解析（时长 / 台词 / 字幕 / 声线参考 / 剧本依据）
@@ -71,10 +72,19 @@ function writeProject(nodes, settings = {}) {
   writeFileSync(join(canvasDir, 'project.json'), JSON.stringify({
     schemaVersion: 1,
     sessionId: sid,
-    settings: { aspectRatio: '9:16', reviewMode: 'batch', shotGate: 'verdict', mode: 'balanced', ...settings },
+    settings: { aspectRatio: '9:16', reviewMode: 'batch', shotGate: 'verdict', mode: 'balanced', gates: declareGates(['plan'], '本测试验证镜头表一致性门'), ...settings },
     nodes,
   }), 'utf8')
 }
+// v1.21（决策 D1）：流程门默认关，门集不再由"片型"推断。
+// 本测试验证某道门的行为，所以必须**显式声明**打开它 —— 与真实用法一致
+// （真实项目里由 skill 的 gates.json 声明）。
+function declareGates(ids, reason) {
+  const gates = {}
+  for (const id of ids) gates[id] = { on: true }
+  return { sources: [{ id: 'skill:test', gates, reason: reason || '本测试显式声明这些门' }], manual: {}, confirmed: true }
+}
+
 function tableNode(id, order, content = SHOT_TABLE) {
   return { id, kind: 'table', title: '镜头表', group: 'shot table', content, status: 'ready', order }
 }
@@ -159,9 +169,15 @@ try {
   let r = await gate(gen({ prompt: '0–1s Mia 推门，沉默。' }), next)
   ok(r.kind === 'deny' && String(r.reason).includes('台词'), 'prompt 缺台词：拒绝')
 
-  writeProject([tableNode('t1', 1, SUB_TABLE)])
+  // 字幕逐字只在项目**要烧字幕**时查（2026-11 改）：subtitles='none' 时把字幕文本
+  // 塞进 prompt 反而是错的——会诱导模型在画面里写字。所以先开 burned-in 再测拦截。
+  writeProject([tableNode('t1', 1, SUB_TABLE)], { subtitles: 'burned-in' })
   r = await gate(gen({ prompt: '0–1s Mia 推门，说：“我不去。” <Audio 1>: reference - Mia。' }), next)
-  ok(r.kind === 'deny' && String(r.reason).includes('字幕'), 'prompt 缺字幕（字幕文本与台词不同）：拒绝')
+  ok(r.kind === 'deny' && String(r.reason).includes('字幕'), 'prompt 缺字幕（项目烧字幕时）：拒绝')
+
+  writeProject([tableNode('t1', 1, SUB_TABLE)], { subtitles: 'none' })
+  r = await gate(gen({ prompt: '0–1s Mia 推门，说：“我不去。” <Audio 1>: reference - Mia。' }), next)
+  ok(r.kind === 'allow', '项目不烧字幕时，字幕文本不进 prompt 也不该拒（不再逼模型写字）')
 
   writeProject([tableNode('t1', 1)])
   r = await gate(gen({ audio_ref_nodes: [] }), next)
@@ -173,13 +189,14 @@ try {
   r = await gate(gen({ width: 1344, height: 1344 }), next)
   ok(r.kind === 'deny' && String(r.reason).includes('画幅比例'), '画幅比例不符：拒绝')
 
+  // 2026-11 新策略：角色卡不再强制两版，也不再禁止 fast 用三视图（非 Pika fast 清单已废弃）
   writeProject([tableNode('t1', 1), cardNode('c1', 2, 'three')])
   r = await gate(gen({ tier: 'fast', ref_variant: 'three', ref_nodes: ['c1'] }), next)
-  ok(r.kind === 'deny' && String(r.reason).includes('three'), 'fast + ref_variant=three：拒绝')
+  ok(r.kind === 'allow', 'fast + ref_variant=three：放行（新策略）')
 
   writeProject([tableNode('t1', 1), cardNode('c1', 2, 'three')])
   r = await gate(gen({ tier: 'fast', ref_variant: undefined, ref_nodes: ['c1'] }), next)
-  ok(r.kind === 'deny' && String(r.reason).includes('三视图卡'), 'fast + 直接传三视图卡：拒绝')
+  ok(r.kind === 'allow', 'fast + 直接传三视图卡：放行（新策略）')
 
   writeProject([tableNode('t1', 1), cardNode('c1', 2, 'three')])
   ok((await gate(gen({ tier: 'fast', ref_variant: 'single', ref_nodes: ['c1'] }), next)).kind === 'allow', 'fast + single 换版：放行')

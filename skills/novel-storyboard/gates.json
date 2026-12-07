@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "gates": {
+    "h3": {
+      "on": true,
+      "contract": "minimax-h3-i2va"
+    },
+    "plan": {
+      "on": false
+    },
+    "shot": {
+      "on": false
+    },
+    "config": {
+      "on": false
+    },
+    "approval": {
+      "on": false
+    },
+    "production": {
+      "on": false
+    }
+  },
+  "reason": "本 skill 自带 18 道分镜质量门（剧本节拍对账、H3 对齐指令逐字校验、台词逐字进 <d> 块）。它的产物是提示词与投产包，不是插件的七列镜头表——所以关掉 plan/approval/shot，避免用另一套流程的标准否决它。保留 h3 契约校验：它的 H3 提示词就是 I2VA 三段式 + 对齐指令，开了只会更早发现结构漂移，不会误伤。",
+  "note": "本仓库 7 个 skill 共用同一份门声明：一条管线会在同一个项目里跨多个 skill，各自声明不同会导致中途换 skill 时门集被翻掉。"
+}

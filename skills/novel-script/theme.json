@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "novel-script/script",
+  "version": "1.0.0",
+  "extends": "entity.default",
+  "match": { "kind": "entity", "role": "script-scene" },
+  "editor": "self",
+  "css": "view/script.css",
+  "client": "view/script.js",
+  "apiVersion": 1,
+  "writeback": ["flow"]
+}

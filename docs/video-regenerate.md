@@ -1,5 +1,7 @@
 # 视频重生成（video.regenerate）：把 768p 片段在目标分辨率上重画
 
+> **⚠ 契约已升级（v1.1，2026-11）**：本能力已并入统一契约 **`video.refine`**（工具 `video_refine`）——`video.regenerate` 作为**旧能力**保留一个 minor 版本（旧工具照常可用、输出形状不变），新代码请用 `video.refine`（`strategy="regenerate"`）。统一的目标语义（720p/1080p/1440p/2k/4k、keep/cover、exact 判定）与迁移口径见 [`docs/unified-refine-contract.md`](unified-refine-contract.md)。**本文保留作测量数据与语义底稿**，其中工具名/能力名按历史口径书写。
+
 > 状态：**已实现 · 首版**（2026-11-07）· balanced 渲染自动存 draft latent，`handoff='auto'` 已接线（§9.5）
 > 能力 `video.regenerate` · 工具 `video_regenerate(video_node, prompt?, target?, start_sigma?, steps?, tier?, seed?)`
 > 清单 `open-h3-regenerate-2k`（`priority: -30`，不做隐式默认）
@@ -65,7 +67,8 @@ fps 与帧数不变量 / 门禁待遇）。逐条对比见 [`research/open-h3-re
    └─ 12 OpenH3RegenSigmas(steps, start_sigma) 13 RandomNoise 14 euler 15 BasicGuider
         → 16 SamplerCustomAdvanced(latent=7)
         → 18 VAEDecode(vae=17 VAELoader($vae_decode=sol_h3_vae))
-        → 19 OpenH3RegenFinish(frame_count=3.frame_count, audio=源音轨)  ← 裁掉补齐帧/裁 1088→1080
+        → 24 ImageCrop($crop_x,$crop_y,$crop_w,$crop_h)   ← 横版 1080p 裁 8 行（y=4）；竖版 1080p 裁 8 列（x=4）
+        → 19 OpenH3RegenFinish(frame_count=3.frame_count, crop=none, audio=源音轨)  ← 只裁补齐帧、接回源音轨
         → 20 CreateVideo(audio=19.audio) → 21 SaveVideo
 ```
 
@@ -76,6 +79,9 @@ fps 与帧数不变量 / 门禁待遇）。逐条对比见 [`research/open-h3-re
 * **精修条件只有文本**：不传角色卡/场景卡（身份由草稿承载）；源节点 `params.prompt` 就是默认提示词。
 * **快解码器走独立 `VAELoader`**：与编码 VAE 分开（Sol-H3-VAE 是 decoder-only，直接替换编码 VAE 会报
   `'MiniMaxH3VideoVAE' object has no attribute 'quant_conv'`）。
+* **竖屏（9:16）路径**：`PrepareDraft` 按草稿方向把 768p 预设转成 **768×1344**；runner 把目标网格宽高对调
+  （2K → 1440×2560；1080p → 图内 1088×1920、交付 1080×1920）；1080p 的 8px 裁切落在**宽度**上
+  （`ImageCrop` 注入 `x=4, w=1080, h=1920`），不是横屏那套裁行。实测见 §5。
 * **帧数不变**：`PrepareDraft` 补齐到 17k+5 网格、`Finish` 按源帧数裁回 ⇒ 交付帧数 = 源帧数。
 
 ## 3. 源片护栏（跑在分布外宁可报错）
@@ -109,6 +115,11 @@ fps 与帧数不变量 / 门禁待遇）。逐条对比见 [`research/open-h3-re
 |---|---|---:|---:|---|
 | 接线冒烟 | 2560×1440 | 5 | **32.8 s** | 冷启：含加载合并 LoRA（12.45 GB）+ 曲线分支；产物 2560×1440 / 24fps / 带音轨 |
 | **全量（生产口径）** | 2560×1440 | **124** | **557.3 s**（≈9.3 min） | 暖机、dense（无 Sol-Attn/MXFP8）、int8 FL2VA、源音轨接回；**显存峰值 ≈57 GiB**；产物 31.7 MB |
+| **竖屏 2K**（9:16） | 1440×2560 | 121 | **644.8 s** | A800 80GB · U06 裁 9:16 草稿 · 源音轨接回；产物 1440×2560 / 121 帧 / 24fps / 带音轨（竖屏自动翻转生效） |
+| **竖屏 1080p**（9:16） | 1088×1920 → 裁 **1080×1920** | 121 | **300.1 s** | 同一草稿；8px 裁切落在**宽度**（`ImageCrop` x=4），验证竖屏裁切轴正确；产物 1080×1920 / 121 帧 |
+
+竖屏口径：目标网格由 runner 按源片方向翻转（2K → 1440×2560；1080p → 图内 1088×1920、交付 1080×1920），
+草稿由 `PrepareDraft` 按方向取 **768×1344**；**输出比例固定为网格比例（9:16），源片是 4:5 / 3:4 也会被 cover 裁成 9:16**。
 
 对照（同卡、124 帧）：`-ctx-quality-2k` **2120.9 s**、`-ctx-quality-pdd2-2k` **1277.8 s**
 ⇒ 本实现 **3.8× / 2.3×** 更快。`estSeconds` 按 557 s 填（暖机含解码；换卡或换帧数要重测）。
@@ -355,7 +366,110 @@ node scripts/experiment-regen-solattn.mjs --arm=dense --vae=fast  --length=124 -
 node scripts/experiment-regen-solattn.mjs --arm=sol   --vae=stock --length=124 --tag=sol-124f-stockdec
 ```
 
-## 12. 参考
+## 12. IC 版（Ref2VA 上下文重生成 · 2026-11）
+
+**是什么**：同一份 768p 草稿，换上游新发布的 **Open-H3-Regenerate-2K-IC**（[NVlabs/Sana `sol-engine` ·
+`models/Open-H3-Regenerate-2K/IC`](https://github.com/NVlabs/Sana/tree/sol-engine/models/Open-H3-Regenerate-2K/IC)）来重画。
+与 C 版（§1–§11）的区别在**条件与采样配方**：
+
+| | C 版（`open-h3-regenerate-2k`） | **IC 版（`open-h3-regenerate-2k-ic`）** |
+|---|---|---|
+| 基座 | FL2VA pruned int8 | **full Ref2VA int8**（带 `time_embedder.proj_in/proj_out`；pruned 版不行） |
+| 条件 | 纯文本 | 文本 + **草稿作为参考视频留在 Ref2VA 上下文**（草稿 latent 占参考行，t≈0.999） |
+| 适配器 | 合并 LoRA（refiner + LightX2V Turbo + Sharp） | **HyperFlow 8 步适配器**（块 LoRA + 二次时间嵌入 `base(t)+gate·(endpoint(r)−base(t))`）+ **IC rank-384 LoRA** + LMS Sharp v1.0 |
+| σ 网格 | shift-6 · σ0.909 起 3 步 | **HyperFlow 训练网格 · `up3` = 0.834942 → 0.696852 → 0.468753 → 0**（shift 12） |
+| 尺寸 | 1080p / 2K（清单裁切；4K 网格声明但无实现） | **1080p 1920×1080 / 2K 2560×1440**（图内 1088 / 1440 行，居中裁切；**4K 单卡不可行**：token 2.27×、2K 已 ≈70/80 GiB，上游 4K 靠 8×H100 FSDP） |
+| 时长 | 121–362 帧 | **113–124 真实帧**（`Prepare Draft` 补到 124，`Finish` 裁回） |
+
+**清单**：`workflows/open-h3-regenerate-2k-ic.json`（`capability=video.refine` · `refine.output.sizing="grid"` ·
+`priority -35` · 非 internal）。工具入口仍是 `video_refine(strategy="regenerate", target="2k")`（或在设置页把
+`video.refine` 的 quality 档显式指到该实现）；`video_regenerate` 旧工具按同一注册表解析，也能落到它。
+
+**图（23 节点）**：
+
+```
+1 LoadVideo($source_video) → 2 GetVideoComponents ─┬─ images → 3 OpenH3ICPrepareDraft(source_fps=2.fps)
+                                                   │              → 124 帧 / 1344×768 + frame_count
+                                                   │   → 6 OpenH3ICEncode(clip=5, video_vae=4, caption=$prompt, seed=30)
+                                                   │        ├─ conditioning（含 minimax_refs 参考视频块 + 0.999 噪声增强）
+                                                   │        └─ draft_latent
+                                                   │   → 7 LatentUpscaleModelLoader($latent_upscaler)
+                                                   │   → 8 MiniMaxH3LatentUpscaleWithModel(width=$out_width, height=$out_height)
+                                                   │   → 10 OpenH3ICTargetLatentGrid(reference=6.draft, target=8, audio_vae=9, up3)
+                                                   │         （视频 mask=1 / 静音音频 mask=0，AV 嵌套潜变量）
+4 OpenH3ICVideoVAELoader(fp32) / 5 CLIPLoader / 9 VAELoader(audio) / 30 PrimitiveInt(seed)
+11 UNETLoader(full Ref2VA int8) → 12 OpenH3ICHyperFlow($hyperflow_lora)   ← 合并 HyperFlow + endpoint 时间嵌入
+    → 13 OpenH3RegenLora($ic_lora 合并 + $sharp_curves + $curve_table)   ← IC+Sharp 合并 LoRA + 曲线分支
+14 OpenH3ICHyperFlowSigmas($hyperflow_lora, up3) → SIGMAS
+15 RandomNoise / 16 euler / 17 BasicGuider → 18 SamplerCustomAdvanced(latent=10, sigmas=14)
+19 OpenH3RegenFastVAEDecode($vae_decode=sol_h3_vae) → 20 OpenH3RegenFinish(frame_count=3.frame_count, crop=none, 源音轨)
+23 ImageCrop($crop_x,$crop_y,$crop_w,$crop_h)   ← 1080p 裁 1088→1080（y=4）；2K 是恒等矩形
+21 CreateVideo → 22 SaveVideo($prefix)
+```
+
+要点：
+
+* **endpoint 规则**（上游 `ref2va_ic/hyperflow.py::endpoints`）：每步把「当前 timestep = 1−σ」的行（目标视频；
+  以及共享同一 timestep 的 Qwen 上下文行）的 endpoint 设为 `r = 1 − σ_next`，其余行 `r = t`；**保留行也会过一次
+  endpoint 嵌入**（它有自己的 LoRA，贡献不是 0）。`r` 由 `DIFFUSION_MODEL` wrapper 从
+  `transformer_options["sample_sigmas"]` 里按相邻 σ 求出，不依赖自定义采样器 ⇒ 图里仍是标准
+  `SamplerCustomAdvanced`（euler）。
+* **Sharp 曲线用当前 t，不用 r**（曲线分支是 AdaLN 侧，不是 endpoint 侧）——沿用节点包 `OpenH3RegenLora` 的
+  `recorded` 模式（full 模型没有 `adaln_t_table`，t 从时间嵌入输入记录）。
+* **FP32 VAE**：IC 的草稿编码对后验采样做 FP32 math + logvar clamp，`OpenH3ICEncode` 会硬拒绝 fp16 VAE；
+  因此图里用 `OpenH3ICVideoVAELoader`（同一份权重以 `dtype=float32` 加载），**不需要**给生产 ComfyUI 加
+  `--fp32-vae`（那会全局改变标准 VAELoader）。
+* **音频不经过采样器**：静音 latent 只占音频行（mask=0）；交付用 `OpenH3RegenFinish` 裁回真实帧数并接回源音轨
+  （源音轨更短时自动补静音）。
+
+**装法**（换机器时）：节点补丁与打包脚本在本地 `deploy/comfyui-nodes/openh3-ic/`（该目录不入库，需自备）。
+摘要：节点包 pin 到上游 IC 分支 `clawcus/t4-…`（`e86e3aa`）+ 本仓库补丁 `ic_adapter.py`；
+权重 = full Ref2VA int8（34 GB）+ HyperFlow（2.8 GB）+ IC/Sharp 合并产物（9.7 GB）+ 曲线分支（1.2 GB，
+本地用上游 `merge_lora.py` 生成，必须改名 `sharp_curve_branches_ic` 以免覆盖 C 版）。
+
+**实测（A800 80GB · 124 帧 · 2560×1440 · up3）**
+
+素材：上游验证输入 `U06-input.mp4`（1344×768 / 121 帧 / 24fps / 带 1.7s 音轨），caption 用上游公布的那条。
+
+| 目标网格 | 图内网格 | 整轮 | 显存（整卡口径） | 产物 |
+|---|---|---:|---|---|
+| **1080p** | 1920×1088 → 裁 1080 | **510.2 s**（8.5 min） | ≈**65/80 GiB** | 1920×1080 / 121 帧 / 24fps / 带音轨 |
+| **2K** | 2560×1440（不裁） | **1000.3 s**（冷启）/ **920.3 s**（同机复跑，权重驻留） | ≈**70/80 GiB** | 2560×1440 / 121 帧 / 24fps / 带音轨 |
+
+- 口径：均含 CLIP/VAE/34 GB 基座加载、FP32 草稿编码、latent 放大、up3 3 步采样、快解码；1080p 为冷启，2K 给了冷启与复跑两个值。
+- 采样：3 步；首步日志 293.7 s/it（含模型初始化准备），之后两步明显更快（未单独记时）。
+- 对照：上一代 dense C 版同草稿 2K 549.7 s ⇒ IC 2K **慢约 1.8×**；比 `-ctx-quality-2k`（2120.9 s）仍快 2.1×。
+- 画质：与上游发布的 `U06-ic.mp4`（caption/seed 未知，非同条件）1:1 目检：身份 / 构图 / 光照一致，发辫与金饰细节更清楚；与草稿的动作/口型同源。**不是匹配对照**，仅作视觉 sanity check。
+
+**Sol-Attn 变体**（`open-h3-regenerate-2k-ic-solattn`，`priority -36`，不改隐式默认）：与 dense IC 逐字相同，只在
+`OpenH3RegenLora` 与 `BasicGuider` 之间插原生 `BlockSparseAttention`（`selection=sol-attn, tau=1.0,
+start_percent=0.2, min_tokens=12288, extra_tokens=256, sink_conditioning=exact_kv_and_rows`）。它作用在注意力层，
+与 IC 的 Ref2VA packed layout（参考行 + 目标行）同一套，所以条件节点/端点适配都不用改。
+
+| 实现 | 1080p | 2K | 2K 加速 |
+|---|---:|---:|---:|
+| dense IC | 510.2 s | 1000.3 s（冷）/ 920.3 s（复跑） | 1× |
+| **IC + Sol-Attn** | **270.1 s** | **460.2 s** | **≈2.0×**（1080p 1.89×） |
+
+- **质量**：与 dense 同 seed / 同输入，2K 输出 **PSNR Y 43.49 dB（avg 44.95）、SSIM Y 0.9895 / All 0.9916**，
+  1:1 目检无可见差。上一代 3 步模型同条件只有 ~31 dB——差别来自 IC 的参考行把内容钉住了，注意力稀疏化几乎不改变结果。
+- 3 步模型对舍入级变化敏感，**PSNR 不作绝对质量判据**；产物仍要抽帧核身份/口型（本实现会改内容，与 dense 同样要求）。
+- 冷启成本：Sol-Attn 首次调用可能有 JIT 编译开销（本臂已含冷启加载），批量跑第二镜起更快。
+
+**限制（都是实现边界，不是 bug）**：
+
+* **只支持 16:9 横屏 1080p / 2K**：竖屏草稿会被 runner 翻成 1440×2560，`OpenH3ICTargetLatentGrid` 显式报错
+  （上游 IC 的草稿是 cover 裁到 1344×768 的，竖屏输出不是 IC 的配置）。
+* **没有 4K**：不是没接线，是**单卡 80GB 放不下**——4K 图内网格 3840×2176 的 token 数是 2K 的 2.27×，
+  而 2K 实测整卡已 ≈70/80 GiB（激活约 36 GiB + 34 GB int8 基座）；上游 4K 依赖 8×H100 FSDP。
+  要 4K 交付请 IC 出 2K 再走 `video_refine(strategy="preserve")`（SeedVR2 / RelayVSR，内容不变）。
+* **113–124 真实帧**：更短的片段请走 preserve 类实现，更长的请按分镜拆开。
+* **会改内容**：与 C 版一样，身份 / 口型可能漂移，产物必须 `extract_frame` 抽帧核对。
+* **与上游 RNG 不完全一致**：native 参考噪声用 CPU RNG、上游 IC 用 GPU generator；同 seed 不代表逐位相同输出。
+* **依赖上游未合并分支**：IC 条件节点目前只在 `clawcus/t4-…` 分支；上游合进 main 后本补丁的 pin 可以去掉
+  （补丁里的三个节点仍需要，因为 HyperFlow endpoint 适配器不在上游节点包里）。
+
+## 13. 参考
 
 - 调研与选型：[`research/open-h3-regenerate-2k.md`](research/open-h3-regenerate-2k.md)
 - 上游：<https://huggingface.co/Efficient-Large-Model/Open-H3-Regenerate-2K> ·

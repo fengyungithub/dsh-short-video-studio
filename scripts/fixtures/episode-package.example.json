@@ -87,10 +87,26 @@
     }
   ],
   "beats": [
-    { "id": "B01", "label": "协议被推到桌心，指节发白（开场钩子）", "sceneId": "SC01" },
-    { "id": "B02", "label": "顾言羞辱林晚净身出户", "sceneId": "SC01" },
-    { "id": "B03", "label": "林晚平静反击，把笔推回去", "sceneId": "SC01" },
-    { "id": "B04", "label": "走廊灯下收尾，悬念留到下一集", "sceneId": "SC02" }
+    {
+      "id": "B01",
+      "label": "协议被推到桌心，指节发白（开场钩子）",
+      "sceneId": "SC01"
+    },
+    {
+      "id": "B02",
+      "label": "顾言羞辱林晚净身出户",
+      "sceneId": "SC01"
+    },
+    {
+      "id": "B03",
+      "label": "林晚平静反击，把笔推回去",
+      "sceneId": "SC01"
+    },
+    {
+      "id": "B04",
+      "label": "走廊灯下收尾，悬念留到下一集",
+      "sceneId": "SC02"
+    }
   ],
   "shots": [
     {
@@ -247,6 +263,7 @@
       "story planning",
       "character cards",
       "voice auditions",
+      "scene art direction",
       "scene cards",
       "prop cards",
       "shot table",

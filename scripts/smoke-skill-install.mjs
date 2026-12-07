@@ -108,6 +108,22 @@ r = sync({ pluginVersion: '1.4.0', refresh: '' })
 eq('旧版且内容与源不一致 → 按用户改过处理', r.keptUserEdited.includes('legacy'), true)
 eq('用户内容保留', read(join(legacy, 'SKILL.md')), 'legacy 用户改过\n')
 
+console.log('\n[7b] 旧版安装 + 内容不一致：备份后升级（否则永远拿不到新流程）')
+{
+  const legacy2 = join(dest, 'legacy2')
+  mkdirSync(legacy2, { recursive: true })
+  writeFileSync(join(legacy2, STUDIO_SKILL_MARK), MARK.replace('name: alpha', 'name: legacy2'))
+  writeFileSync(join(legacy2, 'SKILL.md'), 'legacy2 用户旧版\n')
+  mkBundleSkill('legacy2', 'legacy2 插件新版\n')
+  const r2 = sync({ pluginVersion: '1.5.0', refresh: '' })
+  ok('旧版无哈希 → 可回退升级（记 legacyUpgraded）', r2.legacyUpgraded.some((x) => x.startsWith('legacy2')), JSON.stringify(r2))
+  eq('内容已升级为插件新版', read(join(legacy2, 'SKILL.md')), 'legacy2 插件新版\n')
+  eq('版本戳补上内容哈希', readSkillStamp(legacy2).contentHash, hashSkillDir(join(bundle, 'legacy2')))
+  const backups = readdirSync(join(dest, '.backup')).filter((x) => x.startsWith('legacy2-'))
+  eq('用户旧内容有备份可人工取回', backups.length, 1)
+  eq('备份里保留旧正文', read(join(dest, '.backup', backups[0], 'SKILL.md')), 'legacy2 用户旧版\n')
+}
+
 console.log('\n[8] 无标记但内容与源一致（插件早期安装）：收编补戳，不动内容')
 mkBundleSkill('adopted', 'adopt me\n')
 const adopted = join(dest, 'adopted')

@@ -1,3 +1,4 @@
+process.env.DSH_SVS_SKILL_INSTALL = 'off' // 测试隔离：不碰真实 ~/.dsh/skills（apply 时读取）
 /**
  * 冒烟：视频补帧（video.interpolate）
  * 覆盖：清单契约加载 / planInterpolate 帧数账 / concat 帧率守卫 / ffmpeg 向上搜索 /
@@ -184,8 +185,7 @@ console.log('# 工具与错误路径')
     ok(r.ok === false && /画布无此节点/.test(r.error), '节点不存在 → 报错')
     r = await tool.execute({ sessionId: sid, video_node: 'txt' }, exec)
     ok(r.ok === false && /不是视频节点/.test(r.error), '非视频节点 → 报错')
-    r = await tool.execute({ sessionId: sid, video_node: 'txt', tier: 'ultra' }, exec)
-    ok(r.ok === false && /tier "ultra"/.test(r.error), '非法 tier → 报错')
+    ok(!('tier' in (tool.parameters?.properties || {})), '工具面不再暴露 tier（v1.23 档位归项目配置）')
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

@@ -1,0 +1,15 @@
+display-name-zh: 3D 白模预演
+version: 1.0.0
+tag-en: Blockout
+tag-cn: 白模
+complete-tags-en:
+  - Video / Pre-production
+  - 3D / Spatial Layout
+complete-tags-cn:
+  - 视频 / 前期设计
+  - 3D / 空间布局
+summary-en: Turn a geography-card 3D blueprint into a Topview scene, render a people-free staging plate and per-shot white-model videos, run numerical (evaluate / inspect) and visual (frame) checks, and hand the artifacts plus scene fingerprint to a film-type skill. Previs only — no finished video, no cards, no new approval gates.
+summary-cn: 把地理卡的 3D 蓝图建成 Topview 场景，渲无人物代表帧与每镜白模视频，跑数值检查（evaluate / inspect）与抽帧检查，产出片型 skill 可直接消费的产物与场景指纹。只做预演：不生成成片、不替片型 skill 出卡、不新增人工门。
+desc-en: Capability skill for dsh-short-video-studio's blockout3d storyboard mode. Owns the 3D blueprint contract (boxes / cylinders / actors / overview / staging), scene construction, a people-free staging camera and plate, story cameras and camera moves from CAM lines, per-shot white-model video rendering, numerical and visual checks, the artifact contract (scene project card, staging plate, blockout video node params, documentSha256 + sceneSeq fingerprint) and failure degradation. It does not own the film-type flow, shot table, approval gates or tier resolution; it is loaded by story-short-generator at its fixed 3D step and can be invoked directly for previs. Vendors the official topview-3d-cli references as read-only knowledge but not its stage boundaries or external generation handoff.
+desc-cn: dsh-short-video-studio 的 3D 白模预演能力 skill，服务 storyboardMode=blockout3d。拥有：3D 蓝图契约（boxes / cylinders / actors / overview / staging）、建场、无人物 staging 机位与代表帧、按 CAM 行加故事相机与运镜、逐镜白模视频渲染、数值与视觉检查、产物契约（场景工程卡 / 代表帧 / 白模视频节点字段 / documentSha256 + sceneSeq 指纹）与失败降级。不拥有片型流程、镜头表、人工门与档位解析；由 story-short-generator 在固定 3D 步骤加载，也可被用户直接调用做预演。只 vendor 官方 topview-3d-cli 的 references 作为只读知识，不采用其阶段边界与外呼生成。
+source: self-authored（adapter; references vendored from topview-3d-builder 0.1.8, Apache-2.0）

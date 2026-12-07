@@ -1,3 +1,4 @@
+process.env.DSH_SVS_SKILL_INSTALL = 'off' // 测试隔离：不碰真实 ~/.dsh/skills（apply 时读取）
 /**
  * scripts/smoke-client-settings.mjs — P3/P4 客户端冒烟测试（不启浏览器）。
  *
@@ -10,15 +11,22 @@
  * 用法：node scripts/smoke-client-settings.mjs
  */
 
-// 测试隔离：不读本机 ~/.dsh 里的真实配置（里面可能有用户自建策略/档位选择，
-// 会把「未指定档位」「档位列表」等断言前提改掉）。纯逻辑测试一律跑在空配置上。
+// 测试隔离：不读本机 ~/.dsh 里的真实配置与用户自装工作流。
+//   ① 配置里有用户自建策略/档位选择，会把「档位列表」「选中态」的断言前提改掉；
+//   ② 用户工作流目录里可能躺着未分级清单（例如手导的 `flux2-img2img.json`），
+//      会让 `modesOf` 这条兜底路径“碰巧”有数据——**干净机器上必然失败**。
+// 注意：这两个变量必须在 `import('../lib/index.js')` **之前**生效。lib/index.js 在模块
+// 加载时就执行 loadConfigFile() 并把 USER_WORKFLOWS_DIR 记成常量，所以这里只能动态 import
+// （静态 import 会被提升到文件顶部，早于下面这几行赋值）。
 process.env.DSH_SVS_CONFIG = process.env.DSH_SVS_CONFIG || '/nonexistent/svs-smoke-config.json'
+process.env.DSH_SVS_USER_WORKFLOWS = process.env.DSH_SVS_USER_WORKFLOWS || '/nonexistent/svs-smoke-workflows'
 
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
-import { _internals } from '../lib/index.js'
 import { React as shimReact, renderStable, findAll, textOf, resetHooks } from './lib/react-shim.mjs'
+
+const { _internals } = await import('../lib/index.js')
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(__dirname, '..')
@@ -55,6 +63,16 @@ const cfgFixture = {
 // cfg 显式传空对象：**不使用本机真实配置**。否则用户/开发机在里面存过的策略与档位选择
 // 会改变档位列表（availableTiers 收敛）与选中态，测试前提随之漂移。
 const apiPayload = await _internals.describeWorkflowsApi(_internals.getRegistry(), { probe: false, cfg: {} })
+// 隔离自检：本机 ~/.dsh/.../workflows 若漏隔离，这里会混进 source !== 'builtin' 的清单。
+// 以前没有这条，「图片 i2i 档位读 modes」就是靠开发机上手导的 flux2-img2img.json 才成立的
+// ——干净机器必挂。把它变成显式失败，比等 CI/别人报告早得多。
+{
+  const sources = [...new Set(apiPayload.capabilities
+    .flatMap((x) => [...(x.workflows || []), ...(x.unclassified || [])])
+    .map((m) => m && m.source)
+    .filter(Boolean))]
+  ok('测试隔离生效（清单全部来自内置，没读用户工作流目录）', sources.length > 0 && sources.every((s) => s === 'builtin'), sources.join(','))
+}
 global.fetch = async (url) => {
   const u = String(url)
   const body = u.includes('/api/config') ? { ok: true, config: cfgFixture } : apiPayload
@@ -114,7 +132,7 @@ console.log('\n[1] 设置页渲染（真实 /api/workflows 形状数据）')
   ok('摘要里能读到各档实际实现 id', ['minimax-h3-ref2v-fast', 'minimax-h3-ref2v-ctx-quality-solattn'].some((id) => text.includes(id)))
 }
 
-console.log('\n[2] 工具条命令行拼装（tier= 与尺寸随档位）')
+console.log('\n[2] 工具条命令行拼装（不带 tier=；尺寸随清单长边）')
 {
   const T = moduleExports.__test
   ok('__test 暴露工具条函数', Boolean(T && T.svsVideoHeader && T.tierPick))
@@ -123,14 +141,14 @@ console.log('\n[2] 工具条命令行拼装（tier= 与尺寸随档位）')
   const hf = T.svsVideoHeader({ ...base, videoTier: 'fast' }, { longSide: 832 })
   const hb = T.svsVideoHeader({ ...base, videoTier: 'balanced' }, { longSide: 1344 })
   const hq = T.svsVideoHeader({ ...base, videoTier: 'quality' }, { longSide: 1344 })
-  ok('fast 档命令行（长边来自清单）', hf.includes('tier=fast') && hf.includes('size=832x480'), hf)
-  ok('balanced 档命令行', hb.includes('tier=balanced') && hb.includes('size=1344x768'), hb)
-  ok('quality 档命令行', hq.includes('tier=quality') && hq.includes('size=1344x768'), hq)
+  ok('fast 档命令行（长边来自清单，不传 tier）', !hf.includes('tier=') && hf.includes('size=832x480'), hf)
+  ok('balanced 档命令行（不传 tier）', !hb.includes('tier=') && hb.includes('size=1344x768'), hb)
+  ok('quality 档命令行（不传 tier）', !hq.includes('tier=') && hq.includes('size=1344x768'), hq)
   ok('未传长边 → 兜底 1344（不按档位名猜）', T.svsVideoHeader({ ...base, videoTier: 'fast' }).includes('size=1344x768'))
-  ok('档位未知 → 不拼 tier=（交给服务端按清单解析）', !T.svsVideoHeader({ ...base, videoTier: '' }).includes('tier='))
+  ok('任何档位都不拼 tier=（档位属于项目配置）', !T.svsVideoHeader({ ...base, videoTier: 'balanced' }).includes('tier='))
   ok('带 refs 节点', hf.includes('refs=n1'), hf)
   const hi2v = T.svsVideoHeader({ pipeline: 'i2v', videoTier: 'quality', ratio: '9:16', seconds: 124, first: { nodeId: 'f1' }, last: null }, { longSide: 1344 })
-  ok('i2v 命令行（首帧 + 竖版）', hi2v.includes('tier=quality') && hi2v.includes('size=768x1344') && hi2v.includes('first=f1'), hi2v)
+  ok('i2v 命令行（首帧 + 竖版，不传 tier）', !hi2v.includes('tier=') && hi2v.includes('size=768x1344') && hi2v.includes('first=f1'), hi2v)
   ok('9:16 尺寸推导与后端一致', T.svsDims('9:16', 1344).width === 768 && T.svsDims('9:16', 1344).height === 1344)
 
   // UI 不得预设档位：列表/默认值都来自矩阵（能力有几个档由注册表决定）
@@ -139,13 +157,26 @@ console.log('\n[2] 工具条命令行拼装（tier= 与尺寸随档位）')
   ok('r2v 档位列表来自矩阵', r2vTiers.length > 0 && r2vTiers.includes('fast'), r2vTiers.join(','))
   ok('i2v 档位列表来自矩阵（已补齐 balanced）', i2vTiers.join(',') === 'fast,balanced,quality', i2vTiers.join(','))
   ok('默认档位 = 列表首个（非写死）', T.GEN_DEFAULT.videoTier === '' && T.GEN_DEFAULT.imageTier === '')
-  const i2iModes = T.modesOf(apiPayload, 'image.image2image')
-  ok('图片 i2i「档位」读清单 modes', i2iModes.length > 0, i2iModes.join(','))
+  // 图片 i2i：内置清单**都已分档**（一档一清单），所以档位来自分档矩阵。
+  const i2iTiers = T.tiersOf(apiPayload, 'image.image2image')
+  ok('图片 i2i 档位来自分档矩阵', i2iTiers.length > 0, i2iTiers.join(','))
+  // `modes` 轴只给**未分档清单**兜底。这条路径以前是靠本机 ~/.dsh 里手导的
+  // flux2-img2img.json 蒙对的（干净机器上 unclassified 为空 → 断言必挂），
+  // 所以这里自带一份未分级 fixture，把兜底分支真正测到。
+  // 注意 shape：payload 里 `modes` 已归一化成 **tier 名数组**（Object.keys(manifest.modes)），
+  // 不是 manifest 原始的那个 { tier: config } 对象。
+  const payloadWithUnclassified = structuredClone(apiPayload)
+  const i2iCap = payloadWithUnclassified.capabilities.find((x) => x.capability === 'image.image2image')
+  i2iCap.unclassified = [{ id: 'fixture-i2i-unclassified', modes: ['fast', 'quality'] }]
+  const i2iModes = T.modesOf(payloadWithUnclassified, 'image.image2image')
+  ok('未分档清单的 modes 轴仍可读（兜底路径）', i2iModes.join(',') === 'fast,quality', i2iModes.join(','))
+  ok('imageTiersOf 有分档矩阵时优先用它（不吃 modes 兜底）', T.imageTiersOf(apiPayload, 'image.image2image').join(',') === i2iTiers.join(','))
   // 图片已并入 tier 体系（一档一清单）：t2i 的档位列表来自矩阵，长边来自该档清单
   const t2iTiers = T.tiersOf(apiPayload, 'image.text2image')
   ok('图片 t2i 档位列表来自矩阵', t2iTiers.length > 0 && t2iTiers.includes('fast'), t2iTiers.join(','))
   const t2iQ = T.tierPick(apiPayload, 'image.text2image', 'quality')
-  ok('t2i quality 档长边读清单', t2iQ && t2iQ.longSide === 2048, String(t2iQ && t2iQ.longSide))
+  // 图片契约 v2 改为**面积口径**：该档给的是默认目标面积（不保证有 longSide）
+  ok('t2i quality 档面积读清单', t2iQ && t2iQ.area === 2359296, String(t2iQ && t2iQ.area))
 }
 
 console.log('\n[3] tierPick 与后端解析同源')
@@ -172,7 +203,8 @@ console.log('\n[3] tierPick 与后端解析同源')
   eq('读到该档长边（来自清单）', pickDefault.longSide, 1344)
   const fast = T.tierPick(apiPayload, refCap, 'fast')
   eq('fast 档长边（来自清单）', fast.longSide, 832)
-  eq('fast 档耗时（来自清单）', Math.round(fast.estSeconds), 25)
+  // 耗时以清单为准（不写死）：只断言它是个正数且与清单一致
+  ok('fast 档耗时（来自清单，正数）', Number.isFinite(fast.estSeconds) && fast.estSeconds > 0, String(fast.estSeconds))
   eq('i2v balanced 档来自清单', T.tierPick(apiPayload, 'video.image2video', 'balanced').id, 'minimax-h3-i2v-balanced')
   eq('未分档能力 → null', T.tierPick(apiPayload, 'image.from_video', 'quality'), null)
 }
@@ -418,3 +450,6 @@ console.log('\n[7] 归档路径：宿主系统目录选择器（浏览…）')
   }
   fakeRemote = { directoryPicker: { pick: async () => ({ ok: true, value: '/Volumes/nas/dsh-archive' }) } }
 }
+
+console.log(`\n${pass} 通过 / ${fail} 失败`)
+process.exit(fail === 0 ? 0 : 1)

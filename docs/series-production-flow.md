@@ -175,8 +175,8 @@ sequenceDiagram
 
 | 层 | 是什么 | 谁执行 | 每集次数 |
 |---|---|---|---|
-| **人工门** | `ask_user_question` 选项卡 | 用户 | **3**（方案 / 片段 / 交付）+ 异常门（G-ref、3 次失败、口型字幕、意图冲突） |
-| **代码硬门** | 插件 pre-execute 拦截 | `lib/index.js` | 每镜 2 次：**镜头表一致性门**（台词/字幕逐字、length↔时长、声线参考、宽高、fast 不得用三视图）+ **shotGate**（未 pass 不许下一镜） |
+| **人工门** | `ask_user_question` 选项卡 | 用户 | **3**（方案 / 片段 / 交付）+ 异常门（参考图形态问题、3 次失败、口型字幕、意图冲突） |
+| **代码硬门** | 插件 pre-execute 拦截 | `lib/index.js` | 每镜 2 次：**镜头表一致性门**（台词/字幕逐字、length↔时长、声线参考、宽高）+ **shotGate**（未 pass 不许下一镜） |
 | **AI 自检门** | 抽帧读图 + 14 项表检查 | 模型自己 | 每镜 1 轮（6 项：plan/character/lipsync/subtitle/contamination/audio/style） |
 
 > `shotGate=verdict`（默认）会拦；`reviewMode=batch` 只减少**人工**确认次数，**不减 AI 自检次数**（`SSG:687`）。

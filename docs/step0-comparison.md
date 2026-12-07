@@ -22,7 +22,7 @@
 | 9 | **视频档位** | fast / balanced / quality，可先 fast 后升档 | 同三档，但**整季同档**（档位闸）＋ 试产 `dryRun` 例外 | 读回校验 | `state.mode` |
 | 10 | **角色卡版本** | single / **three（非 fast 推荐）**；fast → 只能 single | **single（默认）** / three；fast → 只能 single | 读回校验 | `state.characterCardVariant` |
 | 11 | **图片档位** | balanced（默认）/ quality / fast（仅抽卡） | 同 | 校验 ⑥ | 圣经 + ⑥ |
-| 12 | **交付画质** | 原生 / 后处理超分 / **生成内放大**（仅 16:9 且 ≤124 帧）/ **+48fps 可叠加** | native / upscale1080 / 2k / 4k / **fps48**（**整季二选一**） | 校验 ⑥ | 圣经 + ⑥ |
+| 12 | **交付画质** | 原生 / 后处理超分 / **生成内放大**（仅 16:9 且 ≤124 帧）/ **+48fps 可叠加** | native / upscale1080 / upscale2k / upscale4k / regen1080 / regen2k / **fps48**（**整季二选一**；1080 精确框用 `fit=cover`） | 校验 ⑥ | 圣经 + ⑥ |
 | 13 | **审查节奏** | **per-shot（默认）** / batch | **batch（默认）** / per-shot | 读回校验 | `state.reviewMode` |
 | 14 | **逐镜自检门** | verdict（默认）/ frames / off | 同（量产建议恒 verdict） | 读回校验 | `state.shotGate` |
 | 15 | **视觉风格** | 7 套，**pixar-3d 默认** | 7 套，**cinematic-live-action 默认** | 校验 | 圣经 + 简报 |

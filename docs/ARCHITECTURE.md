@@ -1,7 +1,7 @@
 # dsh-short-video-studio 架构文档
 
 > 本文档梳理 `dsh-short-video-studio`（v0.1.1）的整体架构：定位、模块划分、分层设计、关键数据流、目录职责与已知架构债。
-> 配套文档：`docs/workflow-contract.md`（工作流契约设计）、`docs/architecture-review.md`（架构审查与优化意见）、`docs/consistency-optimization-plan.md`（一致性与镜头规划方案）、`docs/three-view-experiment.md`（参考图实验）。
+> 配套文档：`docs/entity-template-theme.md`（record → entity + template/theme 架构）、`docs/plans/entity-template-theme-plan.md`（分阶段计划）、`docs/workflow-contract.md`（工作流契约设计）、`docs/architecture-review.md`（2026-10 架构审查）、`docs/architecture-review-2026-12.md`（**2026-12 架构审查，当前结论**）、`docs/architecture-evolution-canvas-graph-2026-12.md`（**画布架构 v2：build.inputs + 报告视图化 + 单一 commit 的重构方案**）、`docs/consistency-optimization-plan.md`（一致性与镜头规划方案）、`docs/three-view-experiment.md`（参考图实验）。
 
 ---
 
@@ -40,10 +40,13 @@ dsh-short-video-studio/
 ├── schemas/
 │   └── workflow-manifest.schema.json  # manifest 权威 JSON Schema（外部工具/文档参照）
 ├── skills/
-│   └── story-short-generator/   # 自带 skill（安装时复制到 ~/.dsh/skills/）
-│       ├── SKILL.md             # 流水线散文（Step 0-8、门控纪律、实践要点）
-│       └── references/          # 资产目录 / 参考图契约 / 风格选型 / 镜头表规范 / 分镜指南 / QC 清单 / 失败梯度 / 模型选择
-│           └── styles/          # 七套视觉风格，一风格一文件（含风格锁后缀）
+│   ├── story-short-generator/   # 片型 skill（故事短片；安装时复制到 ~/.dsh/skills/）
+│   │   ├── SKILL.md             # 流水线散文（Step 0-8、门控纪律、实践要点）
+│   │   └── references/          # 资产目录 / 参考图契约 / 风格选型 / 镜头表规范 / 分镜指南 / QC 清单 / 失败梯度 / 模型选择
+│   │       └── styles/          # 七套视觉风格，一风格一文件（含风格锁后缀）
+│   └── blockout-3d/             # 能力 skill（3D 白模预演；与 camera-direction / h3-prompt-writing 同类）
+│       ├── SKILL.md             # 蓝图契约 / 建场 / 代表帧 / 白模视频 / 检查 / 降级
+│       └── references/official/ # vendor 的 Topview 官方 references（只读，含 NOTICE）
 ├── scripts/                     # 冒烟 / e2e / 转换脚本（无 npm scripts 编排，手动执行）
 ├── docs/                        # 设计文档与实验报告
 └── examples/fox/                # 示例片《一只想当宇航员的小狐狸》产物（含反面示例卡）
@@ -224,7 +227,7 @@ studio/app.css     两套调色板：:root（浅，默认）/ :root[data-theme="
 ### 3.5 集成层
 
 - **Agent 工具**（原生 ToolDefinition，parameters 直接写 JSON Schema，零 `@deepseek-ai/*` 运行时 import，全部走注入 `ctx`）：18 个工具 = 6 生成/抽帧/拼接/查询（`comfy_generate_image` / `comfy_generate_video` / `comfy_render` / `extract_frame` / `video_concat` / `comfy_list_workflows`）+ 9 画布（`canvas_list_nodes` / `canvas_write_node` / `canvas_get_node` / `canvas_write_prompt_bank` / `canvas_get_prompt` / `canvas_group_nodes` / `canvas_reorder` / `canvas_get_state` / `canvas_set_state`）+ 2 资产（`asset_list` / `asset_to_canvas`）。
-- **systemPrompt GUIDANCE 段**（order 150）：基本约定 + 工具契约 + 参考图硬规则（**角色卡双版本 / STEP 0 用户选择引用版本 / fast 只能单视图 / 非 fast 形态回退** / 零文字等实测结论）+ **提示词分档持久化（prompt bank）** + 指向流程 skill 的指针。**不含任何流程、任何片型词汇、任何具体 skill 名**——流程的唯一真相在 skill。
+- **systemPrompt GUIDANCE 段**（order 150）：基本约定 + 工具契约 + 参考图硬规则（**角色卡单版 / STEP 0 选择引用版本 / 三档都可用 single 或 three / 多主体渲后抽帧自检** / 零文字等实测结论）+ **提示词分档持久化（prompt bank）** + 指向流程 skill 的指针。**不含任何流程、任何片型词汇、任何具体 skill 名**——流程的唯一真相在 skill。
 - **HTTP 路由**（`/dsh-short-video-studio`）：
   - `/api/config`、`/api/workflows`：**显式 tokenless**（设置页调用；威胁模型见 §7）；
   - `/api/canvas`、`/api/canvas/node`、`/api/canvas/group`、`/api/canvas/reorder`、`DELETE /api/canvas/node`、`GET|POST|DELETE /api/assets`（入库 / 列表 / 删除）、`POST /api/assets/rename`（重命名：只改显示名，id 不变）、`/api/generate/image|video`：需 `x-dsh-svs-token` 头；
@@ -329,6 +332,8 @@ Agent 调用 comfy_generate_video(prompt_node=…, type='r2v', ref_nodes=[角色
 
 ## 7. 已知架构债（来自 `docs/architecture-review.md`，非本文作者新增判断）
 
+> ⚠️ 本节部分 ✅ 已被 [`architecture-review-2026-12.md`](architecture-review-2026-12.md) 复检推翻（尤其「双份真相已修复」：`GUIDANCE` 仍含 `## 生产流程` 段并点名具体 skill，且与工具面存在参数漂移）。**以 2026-12 版为准**，本节保留作历史记录。
+
 | 优先级 | 事项 | 说明 |
 |---|---|---|
 | **P0** ✅ | GUIDANCE 三视图/单视图矛盾 | 已按三视图实验结论修复（单视图 + 参考图零文字 + 多角度无增量价值） |
@@ -374,7 +379,7 @@ Agent 调用 comfy_generate_video(prompt_node=…, type='r2v', ref_nodes=[角色
 |---|---|
 | 工具契约（名/参数/语义） | ① `makeTools` description（硬）② `GUIDANCE` 工具契约段 ③ `SKILL.md` 工具映射表 |
 | 流水线 Step 0-8 | ① `GUIDANCE` ② `SKILL.md` 正文 ③ `references/`（更细规范） |
-| 实践要点（角色卡双版本/零文字/档位条件/prompt bank） | ① `GUIDANCE` ② `SKILL.md` ③ README ④ `references/reference-image-contract.md`（完整证据）与 `docs/prompt-bank.md`。**规则（2026-10-22 起）**：每个角色固定出单视图 + 三视图两版（`character` / `cardVariant` / `pairedNodeId` 配对）；**视频引用哪一版由 STEP 0 用户选择**（`canvas_set_state(characterCardVariant=…)`）——项目档位 `fast` 只能单视图，`balanced`·`quality` 可选单视图或三视图；每镜显式传 `ref_variant`（fast 镜强制 single），工具不按 tier 自动选；非 fast 档若出现参考图形态类污染先退回单视图重渲；`fast` 档对 `ref_nodes` 设 G-ref 形态门禁。**提示词按 fast/balanced/quality 三段持久化到画布（prompt bank）；当前 story/brand 策略是三段同文、共用 quality 提示词，换档只变采样。** |
+| 实践要点（角色卡双版本/零文字/档位条件/prompt bank） | ① `GUIDANCE` ② `SKILL.md` ③ README ④ `references/reference-image-contract.md`（完整证据）与 `docs/prompt-bank.md`。**规则（v1.23 起）**：角色卡按 STEP 0 选择**只出一版**（single / three，`character` / `cardVariant` / `pairedNodeId` 元数据），另一版需要时用 i2i 派生；**`ref_variant` / `characterCardVariant` 已废弃**——视频参考图原样使用，形态由出卡流程决定。**档位是项目属性**：`image.tier` / `video.tier`（默认 balanced），能力面不接受 `tier`；要换档用 `canvas_set_state(videoTier=… / image={tier:…})`。参考图形态类污染先把 `ref_nodes` 换成单视图卡 / 单分镜帧重渲；项目档位=fast 时多主体参考图渲后抽帧自检。**提示词不分档**（节点正文即提示词）；旧 prompt bank 分档只作兼容读取。 |
 | 模型名 | ① `GUIDANCE`（「图片默认 flux-text2image」）② `SKILL.md` 正文括号备注 |
 
 两个漂移放大器：

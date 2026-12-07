@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>详情页 header/footer 动作布局效果图</title>
+<style>
+  :root{
+    --bg:#eef0f4; --panel:#fff; --panel-2:#f3f5f8; --border:#d7dbe2; --text:#1f2329; --muted:#5c6470;
+    --accent:#2f5fd0; --accent-ink:#1e46ad; --ok:#0d6b47; --warn:#8a4a00; --danger:#c02020;
+    --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:13px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;padding:28px}
+  h1{font-size:18px;margin:0 0 4px}
+  .sub{color:var(--muted);font-size:12px;margin-bottom:20px}
+  .row{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}
+  .demo{background:var(--panel);border:1px solid var(--border);border-radius:10px;box-shadow:0 10px 30px rgba(20,30,50,.08);overflow:hidden}
+  .demo.style{width:580px}
+  .demo.gallery{width:580px}
+  .demo.narrow{width:420px}
+  .cap{font-size:11px;color:var(--muted);margin:8px 0 0}
+  .hdr{padding:12px 14px 10px;border-bottom:1px solid var(--border)}
+  .hdr .line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .chip{font-size:10.5px;padding:2px 8px;border-radius:999px;background:var(--panel-2);border:1px solid var(--border);color:var(--muted)}
+  .status{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,var(--border))}
+  .src{margin-left:auto;font:11px var(--mono);color:var(--muted)}
+  .hdr h2{font-size:15px;margin:8px 0 0;display:flex;align-items:center;gap:10px}
+  .hdr-actions{margin-left:auto;display:none;gap:6px;align-items:center}
+  .btn{font:12px inherit;padding:4px 9px;border:1px solid var(--border);background:transparent;color:var(--muted);border-radius:5px;cursor:pointer;white-space:nowrap}
+  .btn:hover{border-color:var(--accent);color:var(--text)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.ghost{border-color:transparent;background:transparent;color:var(--muted)}
+  .btn.icon{width:28px;padding:4px 0;text-align:center}
+  .btn.danger{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 45%,var(--border))}
+  .body{padding:12px 14px;height:430px;overflow:auto}
+  .banner{border:1px solid var(--ok);border-radius:6px;padding:7px 9px;font-size:11.5px;color:var(--muted);margin-bottom:10px}
+  .banner .code{font:10px var(--mono);letter-spacing:.12em;color:var(--text);margin-bottom:2px}
+  .sec-h{font-size:10.5px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase;margin:12px 0 6px;display:flex;align-items:center;gap:8px}
+  .sec-h em{font-style:normal;text-transform:none;letter-spacing:0;color:var(--muted);font-size:10.5px}
+  .sw{display:flex;gap:5px;margin-bottom:8px}
+  .sw i{width:38px;height:24px;border-radius:4px;border:1px solid var(--border);display:block}
+  .kv{display:grid;grid-template-columns:64px 1fr;gap:3px 10px;font-size:12px}
+  .kv dt{color:var(--muted)} .kv dd{margin:0}
+  .kv .mono{font-family:var(--mono)}
+  .p{font-size:12px;color:var(--muted);margin:4px 0 0}
+  .samples{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .sample{height:110px;border-radius:6px;border:1px solid var(--border);background:linear-gradient(135deg,#c8d3c9,#8d7b68);display:grid;place-items:end center;color:#fff;font-size:10px;padding-bottom:4px}
+  .sample.b{background:linear-gradient(135deg,#d8c9d5,#c9a98c)}
+  .sample-cap{display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-top:3px}
+  .inline-actions{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+  .foot{display:flex;align-items:center;gap:6px;padding:9px 12px;border-top:1px solid var(--border);background:var(--panel);position:relative}
+  .foot .spacer{flex:1}
+  .menu{position:absolute;right:10px;bottom:44px;background:var(--panel);border:1px solid var(--border);border-radius:8px;box-shadow:0 12px 32px rgba(20,30,50,.16);padding:5px;min-width:150px;display:none}
+  .menu.open{display:block}
+  .menu button{display:block;width:100%;text-align:left;border:0;background:transparent;padding:6px 8px;border-radius:5px;color:var(--text);font:12px inherit;cursor:pointer}
+  .menu button:hover{background:var(--panel-2)}
+  .menu .sep{height:1px;background:var(--border);margin:4px 2px}
+  .menu .danger{color:var(--danger)}
+  .ann{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.7}
+  .ann b{color:var(--text)}
+  .tag-note{display:inline-block;font-size:10px;padding:1px 6px;border-radius:999px;background:#e8edf9;color:var(--accent-ink);margin-left:6px}
+</style>
+</head>
+<body>
+  <h1>详情页动作布局 · 效果图</h1>
+  <div class="sub">header 不放动作；footer 左编辑/AI，右侧最多 3 个主操作，再多的进「更多」；分组动作删除。</div>
+
+  <div class="row">
+    <!-- 1. style -->
+    <div>
+      <div class="demo style">
+        <div class="hdr">
+          <div class="line"><span class="chip">画风</span><span class="chip status">ready</span><span class="src">style › profile</span></div>
+          <h2>项目画风
+            <span class="hdr-actions">
+              <button class="btn">✎ 编辑</button>
+              <button class="btn">✨ AI 修改</button>
+            </span>
+          </h2>
+        </div>
+        <div class="body">
+          <div class="banner"><div class="code">ROOT</div>根节点：所有产物的画风输入。改这里会让下游全部过期——这是设计出来的。</div>
+          <div class="sec-h">身份</div>
+          <div class="sw"><i style="background:#c8d3c9"></i><i style="background:#d8c9d5"></i><i style="background:#c9a98c"></i><i style="background:#8d7b68"></i><i style="background:#e6e2d8"></i></div>
+          <dl class="kv"><dt>名称</dt><dd>清代园景 · 国风 CG 3D 电影</dd><dt>介质</dt><dd>三维渲染</dd><dt>色板</dt><dd>jade green, moon white, misty blue-green…</dd><dt>版本</dt><dd class="mono">v1 · 用于 0 个下游</dd></dl>
+          <div class="sec-h">画面介质 render <em>英文 · 会拼进每张图的提示词</em></div>
+          <p class="p">Cinematic 3D CG rendering…</p>
+          <div class="sec-h">样片</div>
+          <div class="samples"><div><div class="sample">场景样片</div><div class="sample-cap"><span>场景样片</span><span>16:9</span></div></div><div><div class="sample b">人物样片</div><div class="sample-cap"><span>人物样片</span><span>16:9</span></div></div></div>
+          <div class="inline-actions"><button class="btn">用这版画风出两张样片</button></div>
+        </div>
+        <div class="foot">
+          <button class="btn ghost" title="节点操作：删除 / 归档">⋯</button>
+          <span class="spacer"></span>
+        </div>
+      </div>
+      <div class="ann"><b>画风</b>：footer 左编辑/AI 修改；没有主操作，右侧只留「⋯」节点菜单（删除在里面）。</div>
+    </div>
+
+    <!-- 2. gallery with B actions -->
+    <div>
+      <div class="demo gallery">
+        <div class="hdr">
+          <div class="line"><span class="chip">参考图集</span><span class="chip status">ready</span><span class="src">character-refs › 薛宝钗</span></div>
+          <h2>薛宝钗 参考图集
+            <span class="hdr-actions">
+              <button class="btn">✎ 编辑</button>
+              <button class="btn">✨ AI 修改</button>
+            </span>
+          </h2>
+        </div>
+        <div class="body">
+          <div class="sec-h">当前锚点</div>
+          <div class="sample" style="height:190px">正面全身 · v5</div>
+          <div class="inline-actions"><button class="btn">抽卡</button><button class="btn">选版本</button><button class="btn">编辑此图</button></div>
+          <div class="sec-h">外观（可编辑，写回 asset.json）</div>
+          <p class="p">脸型五官 / 发型 / 身形体态 / 皮肤 …</p>
+        </div>
+        <div class="foot">
+          <button class="btn">✎ 编辑</button>
+          <button class="btn">✨ AI 修改</button>
+          <span class="spacer"></span>
+          <button class="btn primary">重出锚点</button>
+          <button class="btn">选版本</button>
+          <button class="btn">下载全部</button>
+          <button class="btn" title="节点操作">⋯</button>
+          <div class="menu open">
+            <button>编辑此图</button><button>抽卡</button>
+            <div class="sep"></div>
+            <button class="danger">移入回收站</button>
+          </div>
+        </div>
+      </div>
+      <div class="ann"><b>图集</b>：footer 左编辑/AI；右侧最多 3 个主操作，第 4 个起进「⋯」；删除在菜单最后。</div>
+    </div>
+
+    <!-- 3. narrow -->
+    <div>
+      <div class="demo narrow">
+        <div class="hdr">
+          <div class="line"><span class="chip">画风</span><span class="src">style</span></div>
+          <h2>项目画风
+            <span class="hdr-actions">
+              <button class="btn icon" title="编辑">✎</button>
+              <button class="btn icon" title="AI 修改">✨</button>
+            </span>
+          </h2>
+        </div>
+        <div class="body" style="height:320px">
+          <div class="banner"><div class="code">ROOT</div>所有产物的画风输入。</div>
+          <div class="sec-h">身份</div>
+          <div class="sw"><i style="background:#c8d3c9"></i><i style="background:#d8c9d5"></i><i style="background:#c9a98c"></i></div>
+          <p class="p">名称 / 介质 / 版本…</p>
+        </div>
+        <div class="foot">
+          <button class="btn icon" title="编辑">✎</button>
+          <button class="btn icon" title="AI 修改">✨</button>
+          <span class="spacer"></span>
+          <button class="btn" title="节点操作">⋯</button>
+        </div>
+      </div>
+      <div class="ann"><b>窄屏 420</b>：footer 编辑/AI 变图标（tooltip/aria-label）；主操作 + ⋯ 保持一行。</div>
+    </div>
+  </div>
+</body>
+</html>

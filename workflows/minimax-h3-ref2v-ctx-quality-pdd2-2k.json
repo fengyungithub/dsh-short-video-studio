@@ -507,6 +507,23 @@
         "field": "steps"
       },
       "default": 6
+    },
+    "ref_videos": {
+      "inject": "video",
+      "via": "node",
+      "node": "LoadVideo",
+      "input": "file",
+      "preprocess": [
+        {
+          "class_type": "GetVideoComponents",
+          "imageInput": "video"
+        }
+      ],
+      "to": {
+        "node": "5",
+        "field": "ref_videos.ref_video_${i}"
+      },
+      "max": 3
     }
   },
   "modes": {

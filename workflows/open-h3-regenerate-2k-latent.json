@@ -1,15 +1,80 @@
 {
   "id": "open-h3-regenerate-2k-latent",
-  "version": 1,
-  "capability": "video.regenerate",
+  "displayName": "MiniMax H3 重生成（latent 交接版 · 2K/1080p）",
+  "capability": "video.refine",
   "tier": "quality",
   "group": "minimax-h3-regenerate",
-  "internal": true,
-  "displayName": "MiniMax H3 重生成（latent 交接版 · 2K/1080p）",
+  "priority": -96,
+  "note": "B 方案实验（内部清单）：latent 直通 → 3D 放大 → σ0.909 3 步重画 → 快解码。与视频入口的 C 版共用 LLM/LoRA/曲线/解码，只换草稿入口。",
   "description": "B 方案：直接从上游存下的 H3 原生 latent 重生成到目标网格——没有 mp4 解码、没有 VAE 重编码。第二段作业专用（上游清单需用 OpenH3SaveRefinedLatent 存 latent）。",
-  "output": {
-    "mediaType": "video",
-    "hasAudio": true
+  "refine": {
+    "input": {
+      "accepts": [
+        "latent"
+      ]
+    },
+    "redraw": true,
+    "prompt": {
+      "required": true
+    },
+    "chunking": "internal",
+    "output": {
+      "sizing": "grid",
+      "grids": {
+        "1080p": {
+          "graph": [
+            1920,
+            1088
+          ],
+          "delivery": [
+            1920,
+            1080
+          ]
+        },
+        "2k": {
+          "graph": [
+            2560,
+            1440
+          ],
+          "delivery": [
+            2560,
+            1440
+          ]
+        },
+        "1440p": {
+          "graph": [
+            2560,
+            1472
+          ],
+          "delivery": [
+            2560,
+            1440
+          ]
+        },
+        "4k": {
+          "graph": [
+            3840,
+            2208
+          ],
+          "delivery": [
+            3840,
+            2160
+          ]
+        }
+      },
+      "default": {
+        "grid": "2k"
+      },
+      "align": 32,
+      "crop": "graph",
+      "note": "B 方案（latent 交接）：入口是上游 OpenH3SaveRefinedLatent 存下的 H3 原生 latent（含音频 latent + 音轨波形 + 帧数），因此没有 h264 解码与 VAE 重编码。内部清单（不进档位矩阵），先用于 A/B 验证。"
+    },
+    "temporal": {
+      "fps": 24,
+      "fpsTolerance": 0.02,
+      "minFrames": 121,
+      "maxFrames": 362
+    }
   },
   "assets": {
     "unet": {
@@ -54,6 +119,118 @@
       "env": "DSH_SVS_H3_MODEL_REF",
       "label": "提供 adaln_t_table 的 pruned checkpoint（只读 32KB 曲线表）"
     }
+  },
+  "params": {
+    "latent_file": {
+      "inject": "scalar",
+      "to": {
+        "node": "1",
+        "field": "latent_file"
+      }
+    },
+    "prompt": {
+      "inject": "scalar",
+      "to": {
+        "node": "8",
+        "field": "text"
+      }
+    },
+    "seed": {
+      "inject": "scalar",
+      "to": {
+        "node": "10",
+        "field": "noise_seed"
+      }
+    },
+    "steps": {
+      "inject": "scalar",
+      "to": {
+        "node": "9",
+        "field": "steps"
+      },
+      "default": 3
+    },
+    "start_sigma": {
+      "inject": "scalar",
+      "to": {
+        "node": "9",
+        "field": "start_sigma"
+      },
+      "default": 0.0
+    },
+    "prefix": {
+      "inject": "scalar",
+      "to": {
+        "node": "18",
+        "field": "filename_prefix"
+      }
+    },
+    "out_width": {
+      "inject": "scalar",
+      "to": {
+        "node": "3",
+        "field": "width"
+      }
+    },
+    "out_height": {
+      "inject": "scalar",
+      "to": {
+        "node": "3",
+        "field": "height"
+      }
+    },
+    "crop_x": {
+      "inject": "scalar",
+      "to": {
+        "node": "19",
+        "field": "x"
+      }
+    },
+    "crop_y": {
+      "inject": "scalar",
+      "to": {
+        "node": "19",
+        "field": "y"
+      }
+    },
+    "crop_w": {
+      "inject": "scalar",
+      "to": {
+        "node": "19",
+        "field": "width"
+      }
+    },
+    "crop_h": {
+      "inject": "scalar",
+      "to": {
+        "node": "19",
+        "field": "height"
+      }
+    }
+  },
+  "requiresNodes": [
+    "OpenH3LoadRefinedLatent",
+    "LatentUpscaleModelLoader",
+    "MiniMaxH3LatentUpscaleWithModel",
+    "OpenH3RegenRefineLatent",
+    "OpenH3RegenLora",
+    "OpenH3RegenSigmas",
+    "OpenH3RegenFinish",
+    "CLIPLoader",
+    "CLIPTextEncode",
+    "UNETLoader",
+    "VAELoader",
+    "VAEDecode",
+    "BasicGuider",
+    "SamplerCustomAdvanced",
+    "RandomNoise",
+    "KSamplerSelect",
+    "CreateVideo",
+    "SaveVideo"
+  ],
+  "output": {
+    "mediaType": "video",
+    "hasAudio": true
   },
   "graph": {
     "1": {
@@ -213,14 +390,14 @@
       "class_type": "OpenH3RegenFinish",
       "inputs": {
         "images": [
-          "15",
+          "19",
           0
         ],
         "frame_count": [
           "1",
           1
         ],
-        "crop": "auto (1088 -> 1080, 2176 -> 2160)",
+        "crop": "none",
         "audio": [
           "1",
           2
@@ -252,120 +429,21 @@
         "format": "mp4",
         "codec": "h264"
       }
-    }
-  },
-  "params": {
-    "latent_file": {
-      "inject": "scalar",
-      "to": {
-        "node": "1",
-        "field": "latent_file"
-      }
     },
-    "prompt": {
-      "inject": "scalar",
-      "to": {
-        "node": "8",
-        "field": "text"
-      }
-    },
-    "width": {
-      "inject": "scalar",
-      "to": {
-        "node": "3",
-        "field": "width"
-      }
-    },
-    "height": {
-      "inject": "scalar",
-      "to": {
-        "node": "3",
-        "field": "height"
-      }
-    },
-    "seed": {
-      "inject": "scalar",
-      "to": {
-        "node": "10",
-        "field": "noise_seed"
-      }
-    },
-    "steps": {
-      "inject": "scalar",
-      "to": {
-        "node": "9",
-        "field": "steps"
-      },
-      "default": 3
-    },
-    "start_sigma": {
-      "inject": "scalar",
-      "to": {
-        "node": "9",
-        "field": "start_sigma"
-      },
-      "default": 0.0
-    },
-    "prefix": {
-      "inject": "scalar",
-      "to": {
-        "node": "18",
-        "field": "filename_prefix"
+    "19": {
+      "class_type": "ImageCrop",
+      "inputs": {
+        "image": [
+          "15",
+          0
+        ],
+        "width": 1920,
+        "height": 1080,
+        "x": 0,
+        "y": 4
       }
     }
   },
-  "regenerate": {
-    "input": "latent",
-    "targets": {
-      "1080p": {
-        "graph": [
-          1920,
-          1088
-        ],
-        "delivery": [
-          1920,
-          1080
-        ]
-      },
-      "2k": {
-        "graph": [
-          2560,
-          1440
-        ],
-        "delivery": [
-          2560,
-          1440
-        ]
-      }
-    },
-    "default": "2k",
-    "inputFps": 24,
-    "fpsTolerance": 0.02,
-    "minFrames": 121,
-    "maxFrames": 362,
-    "requiresPrompt": true,
-    "note": "B 方案（latent 交接）：入口是上游 OpenH3SaveRefinedLatent 存下的 H3 原生 latent（含音频 latent + 音轨波形 + 帧数），因此没有 h264 解码与 VAE 重编码。内部清单（不进档位矩阵），先用于 A/B 验证。"
-  },
-  "requiresNodes": [
-    "OpenH3LoadRefinedLatent",
-    "LatentUpscaleModelLoader",
-    "MiniMaxH3LatentUpscaleWithModel",
-    "OpenH3RegenRefineLatent",
-    "OpenH3RegenLora",
-    "OpenH3RegenSigmas",
-    "OpenH3RegenFinish",
-    "CLIPLoader",
-    "CLIPTextEncode",
-    "UNETLoader",
-    "VAELoader",
-    "VAEDecode",
-    "BasicGuider",
-    "SamplerCustomAdvanced",
-    "RandomNoise",
-    "KSamplerSelect",
-    "CreateVideo",
-    "SaveVideo"
-  ],
-  "note": "B 方案实验（内部清单）：latent 直通 → 3D 放大 → σ0.909 3 步重画 → 快解码。与视频入口的 C 版共用 LLM/LoRA/曲线/解码，只换草稿入口。",
-  "priority": -96
+  "internal": true,
+  "version": 1
 }

@@ -1,0 +1,219 @@
+{
+  "schemaVersion": 2,
+  "skill": "novel-art",
+  "dataset": "art",
+  "note": "美术设定 → 画布场景卡 / 道具卡 + 报告页。**运行时执行者只有一个：scripts/plan.mjs 产 canvas-plan.json，插件 canvas_apply 投影**；本文件是人读契约 + lint 输入，插件不执行这里的模板，AI 也不手写节点。粒度：**每个场景一个 entity 节点**（设计意图 + 一致性锚点 + 光照变体 + 空景提示词），**每个道具一个 entity 节点**（戏剧功能 + 尺度 + 锚点 + 状态变体 + 白底提示词）；锚点 / 光照 / 状态是卡里的只读列表字段、不拆节点；报告一个 page 节点。",
+  "plan": {
+    "generator": "{baseDir}/scripts/plan.mjs",
+    "cli": "node {baseDir}/scripts/plan.mjs <art.json> --out <输出目录>/canvas-plan.json [--dataset <相对路径>] [--html <报告HTML>]",
+    "out": "canvas-plan.json",
+    "apply": "canvas_apply({ planPath, dryRun })",
+    "pullStep": "Step 3",
+    "pull": "canvas_pull({ apply: true })"
+  },
+  "groupOrder": [
+    "③ 美术"
+  ],
+  "nodes": [
+    {
+      "id": "scene-card",
+      "step": "Step 2",
+      "each": "scenes",
+      "kind": "entity",
+      "key": "art:scenes[{{i}}]",
+      "title": "{{id}} {{name}}",
+      "group": "③ 美术",
+      "view": { "kind": "scene" },
+      "source": {
+        "path": "scenes[{{i}}]"
+      },
+      "fields": [
+        {
+          "key": "summary",
+          "label": "设计意图",
+          "type": "markdown",
+          "path": "summary",
+          "editable": true,
+          "rows": 6
+        },
+        {
+          "key": "prompt",
+          "label": "空景提示词",
+          "type": "markdown",
+          "path": "image.prompt",
+          "editable": true,
+          "rows": 8
+        },
+        {
+          "key": "negativePrompt",
+          "label": "反向词",
+          "type": "text",
+          "path": "image.negativePrompt",
+          "editable": true,
+          "rows": 3
+        },
+        {
+          "key": "anchors",
+          "label": "一致性锚点（只读）",
+          "type": "list",
+          "path": "anchors",
+          "editable": false,
+          "item": {
+            "title": "{{name}}",
+            "body": "{{desc}}"
+          }
+        },
+        {
+          "key": "lighting",
+          "label": "光照时段变体（只读）",
+          "type": "list",
+          "path": "lighting",
+          "editable": false,
+          "item": {
+            "title": "{{state}}",
+            "body": "{{prompt}}"
+          }
+        },
+        {
+          "key": "image",
+          "label": "场景图",
+          "type": "refMedia",
+          "editable": false
+        }
+      ],
+      "values": [
+        "summary",
+        "prompt",
+        "negativePrompt"
+      ],
+      "note": "每个场景一个节点，key 用数组下标（`art:scenes[0]`），标题 `<id> <name>`（`S01 渡船船舱`）。三个可编辑字段人审时直接改（改完 Step 3 校验前 `canvas_pull({apply:true})` 回写 art.json；`prompt` / `negativePrompt` 的 path 落在 `image.*` 上）；锚点与光照按 `{{name}}`/`{{desc}}`、`{{state}}`/`{{prompt}}` 逐条只读渲染。字段只声明**该条数据里真实存在的路径**：没有 `lighting` 的场景不声明这一栏（声明了取不到路径的字段，`canvas_apply` 会以「字段路径取不到」失败）。详情页按 `view.kind=scene` + `template.sections` 排版（场景图 / 设计意图 / 空景+反向词 / 锚点 / 光照变体 / 空间规格），版式定义在 `plan.mjs` 的 `sceneSections()`。",
+      "generate": {
+        "label": "生成场景图",
+        "promptField": "prompt",
+        "negativeField": "negativePrompt",
+        "targetField": "image",
+        "width": 1344,
+        "height": 768,
+        "tier": "quality"
+      },
+      "card": {
+        "type": "mediaCover",
+        "field": "image"
+      }
+    },
+    {
+      "id": "prop-card",
+      "step": "Step 2",
+      "each": "props",
+      "kind": "entity",
+      "key": "art:props[{{i}}]",
+      "title": "{{id}} {{name}}",
+      "group": "③ 美术",
+      "view": { "kind": "prop" },
+      "source": {
+        "path": "props[{{i}}]"
+      },
+      "fields": [
+        {
+          "key": "summary",
+          "label": "戏剧功能",
+          "type": "markdown",
+          "path": "summary",
+          "editable": true,
+          "rows": 6
+        },
+        {
+          "key": "scale",
+          "label": "尺度",
+          "type": "text",
+          "path": "scale",
+          "editable": true,
+          "rows": 1
+        },
+        {
+          "key": "prompt",
+          "label": "白底无手提示词",
+          "type": "markdown",
+          "path": "image.prompt",
+          "editable": true,
+          "rows": 8
+        },
+        {
+          "key": "negativePrompt",
+          "label": "反向词",
+          "type": "text",
+          "path": "image.negativePrompt",
+          "editable": true,
+          "rows": 3
+        },
+        {
+          "key": "anchors",
+          "label": "一致性锚点（只读）",
+          "type": "list",
+          "path": "anchors",
+          "editable": false,
+          "item": {
+            "title": "{{name}}",
+            "body": "{{desc}}"
+          }
+        },
+        {
+          "key": "states",
+          "label": "状态变体（只读）",
+          "type": "list",
+          "path": "states",
+          "editable": false,
+          "item": {
+            "title": "{{state}}",
+            "body": "{{prompt}}"
+          }
+        },
+        {
+          "key": "image",
+          "label": "道具图",
+          "type": "refMedia",
+          "editable": false
+        }
+      ],
+      "values": [
+        "summary",
+        "scale",
+        "prompt",
+        "negativePrompt"
+      ],
+      "note": "每个道具一个节点（key `art:props[0]`，标题 `P01 旧皮箱`）。道具有**状态弧**（合上 / 打开），场景没有——结构差异就在 `states` 这一栏。`scale` 可编辑（手持级 / 桌面级 / 家具级），它的英文短语由 validate 的第 8 道门查是否写进提示词。字段同场景卡按数据过滤。详情页按 `view.kind=prop` + `template.sections` 排版（白底图 / 戏剧功能+尺度 / 白底+反向词 / 状态变体 / 锚点），版式定义在 `plan.mjs` 的 `propSections()`。",
+      "generate": {
+        "label": "生成道具图",
+        "promptField": "prompt",
+        "negativeField": "negativePrompt",
+        "targetField": "image",
+        "width": 1024,
+        "height": 1024,
+        "tier": "quality"
+      },
+      "card": {
+        "type": "mediaCover",
+        "field": "image"
+      }
+    },
+    {
+      "id": "page",
+      "step": "Step 4",
+      "kind": "page",
+      "key": "art:page",
+      "title": "③ 美术报告",
+      "group": "③ 美术",
+      "page": {
+        "globs": [
+          "*art*-report.html",
+          "reports/art.html"
+        ],
+        "height": 1000
+      },
+      "meta": {
+        "readonly": true
+      },
+      "note": "整份报告嵌入（场景卡 / 道具卡 / 10 道质量门 / 导出 JSON）。只读。plan.mjs 给了 --html 就写 page.file（**不设 optional，文件缺失即硬错误**）；否则保留 globs + `optional:true`——Step 2 报告还没 render 时 canvas_apply 记一条 warning 跳过该节点，卡片照常投影，Step 4 用 --html 重跑补上。"
+    }
+  ]
+}

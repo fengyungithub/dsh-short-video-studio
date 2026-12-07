@@ -15,6 +15,7 @@
 | 单条镜头（已有 prompt + 参考图/首帧） | `video-generate` | `/video-generate type=r2v tier=balanced ratio=9:16 length=124 refs=…` |
 | 只写/改 H3 提示词，不执行 | `h3-prompt-writing` | `/h3-prompt-writing` + 分镜/意图 |
 | 品牌/产品宣传短片 | `brand-promo-video-generator` | `/brand-promo-video-generator` + 品牌素材 |
+| 先做白模 / 3D 预演 / 看空间 / 改白模 | `blockout-3d` | `/blockout-3d` + 场景；或在 story 流程里选 `blockout3d`（SSG 在 STEP 3.8 自动加载） |
 | 单张图片（角色卡/场景图/改绘） | `image-generate` / 直接 `comfy_generate_image` | `/image-generate`（若可用）或「用 comfy_generate_image 生成…」 |
 
 > **硬规则**：用户选「连续短剧（多集）」后，`story-short-generator` **必须立即停止**，不再问视觉风格/画幅/时长/档位/角色卡/审查等任何规格，直接加载 `short-drama-series-production` 接住；只有用户明确改口「改做单片」才继续单片流程。
@@ -71,6 +72,7 @@ DSH 的技能选择是**模型读目录里的 `name + description` 前 500 字**
 | 「品牌片 / 产品宣传」 | brand-promo | `brand-promo-video-generator` |
 | 「只改提示词 / H3 六段式」 | story / h3 | `h3-prompt-writing`（不执行生成） |
 | 「单图 / 改绘 / 换背景」 | story / image-generate | `image-generate` 或 `comfy_generate_image` / `comfy_render` |
+| 「白模 / 3D 预演 / 站位 / 机位」 | story（blockout3d 分支）/ blockout-3d | 只要 3D 预演 → `blockout-3d`；要成片 → story 并选 `blockout3d`（流程与门仍在 story） |
 | 「BGM / 配乐」 | 无专门 skill | 直接说「用 comfy_generate_music 生成…」 |
 
 ---
@@ -94,7 +96,7 @@ DSH 的技能选择是**模型读目录里的 `name + description` 前 500 字**
 
 ### 整部 / 单集
 
-> 系列规格（画幅/时长/视频 tier/图片 imageTier/字幕/交付 delivery/声线 voicePlan/卡版本 characterCardVariant/审查/风格）由 production 的 **S-STEP 0「系列规格卡」逐项选**，默认只是推荐，不是写死。
+> 系列规格（画幅 / 视频 `video.tier` + `video.delivery` + `video.subtitles` / 图片 `image.tier` + `image.canvas` / 门声明）由 production 的 **S-STEP 0「系列规格卡」逐项选**，默认只是推荐，不是写死。时长/声线/语言/风格归各 skill 的 JSON（v1.22+），不在项目配置里。
 >
 > 如果还没有剧本：production 会调用 `short-drama-series-writer` 的**完整流水**（`/start` → `/plan` → `/characters` → `/outline` → `/episode` → `/review`），不是只让它出大纲；production 不代写台词/设定。writer 不可用则停线告知。
 

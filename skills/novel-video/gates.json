@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "gates": {
+    "h3": {
+      "on": true,
+      "contract": "minimax-h3-i2va"
+    },
+    "plan": {
+      "on": false
+    },
+    "shot": {
+      "on": false
+    },
+    "config": {
+      "on": false
+    },
+    "approval": {
+      "on": false
+    },
+    "production": {
+      "on": false
+    }
+  },
+  "reason": "视频生成阶段：沿用整条管线的门声明，并显式声明 H3 三段式契约（minimax-h3-i2va）。",
+  "note": "本仓库 7 个 skill 共用同一份门声明：一条管线会在同一个项目里跨多个 skill，各自声明不同会导致中途换 skill 时门集被翻掉。"
+}

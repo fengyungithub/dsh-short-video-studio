@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 2,
+  "skill": "novel-script",
+  "dataset": "script",
+  "note": "剧本 → 画布场次卡 + 报告页。**运行时执行者只有一个：scripts/plan.mjs 产 canvas-plan.json，插件 canvas_apply 投影**；本文件是人读契约 + lint 输入，插件不执行这里的模板，AI 也不手写节点。粒度：**每场一个 entity 节点**（场 = 一段连续的时空，一集 1–2 场），该场的节拍流（flow，动作拍与台词行混排的数组）是卡里的 **json 字段**、不拆节点——说话人/台词/语气都在里面，人审改的就是这一栏；出场人物与道具是只读 list 字段。报告一个 page 节点。字段值来自 script.json（episodes[].scenes[]），派生节拍数由 flow.length 得出。",
+  "plan": {
+    "generator": "{baseDir}/scripts/plan.mjs",
+    "cli": "node {baseDir}/scripts/plan.mjs <script.json> --out <输出目录>/canvas-plan.json [--dataset <相对路径>] [--html <报告HTML>]",
+    "out": "canvas-plan.json",
+    "apply": "canvas_apply({ planPath, dryRun })",
+    "pullStep": "Step 3",
+    "pull": "canvas_pull({ apply: true })"
+  },
+  "groupOrder": [
+    "④ 剧本"
+  ],
+  "nodes": [
+    {
+      "id": "scene-card",
+      "step": "Step 2",
+      "each": "episodes[].scenes",
+      "kind": "entity",
+      "layout": "default",
+      "view": {
+        "kind": "script"
+      },
+      "key": "script:episodes[{{epi}}].scenes[{{si}}]",
+      "title": "EP{{ep|pad2}}-S{{sceneOrd}} {{sceneId}}",
+      "group": "④ 剧本",
+      "source": {
+        "path": "episodes[{{epi}}].scenes[{{si}}]"
+      },
+      "fields": [
+        {
+          "key": "flow",
+          "label": "节拍流（JSON：动作拍 / 台词行）",
+          "type": "json",
+          "path": "flow",
+          "editable": true,
+          "rows": 18
+        },
+        {
+          "key": "lighting",
+          "label": "光照",
+          "type": "text",
+          "path": "lighting",
+          "editable": true,
+          "rows": 2
+        },
+        {
+          "key": "characters",
+          "label": "出场人物（只读）",
+          "type": "list",
+          "path": "characters",
+          "editable": false,
+          "item": {
+            "title": "{{index}}",
+            "body": "{{value}}"
+          }
+        },
+        {
+          "key": "props",
+          "label": "道具（只读）",
+          "type": "list",
+          "path": "props",
+          "editable": false,
+          "item": {
+            "title": "{{index}}",
+            "body": "{{value}}"
+          }
+        },
+        {
+          "key": "beats",
+          "label": "节拍数",
+          "type": "derived",
+          "editable": false,
+          "derive": "flow.length"
+        }
+      ],
+      "values": [
+        "flow",
+        "lighting",
+        "characters",
+        "props"
+      ],
+      "optional": [
+        "lighting",
+        "props"
+      ],
+      "derived": [
+        "beats"
+      ],
+      "note": "详情页 `view.kind=script`；**本节点不带 `template`**：默认字段渲染（flow / 光照 → 只读人物 / 道具 → 派生节拍数）已按 fields 顺序排好，写死 sections 会挡住以后新加的字段；逐行编辑器是插件后续阶段的事，这一版 `flow` 仍是 json 字段。标题 `EP01-S1`：集号按 `ep` 补零，**S 序号是该集内 scenes 下标 + 1，不是 script.json 里的全局 sceneSeq**（一集的场从头数起，跨集回 1）；sceneId 留在数据里，不进标题。`flow` 是 **json 字段**（`rows:18`，文本编辑 JSON、保存前 parse——数组字段的过渡编辑形态）：改完 Step 3 前 `canvas_pull` 回写 script.json 的 `flow` 数组。`characters` / `props` 只读列表（`{{index}}` + `{{value}}`），要改去 script.json 改。`lighting` / `props` 是**可省略字段**（schema：光照「有状态才写」、道具可省）：数据里没有这个键的场就不声明这一栏——声明了取不到路径的字段，canvas_apply 会以「字段路径取不到」失败；plan.mjs 按场过滤。`flow` / `characters` 是 schema 必填，无条件声明（缺了就让 apply 硬失败，而不是投影出一张没有戏的卡）。`beats` 由 `flow.length` 派生，不手填。"
+    },
+    {
+      "id": "page",
+      "step": "Step 4",
+      "kind": "page",
+      "key": "script:page",
+      "title": "④ 剧本报告",
+      "group": "④ 剧本",
+      "page": {
+        "globs": [
+          "*script*-report.html",
+          "reports/script.html"
+        ],
+        "height": 1100
+      },
+      "meta": {
+        "readonly": true
+      },
+      "note": "整份报告嵌入（时长仪表 / 分集剧本 / 场次总表 / 台词本 / 10 道质量门 / 导出 JSON）。只读。节点永远在、不许省略：plan.mjs 给了 --html 就写 page.file（**不设 optional，文件缺失即硬错误**）；否则保留 globs + `optional:true`——Step 2 报告还没 render 时 canvas_apply 记一条 warning 跳过该节点，场次卡照常投影，Step 4 用 --html 重跑补上。不是旧的 `report` kind，是 `page`。"
+    }
+  ]
+}

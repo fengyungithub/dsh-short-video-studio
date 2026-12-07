@@ -1,5 +1,7 @@
 # 视频超分（U3）：像素空间放大
 
+> **⚠ 契约已升级（v1.1，2026-11）**：本能力已并入统一契约 **`video.refine`**（工具 `video_refine`）——`video.upscale` 作为**旧能力**保留一个 minor 版本（旧工具照常可用、输出形状不变），新代码请用 `video.refine`（`strategy="preserve"`）。统一的目标语义（720p/1080p/1440p/2k/4k、keep/cover、exact 判定）与迁移口径见 [`docs/unified-refine-contract.md`](unified-refine-contract.md)。**本文保留作测量数据与语义底稿**，其中工具名/能力名按历史口径书写。
+
 > **口径提示**：本文含历史测量（155.7s / 483.4s 为冷加载，68.1s / 187.2s 为热）；当前 canonical 表与完整条件见 [`benchmarks.md`](benchmarks.md)。
 
 > 面向「已经生成的片段提分辨率」这条路：输入是**画布上已有的视频**，输出是它的 ×2 / ×4。

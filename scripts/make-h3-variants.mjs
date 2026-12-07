@@ -65,7 +65,6 @@ const GROUP_I2V_2K = { id: 'minimax-h3-i2v-ctx-2k', displayName: 'MiniMax H3 首
  */
 const VARIANTS = [
   // ref2v ───────────────────────────────────────────────────────────────────
-  { out: 'minimax-h3-ref2v-fast', group: GROUP_REF2V, tier: 'fast', template: 'minimax-h3-ref2v.json', mode: 'fast', estSeconds: 24.6, note: '4 步 LoRA · 长边 832 · 实测 24.6s' },
   { out: 'minimax-h3-ref2v-balanced', group: GROUP_REF2V, tier: 'balanced', template: 'minimax-h3-ref2v-8step.json', mode: 'balanced', estSeconds: 166.3, note: '8 步 768p LoRA · shift 6/3 · euler · 实测 166.3s' },
   { out: 'minimax-h3-ref2v-balanced-sol', group: GROUP_REF2V, tier: 'balanced', accel: 'sol', deprecated: '第三方 Sol-Attn 在 ComfyUI 0.35+（cudaMallocAsync）上会在 cuMemFreeAsync 处 abort 并带崩整机（docs/minimax-h3-acceleration-lora.md §9.10；2026-10-20 在 0.42.1 上再次复现），改用原生 BlockSparseAttention 清单（minimax-h3-ref2v-ctx-balanced-pdd-solattn / i2v 同名）。', template: 'minimax-h3-ref2v-8step-sol.json', mode: 'balanced', estSeconds: 136.3, note: 'Sol-Attn 加速 · 实测 136.3s（1.23×，tau 1.2）' },
   { out: 'minimax-h3-ref2v-quality', group: GROUP_REF2V, tier: 'quality', template: 'minimax-h3-ref2v.json', mode: 'quality', estSeconds: 396.6, note: '20 步 · 实测 396.6s' },
@@ -74,7 +73,6 @@ const VARIANTS = [
   // 但那是 **544p 版**（配对 shift 12/3），跑不了 1344；补齐时下载了 **768p 版**
   // （`minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16`，配对 shift 6/3），并**另建模板**
   // `minimax-h3-i2v-8step.json`（shift 与 LoRA 必须配对，见 docs §2.1）——不是改现有 i2v 清单。
-  { out: 'minimax-h3-i2v-fast', group: GROUP_I2V, tier: 'fast', template: 'minimax-h3-i2v.json', mode: 'fast', estSeconds: 26.1, note: '4 步 LoRA · 长边 832 · 实测 26.1s' },
   { out: 'minimax-h3-i2v-balanced', group: GROUP_I2V, tier: 'balanced', template: 'minimax-h3-i2v-8step.json', mode: 'balanced', estSeconds: 177, note: '8 步 fl2v 768p LoRA（shift 6/3 + euler）· 实测 177.3s' },
   { out: 'minimax-h3-i2v-balanced-sol', group: GROUP_I2V, tier: 'balanced', accel: 'sol', deprecated: '第三方 Sol-Attn 在 ComfyUI 0.35+（cudaMallocAsync）上会在 cuMemFreeAsync 处 abort 并带崩整机（docs/minimax-h3-acceleration-lora.md §9.10；2026-10-20 在 0.42.1 上再次复现），改用原生 BlockSparseAttention 清单（minimax-h3-ref2v-ctx-balanced-pdd-solattn / i2v 同名）。', template: 'minimax-h3-i2v-8step-sol.json', mode: 'balanced', estSeconds: 131, note: 'Sol-Attn 加速 · 实测 130.5s（1.36×，tau 1.2）' },
   { out: 'minimax-h3-i2v-quality', group: GROUP_I2V, tier: 'quality', template: 'minimax-h3-i2v.json', mode: 'quality', estSeconds: 394.8, note: '20 步 · 实测 394.8s' },
@@ -96,11 +94,12 @@ const VARIANTS = [
   { out: 'minimax-h3-ref2v-ctx-balanced-pika-solattn', group: GROUP_REF2V_CTX, tier: 'balanced', accel: 'solattn', accelOf: 'minimax-h3-ref2v-ctx-balanced-pika', priority: -55, template: 'minimax-h3-pika-ref2v-ctx-solattn.json', mode: 'balanced', estSeconds: 84, note: '链式续接 · Pika 6 步 + 原生 BlockSparseAttention(sol-attn, tau 1.0) · 实测 84.4s（对 Pika 6 步 1.5×，对 8 步 2.1×）· 帧锐度 44.6 vs 50.0（−11%）' },
   // i2v（FL2VA）版：与 ref2v 同构，只是条件节点是 MiniMaxH3ImageToVideo、base/LoRA 走 fl2va。
   { out: 'minimax-h3-i2v-balanced-pika', group: GROUP_I2V, tier: 'balanced', priority: -40, template: 'minimax-h3-pika-i2v.json', mode: 'balanced', estSeconds: 132, note: 'Pika H3 Flex 6 步（FL2VA）· lcm + 固定 sigma · 实测 132.2s（对 8 步 173.6s 为 1.31×）' },
+  { out: 'minimax-h3-i2v-fast-pika', group: GROUP_I2V, tier: 'fast', template: 'minimax-h3-pika-i2v-fast.json', mode: 'fast', estSeconds: 30, note: 'Pika H3 Flex 4 步 fast（FL2VA）· 832×480 · 与 ref2v 的 Pika fast 对齐' },
+  { out: 'minimax-h3-i2v-ctx-fast-pika', group: GROUP_I2V_CTX, tier: 'fast', priority: -100, template: 'minimax-h3-pika-i2v-ctx-fast.json', mode: 'fast', estSeconds: 32, note: 'i2v 链式续接 · Pika 4 步 fast · 采样多 22 帧后裁掉' },
   { out: 'minimax-h3-i2v-ctx-balanced-pika', group: GROUP_I2V_CTX, tier: 'balanced', priority: -100, template: 'minimax-h3-pika-i2v-ctx.json', mode: 'balanced', estSeconds: 134, note: 'i2v 链式续接 · Pika 6 步 · 首帧锚点被 head 取代、末帧锚点保留 · 实测 134.3s' },
   { out: 'minimax-h3-i2v-ctx-balanced-pika-solattn', group: GROUP_I2V_CTX, tier: 'balanced', accel: 'solattn', accelOf: 'minimax-h3-i2v-ctx-balanced-pika', priority: -55, template: 'minimax-h3-pika-i2v-ctx-solattn.json', mode: 'balanced', estSeconds: 91, note: 'i2v 链式续接 · Pika 6 步 + 原生 BlockSparseAttention(sol-attn, tau 1.0) · 实测 90.9s（锐度 69.8 vs 66.9，未掉）' },
   // 链式续接（R3）：与上面同档同模型，只是把「上一镜」接进来。
   // estSeconds 口径同各档（多采样的 22 帧会被裁掉，实测与不带续接同档几乎同价：fast 实测 50.8s vs 50.1s）。
-  { out: 'minimax-h3-ref2v-ctx-fast', group: GROUP_REF2V_CTX, tier: 'fast', priority: -100, template: 'minimax-h3-ref2v-ctx.json', mode: 'fast', estSeconds: 26, note: '链式续接 · 4 步 LoRA · 长边 832 · 实测接缝：画面 MAD 7.2（无续接对照 62.8）· 采样多 22 帧后裁掉' },
   { out: 'minimax-h3-ref2v-ctx-balanced', group: GROUP_REF2V_CTX, tier: 'balanced', priority: -100, template: 'minimax-h3-ref2v-8step-ctx.json', mode: 'balanced', estSeconds: 170, note: '链式续接 · 8 步 768p LoRA · shift 6/3 · euler · 采样多 22 帧后裁掉' },
   { out: 'minimax-h3-ref2v-ctx-balanced-pdd', group: GROUP_REF2V_CTX, tier: 'balanced', priority: -100, template: 'minimax-h3-pdd-ref2v-ctx.json', mode: 'balanced', estSeconds: 190, note: '链式续接 · PDD nfe=8 · 细节量高于 20 步成片档 · 采样多 22 帧后裁掉' },
   // 原生块稀疏（2026-10 引入）：ComfyUI 0.42 起内置 `BlockSparseAttention`（sol-attn / sla / vsa），
@@ -115,7 +114,6 @@ const VARIANTS = [
   // priority -55 高于 2K 放大族的 -60 ⇒ 续接 quality 默认走它，而不是默认落到 1200s+ 的 2K 实现。
   { out: 'minimax-h3-ref2v-ctx-quality-solattn', group: GROUP_REF2V_CTX, tier: 'quality', accel: 'solattn', accelOf: 'minimax-h3-ref2v-ctx-quality', priority: -55, template: 'minimax-h3-ref2v-ctx-solattn.json', mode: 'quality', estSeconds: 253.8, note: '链式续接 · 20 步 + 原生 BlockSparseAttention(sol-attn, tau 1.0) · 实测 253.8s（对 ctx-quality 379.1s 为 1.49×）· 画质 MAD 9.66 / PSNR 22.95 dB · sink_conditioning=exact_kv_and_rows · 采样多 22 帧后裁掉' },
   { out: 'minimax-h3-ref2v-ctx-quality', group: GROUP_REF2V_CTX, tier: 'quality', priority: -100, template: 'minimax-h3-ref2v-ctx.json', mode: 'quality', estSeconds: 400, note: '链式续接 · 20 步 · 采样多 22 帧后裁掉' },
-  { out: 'minimax-h3-i2v-ctx-fast', group: GROUP_I2V_CTX, tier: 'fast', priority: -100, template: 'minimax-h3-i2v-ctx.json', mode: 'fast', estSeconds: 28, note: 'i2v 链式续接 · 4 步 LoRA · 长边 832 · 继承上一镜尾部（采样多 22 帧后裁掉）· 实测：首帧锚点被 head 取代、末帧锚点保留' },
   { out: 'minimax-h3-i2v-ctx-balanced', group: GROUP_I2V_CTX, tier: 'balanced', priority: -100, template: 'minimax-h3-i2v-8step-ctx.json', mode: 'balanced', estSeconds: 190, note: 'i2v 链式续接 · 8 步 fl2v 768p LoRA · 继承上一镜尾部 · 实测：首帧锚点被 head 取代、末帧锚点保留' },
   { out: 'minimax-h3-i2v-ctx-balanced-pdd', group: GROUP_I2V_CTX, tier: 'balanced', priority: -100, template: 'minimax-h3-pdd-i2v-ctx.json', mode: 'balanced', estSeconds: 195, note: 'i2v 链式续接 · PDD nfe=8 · 继承上一镜尾部 · 实测：首帧锚点被 head 取代、末帧锚点保留' },
   // i2v 版原生块稀疏：接线与 r2v 完全同构（PDD 之后插 2b），只是条件节点是 MiniMaxH3ImageToVideo。
@@ -158,7 +156,6 @@ const VARIANTS = [
   { out: 'minimax-h3-i2v-ctx-balanced-pdd-2k', group: GROUP_I2V_2K, tier: 'balanced', priority: -60, template: 'minimax-h3-i2v-ctx-balanced-pdd-2k.json', mode: 'balanced', estSeconds: 1200, deprecated: 'PDD 接在首遍（设计文档推荐接二遍），实测更慢且闪烁 +150%；改用 minimax-h3-i2v-ctx-quality-pdd2-2k。', note: '链式续接 + 学习式 latent ×2 · PDD 在**首遍**（走 FL2VA 权重）· 交付 2688×1536' },
   { out: 'minimax-h3-i2v-ctx-balanced-2k', group: GROUP_I2V_2K, tier: 'balanced', priority: -60, template: 'minimax-h3-i2v-ctx-balanced-2k.json', mode: 'balanced', estSeconds: 1200, note: '链式续接 + 学习式 latent ×2 · 首遍 8 步非 PDD（走 FL2VA 权重）· 交付 2688×1536 · balanced-pdd-2k 的对照臂 · **耗时推算，未实测**' },
   { out: 'minimax-h3-ref2v-ctx-fast-2k', group: GROUP_REF2V_2K, tier: 'fast', priority: -60, template: 'minimax-h3-ref2v-ctx-fast-2k.json', mode: 'fast', estSeconds: 620, note: '链式续接 + 学习式 latent ×2 · 首遍 832×480 4 步 LoRA → 交付 **1664×960**（本族唯一的非 2688 交付，档内保留自己的首遍尺寸）· **实测锚点**：56 采样帧 114.0s（起链）/ 90 采样帧 246.3s（续接）⇒ 158 采样帧外推 ≈620s' },
-  { out: 'minimax-h3-i2v-ctx-fast-2k', group: GROUP_I2V_2K, tier: 'fast', priority: -60, template: 'minimax-h3-i2v-ctx-fast-2k.json', mode: 'fast', estSeconds: 620, note: '链式续接 + 学习式 latent ×2 · 首遍 832×480 4 步 LoRA（走 FL2VA 权重）→ 交付 1664×960 · 实测锚点同上（56 帧 114.0s / 90 帧 246.3s）⇒ 158 帧 ≈620s' },
 ]
 
 /**

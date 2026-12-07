@@ -1,3 +1,4 @@
+process.env.DSH_SVS_SKILL_INSTALL = 'off' // 测试隔离：不碰真实 ~/.dsh/skills（apply 时读取）
 // 端到端：真实 ComfyUI 生成 + 画布持久化（临时 workspace 目录）。
 import { mkdir, readFile, readdir, rm } from 'node:fs/promises'
 import { resolve, join } from 'node:path'

@@ -1,3 +1,4 @@
+process.env.DSH_SVS_SKILL_INSTALL = 'off' // 测试隔离：不碰真实 ~/.dsh/skills（apply 时读取）
 /**
  * scripts/preview-settings.mjs — 把插件设置页离屏渲染成 HTML 并截图（UI 走查用）。
  *
@@ -44,7 +45,7 @@ const cfgFixture = {
   baseUrl: 'http://localhost:8188', apiKey: '', pollMs: 2000, timeoutMs: 900000,
   models: {}, assetOverrides: { 'minimax-h3-ref2v-quality': { vae: 'minimax_h3_video_vae_int8_convrot.safetensors' } },
   preferred: { 'image.image2image': ['flux2-img2img'] },
-  tiers: { 'video.reference2video': { fast: 'minimax-h3-ref2v-fast', balanced: 'minimax-h3-ref2v-balanced-sol', quality: 'minimax-h3-ref2v-quality-sol' } },
+  tiers: { 'video.reference2video': { fast: 'minimax-h3-ref2v-fast-pika', balanced: 'minimax-h3-ref2v-balanced-sol', quality: 'minimax-h3-ref2v-quality-sol' } },
 }
 const realCfg = _internals.getCfg ? _internals.getCfg() : null
 const cfg = USE_FIXTURE || !realCfg ? cfgFixture : realCfg

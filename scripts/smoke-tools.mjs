@@ -1,3 +1,4 @@
+process.env.DSH_SVS_SKILL_INSTALL = 'off' // 测试隔离：不碰真实 ~/.dsh/skills（apply 时读取）
 /**
  * scripts/smoke-tools.mjs — 工具定义对宿主的 register 契约校验（离线）。
  *
@@ -90,10 +91,16 @@ ok('工具名唯一', new Set(names).size === names.length, `重复：${names.fi
         `schema 里仍有可用的 workflow 参数：${JSON.stringify(props.workflow).slice(0, 90)}…`)
     }
   }
-  for (const n of ['comfy_generate_image', 'comfy_generate_video', 'comfy_render']) {
+  // v1.23：档位是项目属性，能力面一律不再暴露 tier / mode / ref_variant / prompt_contract。
+  for (const n of [
+    'comfy_generate_image', 'comfy_generate_image_request', 'comfy_generate_video', 'comfy_render',
+    'video_upscale', 'video_regenerate', 'video_refine', 'video_interpolate', 'check_shot_plan',
+  ]) {
     const props = tools.find((x) => x.name === n)?.parameters?.properties || {}
-    ok(`${n} · 暴露 tier（档位是唯一的成本/质量轴）`, Boolean(props.tier), Object.keys(props).join(', '))
+    ok(`${n} · 不再暴露 tier（档位归项目配置）`, props.tier === undefined, Object.keys(props).join(', '))
     ok(`${n} · 不再暴露 mode`, props.mode === undefined, JSON.stringify(props.mode))
+    ok(`${n} · 不再暴露 ref_variant`, props.ref_variant === undefined, JSON.stringify(props.ref_variant))
+    ok(`${n} · 不再暴露 prompt_contract`, props.prompt_contract === undefined, JSON.stringify(props.prompt_contract))
   }
   for (const t of tools) {
     const tier = t?.parameters?.properties?.tier
@@ -131,7 +138,12 @@ for (const t of tools) {
     let rendered = null
     let err = ''
     try { rendered = t.output.render({}, sample) } catch (e) { err = e?.message || String(e) }
-    const blocks = Array.isArray(rendered) ? rendered : (typeof rendered === 'string' ? [{ type: 'text', text: rendered }] : null)
+    // 必须**直接**返回内容块数组。历史事故：这里曾经宽容地把字符串包成
+    // [{type:'text'}] 再断言，等于替违约的工具兜底——而真实宿主不会兜底，
+    // 它把 render 的返回值原样放进消息 content，随后 content.some(...) 抛
+    // `content.some is not a function`（canvas_put 就是这么让用户看见「工具坏了」的）。
+    // 所以这里故意不放宽：返回字符串 = 判红。
+    const blocks = Array.isArray(rendered) ? rendered : null
     const good = err === '' && blocks !== null && blocks.length > 0 &&
       blocks.every((b) => b && typeof b === 'object' && typeof b.type === 'string') &&
       blocks.some((b) => typeof b.text === 'string' && b.text.trim().length > 0)
@@ -146,6 +158,7 @@ for (const t of tools) {
 const INERT_ON_EMPTY_ARGS = [
   'comfy_list_workflows', 'canvas_list_nodes', 'canvas_get_state', 'canvas_get_node',
   'asset_list', 'video_upscale', 'extract_frame', 'video_concat', 'comfy_render', 'comfy_generate_video', 'canvas_write_prompt_bank', 'canvas_get_prompt',
+  'canvas_generate_keyframe',
 ]
 if (host && typeof host.mod.validateJsonSchemaValue === 'function') {
   for (const tool of tools.filter((t) => INERT_ON_EMPTY_ARGS.includes(t?.name))) {

@@ -1,0 +1,196 @@
+{
+  "schemaVersion": 1,
+  "skill": "video-generate",
+  "name": "video-generate-minimal",
+  "description": "video-generate 的自由流程最小链路（输入框手动出片）：/video-generate type=r2v → 未建配置卡时生成被配置门 deny → canvas_set_state(flow='free') → 参考图上画布 → r2v 出片 → 抽首帧 → i2v 出片。**实测**：flow='free' 的门组只有 h3（GATE_PROFILES，lib/index.js:795），配置门是硬门不按 flow 开关；所以同一项目里出第二段**不会**被逐镜自检门/批准门/镜头表一致性门拦（对照 story-minimal 的 N2.v2-early：flow='story' 下会被拦）。本 skill 没有 STEP 标题，source 只能写章节，引擎按 STEP 对账时这些步骤记为 unmapped —— 这是实测结论，不是场景错误。",
+  "session": {
+    "id": "dryrun-video-generate-minimal"
+  },
+  "vars": {
+    "r2vPrompt": "subject_definitions: <Subject 1> is an orange tabby cat; no scene reference, the rooftop is described in text.\nsummary: the cat stretches on a sunset rooftop, slow push-in.\nretention_analysis: keep the cat's fur pattern and orange color from <Subject 1>; keep the rooftop railing on the right.\ndetailed_description: [Shot 1] 0–3s the cat stretches its front paws forward; 3–5s it sits up and yawns. Slow push-in, warm sunset backlight, rim light on fur, city skyline out of focus.\noverall_soundscape: distant traffic, soft evening wind, faint birds.\nnon_diegetic_music: none",
+    "i2vPrompt": "integrated_multimodal_description: the shot starts exactly on the provided first frame (orange tabby cat on a rooftop) and continues the same camera and light; 0–2s the cat turns its head toward camera, 2–5s it stands and walks two steps to the right.\noverall_soundscape: soft wind, distant traffic.\nnon_diegetic_music: none\nHow the reference pictures align: the first frame is the start anchor and must match the opening frame exactly."
+  },
+  "steps": [
+    {
+      "id": "N0.config",
+      "kind": "tool",
+      "source": "SKILL.md#流程",
+      "tool": "comfy_generate_video",
+      "note": "没有配置卡就出片 —— skill 第 25 行说「首次生成可能被配置门拦住」，这条也适用于视频生成",
+      "args": {
+        "type": "r2v",
+        "tier": "fast",
+        "title": "手动 r2v · fast · 16:9",
+        "group": "手动生成",
+        "length": 124,
+        "prompt": "${r2vPrompt}"
+      },
+      "expect": {
+        "deny": "配置门"
+      }
+    },
+    {
+      "id": "S0.state",
+      "kind": "tool",
+      "source": "SKILL.md#流程",
+      "tool": "canvas_set_state",
+      "note": "按 skill 提示建配置卡：flow='free' + 比例/档位（skill 给的正是这四个参数）",
+      "args": {
+        "flow": "free",
+        "aspectRatio": "16:9",
+        "mode": "fast",
+        "imageTier": "fast",
+        "language": "zh",
+        "subtitles": "none"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "U1.args",
+      "kind": "user",
+      "source": "SKILL.md#输入契约",
+      "note": "用户消息：/video-generate type=r2v tier=fast ratio=16:9 length=124 refs=<参考图节点>，空行后是 prompt 正文"
+    },
+    {
+      "id": "S2.ref",
+      "kind": "tool",
+      "source": "SKILL.md#流程",
+      "tool": "comfy_generate_image",
+      "note": "r2v 需要参考图节点：先让它上画布（skill 第 55 行「确认参考图/首末帧节点存在且为图片节点」）",
+      "args": {
+        "prompt": "an orange tabby cat, full body, front view, plain background, no text",
+        "tier": "fast",
+        "title": "橘猫参考图",
+        "group": "手动生成"
+      },
+      "save": {
+        "ref": "nodeId"
+      },
+      "expect": {
+        "ok": true,
+        "mediaKind": "images"
+      }
+    },
+    {
+      "id": "S3.clip1",
+      "kind": "tool",
+      "source": "SKILL.md#流程",
+      "tool": "comfy_generate_video",
+      "note": "r2v：type / tier / length 显式，ref_nodes 传参考图（skill 第 58 行的调用形状）",
+      "args": {
+        "type": "r2v",
+        "tier": "fast",
+        "title": "手动 r2v · fast · 16:9",
+        "group": "手动生成",
+        "length": 124,
+        "ref_nodes": [
+          "${ref}"
+        ],
+        "prompt": "${r2vPrompt}"
+      },
+      "save": {
+        "clip1": "nodeId"
+      },
+      "expect": {
+        "ok": true,
+        "mediaKind": "videos"
+      }
+    },
+    {
+      "id": "S4.frame",
+      "kind": "tool",
+      "source": "SKILL.md#工具映射",
+      "tool": "extract_frame",
+      "note": "i2v 要用首帧做输入：从刚出的片段抽首帧（工具映射表里 extract_frame 的用途）",
+      "args": {
+        "video_node": "${clip1}",
+        "frame_index": 0,
+        "title": "橘猫片段首帧",
+        "group": "手动生成"
+      },
+      "save": {
+        "frame": "nodeId"
+      },
+      "expect": {
+        "ok": true,
+        "mediaKind": "images"
+      }
+    },
+    {
+      "id": "S5.clip2",
+      "kind": "tool",
+      "source": "SKILL.md#流程",
+      "tool": "comfy_generate_video",
+      "note": "i2v：first_frame_node 串联，不能同时传 ref_nodes（skill 第 60 行）。flow='free' 下逐镜自检门不在门组里，所以这里不需要先 canvas_record_check —— 由配置卡的 flow 决定，skill 未说明",
+      "args": {
+        "type": "i2v",
+        "tier": "fast",
+        "title": "手动 i2v · fast · 16:9",
+        "group": "手动生成",
+        "length": 124,
+        "first_frame_node": "${frame}",
+        "prompt": "${i2vPrompt}"
+      },
+      "save": {
+        "clip2": "nodeId"
+      },
+      "expect": {
+        "ok": true,
+        "mediaKind": "videos"
+      }
+    }
+  ],
+  "checks": [
+    {
+      "id": "C1",
+      "kind": "node-count",
+      "nodeKind": "video",
+      "group": "手动生成",
+      "min": 2,
+      "max": 2
+    },
+    {
+      "id": "C2",
+      "kind": "node-exists",
+      "title": "橘猫参考图",
+      "nodeKind": "image",
+      "group": "手动生成"
+    },
+    {
+      "id": "C3",
+      "kind": "settings",
+      "path": "aspectRatio",
+      "equals": "16:9"
+    },
+    {
+      "id": "C4",
+      "kind": "settings",
+      "path": "flow",
+      "equals": "free"
+    },
+    {
+      "id": "C5",
+      "kind": "trace",
+      "mediaKind": "videos",
+      "min": 2
+    },
+    {
+      "id": "C6",
+      "kind": "trace",
+      "mediaKind": "images",
+      "min": 2
+    },
+    {
+      "id": "C7",
+      "kind": "expect-denied",
+      "stepId": "N0.config",
+      "note": "配置门是硬门：free 门组里没有 config 也照样拦（GATE_PROFILES 只对流程门生效）"
+    },
+    {
+      "id": "C9",
+      "kind": "no-real-comfy"
+    }
+  ]
+}

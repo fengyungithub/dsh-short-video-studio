@@ -1,0 +1,145 @@
+{
+  "schemaVersion": 1,
+  "skill": "story-short-generator",
+  "name": "shot-shape-invariants",
+  "description": "锁住 SKILL.md 瘦身删掉的那几条「工具契约」prose：形状与连续性两个维度、r2v/i2v 互斥、同链同档。这些约束现在由工具 schema 与执行期校验保证，场景用真 pre-execute 门验证它们确实还在。 注：`type` 缺省这一条**无法在本场景内验证为步骤**——宿主 schema 的 required 会在工具执行前直接拒绝，dryrun 报「参数不合法」而不是工具错误。这本身即是证据：该约束根本不在工具层，SKILL.md 里复述它纯属冗余。",
+  "session": {
+    "id": "dryrun-shot-shape"
+  },
+  "preset": {
+    "config": {
+      "tiers": {
+        "video.reference2video": {
+          "fast": "minimax-h3-ref2v-ctx-fast-pika-solattn"
+        },
+        "video.image2video": {
+          "fast": "minimax-h3-i2v-ctx-fast-pika"
+        }
+      }
+    }
+  },
+  "vars": {
+    "sixSection": "subject_definitions: A ferryman and a young woman.\nsummary: Dusk river crossing.\nretention_analysis: Keep the woman's costume consistent.\ndetailed_description: Wide shot of the ferry at dusk.\noverall_soundscape: Oars creak; water laps.\nnon_diegetic_music: Sparse guqin."
+  },
+  "steps": [
+    {
+      "id": "S0.1",
+      "kind": "tool",
+      "tool": "canvas_set_state",
+      "source": "SKILL.md#STEP 0",
+      "note": "建配置卡；shotGate 关掉，本场景只验形状契约不验逐镜自检。",
+      "args": {
+        "flow": "story",
+        "aspectRatio": "16:9",
+        "mode": "fast",
+        "imageTier": "fast",
+        "reviewMode": "batch",
+        "shotGate": "off",
+        "promptContract": "minimax-h3-ref2va"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "S6.1-r2v-ok",
+      "kind": "tool",
+      "tool": "comfy_generate_video",
+      "source": "SKILL.md#STEP 6",
+      "note": "正常参考绑定路径：type=r2v + 六段式提示词，应当出片。",
+      "args": {
+        "type": "r2v",
+        "tier": "fast",
+        "title": "S01 片段（r2v 正常）",
+        "prompt": "${sixSection}",
+        "length": 124,
+        "persist_prompt": false
+      },
+      "save": {
+        "chainHead": "nodeId"
+      },
+      "expect": {
+        "ok": true,
+        "mediaKind": "videos"
+      }
+    },
+    {
+      "id": "S6.2-r2v-chain",
+      "kind": "tool",
+      "tool": "comfy_generate_video",
+      "source": "SKILL.md#STEP 6",
+      "note": "连续性靠 continuity_from、不靠 type：仍是 r2v 形状，但传上一镜节点 id 走链式续接。删掉的 prose 说「连续性靠 continuity_from，不靠 type」——这里验证它真的能接上。",
+      "args": {
+        "type": "r2v",
+        "tier": "fast",
+        "title": "S02 片段（链式续接）",
+        "prompt": "${sixSection}",
+        "length": 124,
+        "continuity_from": "${chainHead}",
+        "persist_prompt": false
+      },
+      "expect": {
+        "ok": true,
+        "mediaKind": "videos"
+      }
+    },
+    {
+      "id": "S6.3-r2v-with-firstframe",
+      "kind": "tool",
+      "tool": "comfy_generate_video",
+      "source": "SKILL.md#STEP 6",
+      "note": "删掉的 prose 曾说「r2v 带首/末帧会报错」。现在这条由工具校验保证——验证它仍然生效（形状互斥不许静默忽略参数）。",
+      "args": {
+        "type": "r2v",
+        "tier": "fast",
+        "title": "S03 片段（r2v 带首帧·应报错）",
+        "prompt": "${sixSection}",
+        "length": 124,
+        "first_frame_node": "${chainHead}",
+        "persist_prompt": false
+      },
+      "expect": {
+        "error": "first_frame_node"
+      }
+    },
+    {
+      "id": "S6.5-i2v-no-refnodes",
+      "kind": "tool",
+      "tool": "comfy_generate_video",
+      "source": "SKILL.md#STEP 6",
+      "note": "i2v 形状必须给首帧；给 ref_nodes 属于形状冲突，应报错。",
+      "args": {
+        "type": "i2v",
+        "tier": "fast",
+        "title": "S05 片段（i2v 带 ref_nodes·应报错）",
+        "prompt": "${sixSection}",
+        "length": 124,
+        "ref_nodes": [
+          "${chainHead}"
+        ],
+        "persist_prompt": false
+      },
+      "expect": {
+        "error": "ref_nodes"
+      }
+    }
+  ],
+  "checks": [
+    {
+      "kind": "node-exists",
+      "title": "S01 片段（r2v 正常）",
+      "note": "r2v 正常路径落了视频节点"
+    },
+    {
+      "kind": "node-exists",
+      "title": "S02 片段（链式续接）",
+      "note": "链式续接落了视频节点（连续性不依赖 type）"
+    },
+    {
+      "kind": "trace",
+      "path": "prompts.length",
+      "atLeast": 2,
+      "note": "两次成功调用真的发了假采样（其余三次在参数校验阶段就被挡下，不该进 /prompt）"
+    }
+  ]
+}

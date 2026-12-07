@@ -63,12 +63,13 @@
       }
     },
     "scale": {
-      "class_type": "ImageScaleToTotalPixels",
+      "class_type": "ImageScale",
       "inputs": {
+        "image": null,
         "upscale_method": "lanczos",
-        "megapixels": 1,
-        "resolution_steps": 1,
-        "image": null
+        "width": null,
+        "height": null,
+        "crop": "center"
       }
     },
     "dim": {
@@ -267,28 +268,35 @@
       },
       "max": 1
     },
-    "ref_megapixels": {
+    "width": {
       "inject": "scalar",
       "to": {
         "node": "scale",
-        "field": "megapixels"
-      },
-      "default": 1
+        "field": "width"
+      }
+    },
+    "height": {
+      "inject": "scalar",
+      "to": {
+        "node": "scale",
+        "field": "height"
+      }
     }
   },
   "modes": {
     "balanced": {
       "steps": 20,
-      "referencePixels": 1000000
+      "area": 1000000
     }
   },
   "resolution": {
     "policy": "aspect-ratio",
     "snap": 32,
-    "default": [
-      992,
-      992
-    ]
+    "native": {
+      "minArea": 500000,
+      "maxArea": 4194304
+    },
+    "area": 1000000
   },
   "constraints": {
     "aspectRatios": []

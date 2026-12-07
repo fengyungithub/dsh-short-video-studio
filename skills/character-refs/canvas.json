@@ -1,0 +1,245 @@
+{
+  "schemaVersion": 2,
+  "skill": "character-refs",
+  "dataset": "character-refs:<角色 slug>（每份 asset.json 一个数据集）",
+  "note": "角色参考图集 → 画布。**每个角色一个 entity 节点，不合并进 cast 角色设定**：cast 卡（novel-characters）是文字设定+设定图，本节点是参考图集（mediaList 视图 + 版本目录）。两者按 meta.character 关联；生成/重出只写回本节点，不写 cast。asset.json 仍是脚本的真相源：画布可编辑 layers（写回 asset.json），views 只读；重出后重跑 plan。",
+  "plan": {
+    "generator": "{baseDir}/scripts/plan.mjs",
+    "cli": "node {baseDir}/scripts/plan.mjs <asset.json> --out <输出目录>/<角色>-canvas-plan.json [--dataset <相对路径>] [--allow-empty]",
+    "out": "<角色>-canvas-plan.json",
+    "apply": "canvas_apply({ planPath, dryRun })",
+    "applyNote": "建资产后先 --allow-empty 建出空图集（owner 先存在），锚点出图后再重跑 plan 更新 views；确认只控制派生图。",
+    "pullStep": "Step 5（check/gen 之前）",
+    "pull": "canvas_pull({ apply: true })"
+  },
+  "writeback": {
+    "tool": "comfy_generate_image_request",
+    "args": {
+      "target_node_id": "可选；缺省按请求 id 的 <角色> 自动解析 charrefs:<角色> / 「<角色> 参考图集」",
+      "field": "views",
+      "item": "{ label, current, versions, confirmed }（view 缺省取请求的 view）"
+    },
+    "note": "产物写回本节点 values.views（一产物一 owner）；本次渲染节点默认标为辅助产物、不上画布。找不到 owner 也不建散图（只给 warning）。只有 standalone:true 才建独立可见 image 卡。"
+  },
+  "invariant": "每个角色 1 个参考图集节点：canvas_list_nodes 里「② 角色参考图集」分组的节点数必须等于本次出图的角色数。",
+  "groupOrder": [
+    "② 角色设定"
+  ],
+  "nodes": [
+    {
+      "id": "character-refs-gallery",
+      "step": "Step 5",
+      "kind": "entity",
+      "layout": "gallery",
+      "view": {
+        "kind": "gallery"
+      },
+      "key": "charrefs:<slug(name)>",
+      "title": "<name> 参考图集",
+      "group": "② 角色设定",
+      "source": {
+        "path": "cardProjection"
+      },
+      "fields": [
+        {
+          "key": "identity",
+          "label": "身份",
+          "type": "markdown",
+          "path": "identity",
+          "editable": false,
+          "rows": 3
+        },
+        {
+          "key": "face",
+          "label": "脸型五官",
+          "type": "markdown",
+          "path": "face",
+          "editable": true,
+          "rows": 4
+        },
+        {
+          "key": "hair",
+          "label": "发型",
+          "type": "markdown",
+          "path": "hair",
+          "editable": true,
+          "rows": 3
+        },
+        {
+          "key": "build",
+          "label": "身形体态",
+          "type": "markdown",
+          "path": "build",
+          "editable": true,
+          "rows": 3
+        },
+        {
+          "key": "skin",
+          "label": "皮肤",
+          "type": "markdown",
+          "path": "skin",
+          "editable": true,
+          "rows": 3
+        },
+        {
+          "key": "backCue",
+          "label": "背面线索",
+          "type": "markdown",
+          "path": "backCue",
+          "editable": true,
+          "rows": 3
+        },
+        {
+          "key": "top",
+          "label": "上装",
+          "type": "markdown",
+          "path": "top",
+          "editable": true,
+          "rows": 4
+        },
+        {
+          "key": "bottom",
+          "label": "下装与鞋",
+          "type": "markdown",
+          "path": "bottom",
+          "editable": true,
+          "rows": 3
+        },
+        {
+          "key": "detailHair",
+          "label": "细节 · 头发",
+          "type": "markdown",
+          "path": "detailHair",
+          "editable": true,
+          "rows": 2
+        },
+        {
+          "key": "detailNeck",
+          "label": "细节 · 领口",
+          "type": "markdown",
+          "path": "detailNeck",
+          "editable": true,
+          "rows": 2
+        },
+        {
+          "key": "detailSleeve",
+          "label": "细节 · 袖口",
+          "type": "markdown",
+          "path": "detailSleeve",
+          "editable": true,
+          "rows": 2
+        },
+        {
+          "key": "detailFeet",
+          "label": "细节 · 鞋",
+          "type": "markdown",
+          "path": "detailFeet",
+          "editable": true,
+          "rows": 2
+        },
+        {
+          "key": "look",
+          "label": "画风",
+          "type": "derived",
+          "editable": false,
+          "rows": 2
+        },
+        {
+          "key": "views",
+          "label": "参考图（当前版本）",
+          "type": "mediaList",
+          "editable": false
+        },
+        {
+          "key": "catalog",
+          "label": "版本记录",
+          "type": "list",
+          "editable": false
+        },
+        {
+          "key": "viewCount",
+          "label": "视图数",
+          "type": "derived",
+          "editable": false,
+          "derive": "views.length"
+        }
+      ],
+      "template": {
+        "version": 1,
+        "sections": [
+          {
+            "type": "gallery",
+            "field": "views"
+          },
+          {
+            "type": "fields",
+            "fields": [
+              "identity",
+              "face",
+              "hair",
+              "build",
+              "skin",
+              "backCue"
+            ]
+          },
+          {
+            "type": "fields",
+            "fields": [
+              "top",
+              "bottom",
+              "detailHair",
+              "detailNeck",
+              "detailSleeve",
+              "detailFeet"
+            ]
+          },
+          {
+            "type": "table",
+            "title": "版本目录（只读）",
+            "source": "values.catalog",
+            "columns": [
+              {
+                "key": "label",
+                "label": "视图"
+              },
+              {
+                "key": "current",
+                "label": "当前"
+              },
+              {
+                "key": "versionsText",
+                "label": "版本"
+              },
+              {
+                "key": "confirmedText",
+                "label": "状态"
+              }
+            ]
+          }
+        ]
+      },
+      "card": {
+        "type": "mediaCover",
+        "field": "views",
+        "coverWhen": {
+          "view": "front-full"
+        },
+        "subtitle": "{{count}} 视图 · {{coverLabel}} v{{coverCurrent}}",
+        "badges": [
+          {
+            "text": "待确认",
+            "when": {
+              "coverConfirmed": false
+            }
+          }
+        ]
+      },
+      "meta": {
+        "assetType": "character-refs",
+        "character": "<name>",
+        "assetJson": "<asset.json 相对路径>"
+      },
+      "note": "详情页 `view.kind=gallery`；`template.sections`：大图 + 缩略图条 → 固定特征（身份/脸/发/身形/皮肤/背面线索）→ 服装与细节 → 版本目录表（表格只读展示 catalog 的 label/current/versionsText/confirmedText）。layers 可编辑并回写 asset.json；views/catalog 只读（`look` 画风与 `viewCount` 视图数仍声明为派生字段，只是不单独占一栏）。views 字段带 actions（reroll-anchor / reroll-view / confirm-anchor），由插件通用画廊按 when 渲染；动作 run.type=agent 时交给 AI。重出/编辑后重跑 plan：同一 key 原地更新，不产生新节点。"
+    }
+  ]
+}

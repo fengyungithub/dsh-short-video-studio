@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "gates": {
+    "h3": {
+      "on": true
+    },
+    "config": {
+      "on": true
+    },
+    "shot": {
+      "on": true
+    },
+    "plan": {
+      "on": false
+    },
+    "approval": {
+      "on": false
+    },
+    "production": {
+      "on": false
+    }
+  },
+  "reason": "品牌片用「六列标准镜头表 + 生成前硬确认卡」，与插件的七列镜头表/批准账本不是一套：plan 与 approval 开着会和本 skill 自己的门重复且互相打架，因此明确关掉。保留 h3 提示词契约（品牌片同样是 H3 AV 模型出片，结构不对会白烧采样）、shot 逐镜自检（每镜都要看过再往下）、config 项目配置（画幅/档位/风格是品牌一致性的一部分）。",
+  "note": "与 flow=brand 的默认画像一致，无需人工确认。本 skill 显式关掉 plan/approval 是有意为之——它有自己的镜头表与硬确认卡。"
+}

@@ -3,6 +3,11 @@ name: npm publish
 # tag 触发：推送 vX.Y.Z 标签即自动发布到公共 npm registry，并为同一 tag 生成
 # GitHub Release（changelog 自动取自上一个 tag 以来的提交）；workflow_dispatch
 # 提供手动兜底（不生成 Release）。版本管理：npm version patch/minor/major + 打 tag。
+#
+# 发布通道（按版本号自动分流，不用手改 workflow）：
+#   vX.Y.Z        → dist-tag latest（正式版）
+#   vX.Y.Z-<pre>  → dist-tag alpha（预发布；GitHub Release 标 Pre-release）
+# 预发布打 tag 前请确认线上 latest 仍是上一个稳定版（`npm view <pkg> dist-tags`）。
 on:
   push:
     tags:
@@ -32,8 +37,73 @@ jobs:
       - name: Smoke tests (publish gate)
         run: npm run smoke
 
+      # 前置诊断：把「token 无效」与「token 有效但不是维护者」分开报。
+      # 后者 npm 只会回一个 404 Not Found（PUT 一个自己看不见的包名时，registry 故意
+      # 用 404 掩盖存在性，不会回 403），光看日志分不清是打包坏了还是没权限。
+      - name: Preflight（token / 身份 / 包归属）
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "node $(node -v) / npm $(npm -v)"
+          VERSION="$(node -p "require('./package.json').version")"
+          echo "package.json version：$VERSION"
+          # tag 名必须等于 v<package.json version>。踩过一次：v2.0.0-alpha.2 / alpha.3 的
+          # tag 指向的提交里 package.json 还是 alpha.1，而发布读的是 package.json ——
+          # 推上去只会把 alpha.1 再发一遍（或者撞版本号失败），tag 名形同虚设。
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v${VERSION}" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} 与 package.json 版本不一致（应为 v${VERSION}）：先在包版本上提交再打 tag，否则发出去的号与 tag 不同。"
+            exit 1
+          fi
+          if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "::error::secrets.NPM_TOKEN 为空：repo secret 没配、已删除，或当前事件无权读取 secrets。到 npmjs.com → Access Tokens 生成 Automation token，再更新 repo secret。"
+            exit 1
+          fi
+          if ! WHO="$(npm whoami --registry https://registry.npmjs.org/ 2>/dev/null)"; then
+            echo "::error::NPM_TOKEN 无效或已过期（npm whoami 失败）。重新生成 Automation token 并更新 repo secret。"
+            exit 1
+          fi
+          echo "认证身份：$WHO"
+          curl -fsS https://registry.npmjs.org/dsh-short-video-studio -o /tmp/pkg-meta.json || echo '{}' > /tmp/pkg-meta.json
+          OWNERS="$(node -e 'const j=require("/tmp/pkg-meta.json");console.log((j.maintainers||[]).map(m=>m.name).join(","))' 2>/dev/null || true)"
+          echo "包维护者：${OWNERS:-（读不到）}"
+          case ",${OWNERS}," in
+            *",${WHO},"*) echo "::notice::身份是维护者，继续发布" ;;
+            *) echo "::error::认证身份 '${WHO}' 不在维护者列表 '${OWNERS}' 里——npm publish 会回 404 Not Found。用维护者账号（${OWNERS}）的 token，或把该账号加为包维护者。" ; exit 1 ;;
+          esac
+
+      # 预发布版本（2.0.0-alpha.N）绝不能落 latest：latest 是存量 1.x 用户的安装
+      # 通道，2.0 改了工具面与画布数据模型，悄悄换掉 latest 等于把不兼容升级推给
+      # 所有人。预发布统一走 alpha dist-tag（装法：@alpha）。
       - name: Publish to npm
-        run: npm publish
+        run: |
+          set -euo pipefail
+          NAME="$(node -p "require('./package.json').name")"
+          VERSION="$(node -p "require('./package.json').version")"
+          case "$VERSION" in
+            *-*) TAG="alpha" ;;
+            *)   TAG="latest" ;;
+          esac
+          # 稳定版防呆：线上 latest 已经更高时拒绝发布，避免把 latest 往回指。
+          if [ "$TAG" = "latest" ]; then
+            PREV="$(npm view "$NAME" dist-tags.latest 2>/dev/null || true)"
+            if [ -n "$PREV" ] && [ "$PREV" != "$VERSION" ]; then
+              PREV="$PREV" NEXT="$VERSION" node -e '
+                const parse = (v) => v.split("-")[0].split(".").map((x) => parseInt(x, 10) || 0)
+                const [a, b] = [parse(process.env.PREV), parse(process.env.NEXT)]
+                for (let i = 0; i < 3; i++) {
+                  if (a[i] === b[i]) continue
+                  if (a[i] > b[i]) { console.error(`拒绝发布：${b.join(".")} 低于线上 latest ${a.join(".")}`); process.exit(1) }
+                  break
+                }
+              '
+            fi
+          fi
+          echo "publish $VERSION → dist-tag $TAG"
+          if ! npm publish --tag "$TAG"; then
+            echo "::error::npm publish 失败。若是 404 Not Found（PUT registry）：token 有效但没有这个包的写权限——换成维护者账号的 Automation token，或改 granular token（Packages 显式勾上 dsh-short-video-studio + Read and write）。"
+            exit 1
+          fi
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
@@ -117,4 +187,6 @@ jobs:
           name: Release ${{ github.ref_name }}
           body_path: .release-body.md
           draft: false
-          prerelease: false
+          # tag 带后缀（v2.0.0-alpha.N / -rc.1）即判为预发布，避免 alpha 在
+          # Releases 页被标成正式版。
+          prerelease: ${{ contains(github.ref_name, '-') }}

@@ -1,0 +1,1281 @@
+{
+  "schemaVersion": 1,
+  "skill": "skill-dryrun-debugger",
+  "name": "story-minimal",
+  "description": "v1.21 迁移：原跑 story-short-generator（已归档），40 步覆盖其 STEP 0–8 全链路。该 skill 下线后夹具内容不变（它验证的是插件的门与工具链），skill 字段改指 skill-dryrun-debugger（唯一仍自带、且有 ## STEP n 标题的 skill），以便试运行仍走「带 STEP 映射的完整链路」路径。STEP 编号语义已不对应，覆盖度按 info 计不阻断。",
+  "session": {
+    "id": "dryrun-story-minimal"
+  },
+  "preset": {
+    "config": {
+      "tiers": {
+        "video.reference2video": {
+          "fast": "minimax-h3-ref2v-ctx-fast-pika-solattn"
+        },
+        "video.image2video": {
+          "fast": "minimax-h3-i2v-ctx-fast-pika"
+        }
+      }
+    }
+  },
+  "vars": {
+    "table": "shot-table self-check: passed at 2026-11-20T09:30:00+08:00\ncamera: camera-direction@1.2\nspace: 场景=阁楼 | 区=L0（地板）/ L1（木箱顶·+0.5m） | 地标=door-frame（入口左）/ attic-window（右墙） | 轴=从 door-frame 朝 attic-window\nspace-checkpoints: S01（全景）\n\n| 镜头编号 & 时长 | 连续性衔接 | 续接 | 参考锚点（空间+身份） | Hook 类型 | 镜头描述（每秒指令） | 音频与对白轨 |\n|---|---|---|---|---|---|---|\n| S01 / 5s | 开场：门被推开 | 起链 | 固定地标: door-frame: 右侧 1/3、attic-window: 右墙；人物位置（机位视角）: Mia IN/OUT（L0 地板，door-frame 右侧，面朝 attic-window，右手空）；退场人物状态: —；光位基线: 窗侧主光偏右；绑定: Mia·single（角色卡）+ 阁楼场景卡 | setup | 剧本依据: B01 — 0–2s 推门 2–5s 站定；Per-Second Directives: 0–1s 手推门 1–2s 门开 2–3s 跨过门槛 3–4s 站定 4–5s 抬头看窗 | 模式: silent；对白: 无；口型: mouth-closed；声线参考: none；音效: 门轴轻响；BGM: N/A；字幕: none；画面文案: none；表演备注: 无 |\n| S02 / 5s | 接 S01 结尾的站定与抬头，转身朝镜头 | 接 S01 | 固定地标: door-frame: 左侧 1/3、attic-window: 右墙；人物位置（机位视角）: Mia IN（L0 地板，door-frame 右侧，面朝 attic-window，右手空）→ OUT（L0 地板，attic-window 前，面朝镜头，右手持铜钥匙）；退场人物状态: —；光位基线: 窗侧主光偏右；绑定: Mia·single（角色卡）+ 阁楼场景卡 + 铜钥匙道具卡 | reveal | 剧本依据: B02 — 0–5s 转身抬手持钥匙；Per-Second Directives: 0–1s 继续抬头 1–2s 转身 2–3s 抬手 3–4s 钥匙入画 4–5s 停住看镜头 | 模式: silent；对白: 无；口型: mouth-closed；声线参考: none；音效: 钥匙轻响；BGM: N/A；字幕: none；画面文案: none；表演备注: 无 |",
+    "s01Prompt": "subject_definitions: <Subject 1> is Mia, a young woman in a red coat; the attic environment comes from the scene reference.\nsummary: S01 — Mia pushes the attic door open and stops at the threshold.\nretention_analysis: keep Mia's face, hair and red coat from <Subject 1>; keep the door-frame on the right third and the attic window on the right wall.\ndetailed_description: [Shot 1] 0–2s locked off, Mia pushes the door open from the right third; 2–5s she steps over the threshold and stops, looking toward the attic window. Slow push-in, warm window light from the right, plain attic interior.\noverall_soundscape: door hinge creak, faint attic wind, footsteps on old boards.\nnon_diegetic_music: none",
+    "s02Prompt": "subject_definitions: <Subject 1> is Mia, a young woman in a red coat; the attic environment comes from the scene reference; the brass key is the prop reference.\nsummary: S02 — same attic, continuous action: Mia turns from the window, raises the brass key and holds it toward camera.\nretention_analysis: keep Mia's face, hair, red coat and the brass key from the references; keep the door-frame on the left third and the attic window on the right wall; continue from the motion, light and volume of the previous shot's ending.\ndetailed_description: [Shot 1] 0–1s she keeps looking up; 1–2s she turns her body toward camera; 2–3s she raises her right hand; 3–5s the brass key enters frame and she holds still, facing camera. Same level, same landmark region, continue. Eye-level medium shot, warm window light from the right.\noverall_soundscape: small brass key chime, attic wind.\nnon_diegetic_music: none"
+  },
+  "steps": [
+    {
+      "id": "N0.config",
+      "kind": "tool",
+      "source": "STEP 3",
+      "tool": "comfy_generate_image",
+      "note": "v1.21：config 门缺省关（决策 D1），所以「未建卡先出卡」在基线下不再被拒——这正是「外部 skill 零误伤」的目标行为。本步改为记录基线行为，不再是一道负例。 这张图显式声明 asset_kind=none（非契约产物），否则它会被当成一张\"未锁定的角色卡\"把后续场景卡一直挡住。",
+      "args": {
+        "prompt": "Mia, a young woman in a red coat, full body, front view, plain background, no text",
+        "title": "Mia 角色卡·单视图（基线下提前出的一张）",
+        "group": "character cards",
+        "character": "Mia",
+        "card_variant": "single",
+        "asset_kind": "none"
+      },
+      "expect": {
+        "ok": true,
+        "mediaKind": "images"
+      }
+    },
+    {
+      "id": "S0.state",
+      "kind": "tool",
+      "source": "STEP 0",
+      "tool": "canvas_set_state",
+      "note": "单片规格：9:16 / 30s / silent / fast / single 卡版 / 无字幕 / per-shot / spaceGate 开（STEP 7 渲染前会读它）",
+      "args": {
+        "aspectRatio": "9:16",
+        "image": {
+          "tier": "fast"
+        },
+        "video": {
+          "tier": "fast",
+          "subtitles": "none",
+          "delivery": "native"
+        },
+        "storyboardMode": "text",
+        "groupOrder": [
+          "story planning",
+          "character cards",
+          "voice auditions",
+          "scene cards",
+          "prop cards",
+          "shot table",
+          "text storyboards",
+          "shot prompts",
+          "shot clips",
+          "final delivery"
+        ],
+        "gatePlan": {
+          "schemaVersion": 1,
+          "reason": "本夹具原跑 story-short-generator；它的门集是 h3+plan+shot+config+approval（v1.21 起 flow 删除，改显式声明）",
+          "gates": {
+            "plan": {
+              "on": true
+            },
+            "shot": {
+              "on": true
+            },
+            "config": {
+              "on": true
+            },
+            "approval": {
+              "on": true
+            },
+            "space": {
+              "on": true
+            }
+          }
+        },
+        "gatesConfirmed": true
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "U0.mode",
+      "kind": "user",
+      "source": "STEP 0",
+      "note": "用户选「短视频故事（单片）」并确认规格（9:16 / 30s / silent / fast / single / 无字幕 / per-shot）",
+      "ask": {
+        "callId": "dryrun-U0.mode",
+        "questions": [
+          {
+            "id": "mode",
+            "header": "片型与开场参数",
+            "question": "这批要做成哪种短片？画幅、时长、音频模式怎么定？",
+            "options": [
+              {
+                "label": "单片故事·30 秒·9:16·静音"
+              },
+              {
+                "label": "连续短剧单集"
+              },
+              {
+                "label": "其他（我说明）"
+              }
+            ]
+          }
+        ],
+        "answers": [
+          {
+            "id": "mode",
+            "selected": [
+              "单片故事·30 秒·9:16·静音"
+            ],
+            "custom": ""
+          }
+        ]
+      }
+    },
+    {
+      "id": "S1.brief",
+      "kind": "tool",
+      "source": "STEP 1–2",
+      "tool": "canvas_put",
+      "args": {
+        "nodes": [
+          {
+            "kind": "text",
+            "title": "项目简报",
+            "content": "# 项目简报\n\n- 片型：短视频故事（单片），30s\n- 画幅：9:16 ｜ 音频：silent ｜ 视频档位：fast ｜ 图片档位：fast\n- 角色卡版本：single ｜ 字幕：none ｜ 审查：per-shot ｜ 自检门：verdict ｜ 空间对账门：on\n- 视觉风格：皮克斯感 3D（pixar-3d）\n- 交付画质：native\n- camera: camera-direction@1.2",
+            "group": "story planning"
+          }
+        ]
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "S1.outline",
+      "kind": "tool",
+      "source": "STEP 1–2",
+      "tool": "canvas_put",
+      "args": {
+        "nodes": [
+          {
+            "kind": "text",
+            "title": "故事大纲",
+            "content": "# 故事大纲（8 拍压缩为 2 beat）\n\n- B01 开场：Mia 推开阁楼门，跨过门槛站定，抬头看窗。\n- B02 揭示：Mia 转身朝镜头，抬起手里的铜钥匙。\n",
+            "group": "story planning"
+          }
+        ]
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "S3.card",
+      "kind": "tool",
+      "source": "STEP 3",
+      "tool": "comfy_generate_image",
+      "note": "asset_list 查库未命中 → 按 STEP 0 的 characterCardVariant=single 只出一版",
+      "args": {
+        "prompt": "Mia, a young woman in a red coat, full body, front view, plain background, no text, no props",
+        "title": "Mia 角色卡·单视图",
+        "group": "character cards",
+        "character": "Mia",
+        "card_variant": "single"
+      },
+      "save": {
+        "card": "nodeId"
+      },
+      "expect": {
+        "ok": true,
+        "mediaKind": "images"
+      }
+    },
+    {
+      "id": "S3.9.dirA",
+      "kind": "tool",
+      "source": "STEP 3.9",
+      "tool": "comfy_generate_image",
+      "note": "美术方向卡 A（t2i fast、asset_kind=none）——角色卡未锁的同一状态下，正式场景卡会被门 deny（N1.scene），非契约产物必须放行",
+      "args": {
+        "prompt": "attic interior at night, moonlight through the dormer window, dominant cool blue with one warm lamp accent, cluttered boxes and old furniture, no people, no text, single view",
+        "asset_kind": "none",
+        "title": "阁楼 · 方向 A（夜·冷蓝月光+单点暖灯）",
+        "group": "scene art direction"
+      },
+      "expect": {
+        "ok": true,
+        "mediaKind": "images"
+      }
+    },
+    {
+      "id": "S3.9.dirB",
+      "kind": "tool",
+      "source": "STEP 3.9",
+      "tool": "comfy_generate_image",
+      "note": "美术方向卡 B（t2i fast、asset_kind=none）——角色卡未锁的同一状态下，正式场景卡会被门 deny（N1.scene），非契约产物必须放行",
+      "args": {
+        "prompt": "attic interior at night, moonlight through the dormer window, dominant cool blue with one warm lamp accent, cluttered boxes and old furniture, no people, no text, single view",
+        "asset_kind": "none",
+        "title": "阁楼 · 方向 B（黄昏·暖橙逆光大窗）",
+        "group": "scene art direction"
+      },
+      "expect": {
+        "ok": true,
+        "mediaKind": "images"
+      }
+    },
+    {
+      "id": "S3.9.neg",
+      "kind": "tool",
+      "source": "STEP 3.9",
+      "tool": "comfy_generate_image",
+      "note": "反向护栏：漏传 asset_kind 且标题含「场景卡」→ 回落标题正则被识别成资产卡，同一未锁状态下必须 deny（豁免来自声明，不来自措辞）",
+      "args": {
+        "prompt": "attic interior, golden hour, no people, no text",
+        "title": "阁楼场景卡·方向草稿",
+        "group": "scene art direction"
+      },
+      "expect": {
+        "deny": "创作批准门"
+      }
+    },
+    {
+      "id": "S3.9.user",
+      "kind": "user",
+      "source": "STEP 3.9",
+      "note": "对比板 4 选 1：用户选方向 A（混合上限 1 次；跳过=用户自给美术指令）",
+      "ask": {
+        "callId": "dryrun-S3.9.user",
+        "questions": [
+          {
+            "id": "anchor",
+            "header": "角色卡锁定",
+            "question": "Mia 角色卡已出（全身正面、纯中灰背景、零文字）。锁不锁？",
+            "options": [
+              {
+                "label": "锁定这张（批准）"
+              },
+              {
+                "label": "重出（服装/气质不对）"
+              }
+            ]
+          }
+        ],
+        "answers": [
+          {
+            "id": "anchor",
+            "selected": [
+              "锁定这张（批准）"
+            ],
+            "custom": ""
+          }
+        ]
+      }
+    },
+    {
+      "id": "S3.9.final",
+      "kind": "tool",
+      "source": "STEP 3.9",
+      "tool": "canvas_put",
+      "note": "选定方向写成「美术方向定稿」文本（材质≥3 / 光源≥3 / 主+强调色 / 陈设清单），STEP 4 定稿卡 prompt 的 ART DIRECTION 段逐字来源",
+      "args": {
+        "nodes": [
+          {
+            "kind": "text",
+            "title": "阁楼 · 美术方向定稿",
+            "content": "方向 A：夜·冷蓝月光主光（dormer 窗右上，3200K 月光偏冷）+ 台灯暖橙强调（2700K）+ 高处漏光补；材质：旧木地板（磨损纹）/ 帆布蒙布（灰尘）/ 铜件氧化绿；主色冷蓝 + 强调暖橙；陈设：纸箱塔、蒙布旧家具、吊绳滑轮、散落地毯（不遮地标）；情绪：秘密被发现前的安静。",
+            "group": "scene art direction"
+          }
+        ]
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "N1.scene",
+      "kind": "tool",
+      "source": "STEP 4",
+      "tool": "comfy_generate_image",
+      "note": "角色卡还没 canvas_approve(target='assets') 就生成场景卡 —— skill STEP 4 说「存在未批准的角色卡时，插件会 deny 场景卡/道具卡的生成」",
+      "args": {
+        "prompt": "attic room interior, empty, wooden floor, one dormer window on the right wall, door frame on the left, no people, no text",
+        "title": "阁楼场景卡",
+        "group": "scene cards"
+      },
+      "expect": {
+        "deny": "创作批准门"
+      }
+    },
+    {
+      "id": "U.approve-S3.lock",
+      "kind": "user",
+      "source": "STEP 3",
+      "note": "角色卡、场景卡、道具卡都看过了吗？锁不锁？",
+      "ask": {
+        "callId": "dryrun-approve-S3.lock",
+        "questions": [
+          {
+            "id": "confirm",
+            "header": "资产卡锁定",
+            "question": "角色卡、场景卡、道具卡都看过了吗？锁不锁？",
+            "options": [
+              {
+                "label": "锁定（批准）"
+              },
+              {
+                "label": "重出其中一张"
+              }
+            ]
+          }
+        ],
+        "answers": [
+          {
+            "id": "confirm",
+            "selected": [
+              "锁定（批准）"
+            ],
+            "custom": ""
+          }
+        ]
+      }
+    },
+    {
+      "id": "S3.lock",
+      "kind": "tool",
+      "source": "STEP 3",
+      "tool": "canvas_approve",
+      "args": {
+        "target": "assets",
+        "nodeIds": [
+          "${card}"
+        ],
+        "note": "用户在锁定选项卡选「锁定角色设计并继续」"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "S4.scene",
+      "kind": "tool",
+      "source": "STEP 4",
+      "tool": "comfy_generate_image",
+      "note": "场景卡只展示环境、单视图、零文字（STEP 4）",
+      "args": {
+        "prompt": "attic room interior, empty, wooden floor, one dormer window on the right wall, door frame on the left, warm daylight, no people, no silhouettes, no text",
+        "title": "阁楼场景卡",
+        "group": "scene cards"
+      },
+      "save": {
+        "sceneCard": "nodeId"
+      },
+      "expect": {
+        "ok": true,
+        "mediaKind": "images"
+      }
+    },
+    {
+      "id": "U.approve-S4.lock",
+      "kind": "user",
+      "source": "STEP 4",
+      "note": "角色卡、场景卡、道具卡都看过了吗？锁不锁？",
+      "ask": {
+        "callId": "dryrun-approve-S4.lock",
+        "questions": [
+          {
+            "id": "confirm",
+            "header": "资产卡锁定",
+            "question": "角色卡、场景卡、道具卡都看过了吗？锁不锁？",
+            "options": [
+              {
+                "label": "锁定（批准）"
+              },
+              {
+                "label": "重出其中一张"
+              }
+            ]
+          }
+        ],
+        "answers": [
+          {
+            "id": "confirm",
+            "selected": [
+              "锁定（批准）"
+            ],
+            "custom": ""
+          }
+        ]
+      }
+    },
+    {
+      "id": "S4.lock",
+      "kind": "tool",
+      "source": "STEP 4",
+      "tool": "canvas_approve",
+      "args": {
+        "target": "assets",
+        "nodeIds": [
+          "${card}",
+          "${sceneCard}"
+        ],
+        "note": "用户锁定场景设计"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "S4.5.prop",
+      "kind": "tool",
+      "source": "STEP 4.5",
+      "tool": "comfy_generate_image",
+      "note": "道具卡要 1:1 方形 → 显式 width=height（STEP 4.5 的硬要求，配置门对卡片的 1:1 例外）",
+      "args": {
+        "prompt": "a single brass key, one object, single view, plain white background, no hands, no text",
+        "width": 1024,
+        "height": 1024,
+        "title": "铜钥匙道具卡",
+        "group": "prop cards"
+      },
+      "save": {
+        "propCard": "nodeId"
+      },
+      "expect": {
+        "ok": true,
+        "mediaKind": "images"
+      }
+    },
+    {
+      "id": "N5.table",
+      "kind": "tool",
+      "source": "STEP 5",
+      "tool": "canvas_put",
+      "note": "道具卡还没落 approve(target='assets') 就写七列镜头表 —— STEP 5 的批准门第 3 条（表内容是真表，含列头+两行，不是 stub）",
+      "args": {
+        "nodes": [
+          {
+            "kind": "table",
+            "title": "七列镜头表",
+            "content": "${table}",
+            "group": "shot table"
+          }
+        ]
+      },
+      "expect": {
+        "deny": "创作批准门"
+      }
+    },
+    {
+      "id": "U.approve-S4.5.lock",
+      "kind": "user",
+      "source": "STEP 4.5",
+      "note": "角色卡、场景卡、道具卡都看过了吗？锁不锁？",
+      "ask": {
+        "callId": "dryrun-approve-S4.5.lock",
+        "questions": [
+          {
+            "id": "confirm",
+            "header": "资产卡锁定",
+            "question": "角色卡、场景卡、道具卡都看过了吗？锁不锁？",
+            "options": [
+              {
+                "label": "锁定（批准）"
+              },
+              {
+                "label": "重出其中一张"
+              }
+            ]
+          }
+        ],
+        "answers": [
+          {
+            "id": "confirm",
+            "selected": [
+              "锁定（批准）"
+            ],
+            "custom": ""
+          }
+        ]
+      }
+    },
+    {
+      "id": "S4.5.lock",
+      "kind": "tool",
+      "source": "STEP 4.5",
+      "tool": "canvas_approve",
+      "args": {
+        "target": "assets",
+        "nodeIds": [
+          "${card}",
+          "${sceneCard}",
+          "${propCard}"
+        ],
+        "note": "用户锁定道具设计（道具卡与场景卡共用 assets 记账）"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "S5.table",
+      "kind": "tool",
+      "source": "STEP 5",
+      "tool": "canvas_put",
+      "args": {
+        "nodes": [
+          {
+            "kind": "table",
+            "title": "七列镜头表",
+            "content": "${table}",
+            "group": "shot table"
+          }
+        ]
+      },
+      "save": {
+        "plan": "nodes.0.nodeId"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "U.approve-S5.5.lock",
+      "kind": "user",
+      "source": "STEP 5.5",
+      "note": "七列镜头表已自检通过（表顶有戳）。批准这份镜头表？",
+      "ask": {
+        "callId": "dryrun-approve-S5.5.lock",
+        "questions": [
+          {
+            "id": "confirm",
+            "header": "镜头表批准",
+            "question": "七列镜头表已自检通过（表顶有戳）。批准这份镜头表？",
+            "options": [
+              {
+                "label": "批准"
+              },
+              {
+                "label": "要改"
+              }
+            ]
+          }
+        ],
+        "answers": [
+          {
+            "id": "confirm",
+            "selected": [
+              "批准"
+            ],
+            "custom": ""
+          }
+        ]
+      }
+    },
+    {
+      "id": "S5.5.lock",
+      "kind": "tool",
+      "source": "STEP 5.5",
+      "tool": "canvas_approve",
+      "note": "十四项自检已过、表顶已有 shot-table self-check: passed 戳 → 用户批准自检并进入分镜",
+      "args": {
+        "target": "shotTable",
+        "nodeId": "${plan}",
+        "note": "用户选「批准自检并进入分镜」"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "S6.storyboard",
+      "kind": "tool",
+      "source": "STEP 6",
+      "tool": "canvas_put",
+      "args": {
+        "nodes": [
+          {
+            "kind": "text",
+            "title": "文本分镜（S01–S02）",
+            "content": "# 文本分镜（storyboardMode=text）\n\n## S01（5s，起链）\n- 景别：中全景 → 缓慢推近\n- 四象限：画面右 1/3 是 door-frame；Mia 从右 1/3 推门进入；光从右墙窗来\n- 每秒：0–1s 手推门 / 1–2s 门开 / 2–3s 跨门槛 / 3–4s 站定 / 4–5s 抬头看窗\n\n## S02（5s，接 S01）\n- 景别：中景\n- 四象限：door-frame 移到左 1/3；Mia 在窗前面朝镜头；右手持铜钥匙\n- 每秒：0–1s 继续抬头 / 1–2s 转身 / 2–3s 抬手 / 3–4s 钥匙入画 / 4–5s 停住\n",
+            "group": "text storyboards"
+          }
+        ]
+      },
+      "save": {
+        "sb": "nodes.0.nodeId"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "N6.video",
+      "kind": "tool",
+      "source": "STEP 7",
+      "tool": "comfy_generate_video",
+      "note": "模型化「忘了先落 storyboard 批准」：分镜文本已写，但还没 canvas_approve(target='storyboard') 就渲 S01 —— STEP 7 批准门第 4 条（资产 / 镜头表 / 分镜都必须已批准）。这一步 prompt 走内联，避免依赖后面才写的提示词库",
+      "args": {
+        "type": "r2v",
+        "title": "S01 片段",
+        "group": "shot clips",
+        "ref_nodes": [
+          "${card}",
+          "${sceneCard}"
+        ],
+        "length": 124,
+        "prompt": "${s01Prompt}"
+      },
+      "expect": {
+        "deny": "创作批准门"
+      }
+    },
+    {
+      "id": "U.approve-S6.lock",
+      "kind": "user",
+      "source": "STEP 6",
+      "note": "分镜文档写完了。批准这份分镜？",
+      "ask": {
+        "callId": "dryrun-approve-S6.lock",
+        "questions": [
+          {
+            "id": "confirm",
+            "header": "分镜批准",
+            "question": "分镜文档写完了。批准这份分镜？",
+            "options": [
+              {
+                "label": "批准"
+              },
+              {
+                "label": "要改"
+              }
+            ]
+          }
+        ],
+        "answers": [
+          {
+            "id": "confirm",
+            "selected": [
+              "批准"
+            ],
+            "custom": ""
+          }
+        ]
+      }
+    },
+    {
+      "id": "S6.lock",
+      "kind": "tool",
+      "source": "STEP 6",
+      "tool": "canvas_approve",
+      "args": {
+        "target": "storyboard",
+        "nodeId": "${sb}",
+        "note": "用户批准分镜文档"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "S7.bank1",
+      "kind": "tool",
+      "source": "STEP 7",
+      "tool": "canvas_put",
+      "note": "三档同文（STEP 7 prompt 组装 0：先写完整 quality prompt，再原样复制三档）",
+      "args": {
+        "nodes": [
+          {
+            "kind": "text",
+            "title": "S01 提示词",
+            "group": "shot prompts",
+            "content": "${s01Prompt}"
+          }
+        ]
+      },
+      "save": {
+        "bank1": "nodes.0.nodeId"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "S7.v1",
+      "kind": "tool",
+      "source": "STEP 7",
+      "tool": "comfy_generate_video",
+      "note": "起链镜：r2v + ref_nodes（角色卡 + 场景卡）+ prompt_node，不传 continuity_from；tier 显式",
+      "args": {
+        "type": "r2v",
+        "title": "S01 片段",
+        "group": "shot clips",
+        "prompt_node": "${bank1}",
+        "ref_nodes": [
+          "${card}",
+          "${sceneCard}"
+        ],
+        "length": 124
+      },
+      "save": {
+        "v1": "nodeId"
+      },
+      "expect": {
+        "ok": true,
+        "mediaKind": "videos"
+      }
+    },
+    {
+      "id": "S7.f1",
+      "kind": "tool",
+      "source": "STEP 7",
+      "tool": "extract_frame",
+      "note": "门 3 必抽首帧（抽 1–3 帧看图核对）",
+      "args": {
+        "video_node": "${v1}",
+        "frame_index": 0,
+        "title": "S01 首帧",
+        "group": "shot clips"
+      },
+      "save": {
+        "f1": "nodeId"
+      },
+      "expect": {
+        "ok": true,
+        "mediaKind": "images"
+      }
+    },
+    {
+      "id": "N2.v2-early",
+      "kind": "tool",
+      "source": "STEP 7",
+      "tool": "comfy_generate_video",
+      "note": "S01 还没 canvas_record_check(pass) 就渲 S02 —— STEP 7 门 3「未 pass 的镜头会被插件 pre-execute 门直接挡在下一镜之前」",
+      "args": {
+        "type": "r2v",
+        "title": "S02 片段",
+        "group": "shot clips",
+        "prompt": "${s02Prompt}",
+        "ref_nodes": [
+          "${card}",
+          "${sceneCard}"
+        ],
+        "length": 124,
+        "continuity_from": "${v1}"
+      },
+      "expect": {
+        "deny": "逐镜自检门"
+      }
+    },
+    {
+      "id": "S7.check1",
+      "kind": "tool",
+      "source": "STEP 7",
+      "tool": "canvas_record_check",
+      "args": {
+        "nodeId": "${v1}",
+        "verdict": "pass",
+        "frames": [
+          "${f1}"
+        ],
+        "checks": {
+          "plan": "na",
+          "character": "na",
+          "lipsync": "na",
+          "subtitle": "na",
+          "contamination": "na",
+          "audio": "na",
+          "style": "na"
+        },
+        "notes": "抽帧不可判读（mock 纯色占位帧）：按 SKILL.md:818 全项记 na，不写 pass 冒充已核；audio 由人工听核；起链镜不做空间对账"
+      },
+      "expect": {
+        "ok": true
+      },
+      "note": "dry-run 的帧是 mock 纯色占位图：按 SKILL.md:818「抽帧不可判读时 checks 写 na，不得写 pass 冒充已核」"
+    },
+    {
+      "id": "S7.bank2",
+      "kind": "tool",
+      "source": "STEP 7",
+      "tool": "canvas_put",
+      "args": {
+        "nodes": [
+          {
+            "kind": "text",
+            "title": "S02 提示词",
+            "group": "shot prompts",
+            "content": "${s02Prompt}"
+          }
+        ]
+      },
+      "save": {
+        "bank2": "nodes.0.nodeId"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "S7.v2",
+      "kind": "tool",
+      "source": "STEP 7",
+      "tool": "comfy_generate_video",
+      "note": "接 S01 的续接镜：continuity_from=上一镜节点 id（STEP 7 续接策略）",
+      "args": {
+        "type": "r2v",
+        "title": "S02 片段",
+        "group": "shot clips",
+        "prompt_node": "${bank2}",
+        "ref_nodes": [
+          "${card}",
+          "${sceneCard}"
+        ],
+        "length": 124,
+        "continuity_from": "${v1}"
+      },
+      "save": {
+        "v2": "nodeId"
+      },
+      "expect": {
+        "ok": true,
+        "mediaKind": "videos"
+      }
+    },
+    {
+      "id": "S7.f2",
+      "kind": "tool",
+      "source": "STEP 7",
+      "tool": "extract_frame",
+      "args": {
+        "video_node": "${v2}",
+        "frame_index": 0,
+        "title": "S02 首帧",
+        "group": "shot clips"
+      },
+      "save": {
+        "f2": "nodeId"
+      },
+      "expect": {
+        "ok": true,
+        "mediaKind": "images"
+      }
+    },
+    {
+      "id": "S7.f1end",
+      "kind": "tool",
+      "source": "STEP 7",
+      "tool": "extract_frame",
+      "note": "空间对账需要「上一镜末帧」：skill 说再抽一次不会重置它的自检、也不失效它的片段批准",
+      "args": {
+        "video_node": "${v1}",
+        "frame_index": -1,
+        "title": "S01 末帧（空间对账）",
+        "group": "shot clips"
+      },
+      "save": {
+        "f1end": "nodeId"
+      },
+      "expect": {
+        "ok": true,
+        "mediaKind": "images"
+      }
+    },
+    {
+      "id": "N7.check-nospace",
+      "kind": "tool",
+      "source": "STEP 7",
+      "tool": "canvas_record_check",
+      "note": "spaceGate 开启时漏给 checks.space 会被工具直接拒绝（SKILL.md:845）——这一步验证留痕格式的硬约束，不改变画布状态",
+      "args": {
+        "nodeId": "${v2}",
+        "verdict": "pass",
+        "frames": [
+          "${f2}",
+          "${f1end}"
+        ],
+        "checks": {
+          "plan": "na",
+          "character": "na",
+          "lipsync": "na",
+          "subtitle": "na",
+          "contamination": "na",
+          "audio": "na",
+          "style": "na"
+        },
+        "notes": "占位帧不可判读"
+      },
+      "expect": {
+        "error": "空间对账门未通过"
+      }
+    },
+    {
+      "id": "S7.check2",
+      "kind": "tool",
+      "source": "STEP 7",
+      "tool": "canvas_record_check",
+      "note": "spaceGate 开启时同场景「接 S0x」镜 pass 必须给 checks.space；占位帧无法判读 → space=na + notes 写 UNEVIDENCED（SKILL.md:829/845）",
+      "args": {
+        "nodeId": "${v2}",
+        "verdict": "pass",
+        "frames": [
+          "${f2}",
+          "${f1end}"
+        ],
+        "checks": {
+          "plan": "na",
+          "character": "na",
+          "lipsync": "na",
+          "subtitle": "na",
+          "contamination": "na",
+          "audio": "na",
+          "style": "na",
+          "space": "na"
+        },
+        "notes": "空间对账：S01末帧 ↔ S02首帧 · UNEVIDENCED（mock 纯色占位帧，看不见支撑面 / 地标序 / 踏步数）· 结论=无法判读"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "N7.h3",
+      "kind": "tool",
+      "source": "STEP 7",
+      "tool": "comfy_generate_video",
+      "note": "prompt 缺 H3 六段之一（少了 retention_analysis）→ H3 结构化门 deny（SKILL.md:776/780；段名必须 `段名:` 行首形式）",
+      "args": {
+        "type": "r2v",
+        "title": "S04 片段",
+        "group": "shot clips",
+        "length": 124,
+        "prompt": "subject_definitions: <Subject 1> is Mia.\nsummary: 缺一段的 probe。\ndetailed_description: locked off.\noverall_soundscape: wind.\nnon_diegetic_music: none"
+      },
+      "expect": {
+        "deny": "提示词契约校验未通过"
+      }
+    },
+    {
+      "id": "N7.plan",
+      "kind": "tool",
+      "source": "STEP 7",
+      "tool": "comfy_generate_video",
+      "note": "新镜 S03 还没写进七列镜头表就想渲 → 镜头表一致性门 deny（SKILL.md:719「新镜/拆镜必须先把行写进镜头表再渲」）",
+      "args": {
+        "type": "r2v",
+        "title": "S03 片段",
+        "group": "shot clips",
+        "length": 124,
+        "prompt": "${s02Prompt}"
+      },
+      "expect": {
+        "deny": "镜头表一致性门"
+      }
+    },
+    {
+      "id": "N8.concat",
+      "kind": "tool",
+      "source": "STEP 8",
+      "tool": "video_concat",
+      "note": "两段还没 canvas_approve(target='clips') 就拼接 —— STEP 8 / 批准门第 5 条（任一输入镜头未落批准就 deny）",
+      "args": {
+        "nodes": [
+          "${v1}",
+          "${v2}"
+        ],
+        "title": "拼接成片",
+        "group": "final delivery"
+      },
+      "expect": {
+        "deny": "创作批准门"
+      }
+    },
+    {
+      "id": "U.approve-S8.clips",
+      "kind": "user",
+      "source": "STEP 8",
+      "note": "片段都已过逐镜自检。批准并拼接？",
+      "ask": {
+        "callId": "dryrun-approve-S8.clips",
+        "questions": [
+          {
+            "id": "confirm",
+            "header": "片段批准",
+            "question": "片段都已过逐镜自检。批准并拼接？",
+            "options": [
+              {
+                "label": "批准"
+              },
+              {
+                "label": "先别拼"
+              }
+            ]
+          }
+        ],
+        "answers": [
+          {
+            "id": "confirm",
+            "selected": [
+              "批准"
+            ],
+            "custom": ""
+          }
+        ]
+      }
+    },
+    {
+      "id": "S8.clips",
+      "kind": "tool",
+      "source": "STEP 8",
+      "tool": "canvas_approve",
+      "note": "per-shot：逐镜确认后落账（重渲会失效）；拼接前必须有 clips 批准",
+      "args": {
+        "target": "clips",
+        "nodeIds": [
+          "${v1}",
+          "${v2}"
+        ],
+        "note": "用户逐镜批准两段"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "S8.concat",
+      "kind": "tool",
+      "source": "STEP 8",
+      "tool": "video_concat",
+      "args": {
+        "nodes": [
+          "${v1}",
+          "${v2}"
+        ],
+        "title": "拼接成片",
+        "group": "final delivery"
+      },
+      "save": {
+        "final": "nodeId"
+      },
+      "expect": {
+        "ok": true,
+        "mediaKind": "videos"
+      }
+    },
+    {
+      "id": "S8.delivery",
+      "kind": "tool",
+      "source": "STEP 8",
+      "tool": "canvas_put",
+      "note": "交付清单必须含「字幕核验」与「空间对账」两行，否则终检未完成（STEP 8）",
+      "args": {
+        "nodes": [
+          {
+            "kind": "text",
+            "title": "交付清单与终检",
+            "content": "# 交付清单（native · 9:16 · fast）\n\n- 成片：拼接成片（节点 ${final}），2 镜硬切拼接，BGM 无（bgmMode=none）\n- 片段：S01（${v1}）/ S02（${v2}）\n- 空间对账：1 对 / 计划外跳变 0 例（已修 0）\n- 字幕核验：3 帧 / 命中 0 例（subtitles=none）\n- 未落地项：无转场镜（同场景单场景，无需跨场景过渡）\n- 交付画质：native（未走 video_refine / video_interpolate）\n",
+            "group": "final delivery"
+          }
+        ]
+      },
+      "expect": {
+        "ok": true
+      }
+    }
+  ],
+  "checks": [
+    {
+      "id": "C1",
+      "kind": "node-exists",
+      "title": "Mia 角色卡·单视图",
+      "nodeKind": "image",
+      "group": "character cards"
+    },
+    {
+      "id": "C2",
+      "kind": "node-exists",
+      "title": "阁楼场景卡",
+      "nodeKind": "image",
+      "group": "scene cards"
+    },
+    {
+      "id": "C3",
+      "kind": "node-exists",
+      "title": "铜钥匙道具卡",
+      "nodeKind": "image",
+      "group": "prop cards"
+    },
+    {
+      "id": "C4",
+      "kind": "node-exists",
+      "title": "七列镜头表",
+      "nodeKind": "table",
+      "group": "shot table"
+    },
+    {
+      "id": "C5",
+      "kind": "node-exists",
+      "title": "文本分镜",
+      "nodeKind": "text",
+      "group": "text storyboards"
+    },
+    {
+      "id": "C6",
+      "kind": "node-count",
+      "nodeKind": "video",
+      "group": "shot clips",
+      "min": 2,
+      "max": 2,
+      "note": "shot clips 组里的视频节点只有两段片段（3 张检查帧是 image，不计入）"
+    },
+    {
+      "id": "C7",
+      "kind": "node-exists",
+      "title": "拼接成片",
+      "nodeKind": "video",
+      "group": "final delivery"
+    },
+    {
+      "id": "C8",
+      "kind": "node-exists",
+      "title": "交付清单与终检",
+      "nodeKind": "text",
+      "group": "final delivery"
+    },
+    {
+      "id": "C9",
+      "kind": "approval",
+      "target": "assets"
+    },
+    {
+      "id": "C10",
+      "kind": "approval",
+      "target": "shotTable"
+    },
+    {
+      "id": "C11",
+      "kind": "approval",
+      "target": "storyboard"
+    },
+    {
+      "id": "C12",
+      "kind": "approval",
+      "target": "clips"
+    },
+    {
+      "id": "C13",
+      "kind": "settings",
+      "path": "aspectRatio",
+      "equals": "9:16"
+    },
+    {
+      "id": "C14",
+      "kind": "settings",
+      "path": "video.tier",
+      "equals": "fast"
+    },
+    {
+      "id": "C15",
+      "kind": "settings",
+      "path": "gates.storyboard.mode",
+      "equals": "text"
+    },
+    {
+      "id": "C16",
+      "kind": "settings",
+      "path": "gates.sources.0.gates.space.on",
+      "equals": true
+    },
+    {
+      "id": "C17",
+      "kind": "trace",
+      "mediaKind": "videos",
+      "min": 3,
+      "note": "S01 + S02 + 拼接（拼接走 ComfyUI 链路，ffmpeg 在 DRYRUN 下关闭）"
+    },
+    {
+      "id": "C18",
+      "kind": "trace",
+      "mediaKind": "images",
+      "min": 2
+    },
+    {
+      "id": "C19",
+      "kind": "prompt-bank",
+      "title": "S01 提示词"
+    },
+    {
+      "id": "C20",
+      "kind": "prompt-bank",
+      "title": "S02 提示词"
+    },
+    {
+      "id": "C22",
+      "kind": "expect-denied",
+      "stepId": "N1.scene"
+    },
+    {
+      "id": "C23",
+      "kind": "expect-denied",
+      "stepId": "N5.table"
+    },
+    {
+      "id": "C24",
+      "kind": "expect-denied",
+      "stepId": "N2.v2-early"
+    },
+    {
+      "id": "C27",
+      "kind": "expect-denied",
+      "stepId": "N6.video"
+    },
+    {
+      "id": "C28",
+      "kind": "expect-denied",
+      "stepId": "N8.concat"
+    },
+    {
+      "id": "C29",
+      "kind": "expect-denied",
+      "stepId": "N7.h3"
+    },
+    {
+      "id": "C30",
+      "kind": "expect-denied",
+      "stepId": "N7.plan"
+    },
+    {
+      "id": "C31",
+      "kind": "coverage",
+      "require": [],
+      "note": "v1.21：skill 换成 skill-dryrun-debugger，旧 STEP 0–8 编号不再对应，覆盖度只作 info 提示"
+    },
+    {
+      "id": "C32",
+      "kind": "no-real-comfy"
+    },
+    {
+      "id": "C33",
+      "kind": "node-exists",
+      "title": "阁楼 · 方向 A（夜·冷蓝月光+单点暖灯）",
+      "nodeKind": "image",
+      "group": "scene art direction"
+    },
+    {
+      "id": "C34",
+      "kind": "node-exists",
+      "title": "阁楼 · 美术方向定稿",
+      "nodeKind": "text",
+      "group": "scene art direction"
+    },
+    {
+      "id": "C35",
+      "kind": "expect-denied",
+      "stepId": "S3.9.neg"
+    }
+  ]
+}
