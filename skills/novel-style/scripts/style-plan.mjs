@@ -247,7 +247,7 @@ export function buildPlan(doc, datasetPath = 'style.json', groupOrder = null) {
     { key: 'personSkin', label: '人物质感（皮肤/脸/发，场景不用）', type: 'markdown', path: 'person.skin', editable: true, rows: 3 },
     { key: 'placeWorld', label: '世界与年代（场景用）', type: 'markdown', path: 'place.world', editable: true, rows: 4 },
     { key: 'palette', label: '色板（三端共用）', type: 'markdown', path: 'palette', editable: true, rows: 3 },
-    { key: 'paletteSwatches', label: '色板色值', type: 'json', path: 'paletteSwatches', editable: false },
+    { key: 'paletteSwatches', label: '色板色值', type: 'derived', editable: false },
     { key: 'negDefect', label: '负面词 · 画面缺陷（三端都用）', type: 'markdown', path: 'neg.defect', editable: true, rows: 3 },
     { key: 'negMedium', label: '负面词 · 介质（角色恒用；场景看开关）', type: 'markdown', path: 'neg.medium', editable: true, rows: 3 },
     { key: 'negScene', label: '负面词 · 场景/道具专用（禁人/禁手）', type: 'markdown', path: 'neg.scene', editable: true, rows: 2 },
@@ -282,7 +282,7 @@ export function buildPlan(doc, datasetPath = 'style.json', groupOrder = null) {
       source: { path: 'profile' },
       fields,
       values,
-      derived: { medium: MEDIA[p.medium] ?? p.medium },
+      derived: { medium: MEDIA[p.medium] ?? p.medium, paletteSwatches: values.paletteSwatches },
       meta: { profileId: p.id, styleJson: datasetPath, medium: p.medium, schemaVersion: doc.schemaVersion ?? null },
     }, VIEW_KIND_STYLE, styleSections(fields.map((f) => f.key)))],
   };

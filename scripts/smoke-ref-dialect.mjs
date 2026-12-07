@@ -59,6 +59,14 @@ const project = {
         data: { cuts: [{ picture: 'canvas/s1/f1.png', seconds: 2.5 }] },
       },
     },
+    {
+      id: 'gal1', kind: 'entity', title: '角色参考图集',
+      params: {
+        meta: { assetType: 'character-refs', character: 'X' },
+        fields: [{ key: 'views', type: 'mediaList' }],
+        values: { views: [{ view: 'front-full', file: 'canvas/s1/a.png' }] },
+      },
+    },
     { id: 'txt1', kind: 'text', title: '备注', params: {} },
   ],
 }
@@ -83,6 +91,13 @@ console.log('# 1 节点与字段')
   ok(P('storyboard:segment:E01-01#frames[1]').media === 'canvas/s1/f2.png', 'entityId#字段 也可引用')
   ok(P('seg1#data.cuts.0.picture').media === 'canvas/s1/f1.png', '#data.路径')
   ok(P('seg1#data.cuts[0].picture').media === 'canvas/s1/f1.png', '#data[路径] 方括号写法')
+  // 规范形式（build.canonicalRef 写出 build.inputs 的那一种）也必须能解析回来
+  ok(P('seg1#field:image').media === 'canvas/s1/sheet.png', '#field: 规范形式')
+  ok(P('seg1#field:frames[1]').media === 'canvas/s1/f2.png', '#field:字段[i] 规范形式')
+  ok(P('seg1#data:cuts.0.picture').media === 'canvas/s1/f1.png', '#data: 规范形式')
+  ok(P('storyboard:segment:E01-01#data:cuts.0.picture').media === 'canvas/s1/f1.png', 'entityId + #data: 规范形式')
+  ok(P('gal1#view:front-full').media === 'canvas/s1/a.png', '#view: 规范形式')
+  ok(P('gal1#views[0]').media === 'canvas/s1/a.png', '图集 #views[0] 简写')
 }
 
 console.log('# 2 失败原因')

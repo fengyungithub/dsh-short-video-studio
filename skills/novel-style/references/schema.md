@@ -46,7 +46,7 @@
 | character-refs | `render + person.skin + palette`；`neg.defect + neg.medium` | `asset.outfits.<id>.look` |
 | novel-art（场景） | `place.world + render + palette`；`neg.defect + neg.scene (+ neg.medium)`；末尾追加空景守卫 | 每条场景 `image.prompt` 前缀 |
 | novel-art（道具） | `render + palette`；`neg.defect + neg.scene (+ neg.medium)` | 每条道具 `image.prompt` 前缀 |
-| storyboard / video | `render + palette` | 视频提示词的风格段 |
+| storyboard / video | `render + palette`（**经关键帧参考图**，不拼文本） | 视频提示词的正文不写画风句；画风随关键帧参考图进入 |
 
 **角色端永不拼 `place.world`；场景端永不拼 `person.skin`。**
 

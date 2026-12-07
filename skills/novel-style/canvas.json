@@ -78,8 +78,7 @@
         {
           "key": "paletteSwatches",
           "label": "色板色值（swatches）",
-          "type": "json",
-          "path": "paletteSwatches",
+          "type": "derived",
           "editable": false
         },
         {

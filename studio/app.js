@@ -2595,6 +2595,16 @@ import { markdownToHtml } from './markdown.js'
     return ROUTE_ROOT + '/media?' + u.toString()
   }
 
+  /**
+   * 报告 HTML 的画布内嵌 URL：`inline=1` 让服务端把相对图片路径重写成媒体 URL，
+   * `base` 是 HTML 拷贝前的原位置（相对图片先相对它解析）。下载 / 打印仍用 mediaUrl。
+   */
+  function reportPageUrl(file, source) {
+    const u = new URLSearchParams({ token: TOKEN, sessionId, workspaceId, path: file, inline: '1' })
+    if (source) u.set('base', source)
+    return ROUTE_ROOT + '/media?' + u.toString()
+  }
+
   /** 资产库缩略图地址（asset=<id> 由服务端从 .dsh-assets 解析伺服）。 */
   function assetMediaUrl(assetId) {
     const u = new URLSearchParams({ token: TOKEN, sessionId, workspaceId, asset: assetId })
@@ -4925,7 +4935,7 @@ import { markdownToHtml } from './markdown.js'
           if (which === 'html') {
             if (!htmlPane) {
               htmlPane = document.createElement('iframe')
-              htmlPane.src = mediaUrl(embed.file)
+              htmlPane.src = reportPageUrl(embed.file, embed.source)
               htmlPane.style.width = '100%'
               htmlPane.style.height = `${Number(embed.height) || 900}px`
               htmlPane.style.border = '0'
@@ -4976,7 +4986,7 @@ import { markdownToHtml } from './markdown.js'
           pdf.type = 'button'
           pdf.textContent = '打印 / 导出 PDF'
           pdf.onclick = () => {
-            const w = window.open(mediaUrl(embed.file), '_blank')
+            const w = window.open(reportPageUrl(embed.file, embed.source), '_blank')
             if (w) w.addEventListener('load', () => { try { w.print() } catch { /* 用户可手动打印 */ } })
           }
           body.appendChild(pdf)
@@ -4985,7 +4995,7 @@ import { markdownToHtml } from './markdown.js'
         const wrap = document.createElement('div')
         wrap.className = 'report-embed'
         const f = document.createElement('iframe')
-        f.src = mediaUrl(embed.file)
+        f.src = reportPageUrl(embed.file, embed.source)
         f.style.width = '100%'
         f.style.height = `${Number(embed.height) || 900}px`
         f.style.border = '0'

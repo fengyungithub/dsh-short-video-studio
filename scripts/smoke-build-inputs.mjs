@@ -78,6 +78,46 @@ console.log('# 2 内容指纹')
   writeFileSync(join(ws, 'media', 'a.png'), Buffer.from('89504e470d0a1a0aAAAA', 'hex'))
 }
 
+console.log('# 2b 引用简写：#views[0] / #data.<path> / entityId')
+{
+  eq(parseRef('node:g#views[0]').field, 'views[0]', '#views[0] 不再被吃成 view:s[0]')
+  ok(!parseRef('node:g#views[0]').view, '没有伪造 view')
+  eq(parseRef('g#views[0]').id, 'g', '裸 id + 字段简写')
+  eq(parseRef('g#views[0]').field, 'views[0]', '裸 id 简写解析')
+  eq(parseRef('node:g#data.cuts.0.picture').data, 'cuts.0.picture', '#data.<path>')
+  eq(parseRef('g#data.cuts.0.picture').data, 'cuts.0.picture', '裸 id + #data')
+  eq(canonicalRef('g#views[0]'), 'node:g#field:views[0]', '简写规范化为 #field:')
+  eq(canonicalRef('node:g#data.cuts.0.picture'), 'node:g#data:cuts.0.picture', 'data 引用规范化后不丢路径')
+  eq(parseRef('frames/a.png').type, 'file', '文件路径仍是文件（不被 # 规则误吞）')
+
+  const view = inputSha('node:g#view:front-full', ctx)
+  const shorthand = inputSha('g#views[0]', ctx)
+  ok(shorthand.ok && shorthand.sha === view.sha, '#views[0] 与 #view:front-full 同指纹（按文件字节）',
+    JSON.stringify({ shorthand, view }))
+
+  const inputs = inputsFromRecipe({ ref_nodes: ['g#views[0]'] }, ctx)
+  eq(inputs.length, 1, 'recipe 接受简写')
+  ok(inputs[0].sha && !inputs[0].unresolved, 'recipe 里不再记录 unresolved', JSON.stringify(inputs[0]))
+  eq(inputs[0].ref, 'node:g#field:views[0]', '写进 build.inputs 的是规范形式')
+
+  // entityId 头 + #data.<path>：引用方言允许，指纹与边都要认
+  const g = project.nodes.find((n) => n.id === 'g')
+  g.params.entityId = 'storyboard:segment:E01-01'
+  g.params.data = { id: 'E01-01', cuts: [{ picture: 'media/a.png' }] }
+  const viaEntity = inputSha('storyboard:segment:E01-01#data.cuts.0.picture', ctx)
+  ok(viaEntity.ok && viaEntity.sha === view.sha, 'entityId 头 + #data 能解析到同一媒体', JSON.stringify(viaEntity))
+  eq(viaEntity.nodeId, 'g', 'nodeId 折回真实节点 id')
+
+  const edges = deriveEdges([
+    g,
+    {
+      id: 'x', kind: 'image', title: 'x', media: 'media/a.png',
+      params: { build: { v: 1, inputs: [{ role: 'ref', ref: 'node:storyboard:segment:E01-01#data:cuts.0.picture', sha: 'sha256:x' }] } },
+    },
+  ])
+  ok(edges.some((e) => e.from === 'g' && e.to === 'x' && e.kind === 'build'), 'entityId 引用也派生出边', JSON.stringify(edges))
+}
+
 console.log('# 3 recipe → inputs')
 {
   const recipe = { capability: 'image.image2image', ref_nodes: ['node:g', 'node:s'], first_frame_node: 'node:c' }

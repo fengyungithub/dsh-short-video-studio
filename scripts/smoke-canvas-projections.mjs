@@ -1,8 +1,9 @@
 /**
- * 冒烟：六个自带 skill 的 plan 全部能被 canvas_apply 投影（总数 = 49 节点）
+ * 冒烟：自带 skill 的 plan 全部能被 canvas_apply 投影（总数 = 50 节点）
  *
  * 每个 skill 独立会话；覆盖：
- *   ① 节点数 / kind / page；② 重跑幂等；③ 可编辑字段 pull 回写 JSON；④ staging 无 page。
+ *   ① 节点数 / kind / page；② 重跑幂等；③ 可编辑字段 pull 回写 JSON；④ staging 无 page；
+ *   ⑤ novel-style：paletteSwatches 是派生字段（无 JSON 路径），plan 必须能直接 apply。
  *
  * 用法：node scripts/smoke-canvas-projections.mjs
  */
@@ -21,6 +22,7 @@ const { buildPlan: castPlan } = await import('../skills/novel-characters/scripts
 const { buildPlan: scriptPlan } = await import('../skills/novel-script/scripts/plan.mjs')
 const { buildPlan: stagingPlan } = await import('../skills/novel-staging/scripts/plan.mjs')
 const { buildPlan: storyboardPlan } = await import('../skills/novel-storyboard/scripts/plan.mjs')
+const { buildPlan: stylePlan } = await import('../skills/novel-style/scripts/style-plan.mjs')
 
 let passed = 0
 let failed = 0
@@ -94,7 +96,25 @@ for (const name of Object.keys(SRC)) {
     ok(got.ok && got.value === `画布改-${name}`, `${name} JSON 字段已更新（${field.path}）`, JSON.stringify(got))
   }
 }
-ok(total === 49, `六 skill 节点总数 = 49（实际 ${total}）`)
+console.log('# style')
+{
+  const jsonRel = 'out/style.json'
+  copyFileSync('skills/novel-style/examples/rain-night.json', join(ws, jsonRel))
+  const doc = JSON.parse(readFileSync(join(ws, jsonRel), 'utf8'))
+  const plan = stylePlan(doc, jsonRel)
+  const sid = 's-style'
+  const r = await callAs(sid, 'canvas_apply', { plan })
+  ok(r.ok === true, 'style 投影成功', r.error)
+  const p = JSON.parse(readFileSync(join(ws, 'canvas', sid, 'project.json'), 'utf8'))
+  const node = p.nodes.find((n) => n.params?.key === 'style:project')
+  ok(node && Array.isArray(node.params.values.paletteSwatches) && node.params.values.paletteSwatches.length === 5, 'style 色板 swatches 落值')
+  const f = node?.params.fields.find((x) => x.key === 'paletteSwatches')
+  ok(f && f.type === 'derived' && !f.path, 'paletteSwatches 是派生字段（无 JSON 路径，缺键不会让 apply 失败）')
+  total += p.nodes.length
+  const r2 = await callAs(sid, 'canvas_apply', { plan })
+  ok(r2.ok === true && r2.created === 0 && r2.updated === 0, 'style 重跑幂等', JSON.stringify({ c: r2.created, u: r2.updated }))
+}
+ok(total === 50, `七 skill 节点总数 = 50（实际 ${total}）`)
 
 console.log(`\n${passed} 通过 / ${failed} 失败`)
 if (failed) process.exit(1)

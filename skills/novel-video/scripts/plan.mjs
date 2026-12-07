@@ -5,7 +5,7 @@ import { dirname, relative, resolve } from 'node:path'
 
 const SCHEMA = 1
 const FPS = 24
-const MAX_FRAMES = { fast: 303, balanced: 277, quality: 277 }
+const MAX_FRAMES = { fast: 294, balanced: 277, quality: 277 }
 
 const str = (v) => (v == null ? '' : String(v))
 const rel = (p) => relative(process.cwd(), resolve(p)).split('\\').join('/')
@@ -37,14 +37,13 @@ function normalizeCuts(seg) {
 }
 
 function framesFor(seconds) {
-  const raw = Math.floor(Number(seconds) * FPS)
-  if (raw < 5) return 5
-  return 5 + 17 * Math.round((raw - 5) / 17)
+  // H3 的 length 是 5 + 17k 网格；向上取整，避免把最后一个 cut 的尾部截掉。
+  const raw = Math.ceil(Number(seconds) * FPS)
+  if (raw <= 5) return 5
+  return 5 + 17 * Math.ceil((raw - 5) / 17)
 }
 
-function fmt(t) {
-  return Number(t).toFixed(3)
-}
+const fmt2 = (t) => Number(t).toFixed(2)
 function timecode(t) {
   const sec = Math.max(0, Number(t) || 0)
   const m = Math.floor(sec / 60)
@@ -52,34 +51,50 @@ function timecode(t) {
   return `${String(m).padStart(2, '0')}:${s.toFixed(3).padStart(6, '0')}`
 }
 
-function rewritePrompt(seg, cuts, chunk, chunkIndex, maxFrames) {
+function rewritePrompt(seg, cuts, chunk) {
   const original = str(seg?.h3Prompt)
   const picked = chunk.cutIndexes.map((i) => cuts[i])
   const base = picked[0]?.start || 0
 
-  const pictures = picked.map((c, i) => `Picture ${i + 1} (from Shot ${i + 1}) aligns with the ${fmt((c.start - base))}-second mark of the target video`).join('; ')
-  const header = `How the reference pictures align with the target video — ${pictures}.`
+  // 整段就是一个 chunk：原样返回。storyboard.validate 已经逐字对账过对齐指令与切点，
+  // 在这里重排只会引入格式漂移（实测把 5.00 改成 5.000）。
+  if (picked.length === cuts.length) return { prompt: original, rewritten: false, warning: '' }
+
+  const header = picked.length === 1
+    ? 'For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.'
+    : `How the reference pictures align with the target video — ${picked.map((c, i) =>
+      `Picture ${i + 1} (from Shot ${i + 1}) aligns with the ${fmt2(c.start - base)}-second mark of the target video`).join('; ')}.`
 
   const shots = []
   for (const [localIndex, c] of picked.entries()) {
     const re = new RegExp(`\\[Shot ${c.index + 1}\\]([\\s\\S]*?)(?=\\n\\[Shot |\\n\\noverall_soundscape:|$)`)
     const m = original.match(re)
-    if (!m) continue
-    let text = `[Shot ${localIndex + 1}]${m[1]}`
-    text = text.replace(/At \d{2}:\d{2}\.\d{3}, /, `At ${timecode(c.start - base)}, `)
-    // remap <Picture old> to local index
-    text = text.replace(/<Picture (\d+)>/g, (all, n) => {
+    if (!m) throw new Error(`chunk ${chunk.planId} 找不到原提示词里的 [Shot ${c.index + 1}]（storyboard h3Prompt 与 cuts 不一致）`)
+    let body = m[1]
+    // <Picture n> 是「段内第 n 切」的编号；先重映射到本 chunk 的局部编号
+    body = body.replace(/<Picture (\d+)>/g, (all, n) => {
       const oldIndex = Number(n) - 1
       const local = picked.findIndex((x) => x.index === oldIndex)
-      return local >= 0 ? `<Picture ${local + 1}>` : all
+      if (local < 0) throw new Error(`chunk ${chunk.planId} 的 [Shot ${c.index + 1}] 引用了不在本 chunk 的 <Picture ${n}>`)
+      return `<Picture ${local + 1}>`
     })
-    shots.push(text.trim())
+    if (localIndex === 0) {
+      // 本 chunk 的第一镜：绝对切点改成 0.00（chunk 起点），保留原句式的 Picture 引用
+      const first = body.replace(/At \d{2}:\d{2}\.\d{3}/, 'At 00:00.000').trim()
+      shots.push(`[Shot 1] ${first}`)
+    } else {
+      // 后续镜：去掉原绝对时间与「cuts to <Picture>」前缀，按本 chunk 相对时间重写
+      const rest = body
+        .replace(/^\s*At \d{2}:\d{2}\.\d{3},\s*/, '')
+        .replace(/^(?:the camera|the shot)\s+cuts?\s+to\s+/i, '')
+        .trim()
+      shots.push(`[Shot ${localIndex + 1}] At ${timecode(c.start - base)}, the camera cuts to <Picture ${localIndex + 1}>: ${rest}`)
+    }
   }
+  if (shots.length !== picked.length) throw new Error(`chunk ${chunk.planId} 只解析到 ${shots.length}/${picked.length} 个镜头`)
+
   const sound = (original.match(/overall_soundscape:([\s\S]*?)(?=\n\nnon_diegetic_music:|$)/) || [])[1] || ''
   const music = (original.match(/non_diegetic_music:([\s\S]*)$/) || [])[1] || ''
-  if (!shots.length) {
-    return { prompt: original, rewritten: false, warning: 'chunk prompt 未解析到 Shot，回退整段 h3Prompt' }
-  }
   return {
     prompt: `${header}\n\nintegrated_multimodal_description:\n${shots.join('\n')}\n\noverall_soundscape:${sound}\n\nnon_diegetic_music:${music}`.trim(),
     rewritten: true,
@@ -131,7 +146,7 @@ export function buildVideoPlan(board, opts = {}) {
       }
       flush()
       for (const ch of chunks) {
-        const r = rewritePrompt(seg, cuts, ch, ch.chunkIndex, maxFrames)
+        const r = rewritePrompt(seg, cuts, ch)
         ch.prompt = r.prompt
         ch.promptRewritten = r.rewritten
         if (r.warning) ch.warning = r.warning

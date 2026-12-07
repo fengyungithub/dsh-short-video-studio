@@ -5,6 +5,18 @@
 
 > 更早版本的完整变更见 [GitHub Releases](https://github.com/fengyungithub/dsh-short-video-studio/releases)（每次打 `v*` tag 自动生成）。
 
+### Unreleased — 分镜帧写回缺口修复（取证 session-b0897a05）
+
+> 一句话：分镜图「生成了但段卡看不到」不是写回坏了，是**出图没走 `canvas_generate_keyframe`**——`~/.dsh/skills` 里的 `novel-storyboard` 副本没同步（安装戳与内容哈希不符，被当「用户改过」跳过），模型只看到工具、没看到流程，于是用 `comfy_generate_image` 手工出了 4 张散图，段卡 `cuts[].picture` 一个都没写。
+
+- **GUIDANCE / 工具描述**：新增关键帧契约——分镜段的关键帧只走 `canvas_generate_keyframe`，手工出的图只是独立 image 节点、不回写段卡指针；`canvas_generate_keyframe` 新增 `segment_id`（如 `E01-01`）入参，不必先查段卡 UUID。
+- **`canvas_generate_keyframe` 返回值修复**：`segment_id` 路径下回查段卡用了未解析的 nodeId，`result.node` 变成 `undefined`，宿主按「value is not lossless JSON」把整次调用判错（图已生成、指针也已回写，但用户看到报错）；改用解析后的段卡 id 回查，并补 smoke 断言（含 JSON 往返）。同时把 `references` / `refSpec` / `synced` / `node` 的 `output.schema` 改成可空（`oneOf: [{type:'object'},{type:'null'}]`）——失败分支与调用方显式传 `refs` 时这几个字段本来就是 null，硬写 `object` 会被宿主判 `must be an object`；`smoke-tools` 的空参数失败分支校验纳入本工具。
+- **引用解析（`lib/build.js`）**：修 `#字段[i]` 简写被前缀误吃（`#views[0]` 被解析成 `view:'s[0]'`，build.inputs 记 unresolved、依赖指纹静默丢失）；`#data.<path>` 规范化不再丢路径；data 槽指向媒体时按文件字节取指纹；引用头支持 entityId / plan key（`lib/graph.js` 派生边同步折算）。
+- **报告内嵌图（`lib/report-inline.js`）**：画布 iframe 的报告 HTML 以 `inline=1` 伺服，服务端把相对 `src` 重写成 `/api/media?ref=…`（`stageReport` 记录原位置 `source` 供解析）；下载 / 打印仍走原文件，不污染导出物。
+- **skill 分发**：`npm run skills:sync -- --force` 刷新 `~/.dsh/skills/novel-storyboard`，安装戳内容哈希与源一致；「出帧 → `canvas_generate_keyframe`」这条流程现在真的能到模型手里。
+- **数据修复**：session-b0897a05 的 E01-01 两张手工图收编为 `kf-E01-01-0` / `kf-E01-01-1`（f1 的 3 次重抽进版本条），回写段卡 `cuts[].picture` + `keyframeId` 与 `storyboard.json`，散图标 auxiliary；`check-keyframes` 0 漂移。
+- **测试**：`smoke-build-inputs` 补简写 / entityId / data 指纹用例；`smoke-keyframe-route` 补 `segment_id` 路径；新增 `smoke-report-inline`（纯函数 + 媒体路由 inline 分支）并入 `npm run smoke`。
+
 ### Unreleased — 项目级硬配置 v1.23（档位收归项目，能力面不再暴露 tier）
 
 > 一句话：**档位不是能力的参数，是项目的属性**。项目配置一次定好 `image.tier` / `video.tier`（默认都是 `balanced`），之后所有生成 / 后处理 / 预检都读它；工具面不再有 `tier` / `mode` / `ref_variant` / `prompt_contract`。方案与拍板记录：[`docs/plans/project-config-convergence.md`](docs/plans/project-config-convergence.md)。

@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 4,
+  "profile": {
+    "id": "rain-night-noir",
+    "label": {
+      "zh": "雨夜都市 · 冷调写实",
+      "en": "Rainy-night urban realism"
+    },
+    "medium": "photo",
+    "render": "Cinematic live-action photography shot on a 35mm anamorphic lens: rain-soaked night exteriors, wet reflective asphalt, practical sodium-vapour lamps mixed with cold fluorescent tubes, gentle handheld instability, shallow depth of field, subtle film grain and halation around highlights, restrained contrast with deep shadows that keep detail.",
+    "person": {
+      "skin": "Photoreal human skin with visible pores, fine vellus hair, natural subsurface scattering, slight rain-damp sheen on the face, honest skin tone with small imperfections, catchlights in the eyes, no beauty retouching."
+    },
+    "place": {
+      "world": "A present-day southern Chinese city at night in the rain: an ageing city bus with blue plastic seats and chrome handrails, a concrete roadside stop with a backlit route sign, cracked pavement, puddles reflecting neon and bus lights, low-rise shophouses fading into mist."
+    },
+    "palette": "cold cyan-green shadows, desaturated concrete grey, sodium-orange practicals as the only warm accent, deep blacks, muted skin tones.",
+    "neg": {
+      "defect": "text, watermark, logo, signature, extra fingers, deformed hands, mangled limbs, warped face, asymmetrical eyes, overexposure, blown highlights, low resolution, jpeg artifacts",
+      "medium": "illustration, drawing, anime, cartoon, 3d render, cgi, painting, plastic skin, doll-like face",
+      "scene": "people, human figures, characters, crowds, silhouettes of people, hands"
+    },
+    "rules": {
+      "sceneUsesMediumNeg": true
+    },
+    "notes": "角色端 = render + person.skin + palette；场景端 = place.world + render + palette；道具端 = render + palette。光由场景的 lighting 状态决定。",
+    "version": 1,
+    "paletteSwatches": [
+      "#0b1416",
+      "#14312f",
+      "#39524e",
+      "#c9a26b",
+      "#e08a3c"
+    ]
+  }
+}

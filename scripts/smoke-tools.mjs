@@ -158,6 +158,7 @@ for (const t of tools) {
 const INERT_ON_EMPTY_ARGS = [
   'comfy_list_workflows', 'canvas_list_nodes', 'canvas_get_state', 'canvas_get_node',
   'asset_list', 'video_upscale', 'extract_frame', 'video_concat', 'comfy_render', 'comfy_generate_video', 'canvas_write_prompt_bank', 'canvas_get_prompt',
+  'canvas_generate_keyframe',
 ]
 if (host && typeof host.mod.validateJsonSchemaValue === 'function') {
   for (const tool of tools.filter((t) => INERT_ON_EMPTY_ARGS.includes(t?.name))) {

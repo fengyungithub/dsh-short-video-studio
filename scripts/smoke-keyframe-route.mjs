@@ -169,6 +169,18 @@ const readProject = () => JSON.parse(readFileSync(projectFile, 'utf8'))
 const readBoard = () => JSON.parse(readFileSync(boardAbs, 'utf8'))
 const nodeOf = (id) => readProject().nodes.find((n) => n.id === id)
 
+/** 宿主对工具返回值做 lossless JSON 校验：undefined / NaN / Infinity / -0 / 函数 / 空洞都会被判 invalid output。 */
+const isLossless = (v) => {
+  if (v === null || typeof v === 'boolean' || typeof v === 'string') return true
+  if (typeof v === 'number') return Number.isFinite(v) && !Object.is(v, -0)
+  if (typeof v !== 'object') return false
+  if (Array.isArray(v)) {
+    for (let i = 0; i < v.length; i++) if (!Object.hasOwn(v, i) || !isLossless(v[i])) return false
+    return true
+  }
+  return Object.entries(v).every(([, x]) => isLossless(x))
+}
+
 console.log('# 1 抽卡 cut0（全景）：角色 + 场景 + 道具 三张参考')
 {
   const r = await postJson('/canvas/node/seg-1/cut-image', { targetPath: 'cuts.0.picture', prompt: '全景——她沿路向北走' })
@@ -261,6 +273,39 @@ console.log('# 6 非法 targetPath 直接拒绝')
 {
   const r = await postJson('/canvas/node/seg-1/cut-image', { targetPath: 'cuts.0.frame', prompt: 'x' })
   ok(r.status === 400, '400', String(r.status))
+}
+
+console.log('# 7 agent 工具路径：只给 segment_id 也能出帧并回写')
+{
+  const fakeCtx = {
+    workspaceRegistry: {
+      get: () => ({ id: 'w', path: ws, sessionIds: [SID] }),
+      list: () => [{ id: 'w', path: ws, sessionIds: [SID] }],
+    },
+  }
+  const execCtx = { agent: { id: SID, session: { id: SID, meta: { cwd: ws } } } }
+  const r = await _internals.runKeyframeGenerate(
+    fakeCtx,
+    { segment_id: 'E01-01', cut_index: 1, prompt: '特写——侧脸' },
+    execCtx,
+    T.comfy_generate_image,
+  )
+  ok(r?.ok === true, 'segment_id 能反查到段卡并生成', JSON.stringify(r).slice(0, 200))
+  ok(r?.keyframeNodeId === 'kf-E01-01-1', 'canonical id 按段号算', r?.keyframeNodeId)
+  ok(r?.node && r.node.id === 'seg-1', '返回段卡节点（segment_id 路径也要有）', String(r?.node))
+  // 宿主按 lossless JSON 校验工具返回值：undefined 字段会让整次调用报 invalid output
+  ok(String(JSON.stringify(r)).includes('"node":{"id":"seg-1"'), '返回值可 JSON 往返（node 不能是 undefined）', JSON.stringify(r).slice(0, 120))
+  ok(isLossless(r), '返回值整体是 lossless JSON（宿主契约）', JSON.stringify(r).slice(0, 160))
+  ok(nodeOf('seg-1').params.data.cuts[1].picture === nodeOf('kf-E01-01-1').media, 'cuts[1].picture 回写')
+  ok(readBoard().episodes[0].segments[0].cuts[1].keyframeId === 'kf-E01-01-1', 'storyboard.json 指针回写')
+
+  // 段号不存在 / 二选一都不给 → 明确报错，不静默
+  const miss = await _internals.runKeyframeGenerate(fakeCtx, { segment_id: 'E09-99', cut_index: 0 }, execCtx, T.comfy_generate_image)
+    .then(() => null, (e) => e)
+  ok(Boolean(miss) && /分镜段节点不存在/.test(miss.message || ''), '未知段号报 404', miss?.message)
+  const none = await _internals.runKeyframeGenerate(fakeCtx, { cut_index: 0 }, execCtx, T.comfy_generate_image)
+    .then(() => null, (e) => e)
+  ok(Boolean(none) && /segment_node_id \/ segment_id/.test(none.message || ''), '两个 id 都不给时报错', none?.message)
 }
 
 console.log(`\n${failed ? '✗' : '✓'} smoke-keyframe-route：${passed} 通过 / ${failed} 失败`)

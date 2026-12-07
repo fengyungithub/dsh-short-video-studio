@@ -17,6 +17,16 @@ description: 把分镜段编排成可执行的视频生成计划：按 cut 边�
 - 生成 `video-plan.json`
 - 指导/编排 `comfy_generate_video`、自检、拼接
 
+## Step 0 前置（缺一不可）
+
+1. **采纳门声明**：`canvas_set_state({ gatesFromSkill: 'novel-video' })`。首次生成会被拒一次（引导先问用户），用户确认后 `canvas_set_state({ gatesConfirmed: true })`。
+   不采纳 = H3 契约按形状兜底成 `minimax-h3-ref2va` 六段式，而分镜产出的是 I2VA 三段式——**自己的提示词会被自己的门拒掉**（实测）。
+2. **把画幅落到项目**：`storyboard.json` 的 `aspectRatio` 只是分镜合同，生成工具读的是项目设置。开局 `canvas_set_state({ aspectRatio: board.aspectRatio })`。
+   不写这一步，9:16 分镜会按项目默认 16:9 静默出横屏（实测 480×832 vs 832×480 由这一步决定）。
+3. **关键帧必须已出**：每个 cut 一个 `kf-<段号>-<切序>` 节点。缺帧时用
+   `canvas_generate_keyframe({ segment_node_id, cut_index })`（与画布详情页按钮**同一实现**，TUI/飞书也走它）。
+   帧没出就不要调 `comfy_generate_video`：`refs` 解析不到会直接 `ref-unresolved`，不会静默降级。
+
 ## Step 1 plan
 
 ```bash
@@ -80,6 +90,7 @@ comfy_generate_video({
   prompt: chunk.prompt,
   ref_nodes: chunk.refs,
   length: chunk.length,
+  shot_id: chunk.planId,
   title: `${chunk.planId} 片段`,
   group: '⑦ 视频',
 })
@@ -103,9 +114,9 @@ comfy_generate_video({
 
 每个 clip：
 
-- 抽首/中/末帧；
-- 核对人物/构图/动作/字幕/音频；
-- `canvas_record_check(pass)`。
+- `extract_frame({ video_node: clip.nodeId, frame_index: 0 | 中 | -1 })` 抽首/中/末帧；
+- 看图核对人物/构图/动作/字幕/音频；
+- `canvas_record_check({ video_node: clip.nodeId, verdict: 'pass', frames: [...], checks: {...} })`。
 
 未过：改 prompt / 换参考图 / 重渲本 chunk，**不要直接拼**。
 

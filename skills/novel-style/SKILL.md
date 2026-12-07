@@ -111,7 +111,9 @@ canvas_get({})   // 断言：⓪ 项目画风 分组恰好 1 个 entity「项目
 | --- | --- | --- |
 | character-refs | `restyle <asset.json> --from-style <style.json>` | render + person.skin + palette（**永不拼 place.world**） |
 | novel-art | `node scripts/style-join.mjs art.json style.json --out art.styled.json` | place.world + render + palette；负面词 defect + scene（+ medium，视开关）；自动追加空景守卫 |
-| storyboard / video | 视频提示词的风格段 | render + palette |
+| storyboard / video | **不经文本**：画风随关键帧参考图进入视频（关键帧已由场景图/角色图生成）；视频提示词不写画风句 | 关键帧参考图（其源头是 render + palette） |
+
+> **不要**把 `render + palette` 拼进 `h3Prompt`：storyboard 的 `shot-writing.md` 明确「不写画风句」，画风由参考图承担。文本与参考图同时描述风格会互相打架。
 
 ### Step 5 — 复用
 

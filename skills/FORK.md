@@ -111,5 +111,5 @@ cd <插件>/skills/<name> && node scripts/selftest.mjs
 | --- | --- |
 | `config.local.json` | **不得进包**（本机私有配置，含 ComfyUI 地址与模型文件名）。已在 `.gitignore` 里 |
 | 样例数据 | `examples/` 与 `references/test-fixtures/` 随 skill 走，不改 |
-| `gates.json` | **七份必须逐字一致**（上游设计；`note` 字段自述"共用同一份门声明"）。`smoke-skill-gates` §[8] 会校验 |
+| `gates.json` | **管线各 skill 的 `gates` 与 `note` 必须一致**（`reason` 逐份写、不参与比对；`smoke-skill-gates` §[8] 校验）。`novel-video` 也带一份，声明 `h3.contract=minimax-h3-i2va` |
 | 自测 | 每个 skill 的 `scripts/selftest.mjs` 必须全过（当前 249/337/151/154/99/336/233） |

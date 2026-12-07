@@ -929,7 +929,7 @@ async function analyzeSkill(dir, { registryInfo } = {}) {
   }
 
   // ---- check 7: STEP headings ----------------------------------------------------------------
-  const stepRe = /^#{2,3}\s*STEP\s*([0-9]+(?:\.[0-9]+)?)/gm;
+  const stepRe = /^#{2,3}\s*Step\s*([0-9]+(?:\.[0-9]+)?)/gmi;
   let sm;
   const seenStepIds = new Map();
   const covered = new Set();

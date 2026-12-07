@@ -54,6 +54,7 @@
 - [`short-drama-series-integration-research.md`](short-drama-series-integration-research.md) — 短剧系列化集成研究
 - [`short-drama-skills-structure-report.md`](short-drama-skills-structure-report.md) — 短剧 skill 结构
 - [`skills-pipeline-artifact-graph.md`](skills-pipeline-artifact-graph.md) — **管线各阶段产物的上下游与依赖关系**（文件级 / 画布级 / 运行时级三种通道、字段级依赖矩阵、变更传播与已知断点，含 mermaid 关系图）
+- [`pipeline-prompt-assembly.md`](pipeline-prompt-assembly.md) — **每个阶段的提示词怎么拼、上下文怎么交接、最终传给模型什么**（区分 Agent 上下文与生成载荷；逐阶段 + 字段级矩阵 + payload 速查）
 - [`three-view-experiment.md`](three-view-experiment.md) · [`step0-comparison.md`](step0-comparison.md) — 角色卡三视图 / STEP 0 对照
 - [`consistency-optimization-plan.md`](consistency-optimization-plan.md) · [`min-patch-prompt-gating.md`](min-patch-prompt-gating.md) — 一致性与提示词门
 

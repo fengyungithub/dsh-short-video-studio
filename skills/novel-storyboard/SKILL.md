@@ -72,6 +72,8 @@ metadata:
 **一次切几集**：跟剧本的批次走（剧本写到哪就分到哪），默认一批 ≤ 3 集。
 
 **先定画幅**：storyboard.json 顶层 `aspectRatio` 是分镜与下游出图共同遵守的正式合同，只接受 `16:9` 或 `9:16`。没有特别要求时使用 `16:9`；竖屏短剧明确写 `9:16`。
+**把画幅落到项目**：生成工具读的是项目设置，不是 storyboard.json——投影/生成前 `canvas_set_state({ aspectRatio: <board.aspectRatio> })`。漏了这一步，9:16 分镜会静默按默认 16:9 出图/出片。
+**采纳门声明**：开工先 `canvas_set_state({ gatesFromSkill: 'novel-storyboard' })`（首次生成会被拒一次，按提示问用户后 `gatesConfirmed: true`）。不采纳时 H3 会按形状兜底成六段式契约，三段式提示词会被自己的门拒掉。
 
 ### Step 1 — seed 工作底稿
 
@@ -91,6 +93,10 @@ node {baseDir}/scripts/novel-storyboard.mjs seed <script.json> --eps 1-3 --aspec
 **与站位对齐（可选但推荐）**：`validate/checkup/render` 都可以加 `--staging staging.json`。给了之后会多一道**软门 `space-consistency`**（只提示不拦）：本场首拍同框的人 == 站位里「开场在场且 `enterAt <= 首拍`」的人；不一致会点名缺谁/多谁。段上还可以写 `spaceRef`（`{sceneId, camera:{yaw}, actors:[{id, screenSide, depth}]}`），门会校验它与 `cuts[].characters`、`sceneId` 自洽；`worldSideToScreen(worldSide, yaw)` 是唯一的世界→画面换算函数（`yaw` 取场景卡 `space.camera.yaw`）。
 
 流程：**先按剧情单元分段**（每段 6–10 秒、不跨场），**段内切 2–5 秒的分镜**（对话正反打、关键动作插入特写、进场三件套——切镜语法都在 storyboard-pass.md），每切写一条分镜图提示词（中文，直呼角色名）、一段镜头正文 `shot`（中文，通用身份）和六个构图字段；每段写 `blocking`、`soundscape`，有配乐再写 `music`。全部分镜图与下游生成图必须保持顶层 `aspectRatio` 指定的同一画幅。
+
+**分镜图提示词必须写明身体朝向（面向镜头 / 侧身 / 背向）与姿态（坐 / 站 / 躺 / 靠）**。只写「坐在」不够：角色参考图集的锚点是站姿全身，实测模型会沿用站姿。坐姿镜头要写「侧身坐在……，不要面向镜头，不要站着」这类明确的姿态句。
+
+**出帧**：下游用 `canvas_generate_keyframe({ segment_node_id, cut_index })`（与画布详情页「生成/重抽关键帧」同一实现；TUI/飞书也走它）。帧节点 id 固定 `kf-<段号>-<切序>`，不要手工建图。**关键帧建议 `canvas_set_state({ image: { tier: 'quality' } })`**：balanced 档的 Qwen i2i 对多参考支持不稳（实测会丢角色），quality 档的 MiniMax-H3-Image i2i 能同时保住身份与场景。
 
 **每段的镜头正文照 `{baseDir}/references/shot-writing.md` 写**（协议无关：一切一个运镜、动作要做得完、台词逐字、声音分层、不写画风）。发给哪个视频服务，就再套哪份协议语法：MiniMax H3 见 `{baseDir}/references/h3-prompt.md`，Seedance 见 `{baseDir}/references/seedance-prompt.md`。
 
