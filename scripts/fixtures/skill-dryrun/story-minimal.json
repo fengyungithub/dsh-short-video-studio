@@ -6,6 +6,18 @@
   "session": {
     "id": "dryrun-story-minimal"
   },
+  "preset": {
+    "config": {
+      "tiers": {
+        "video.reference2video": {
+          "fast": "minimax-h3-ref2v-ctx-fast-pika-solattn"
+        },
+        "video.image2video": {
+          "fast": "minimax-h3-i2v-ctx-fast-pika"
+        }
+      }
+    }
+  },
   "vars": {
     "table": "shot-table self-check: passed at 2026-11-20T09:30:00+08:00\ncamera: camera-direction@1.2\nspace: 场景=阁楼 | 区=L0（地板）/ L1（木箱顶·+0.5m） | 地标=door-frame（入口左）/ attic-window（右墙） | 轴=从 door-frame 朝 attic-window\nspace-checkpoints: S01（全景）\n\n| 镜头编号 & 时长 | 连续性衔接 | 续接 | 参考锚点（空间+身份） | Hook 类型 | 镜头描述（每秒指令） | 音频与对白轨 |\n|---|---|---|---|---|---|---|\n| S01 / 5s | 开场：门被推开 | 起链 | 固定地标: door-frame: 右侧 1/3、attic-window: 右墙；人物位置（机位视角）: Mia IN/OUT（L0 地板，door-frame 右侧，面朝 attic-window，右手空）；退场人物状态: —；光位基线: 窗侧主光偏右；绑定: Mia·single（角色卡）+ 阁楼场景卡 | setup | 剧本依据: B01 — 0–2s 推门 2–5s 站定；Per-Second Directives: 0–1s 手推门 1–2s 门开 2–3s 跨过门槛 3–4s 站定 4–5s 抬头看窗 | 模式: silent；对白: 无；口型: mouth-closed；声线参考: none；音效: 门轴轻响；BGM: N/A；字幕: none；画面文案: none；表演备注: 无 |\n| S02 / 5s | 接 S01 结尾的站定与抬头，转身朝镜头 | 接 S01 | 固定地标: door-frame: 左侧 1/3、attic-window: 右墙；人物位置（机位视角）: Mia IN（L0 地板，door-frame 右侧，面朝 attic-window，右手空）→ OUT（L0 地板，attic-window 前，面朝镜头，右手持铜钥匙）；退场人物状态: —；光位基线: 窗侧主光偏右；绑定: Mia·single（角色卡）+ 阁楼场景卡 + 铜钥匙道具卡 | reveal | 剧本依据: B02 — 0–5s 转身抬手持钥匙；Per-Second Directives: 0–1s 继续抬头 1–2s 转身 2–3s 抬手 3–4s 钥匙入画 4–5s 停住看镜头 | 模式: silent；对白: 无；口型: mouth-closed；声线参考: none；音效: 钥匙轻响；BGM: N/A；字幕: none；画面文案: none；表演备注: 无 |",
     "s01Prompt": "subject_definitions: <Subject 1> is Mia, a young woman in a red coat; the attic environment comes from the scene reference.\nsummary: S01 — Mia pushes the attic door open and stops at the threshold.\nretention_analysis: keep Mia's face, hair and red coat from <Subject 1>; keep the door-frame on the right third and the attic window on the right wall.\ndetailed_description: [Shot 1] 0–2s locked off, Mia pushes the door open from the right third; 2–5s she steps over the threshold and stops, looking toward the attic window. Slow push-in, warm window light from the right, plain attic interior.\noverall_soundscape: door hinge creak, faint attic wind, footsteps on old boards.\nnon_diegetic_music: none",
@@ -39,8 +51,14 @@
       "note": "单片规格：9:16 / 30s / silent / fast / single 卡版 / 无字幕 / per-shot / spaceGate 开（STEP 7 渲染前会读它）",
       "args": {
         "aspectRatio": "9:16",
-        "image": { "tier": "fast" },
-        "video": { "tier": "fast", "subtitles": "none", "delivery": "native" },
+        "image": {
+          "tier": "fast"
+        },
+        "video": {
+          "tier": "fast",
+          "subtitles": "none",
+          "delivery": "native"
+        },
         "storyboardMode": "text",
         "groupOrder": [
           "story planning",

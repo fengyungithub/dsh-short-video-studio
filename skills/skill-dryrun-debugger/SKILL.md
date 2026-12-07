@@ -12,7 +12,7 @@ whenToUse: |
 
 ## 边界（违反任一条，结论作废）
 
-- **不碰真 ComfyUI、不碰用户画布、不产真媒体**：一切经 `--scenario` 进一次性沙箱；`DSH_SVS_DRYRUN=1` 由引擎设，ffmpeg 被关掉。
+- **不碰真 ComfyUI、不碰用户画布、不读本机配置、不产真媒体**：一切经 `--scenario` 进一次性沙箱；`DSH_SVS_DRYRUN=1` 由引擎设，ffmpeg 被关掉，`DSH_SVS_CONFIG` 指向沙箱里的空配置（场景需要特定实现就在 `preset.config` 里自己钉，否则同一个场景会出现「这台机器过、那台机器挂」）。
 - **不评价观感**：假 MP4 只有容器头（尺寸/帧数/时长可读、不可播放），假图是纯色 PNG。mock 不验证画质、剧情、角色像不像、真实耗时。
 - **不靠削弱断言变绿**：删 `checks` / 删 `expect` / 降 `expect.severity` 都不算修复（见 `references/findings-and-triage.md` §5）。
 - **只读脚本**：不改 `scripts/skill-dryrun*`、`scripts/skill-check.mjs`、`lib/`；只调它们。发现引擎行为与契约不符 → 报出来，不要就地改。

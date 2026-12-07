@@ -123,7 +123,8 @@ export function normalizeScenario(raw, file = '<inline>') {
       description: isStr(raw.description) ? raw.description.trim() : '',
       session: isObject(raw.session) ? raw.session : {},
       vars: isObject(raw.vars) ? raw.vars : {},
-      // 画布预置状态（可选）：{ project: {...} }，见 runner.createRuntime
+      // 预置状态（可选）：{ project: {...}, config: {...} }，见 runner.createRuntime。
+      // config 是**沙箱配置**：试运行默认跑在空配置上，要用特定实现（如链式续接）就自己钉。
       preset: isObject(raw.preset) ? raw.preset : {},
       steps: normalizedSteps,
       checks: normalizedChecks,

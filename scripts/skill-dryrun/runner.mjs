@@ -45,7 +45,7 @@ export function makeSandbox(outDir, sessionId, { forceClean = false } = {}) {
   return { root, workspace, mockDir, sessionId: sid }
 }
 
-const ENV_KEYS = ['DSH_SVS_DRYRUN', 'DSH_SVS_COMFY_URL', 'DSH_SVS_FFMPEG', 'DSH_SVS_SKILL_REFRESH', 'DSH_SVS_SKILL_INSTALL', 'DSH_SVS_POLL_MS', 'DSH_SVS_TIMEOUT_MS', 'DSH_SVS_CONFIG_GATE', 'DSH_SVS_APPROVAL_GATE', 'DSH_SVS_PLAN_GATE', 'DSH_SVS_SHOT_GATE']
+const ENV_KEYS = ['DSH_SVS_DRYRUN', 'DSH_SVS_COMFY_URL', 'DSH_SVS_FFMPEG', 'DSH_SVS_SKILL_REFRESH', 'DSH_SVS_SKILL_INSTALL', 'DSH_SVS_POLL_MS', 'DSH_SVS_TIMEOUT_MS', 'DSH_SVS_CONFIG_GATE', 'DSH_SVS_APPROVAL_GATE', 'DSH_SVS_PLAN_GATE', 'DSH_SVS_SHOT_GATE', 'DSH_SVS_CONFIG']
 
 /**
  * 起运行环境。
@@ -75,6 +75,18 @@ export async function createRuntime({ sandbox, skill, scenario, quiet = false })
   setEnv('DSH_SVS_SKILL_INSTALL', 'off')
   setEnv('DSH_SVS_POLL_MS', '20')
   setEnv('DSH_SVS_TIMEOUT_MS', '120000')
+  // 配置也必须自洽：**不读运行者本机的 ~/.dsh/dsh-short-video-studio.json**。
+  // 那份文件里的档位钉选 / 策略决定「某个档位解析到哪个实现」，于是同一个场景会出现
+  // 「开发机通过、干净机器挂」——实测：干净安装下三档默认全是**非链式**实现（这是
+  // docs/shot-chain-continuity.md §67 的刻意设计：链式实现永不作为隐式默认），
+  // 于是 fixture 里「接 S01 的续接镜」直接报「上一镜没有链式序号（params.clipIndex）」，
+  // 后面 3 个步骤连带失败。场景确实需要特定实现时，自己在 preset.config 里钉。
+  const cfgPath = join(sandbox.root, 'svs-config.json')
+  const presetConfig = scenario && scenario.preset && scenario.preset.config && typeof scenario.preset.config === 'object'
+    ? scenario.preset.config
+    : {}
+  writeFileSync(cfgPath, JSON.stringify(presetConfig, null, 2), 'utf8')
+  setEnv('DSH_SVS_CONFIG', cfgPath)
 
   const repoRoot = resolve(new URL('../..', import.meta.url).pathname)
   const { apply, _internals } = await import(join(repoRoot, 'lib/index.js'))

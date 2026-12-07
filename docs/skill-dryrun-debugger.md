@@ -168,6 +168,7 @@ node scripts/skill-check.mjs --selftest
 - **ffmpeg**：`DSH_SVS_DRYRUN=1` + `DSH_SVS_FFMPEG=''`，`detectFfmpeg({force:true})` 必须返回 `null`（假 MP4 没有码流，真 ffmpeg 会炸）；拼接 / 抽音轨走 ComfyUI 纯节点链路。
 - **文件**：工作区是临时/指定目录，画布与资产库都在里面；只动 `<out>`，且拒绝对「非自己创建的目录」动手。
 - **技能安装**：`DSH_SVS_SKILL_REFRESH=off`、`DSH_SVS_SKILL_INSTALL=off` —— 试运行不会刷新/安装 skill。
+- **配置**：`DSH_SVS_CONFIG` 指向 `<out>/svs-config.json`，内容取场景的 `preset.config`（缺省 `{}`）——**不读运行者本机的 `~/.dsh/dsh-short-video-studio.json`**。那份文件里的档位钉选/策略决定「某档解析到哪个实现」，会让同一个场景在开发机通过、在干净机器上挂（实测：干净安装下三档默认全是非链式实现——`shot-chain-continuity.md` §67 的刻意设计——于是续接镜报「上一镜没有链式序号」）。场景需要链式实现时自己钉：`preset.config.tiers['video.reference2video'].fast = '<链式实现 id>'`。
 - **门禁**：**不关**。试运行的意义就是让门真跑；关掉门等于自证清白。
 - **用户画布**：不读不写——沙箱 `project.json` 是唯一真相。
 

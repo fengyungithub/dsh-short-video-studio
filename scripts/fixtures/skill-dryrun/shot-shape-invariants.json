@@ -6,6 +6,18 @@
   "session": {
     "id": "dryrun-shot-shape"
   },
+  "preset": {
+    "config": {
+      "tiers": {
+        "video.reference2video": {
+          "fast": "minimax-h3-ref2v-ctx-fast-pika-solattn"
+        },
+        "video.image2video": {
+          "fast": "minimax-h3-i2v-ctx-fast-pika"
+        }
+      }
+    }
+  },
   "vars": {
     "sixSection": "subject_definitions: A ferryman and a young woman.\nsummary: Dusk river crossing.\nretention_analysis: Keep the woman's costume consistent.\ndetailed_description: Wide shot of the ferry at dusk.\noverall_soundscape: Oars creak; water laps.\nnon_diegetic_music: Sparse guqin."
   },

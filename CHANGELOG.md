@@ -30,6 +30,7 @@
 ### 发布链路
 
 - CI 按版本号自动分流发布通道：`vX.Y.Z` → `latest`；`vX.Y.Z-<pre>` → `alpha`，GitHub Release 自动标 Pre-release。稳定版发布前会校验线上 `latest` 不高于待发版本，防止把 `latest` 往回指。
+- 试运行引擎（`skill-dryrun`）改为**沙箱配置**：`DSH_SVS_CONFIG` 指向 `<out>/svs-config.json`（内容取场景的 `preset.config`，缺省 `{}`），不再读运行者本机的 `~/.dsh/dsh-short-video-studio.json`。此前 fixture 里「接 S01 的续接镜」依赖开发机配置钉过的链式实现：干净机器上默认档全是非链式实现（`docs/shot-chain-continuity.md` §67 的刻意设计），于是报「上一镜没有链式序号」并连带 5 条断言失败（CI 103/109）。两个 fixture 现在显式钉链式实现；场景 schema 补 `preset` 字段（此前 `preset.project` 一直在用却不在 schema 里）。
 
 ---
 

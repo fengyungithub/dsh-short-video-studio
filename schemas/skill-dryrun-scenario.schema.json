@@ -71,6 +71,21 @@
       "items": {
         "$ref": "#/definitions/check"
       }
+    },
+    "preset": {
+      "type": "object",
+      "description": "试运行前置状态：project = 预置画布（在 import lib 之前写盘）；config = 沙箱配置（钉档位实现等）。不传 config 时跑在空配置上，绝不读运行者本机 ~/.dsh 的配置。",
+      "properties": {
+        "project": {
+          "type": "object",
+          "description": "预置的 project.json 片段（构造「一开始就处于某状态」的前置条件）"
+        },
+        "config": {
+          "type": "object",
+          "description": "沙箱配置（与 dsh-short-video-studio.json 同形：preferred / tiers / strategies / strategyOf …）"
+        }
+      },
+      "additionalProperties": false
     }
   },
   "definitions": {
