@@ -12,7 +12,7 @@
 > **🌟 模型无关**：FLUX 2 / MiniMax H3 只是插件随附的**内置默认工作流**，不是产品边界。本插件是通用的 ComfyUI 工作流执行器 + 能力注册表——**任何 ComfyUI 能跑的模型**（SDXL / SD3.5 / Qwen-Image / Wan / CogVideoX / LTX / 本地 Kling 等，图片或视频、带不带声音都可以）都能通过[导入一份工作流清单](#扩展导入你自己的-comfyui-workflow)接入，skill 与工具契约无需任何改动。换模型 = 加一份 JSON。
 
 > [!IMPORTANT]
-> **当前分支是 `2.0.0-alpha.3`（预发布，走 `alpha` 通道）**。2.0 不是功能累加，是一次**定位重置**：从「自带一条短剧生产线的插件」变成「通用画布底座 + 可替换 skill」。因此**工具面、画布数据模型、项目配置、自带 skill 四层都变了**，不能当 minor 升。
+> **当前分支是 `2.0.0-alpha.1`（预发布，走 `alpha` 通道）**。2.0 不是功能累加，是一次**定位重置**：从「自带一条短剧生产线的插件」变成「通用画布底座 + 可替换 skill」。因此**工具面、画布数据模型、项目配置、自带 skill 四层都变了**，不能当 minor 升。
 >
 > `latest` 仍然是 `1.19.0`，存量用户按原命令安装拿到的还是 1.x。要试 2.0 请显式装 `@alpha`，**升级步骤见 [2.0 升级指引](#20-升级指引从-1x)**。
 
@@ -713,13 +713,13 @@ git push origin main --follow-tags   # 推送即触发自动发布（npm + GitHu
 
 发布后安装方式：`dsh plugin --profile web add dsh-short-video-studio`。
 
-**预发布通道**：版本号带后缀（`2.0.0-alpha.3` / `-rc.1`）时 CI 自动发到 `alpha` dist-tag、GitHub Release 自动标 Pre-release，`latest` 不受影响。
+**预发布通道**：版本号带后缀（`2.0.0-alpha.1` / `-rc.1`）时 CI 自动发到 `alpha` dist-tag、GitHub Release 自动标 Pre-release，`latest` 不受影响。
 
 ```bash
-npm version 2.0.0-alpha.3 --no-git-tag-version   # 只改文件，不自动打 tag
-git commit -am "chore(release): 2.0.0-alpha.3"
-git tag -a v2.0.0-alpha.3 -m "2.0.0-alpha.3"
-git push origin v2.0.0-alpha.3                    # 推送 tag 即触发（无需推 main）
+npm version 2.0.0-alpha.1 --no-git-tag-version   # 只改文件，不自动打 tag
+git commit -am "chore(release): 2.0.0-alpha.1"
+git tag -a v2.0.0-alpha.1 -m "2.0.0-alpha.1"
+git push origin v2.0.0-alpha.1                    # 推送 tag 即触发（无需推 main）
 ```
 
 ---
